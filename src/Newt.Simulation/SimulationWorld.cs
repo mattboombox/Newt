@@ -35,7 +35,7 @@ public sealed partial class SimulationWorld
     private const int ApeStrandedVillageJoinRadius = 8;
     private const int ApeSettlerPopulationThreshold = 100;
     private const int ApeSettlerFoodCost = 25;
-    private const int ApeSettlerInitialEnergy = 100;
+    private static int ApeSettlerInitialEnergy => CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy + ApeSettlerFoodCost;
     private const int ApeSettlerCheckIntervalTicks = 60 * TicksPerSecond;
     private const int ApeSettlerChancePercent = 1;
     private const int ApeSettlerMinimumDistance = 40;
@@ -2468,7 +2468,7 @@ public sealed partial class SimulationWorld
         _apeVillageFood.TryGetValue(villageTile, out var food);
         var capacity = GetApeVillageFoodCapacityByTile(villageTile);
         _apeVillageFood[villageTile] = Math.Min(
-            capacity,
+            Math.Max(food, capacity),
             food + amount);
     }
 
@@ -2691,12 +2691,12 @@ public sealed partial class SimulationWorld
             return TryCreateApeSettler(
                 clickedTile,
                 villageFood,
-                allowInsufficientFood: false, keepDestination: true);
+                allowInsufficientFood: false);
         }
 
         var villageTile = FindNearestApeVillage(clickedTile);
         if (villageTile < 0 ||
-            !TryGetApeVillageAuxiliarySite(-1, clickedTile, out _, out _, allowOccupiedCenter: true))
+            !IsApeSettlerDestinationValid(-1, clickedTile))
         {
             return false;
         }
@@ -2933,7 +2933,7 @@ public sealed partial class SimulationWorld
             ApeSettlementSiteProbes++;
             _apeSiteBudgetUsed++;
             return WrappedManhattanDistance(GetPosition(tile), origin) >= minimumDistance &&
-                TryGetApeVillageAuxiliarySite(-1, tile, out _, out _, allowOccupiedCenter: true);
+                IsApeSettlerDestinationValid(-1, tile);
         }
     }
 
@@ -3787,6 +3787,8 @@ public sealed partial class SimulationWorld
         if (targetSpecies is CritterSpecies.UndeadWarrior && currentSpecies is not CritterSpecies.UndeadWarrior &&
             _lichArmy.TryGetValue(_critterIds[critterIndex].Value, out var lichOwner) &&
             GetLichUndeadWarriorCount(new CritterId(lichOwner)) >= LichUndeadWarriorLimit) return;
+        if (IsLivingApe(currentSpecies) && targetSpecies is CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior or CritterSpecies.Vampire)
+            DiscardApeEquipment(critterIndex);
         UntrackLichWarrior(_critterIds[critterIndex].Value);
         _speciesCounts[(int)currentSpecies]--;
         _speciesCounts[(int)targetSpecies]++;
@@ -3797,6 +3799,7 @@ public sealed partial class SimulationWorld
             _nextPlanktonRecoveryTick = Tick + PlanktonRecoveryIntervalTicks;
         }
         _species[critterIndex] = targetSpecies;
+        if (!IsLivingApe(targetSpecies)) _discardedApeEquipment.Remove(_critterIds[critterIndex].Value);
         TrackLichWarrior(critterIndex);
         RefreshApePopulationMember(_critterIds[critterIndex].Value);
         var critterId = _critterIds[critterIndex].Value;
@@ -4683,6 +4686,7 @@ public sealed partial class SimulationWorld
         }
 
         var currentTile = GetIndex(_positions[apeIndex]);
+        if (TryJoinSettlerVillage(apeIndex)) return true;
         var fixedDestination = _apeFixedSettlerDestinations.Contains(apeId);
         var emergencySettlement = _energy[apeIndex] <= 6 &&
             IsApeSettlerDestinationValid(apeIndex, currentTile, requireVillageSpacing: false);
@@ -4719,7 +4723,10 @@ public sealed partial class SimulationWorld
             }
 
             SetApeStructure(targetVillageTile, ApeStructureKind.Village);
-            _apeVillageFood[targetVillageTile] = 0;
+            var retainedEnergy = CritterNutritions.Get(CritterSpecies.Ape).MaximumEnergy;
+            // Founding provisions may exceed storage capacity once. Later
+            // deliveries still obey capacity while these provisions are used up.
+            _apeVillageFood[targetVillageTile] = Math.Max(0, _energy[apeIndex] - retainedEnergy);
             _apeVillageWood[targetVillageTile] = ApeInitialWood;
             _apeVillageIds[targetVillageTile] = _nextApeVillageId++;
             SetApeVillageHome(apeId, targetVillageTile);
@@ -4729,7 +4736,7 @@ public sealed partial class SimulationWorld
             var apeNutrition = CritterNutritions.Get(CritterSpecies.Ape);
             _apeWorkerSearches.Remove(apeId);
             _apeWorkerPathFailures.Remove(apeId);
-            _energy[apeIndex] = apeNutrition.InitialEnergy;
+            _energy[apeIndex] = Math.Min(_energy[apeIndex], retainedEnergy);
             _nextMetabolismTicks[apeIndex] = GetFirstMetabolismTick(apeNutrition, _critterIds[apeIndex]);
             if (TryFoundBarbarianCamp(targetVillageTile, _barbarianVillageTiles.Contains(settler.OriginVillageTile) ? 50 : 25))
             {
@@ -4744,6 +4751,30 @@ public sealed partial class SimulationWorld
         }
 
         MoveApeSettlerToward(apeIndex, targetVillageTile);
+        return true;
+    }
+
+    private bool TryJoinSettlerVillage(int index)
+    {
+        var id = _critterIds[index].Value;
+        if (!_apeSettlerTargets.TryGetValue(id, out var journey) ||
+            GetApeStructureVillage(_positions[index]) is not { } center)
+            return false;
+        var village = GetIndex(center);
+        if (village == journey.OriginVillageTile) return false;
+
+        var nutrition = CritterNutritions.Get(CritterSpecies.Ape);
+        _apeVillageFood[village] = _apeVillageFood.GetValueOrDefault(village) +
+            Math.Max(0, _energy[index] - nutrition.MaximumEnergy);
+        _energy[index] = Math.Min(_energy[index], nutrition.MaximumEnergy);
+        SetApeVillageHome(id, village);
+        _apeFixedSettlerDestinations.Remove(id);
+        _apeSettlerTargets.Remove(id);
+        _apeSettlerPaths.Remove(id);
+        _apeWorkerSearches.Remove(id);
+        _apeWorkerPathFailures.Remove(id);
+        _apeColonistTechnologies.Remove(id);
+        _nextMetabolismTicks[index] = GetFirstMetabolismTick(nutrition, _critterIds[index]);
         return true;
     }
 
@@ -4872,8 +4903,7 @@ public sealed partial class SimulationWorld
     }
 
     private bool HasApeColonistFoundingSite(int founderIndex, int villageTile, bool requireVillageSpacing = true) =>
-        TryGetApeVillageAuxiliarySite(founderIndex, villageTile, out _, out _,
-            allowOccupiedCenter: requireVillageSpacing, requireVillageSpacing: requireVillageSpacing);
+        IsApeSettlerDestinationValid(founderIndex, villageTile, requireVillageSpacing);
     private bool IsApeSettlerDestinationValid(int apeIndex, int villageTile, bool requireVillageSpacing = true) =>
         villageTile >= 0 && villageTile < _terrain.Length &&
         !HasBlockingApeStructure(villageTile) &&
@@ -4899,12 +4929,30 @@ public sealed partial class SimulationWorld
             // Found from a neighboring tile whether the center is occupied or
             // empty. Transient occupants must not restart a long search.
             var path = FindBudgetedApeWorkerPath(apeIndex, currentTile, targetVillageTile, null, out var searchPending,
-                settler: true, stopAdjacent: true);
-            if (searchPending) return;
+                settler: true, stopAdjacent: !_vampireColonists.ContainsKey(apeId));
+            if (searchPending)
+            {
+                // Finish the search before moving. Following its changing
+                // frontier can send a settler back over the same tiles.
+                return;
+            }
             if (path is null || path.Count == 0)
             {
                 _apeSettlerPaths.Remove(apeId);
-                if (TrySidestepApeSettler(apeIndex, targetVillageTile)) return;
+                if (!_apeFixedSettlerDestinations.Contains(apeId) &&
+                    _apeSettlerTargets.TryGetValue(apeId, out var colony))
+                {
+                    // A completed settler search ignores traffic, so failure
+                    // means terrain blocks this destination. Pick another site
+                    // rather than circling the camp and retrying forever.
+                    var replacement = FindDistantApeVillageSite(colony.OriginVillageTile);
+                    if (replacement >= 0 && replacement != targetVillageTile)
+                    {
+                        _apeSettlerTargets[apeId] = (colony.OriginVillageTile, replacement);
+                        _apeWorkerPathFailures.Remove(apeId);
+                        return;
+                    }
+                }
                 _apeWorkerPathFailures[apeId] = (currentTile, targetVillageTile, _species[apeIndex], _transportRevision,
                     Tick + 10 * TicksPerSecond);
                 return;
@@ -4918,8 +4966,8 @@ public sealed partial class SimulationWorld
             !TryShoveMovementBlocker(apeIndex, destinationIndex, reservedPrey: null) &&
             !TrySwapPastMovementBlocker(apeIndex, destinationIndex, null))
         {
-            _apeSettlerPaths.Remove(apeId);
-            if (TrySidestepApeSettler(apeIndex, targetVillageTile)) return;
+            // Keep the route through temporary traffic instead of stepping back
+            // and repeatedly rebuilding it from the other side of the blocker.
             _apeWorkerPathFailures[apeId] = (currentTile, targetVillageTile, _species[apeIndex], _transportRevision,
                 Tick + TicksPerSecond);
             return;
@@ -7303,6 +7351,7 @@ public sealed partial class SimulationWorld
             TryActivateTeleporterAt(destination);
         }
         TriggerWolfDenNear(origin, _positions[critterIndex], movingSpecies);
+        TryJoinSettlerVillage(critterIndex);
     }
 
     internal bool TryActivateTeleporterAt(GridPosition position)
@@ -7538,8 +7587,10 @@ public sealed partial class SimulationWorld
 
     private bool RemoveCritterAtIndex(int critterIndex)
     {
+        NotifyCritterDeath(critterIndex);
         var tileIndex = GetIndex(_positions[critterIndex]);
         DepositShipwreck(critterIndex, tileIndex);
+        _discardedApeEquipment.Remove(_critterIds[critterIndex].Value);
         var lastIndex = _count - 1;
         var removedId = _critterIds[critterIndex];
         RemoveSandworm(removedId.Value);

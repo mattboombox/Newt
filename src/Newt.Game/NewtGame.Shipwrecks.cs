@@ -17,7 +17,7 @@ public sealed partial class NewtGame
         _pirateShipwreckSprite = Load("ship-wreck-pirate.png");
         Texture2D? Load(string filename)
         {
-            var path = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Critters", filename);
+            var path = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Buildings", filename);
             if (!File.Exists(path)) return null;
             using var stream = File.OpenRead(path);
             return Texture2D.FromStream(GraphicsDevice, stream);

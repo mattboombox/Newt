@@ -44,6 +44,7 @@ public sealed partial class SimulationWorld
             return false;
         }
         var id = _critterIds[index].Value;
+        if (!_plagues.ContainsKey(id)) DiscardApeEquipment(index);
         if (_plagues.TryGetValue(id, out var infection))
         {
             // Stronger strains supersede ordinary plague without resetting its damage clock.
@@ -238,6 +239,7 @@ public sealed partial class SimulationWorld
             return false;
         }
         var risen = GetPlague(index) is PlagueKind.Vampire ? CritterSpecies.Vampire : CritterSpecies.UndeadApe;
+        NotifyCritterDeath(index);
         if (risen is CritterSpecies.Vampire)
             RemoveLichArmyOwner(_critterIds[index].Value);
         ChangeCritterSpecies(index, risen, preserveEnergy: false);

@@ -5,6 +5,50 @@ namespace Newt.Simulation.Tests;
 
 public sealed class CombatDamageTests
 {
+    [Theory]
+    [InlineData(CritterSpecies.Ape, 29, 1, 5)]
+    [InlineData(CritterSpecies.Vampire, 29, 1, 5)]
+    [InlineData(CritterSpecies.Ape, 14, 1, 3)]
+    [InlineData(CritterSpecies.Vampire, 13, 1, 2)]
+    [InlineData(CritterSpecies.Ape, 12, 1, 1)]
+    [InlineData(CritterSpecies.Vampire, 2, 1, 1)]
+    [InlineData(CritterSpecies.ApeTrader, 80, 1, 5)]
+    [InlineData(CritterSpecies.ApeTraderSailor, 14, 1, 3)]
+    [InlineData(CritterSpecies.Wolf, 15, 1, 5)]
+    [InlineData(CritterSpecies.Ape, 29, 10, 11)]
+    [InlineData(CritterSpecies.Ape, 29, 20, 20)]
+    public void CombatTransfersOnlyDamageAboveVictimCapacity(
+        CritterSpecies victim, int victimEnergy, int attackerEnergy, int expectedEnergy)
+    {
+        var world = new SimulationWorld(10, 1, Terrain.Plains, seed: 17);
+        world.AddCritter(CritterSpecies.Wolf, new(0, 0));
+        if (victim is CritterSpecies.ApeTraderSailor)
+            world.SetTerrain(new(1, 0), Terrain.Ocean);
+        world.AddCritter(victim, new(1, 0));
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var energies = (int[])typeof(SimulationWorld).GetField("_energy", flags)!.GetValue(world)!;
+        energies[0] = attackerEnergy;
+        energies[1] = victimEnergy;
+        typeof(SimulationWorld).GetMethod("ApplyCombatDamage", flags)!.Invoke(world, [0, 1]);
+        Assert.Equal(expectedEnergy, energies[0]);
+        Assert.Equal(Math.Max(0, victimEnergy - 4), energies[1]);
+    }
+
+    [Fact]
+    public void VampireFeedingDoesNotDoubleCountStolenEnergy()
+    {
+        var world = new SimulationWorld(10, 1, Terrain.Plains, seed: 17);
+        world.AddCritter(CritterSpecies.Vampire, new(0, 0));
+        world.AddCritter(CritterSpecies.Ape, new(1, 0));
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var energies = (int[])typeof(SimulationWorld).GetField("_energy", flags)!.GetValue(world)!;
+        energies[0] = 1;
+        energies[1] = 29;
+        typeof(SimulationWorld).GetMethod("ApplyCombatDamage", flags)!.Invoke(world, [0, 1]);
+        Assert.Equal(5, energies[0]);
+        Assert.Equal(25, energies[1]);
+    }
+
     [Fact]
     public void UndeadWarriorDealsThreeDamage()
     {

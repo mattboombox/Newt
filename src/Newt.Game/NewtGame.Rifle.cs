@@ -35,6 +35,16 @@ public sealed partial class NewtGame
     private BlendState? _rifleDepthOnlyBlend3D;
     private const double RifleCooldownSeconds = 1;
     private double _rifleCooldownRemaining;
+    private void ShowBomberDetonation(GridPosition tile)
+    {
+        var timing = new RifleShotTiming(0, shockwave: true, instant: true, fadeSeconds: 0.6f);
+        timing.Advance(0); // The simulation already applied the impact; this is only its flash.
+        var map = MapLocation2D(tile);
+        var mapPoint = new Vector2(map.X + 0.5f, map.Y + 0.5f);
+        var point = _view3D ? ProjectileTarget3D(tile)
+            : new Vector3(mapPoint, ProjectileSurfaceHeight(tile) + 0.035f);
+        _rifleShots.Add(new(tile, _view3D, point, point, mapPoint, mapPoint, timing));
+    }
     private bool HasVisibleImpactWave => _world.ActiveImpactWaveCount > 0 ||
         _rifleShots.Any(shot => shot.Timing.ShockwaveVisible);
 

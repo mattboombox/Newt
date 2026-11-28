@@ -10,6 +10,7 @@ public sealed partial class SimulationWorld
         public long NextSearchTick;
     }
     private readonly Dictionary<int, VampireColony> _vampireColonists = [];
+    private readonly Dictionary<int, int> _vampireLairFood = [];
 
     public bool TrySendVampireColonist(GridPosition lair) => TrySendVampireColonist(lair, out _);
 
@@ -36,6 +37,11 @@ public sealed partial class SimulationWorld
             status = "This lair has no resident vampire";
             return false;
         }
+        if (_vampireLairFood.GetValueOrDefault(origin) < ApeSettlerFoodCost)
+        {
+            status = "Needs 25 stored food from hunting";
+            return false;
+        }
         var spawn = RoadNeighbors(origin).FirstOrDefault(tile => _occupants[tile] < 0 &&
             CanLiveOn(CritterSpecies.Vampire, tile) && !_apeStructures.ContainsKey(tile) &&
             !_vampireLairs.Contains(tile) && !_teleporters.Contains(tile), -1);
@@ -44,18 +50,18 @@ public sealed partial class SimulationWorld
             status = "No free spawn tile beside this lair";
             return false;
         }
-        if (!_apeStructures.Any(pair => pair.Value is ApeStructureKind.Village &&
-            pair.Key != huntingVillage && IsRoadVillage(pair.Key)))
+        if (!_apeStructures.Any(pair => pair.Value is ApeStructureKind.Village))
         {
-            status = "Needs another regular village";
+            status = "Needs a village";
             return false;
         }
         if (!FindVampireColonySite(scout, spawn, huntingVillage, out var village, out var target, out var path))
         {
-            status = "No reachable colony site near another regular village";
+            status = "No reachable colony site near a village";
             return false;
         }
         var id = AddCritter(CritterSpecies.Vampire, GetPosition(spawn));
+        _vampireLairFood[origin] -= ApeSettlerFoodCost;
         _energy[_critterIndicesById[id.Value]] = ApeSettlerInitialEnergy;
         _vampireColonists[id.Value] = new(origin, huntingVillage, village, target);
         _apeSettlerPaths[id.Value] = (target, path!);
@@ -82,9 +88,9 @@ public sealed partial class SimulationWorld
     }
 
     private bool IsVampireColonySite(int index, int village, int tile) =>
-        tile >= 0 && tile < _terrain.Length && IsRoadVillage(village) &&
+        tile >= 0 && tile < _terrain.Length &&
+        _apeStructures.TryGetValue(village, out var structure) && structure is ApeStructureKind.Village &&
         WrappedManhattanDistance(GetPosition(tile), GetPosition(village)) is >= 2 and <= VampireColonyVillageRadius &&
-        (_occupants[tile] < 0 || _occupants[tile] == index) &&
         CanLiveOn(CritterSpecies.Vampire, tile) && _surfaceWater[tile] is SurfaceWaterKind.None &&
         !_apeStructures.ContainsKey(tile) && !_wolfDenCharges.ContainsKey(tile) && !_necropolisOwners.ContainsKey(tile) &&
         !_megaSpiderWebFood.ContainsKey(tile) && !_teleporters.Contains(tile) &&
@@ -94,8 +100,7 @@ public sealed partial class SimulationWorld
     {
         village = target = -1;
         path = null;
-        foreach (var home in _apeStructures.Where(pair => pair.Value is ApeStructureKind.Village &&
-                pair.Key != huntingVillage && IsRoadVillage(pair.Key))
+        foreach (var home in _apeStructures.Where(pair => pair.Value is ApeStructureKind.Village)
             .Select(pair => pair.Key).OrderBy(tile => WrappedManhattanDistance(GetPosition(start), GetPosition(tile))))
         {
             var center = GetPosition(home);
@@ -107,7 +112,7 @@ public sealed partial class SimulationWorld
                 if (!Contains(position))
                     continue;
                 var tile = GetIndex(position);
-                if (IsVampireColonySite(index, home, tile) && IsDifferentVampireHuntingArea(home, tile, huntingVillage))
+                if (IsVampireColonySite(index, home, tile))
                     sites.Add(tile);
             }
             foreach (var tile in sites.OrderBy(tile => WrappedManhattanDistance(GetPosition(start), GetPosition(tile))).ThenBy(tile => tile))
@@ -134,8 +139,7 @@ public sealed partial class SimulationWorld
         var id = _critterIds[index].Value;
         if (!_vampireColonists.TryGetValue(id, out var colony))
             return TryMoveHunter(index, ApePerceptionRadius, reserved);
-        if (!IsVampireColonySite(index, colony.Village, colony.Target) ||
-            !IsDifferentVampireHuntingArea(colony.Village, colony.Target, colony.HuntingVillage))
+        if (!IsVampireColonySite(index, colony.Village, colony.Target))
         {
             if (Tick < colony.NextSearchTick)
                 return null;

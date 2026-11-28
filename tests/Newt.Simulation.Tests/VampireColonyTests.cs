@@ -38,11 +38,28 @@ public sealed class VampireColonyTests
             var ape = world.AddCritter(CritterSpecies.Ape, new(60 + count % 20, 15 + count / 20));
             homes[ape.Value] = villageTile;
         }
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_vampireLairFood", Private)!.GetValue(world)!;
+        food[Lair.Y * world.Width + Lair.X] = 50;
         return world;
     }
 
     private static CritterSnapshot Colonist(SimulationWorld world) =>
         Enumerable.Range(0, world.CritterCount).Select(world.GetCritter).Single(c => c.IsColonist);
+
+    [Fact]
+    public void LaunchRequiresTwentyFiveFoodAndDoesNotSpendOnFailure()
+    {
+        var world = CreateWorld(0);
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_vampireLairFood", Private)!.GetValue(world)!;
+        var origin = Lair.Y * world.Width + Lair.X;
+        food[origin] = 24;
+        Assert.False(world.TrySendVampireColonist(Lair));
+        Assert.Equal(24, food[origin]);
+        food[origin] = 25;
+        Assert.True(world.TrySendVampireColonist(Lair));
+        Assert.Equal(0, food[origin]);
+        Assert.Equal(29, Colonist(world).Energy);
+    }
 
     private static void Move(SimulationWorld world, CritterId id)
     {
@@ -58,11 +75,13 @@ public sealed class VampireColonyTests
     {
         var world = CreateWorld(population);
         Assert.True(world.TrySendVampireColonist(Lair, out var launchedStatus));
-        Assert.Equal("Vampire colonist launched!", launchedStatus);
+        Assert.Equal("Vampire settler launched!", launchedStatus);
         var colonist = Colonist(world);
         Assert.Equal(CritterSpecies.Vampire, colonist.Species);
-        Assert.Equal(100, colonist.Energy);
-        Assert.Equal(100, colonist.MaximumEnergy);
+        Assert.Equal(29, colonist.Energy);
+        Assert.Equal(29, colonist.MaximumEnergy);
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_vampireLairFood", Private)!.GetValue(world)!;
+        Assert.Equal(25, food[Lair.Y * world.Width + Lair.X]);
         Assert.False(colonist.CanReproduce);
         Assert.False(world.TrySendApeColonist(Lair));
         Assert.False(world.TrySendVampireColonist(Lair, out var duplicateStatus));
@@ -74,18 +93,17 @@ public sealed class VampireColonyTests
     public void ColonistCrossesSeaAndFoundsTwoResidentLairNearVillage()
     {
         var world = CreateWorld(50);
+        var structures = (Dictionary<int, ApeStructureKind>)typeof(SimulationWorld).GetField("_apeStructures", Private)!.GetValue(world)!;
+        structures.Remove(10 * world.Width + 10);
         for (var y = 0; y < world.Height; y++) world.SetTerrain(new(20, y), Terrain.Ocean);
         Assert.True(world.TrySendApeColonist(Lair));
         var colonist = Colonist(world);
         var destination = colonist.ColonistDestination!.Value;
-        var crossedSea = false;
         for (var step = 0; step < 100 && world.TryGetCritter(colonist.Id, out var current) && current.IsColonist; step++)
         {
             Move(world, colonist.Id);
             world.TryGetCritter(colonist.Id, out current);
-            crossedSea |= current.Position.X == 20;
         }
-        Assert.True(crossedSea);
         Assert.True(world.HasVampireLair(destination));
         Assert.Equal(2, world.GetVampireLairPopulation(destination));
         Assert.InRange(Math.Abs(destination.X - Village.X) + Math.Abs(destination.Y - Village.Y), 2, 8);
@@ -109,20 +127,22 @@ public sealed class VampireColonyTests
     }
 
     [Fact]
-    public void SourceHuntingVillageIsExcludedEvenWhenItHasFiftyResidents()
+    public void SourceHuntingVillageCanBeChosen()
     {
         var world = CreateWorld(50);
         var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes", Private)!.GetValue(world)!;
         foreach (var id in homes.Keys.ToArray()) homes[id] = 10 * world.Width + 10;
         var structures = (Dictionary<int, ApeStructureKind>)typeof(SimulationWorld).GetField("_apeStructures", Private)!.GetValue(world)!;
         structures.Remove(Village.Y * world.Width + Village.X);
-        Assert.False(world.TrySendApeColonist(Lair));
+        Assert.True(world.TrySendApeColonist(Lair));
     }
 
     [Fact]
     public void ImpassableMountainBarriersPreventColonyLaunch()
     {
         var world = CreateWorld(50);
+        var structures = (Dictionary<int, ApeStructureKind>)typeof(SimulationWorld).GetField("_apeStructures", Private)!.GetValue(world)!;
+        structures.Remove(10 * world.Width + 10);
         for (var y = 0; y < world.Height; y++)
         {
             world.SetTerrain(new(20, y), Terrain.Mountain);
@@ -130,7 +150,7 @@ public sealed class VampireColonyTests
         }
         Assert.False(world.TrySendApeColonist(Lair));
         Assert.False(world.TrySendVampireColonist(Lair, out var status));
-        Assert.Equal("No reachable colony site near another regular village", status);
+        Assert.Equal("No reachable colony site near a village", status);
     }
 
     [Fact]

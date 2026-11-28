@@ -20,6 +20,7 @@ public sealed partial class SimulationWorld
 
     private void DepositShipwreck(int index, int tile)
     {
+        if (_discardedApeEquipment.Contains(_critterIds[index].Value)) return;
         if (_whaleFallNutrition[tile] > 0) return;
         if (_surfaceWater[tile] is SurfaceWaterKind.River) return;
         if (_surfaceWater[tile] is not SurfaceWaterKind.FreshwaterLake &&
@@ -29,7 +30,7 @@ public sealed partial class SimulationWorld
         var colonist = GetCritter(index).IsColonist;
         if (!(IsLivingApe(species) || species is CritterSpecies.ApeTraderSailor or CritterSpecies.Vampire) ||
             !(pirate || colonist || IsVeteranWarrior(index) || species is CritterSpecies.ApeSailor or
-                CritterSpecies.ApeTraderSailor or CritterSpecies.ApeWarrior or CritterSpecies.ApeChieftain or
+                CritterSpecies.ApeTraderSailor or CritterSpecies.ApeFarmer or CritterSpecies.ApeWarrior or CritterSpecies.ApeChieftain or
                 CritterSpecies.ApeBomber or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeRoyalGuard))
             return;
         var expires = Tick + ApeRuinDecayTicks;

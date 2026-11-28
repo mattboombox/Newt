@@ -114,6 +114,7 @@ public sealed partial class SimulationWorld
         var lichId = _critterIds[killer].Value;
         var victimId = _critterIds[victim].Value;
         RecordLichApeKill(killer, victim);
+        NotifyCritterDeath(victim);
         ChangeCritterSpecies(victim, CritterSpecies.UndeadApe, preserveEnergy: false);
         SetLichArmyOwner(victimId, lichId);
         _plagueImmunityRemainders[victimId] = GetOrCreatePlagueImmunityRemainder(lichId);

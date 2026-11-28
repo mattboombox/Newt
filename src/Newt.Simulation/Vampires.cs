@@ -16,7 +16,10 @@ public sealed partial class SimulationWorld
             _apeSettlerPaths.Remove(id);
         if (_vampireHomes.Remove(id, out var lair) &&
             !_vampireHomes.ContainsValue(lair) && _vampireLairs.Remove(lair))
+        {
+            _vampireLairFood.Remove(lair);
             AddApeRuin(lair);
+        }
     }
 
     private bool HasVampireBirthSlot(int index) =>
@@ -44,18 +47,40 @@ public sealed partial class SimulationWorld
             return;
         var hitDamage = GetCombatDamage(attacker);
         var damage = Math.Min(_energy[victim], hitDamage);
+        // Trader capacity includes carried provisions; their personal reserve
+        // is the ordinary ape reserve. Settlers use their species' normal cap.
+        var victimCapacity = CritterNutritions.Get(_species[victim] is
+            CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor
+                ? CritterSpecies.Ape : _species[victim]).MaximumEnergy;
+        var stolenEnergy = Math.Min(damage, Math.Max(0, _energy[victim] - victimCapacity));
         _energy[victim] -= damage;
+        // Resident hunters save a portion of their catch as colony provisions.
+        if (damage > 0 && _species[attacker] is CritterSpecies.Vampire &&
+            IsLivingApe(_species[victim]) &&
+            _vampireHomes.TryGetValue(_critterIds[attacker].Value, out var lair))
+            _vampireLairFood[lair] = Math.Min(ApeSettlerFoodCost,
+                _vampireLairFood.GetValueOrDefault(lair) + damage);
         if (damage > 0) TryDeclareNecropolisRetaliationWar(attacker, victim);
-        // Traders lose provisions when hit; the robber gains the energy actually taken.
-        // Combine this with vampire feeding so vampires do not collect twice.
-        if (_species[attacker] is not (CritterSpecies.ApeBomber or CritterSpecies.Custodian) &&
-            (_species[victim] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor ||
-            _species[attacker] is CritterSpecies.Vampire && IsLivingApe(_species[victim])))
-            _energy[attacker] = Math.Min(_vampireColonists.ContainsKey(_critterIds[attacker].Value)
-                    ? ApeSettlerInitialEnergy : CritterNutritions.Get(_species[attacker]).MaximumEnergy,
-                _energy[attacker] + damage);
+        // Vampire feeding already includes the stolen portion of the hit.
+        var gainedEnergy = _species[attacker] is CritterSpecies.Vampire && IsLivingApe(_species[victim])
+            ? damage : stolenEnergy;
+        if (gainedEnergy > 0)
+        {
+            var attackerCapacity = _vampireColonists.ContainsKey(_critterIds[attacker].Value)
+                ? ApeSettlerInitialEnergy : CritterNutritions.Get(_species[attacker]).MaximumEnergy;
+            var room = Math.Max(0, attackerCapacity - _energy[attacker]);
+            _energy[attacker] += Math.Min(room, gainedEnergy);
+        }
         if (_species[attacker] is CritterSpecies.ApeBomber)
+        {
             _energy[attacker] = Math.Max(0, _energy[attacker] - hitDamage);
+            if (_detonatedBombers.Add(_critterIds[attacker].Value))
+            {
+                var tile = _positions[attacker];
+                Impacts.CreateBomberImpact(this, tile);
+                BomberDetonated?.Invoke(tile);
+            }
+        }
     }
 
     private int GetMaximumHitDamage(int attacker, int victim) => GetCombatDamage(attacker);

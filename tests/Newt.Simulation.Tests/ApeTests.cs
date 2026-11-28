@@ -22,7 +22,10 @@ public sealed class ApeTests
         Assert.Equal(housing, world.GetApeVillagePopulationCapacity(village));
         foreach (var dog in Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
             .Where(critter => critter.Species is CritterSpecies.Dog))
+        {
             Assert.Equal(village, world.GetApeHomeVillage(dog.Id));
+            Assert.Equal(dog.MaximumEnergy, dog.Energy);
+        }
     }
 
     [Theory]

@@ -6,6 +6,15 @@ public static class Impacts
     private const float MinimumMagnitude = 0f;
     private const float MaximumMagnitude = 1f;
 
+    // Combat is still using critter indices here, so depress terrain without removing entities.
+    internal static void CreateBomberImpact(SimulationWorld world, GridPosition center)
+    {
+        world.SetElevation(center, world.GetElevation(center) - 0.04f);
+        world.SetSurfaceCover(center, SurfaceCover.Stone, world.Tick + 18 * SimulationWorld.TicksPerSecond);
+        TerrainClassifier.RebuildLandforms(world);
+        Hydrology.RebuildFreshwater(world);
+    }
+
     /// <summary>A single-tile rifle strike without fragments, lava, or a shockwave.</summary>
     public static MeteorImpactResult CreateRifleImpact(SimulationWorld world, GridPosition center)
     {

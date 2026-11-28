@@ -276,7 +276,7 @@ public sealed class BarbarianColonistTests
         Assert.True(world.TryGetCritter(colonist.Id, out var founder));
         Assert.Equal(!settles, founder.IsColonist);
         if (settles)
-            Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy, founder.Energy);
+            Assert.Equal(Math.Min(energy, CritterNutritions.Get(CritterSpecies.Ape).MaximumEnergy), founder.Energy);
     }
 
     [Theory]
@@ -436,6 +436,47 @@ public sealed class BarbarianColonistTests
 
     private static CritterSnapshot[] Residents(SimulationWorld world) =>
         Enumerable.Range(0, world.CritterCount).Select(world.GetCritter).ToArray();
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnreachableAutomaticDestinationIsReplacedButToolDestinationIsPreserved(bool fixedDestination)
+    {
+        var world = CreateWorld();
+        world.StoreApeVillageFood(Camp, 50);
+        Assert.True(world.TrySendApeColonist(Camp));
+        var colonist = Assert.Single(Residents(world), critter => critter.IsColonist);
+        foreach (var resident in Residents(world).Where(critter => critter.Id != colonist.Id))
+            world.RemoveCritterAt(resident.Position);
+        var destination = new GridPosition(60, 10);
+        // A valid site enclosed by mountains: shoving crowds cannot make it reachable.
+        for (var x = 57; x <= 63; x++)
+        for (var y = 7; y <= 13; y++)
+            if (x is 57 or 63 || y is 7 or 13) world.SetTerrain(new(x, y), Terrain.Mountain);
+        var routes = (Dictionary<int, (int OriginVillageTile, int TargetVillageTile)>)typeof(SimulationWorld)
+            .GetField("_apeSettlerTargets", PrivateInstance)!.GetValue(world)!;
+        routes[colonist.Id.Value] = (Camp.Y * world.Width + Camp.X, destination.Y * world.Width + destination.X);
+        var fixedTargets = (HashSet<int>)typeof(SimulationWorld).GetField("_apeFixedSettlerDestinations", PrivateInstance)!
+            .GetValue(world)!;
+        Assert.DoesNotContain(colonist.Id.Value, fixedTargets); // Clicking a camp chooses an automatic site.
+        if (fixedDestination) fixedTargets.Add(colonist.Id.Value);
+        var move = typeof(SimulationWorld).GetMethod("MoveApeSettlerToward", PrivateInstance)!;
+        for (var turn = 0; turn < 20 && routes[colonist.Id.Value].TargetVillageTile == destination.Y * world.Width + destination.X; turn++)
+        {
+            typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, world.Tick + 1);
+            move.Invoke(world, [Index(world, colonist.Id), routes[colonist.Id.Value].TargetVillageTile]);
+        }
+        var unchanged = routes[colonist.Id.Value].TargetVillageTile == destination.Y * world.Width + destination.X;
+        Assert.Equal(fixedDestination, unchanged);
+        if (fixedDestination) return;
+        for (var turn = 0; turn < 60; turn++)
+        {
+            typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, world.Tick + 1);
+            move.Invoke(world, [Index(world, colonist.Id), routes[colonist.Id.Value].TargetVillageTile]);
+        }
+        Assert.True(world.TryGetCritter(colonist.Id, out var departed));
+        Assert.True(Math.Abs(departed.Position.X - Camp.X) + Math.Abs(departed.Position.Y - Camp.Y) > 12);
+    }
 
     private static int Index(SimulationWorld world, CritterId id) =>
         Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == id);

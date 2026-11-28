@@ -533,8 +533,11 @@ Clicking a valid non-Village
 tile instead dispatches from the nearest Village to found at that exact destination.
 Occupied destination tiles remain valid for both automatic colonies and the tool;
 the colonist can found from beside the tile without removing its occupant.
-Colonists use trader displacement rules, including swapping past eligible blockers
-when no sidestep is free, on both land and water routes. Tool-launched colonists keep
+Colonists choose random safe land without requiring a nearby food district. They
+compute a complete terrain route immediately, without sharing the workers' pathfinding
+allowance, and keep it through temporary traffic rather than
+sidestepping back and forth. Ape and vampire settlers can shove or swap past even
+military blockers, with Sandworms retaining their immunity. Tool-launched colonists keep
 their assigned destination: low energy does not trigger early settlement, and an
 invalid or blocked destination is retried instead of replaced. Automatic colonists
 retain emergency settlement and site replacement behavior.
@@ -548,6 +551,14 @@ colonist while insufficient remainders stay in storage.
 Failed destination or spawn searches leave both food and parent energy unchanged.
 The separate timed camp event uses the same 25-food requirement and cost.
 Inspection shows the destination X and Y coordinates while the Ape remains a colonist.
+On founding, the settler retains up to 12 energy and deposits any excess as village
+food. This founding deposit may overflow capacity; later deliveries cannot add
+more food until stores fall below capacity.
+Vampire settlers can choose any village, including barbarian villages and their
+origin lair's hunting village. Resident vampires save up to 25 food from damage
+dealt while hunting apes; a launch spends all 25 and supplies the same 29 energy
+as an ape settler. Natural expansion still requires a full lair and a 1% roll
+each simulation minute, with at most one traveling settler per lair.
 Climate coastline rebuilding validates Harbors only after coastline classification finishes,
 so the temporary landform stage cannot demolish them.
 

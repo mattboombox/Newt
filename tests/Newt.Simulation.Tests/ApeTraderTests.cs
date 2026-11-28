@@ -108,7 +108,10 @@ public sealed class ApeTraderTests
     [InlineData(CritterSpecies.ApeTrader, CritterSpecies.Vampire, 1, 12)]
     [InlineData(CritterSpecies.ApeTrader, CritterSpecies.Wolf, 10, 1)]
     [InlineData(CritterSpecies.ApeTrader, CritterSpecies.Wolf, 100, 12)]
-    public void DamagingTraderStealsActualDamageAsEnergy(
+    [InlineData(CritterSpecies.ApeTrader, CritterSpecies.Wolf, 1, 80)]
+    [InlineData(CritterSpecies.ApeTrader, CritterSpecies.Wolf, 1, 14)]
+    [InlineData(CritterSpecies.ApeTraderSailor, CritterSpecies.Wolf, 1, 13)]
+    public void DamagingTraderStealsOnlyExcessEnergy(
         CritterSpecies traderSpecies, CritterSpecies robberSpecies, int robberEnergy, int traderEnergy)
     {
         var world = new SimulationWorld(5, 5, Terrain.Plains, seed: 17);
@@ -132,7 +135,8 @@ public sealed class ApeTraderTests
 
         var damage = traderEnergy - energies[1];
         Assert.True(damage > 0);
-        Assert.Equal(Math.Min(maximum, before + damage), energies[0]);
+        var gained = Math.Min(damage, Math.Max(0, traderEnergy - 12));
+        Assert.Equal(Math.Min(maximum, before + gained), energies[0]);
     }
 
     private static readonly GridPosition First = new(10, 10);

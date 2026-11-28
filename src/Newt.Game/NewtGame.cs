@@ -296,7 +296,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         LoadCritterSprite(CritterSpecies.Crab, "crab.png");
         LoadCritterSprite(CritterSpecies.ToothedWhale, "toothed-whale.png");
         LoadCritterSprite(CritterSpecies.BaleenWhale, "baleen-whale.png");
-        var whaleFallPath = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Critters", "whale-fall.png");
+        var whaleFallPath = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Buildings", "whale-fall.png");
         if (File.Exists(whaleFallPath))
         {
             using var whaleFallStream = File.OpenRead(whaleFallPath);
@@ -306,6 +306,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         LoadZoomSounds();
         LoadRifleSound();
         LoadShipwreckSprites();
+        LoadItemSprites();
     }
 
     protected override void OnDeactivated(object sender, EventArgs args)
@@ -428,6 +429,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
 
         UpdateWarCharts();
+        if (!_paused) UpdateItemDrops((float)gameTime.ElapsedGameTime.TotalSeconds);
         UpdateInspectedCritterFollow();
 
         _previousKeyboard = keyboard;
@@ -524,6 +526,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: true);
         DrawRifleShots2D();
+        DrawItemDrops2D();
 
         DrawInterface();
         _spriteBatch.End();
@@ -909,8 +912,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             sprite = _barbarianDogSprite;
             flashSprite = _barbarianDogFlashSprite;
         }
-        else if (critter.Species is CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeSailor &&
-            !(critter.Species is CritterSpecies.ApeFarmer && inWater && _apeSailorFarmerSprite is not null) &&
+        else if (critter.Species is CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeSailor or
+            CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or
+            CritterSpecies.ApeQueen or CritterSpecies.ApeScholar or CritterSpecies.ApeBishop or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBomber &&
             critter.Plague is PlagueKind.Plague or PlagueKind.Zombie or PlagueKind.Vampire &&
             _sickApeSprite is not null)
         {
@@ -2680,6 +2684,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _megaCylinderRenderDistanceLevel3D = 0;
         _megaCylinderFirstPersonDistanceLevel3D = 1;
         _world = WorldGenerator.Generate(new WorldGenerationOptions(_preset, _seed, MapType: _mapType, Shape: _mapShape));
+        _itemDrops.Clear();
+        _world.CritterEquipmentDropped += DropCritterItems;
+        _world.BomberDetonated += ShowBomberDetonation;
         _planetoidFoldAge = PlanetoidFoldSeconds;
         _world.NaturalMeteorLauncher = LaunchMeteor;
         _world.ImpactFragmentLauncher = LaunchMeteorFragment;

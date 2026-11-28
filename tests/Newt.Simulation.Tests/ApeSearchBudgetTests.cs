@@ -8,6 +8,78 @@ public sealed class ApeSearchBudgetTests
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Fact]
+    public void NormalMovementSchedulerStartsSettlerAfterRouteCompletes()
+    {
+        var world = new SimulationWorld(2400, 5, Terrain.Plains, seed: 17);
+        var origin = new GridPosition(100, 2);
+        var id = world.AddCritter(CritterSpecies.Ape, origin);
+        var energies = (int[])typeof(SimulationWorld).GetField("_energy", Private)!.GetValue(world)!;
+        energies[0] = 29; // The provisions supplied when a real settler launches.
+        var targets = (Dictionary<int, (int OriginVillageTile, int TargetVillageTile)>)typeof(SimulationWorld)
+            .GetField("_apeSettlerTargets", Private)!.GetValue(world)!;
+        targets[id.Value] = (2 * world.Width + 100, 2 * world.Width + 1300);
+        var movement = typeof(SimulationWorld).GetMethod("AdvanceCritterMovements", Private)!;
+        for (var tick = 0; tick <= 3 * SimulationWorld.TicksPerSecond && world.GetCritter(0).Position == origin; tick++)
+        {
+            AdvanceTick(world);
+            movement.Invoke(world, null);
+        }
+        Assert.NotEqual(origin, world.GetCritter(0).Position);
+        var searches = (System.Collections.IDictionary)typeof(SimulationWorld)
+            .GetField("_apeWorkerSearches", Private)!.GetValue(world)!;
+        Assert.Null(searches[id.Value]);
+    }
+
+    [Fact]
+    public void MovingSettlerCanBacktrackAndFinishMountainDetourWithTinySearchBudget()
+    {
+        var world = new SimulationWorld(60, 12, Terrain.Plains, seed: 17);
+        world.AddCritter(CritterSpecies.Ape, new(10, 2));
+        for (var y = 0; y < 10; y++) world.SetTerrain(new(15, y), Terrain.Mountain);
+        var move = typeof(SimulationWorld).GetMethod("MoveApeSettlerToward", Private)!;
+        for (var turn = 0; turn < 1000; turn++)
+        {
+            var before = world.GetCritter(0).Position;
+            if (Math.Max(Math.Abs(before.X - 20), Math.Abs(before.Y - 2)) <= 1) break;
+            AdvanceTick(world);
+            typeof(SimulationWorld).GetField("_apePathBudgetTick", Private)!.SetValue(world, world.Tick);
+            typeof(SimulationWorld).GetField("_apePathBudgetUsed", Private)!.SetValue(world, 4095);
+            move.Invoke(world, [0, 2 * world.Width + 20]);
+            var after = world.GetCritter(0).Position;
+            Assert.InRange(Math.Abs(after.X - before.X), 0, 1);
+            Assert.InRange(Math.Abs(after.Y - before.Y), 0, 1);
+            Assert.NotEqual(Terrain.Mountain, world.GetTerrain(after));
+        }
+        var arrived = world.GetCritter(0).Position;
+        Assert.True(Math.Max(Math.Abs(arrived.X - 20), Math.Abs(arrived.Y - 2)) <= 1);
+    }
+
+    [Fact]
+    public void SettlerMovesDespiteExhaustedWorkerBudget()
+    {
+        var world = new SimulationWorld(2400, 5, Terrain.Plains, seed: 17);
+        world.AddCritter(CritterSpecies.Ape, new(100, 2));
+        typeof(SimulationWorld).GetField("_apePathBudgetTick", Private)!.SetValue(world, world.Tick);
+        typeof(SimulationWorld).GetField("_apePathBudgetUsed", Private)!.SetValue(world, 4096);
+        typeof(SimulationWorld).GetMethod("MoveApeSettlerToward", Private)!.Invoke(world, [0, 2 * world.Width + 1300]);
+        Assert.NotEqual(new GridPosition(100, 2), world.GetCritter(0).Position);
+        Assert.Equal(4096, typeof(SimulationWorld).GetField("_apePathBudgetUsed", Private)!.GetValue(world));
+    }
+
+    [Fact]
+    public void InactiveWorkplacesDoNotConsumeRouteSearchAllowance()
+    {
+        var world = new SimulationWorld(200, 5, Terrain.Plains, seed: 17);
+        world.AddCritter(CritterSpecies.Ape, new(10, 2));
+        var workplaces = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeWorkplaces", Private)!.GetValue(world)!;
+        for (var id = 1000; id < 6000; id++) workplaces[id] = 0;
+        var search = typeof(SimulationWorld).GetMethod("FindBudgetedApeWorkerPath", Private)!;
+        object?[] args = [0, 2 * world.Width + 10, 2 * world.Width + 90, null, false, true, true];
+        Assert.NotNull(search.Invoke(world, args));
+        Assert.False((bool)args[4]!);
+    }
+
+    [Fact]
     public void ImpossibleSettlementSearchSharesBudgetAcrossAllSettlers()
     {
         var world = new SimulationWorld(288, 192, Terrain.Mountain, seed: 17);
@@ -21,35 +93,23 @@ public sealed class ApeSearchBudgetTests
     }
 
     [Fact]
-    public void LongSettlerRouteResumesUntilCompleteWithinTurnBudget()
+    public void LongSettlerRouteCompletesInOneCall()
     {
         var world = new SimulationWorld(2400, 5, Terrain.Plains, seed: 17);
         world.AddCritter(CritterSpecies.Ape, new(100, 2));
-        var search = typeof(SimulationWorld).GetMethod("FindBudgetedApeWorkerPath", Private)!;
-        var expanded = typeof(SimulationWorld).GetProperty("ApePathExpandedTiles", Private)!;
-        Queue<int>? route = null;
-        var turns = 0;
-        for (; turns < 100 && route is null; turns++)
-        {
-            var before = (long)expanded.GetValue(world)!;
-            object?[] args = [0, 2 * world.Width + 100, 2 * world.Width + 1300, null, false, true, false];
-            route = (Queue<int>?)search.Invoke(world, args);
-            Assert.InRange((long)expanded.GetValue(world)! - before, 0, 1024);
-            if (route is null) Assert.True((bool)args[4]!);
-            // Unrelated construction must not restart a settler's long search.
-            typeof(SimulationWorld).GetMethod("InvalidateTransportNetwork", Private)!.Invoke(world, null);
-            AdvanceTick(world);
-        }
+        object?[] args = [0, 2 * world.Width + 100, 2 * world.Width + 1300, null, false, true, false];
+        var route = (Queue<int>?)typeof(SimulationWorld).GetMethod("FindBudgetedApeWorkerPath", Private)!.Invoke(world, args);
         Assert.NotNull(route);
-        Assert.True(turns > 1);
+        Assert.False((bool)args[4]!);
         Assert.Equal(2 * world.Width + 1300, route.Last());
+        Assert.True((long)typeof(SimulationWorld).GetProperty("ApePathExpandedTiles", Private)!.GetValue(world)! > 1024);
     }
 
     private static void AdvanceTick(SimulationWorld world) =>
         typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, world.Tick + 1);
 
     [Fact]
-    public void MultipleLongRoutesShareOneTickBudget()
+    public void OrdinaryWorkerRoutesShareOneTickBudget()
     {
         var world = new SimulationWorld(2400, 20, Terrain.Plains, seed: 17);
         var search = typeof(SimulationWorld).GetMethod("FindBudgetedApeWorkerPath", Private)!;
@@ -57,7 +117,7 @@ public sealed class ApeSearchBudgetTests
         {
             world.AddCritter(CritterSpecies.Ape, new(100, index + 2));
             object?[] args = [index, (index + 2) * world.Width + 100,
-                (index + 2) * world.Width + 1300, null, false, true, false];
+                (index + 2) * world.Width + 1300, null, false, false, false];
             Assert.Null(search.Invoke(world, args));
             Assert.True((bool)args[4]!);
         }
@@ -98,27 +158,36 @@ public sealed class ApeSearchBudgetTests
             move.Invoke(world, [index, (index + 2) * world.Width + 1300]);
             Assert.True((long)expanded.GetValue(world)! > before, $"Settler {index} was starved of search work.");
         }
-        Assert.InRange((long)expanded.GetValue(world)!, 1, 4096);
+        Assert.True((long)expanded.GetValue(world)! > 4096);
     }
 
     [Fact]
-    public void ChangingDestinationOccupancyDoesNotRestartSettlerSearch()
+    public void AdjacentCrowdDoesNotMakeSettlerTerrainRouteUnreachable()
+    {
+        var world = new SimulationWorld(40, 10, Terrain.Plains, seed: 17);
+        world.AddCritter(CritterSpecies.Ape, new(2, 5));
+        foreach (var tile in new[] { new GridPosition(1, 5), new(3, 5), new(2, 4), new(2, 6) })
+            world.AddCritter(CritterSpecies.ApeTrader, tile);
+        var search = typeof(SimulationWorld).GetMethod("FindBudgetedApeWorkerPath", Private)!;
+        object?[] args = [0, 5 * world.Width + 2, 5 * world.Width + 20, null, false, true, false];
+        var route = (Queue<int>?)search.Invoke(world, args);
+        Assert.NotNull(route);
+        Assert.Equal(5 * world.Width + 20, route.Last());
+    }
+
+    [Fact]
+    public void ChangingDestinationOccupancyKeepsCompletedSettlerRoute()
     {
         var world = new SimulationWorld(2400, 5, Terrain.Plains, seed: 17);
-        world.AddCritter(CritterSpecies.Ape, new(100, 2));
+        var id = world.AddCritter(CritterSpecies.Ape, new(100, 2));
         var move = typeof(SimulationWorld).GetMethod("MoveApeSettlerToward", Private)!;
-        var searches = (System.Collections.IDictionary)typeof(SimulationWorld)
-            .GetField("_apeWorkerSearches", Private)!.GetValue(world)!;
         var target = 2 * world.Width + 1300;
         move.Invoke(world, [0, target]);
-        var pending = searches[world.GetCritter(0).Id.Value];
-        Assert.NotNull(pending);
+        var routes = (Dictionary<int, (int, Queue<int>)>)typeof(SimulationWorld).GetField("_apeSettlerPaths", Private)!.GetValue(world)!;
+        var route = routes[id.Value].Item2;
         world.AddCritter(CritterSpecies.Monkey, new(1300, 2));
         AdvanceTick(world);
-        // Exhaust the shared budget so the pending search remains observable.
-        typeof(SimulationWorld).GetField("_apePathBudgetTick", Private)!.SetValue(world, world.Tick);
-        typeof(SimulationWorld).GetField("_apePathBudgetUsed", Private)!.SetValue(world, 4096);
         move.Invoke(world, [0, target]);
-        Assert.Same(pending, searches[world.GetCritter(0).Id.Value]);
+        Assert.Same(route, routes[id.Value].Item2);
     }
 }

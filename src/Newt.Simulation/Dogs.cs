@@ -57,7 +57,9 @@ public sealed partial class SimulationWorld
             (hasVillage ? FindVillageDogBirthPosition(village, reservedBirthTiles) : null);
         if (position is not { } spawn || !TryAddCritter(CritterSpecies.Dog, spawn))
             return;
-        if (hasVillage) SetApeVillageHome(_critterIds[_occupants[GetIndex(spawn)]].Value, village);
+        var dogIndex = _occupants[GetIndex(spawn)];
+        _energy[dogIndex] = CritterNutritions.Get(CritterSpecies.Dog).MaximumEnergy;
+        if (hasVillage) SetApeVillageHome(_critterIds[dogIndex].Value, village);
     }
 
     private GridPosition? FindVillageDogBirthPosition(int village, IReadOnlySet<GridPosition> reservedBirthTiles) =>

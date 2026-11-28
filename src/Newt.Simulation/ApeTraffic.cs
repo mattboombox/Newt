@@ -6,9 +6,13 @@ public sealed partial class SimulationWorld
         IsApeMilitary(_species[first]) && IsApeMilitary(_species[second]) &&
         !AreWarEnemies(first, second) && !AreRivalApeFactions(first, second);
 
+    private bool IsTravelingSettler(int index) =>
+        _apeSettlerTargets.ContainsKey(_critterIds[index].Value) ||
+        _vampireColonists.ContainsKey(_critterIds[index].Value);
+
     private bool CanMoverDisplace(int mover, int blocker) =>
-        CanDisplace(_apeSettlerTargets.ContainsKey(_critterIds[mover].Value)
-            ? CritterSpecies.ApeTrader : _species[mover], _species[blocker]) || AreFriendlyMilitary(mover, blocker);
+        (IsTravelingSettler(mover) && _species[blocker] is not CritterSpecies.Sandworm) ||
+        CanDisplace(_species[mover], _species[blocker]) || AreFriendlyMilitary(mover, blocker);
 
     private bool CanBeShovedOnto(int blocker, int tile) =>
         CanOccupyMegaWall(_species[blocker], tile) &&
@@ -68,12 +72,12 @@ public sealed partial class SimulationWorld
     {
         var blocker = _occupants[destination];
         var origin = fromTile ?? GetIndex(_positions[mover]);
-        if ((!_apeSettlerTargets.ContainsKey(_critterIds[mover].Value) &&
+        if ((!IsTravelingSettler(mover) &&
                 _species[mover] is not (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or
                     CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor)) ||
             blocker < 0 || blocker == mover ||
             (fromTile is null && !ArePathNeighbors(origin, destination)) ||
-            _species[blocker] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor ||
+            (!IsTravelingSettler(mover) && _species[blocker] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) ||
             !CanMoverDisplace(mover, blocker) ||
             IsCaughtInMegaSpiderWeb(mover) || IsCaughtInMegaSpiderWeb(blocker) ||
             reserved?.Contains(_positions[mover]) is true || reserved?.Contains(_positions[blocker]) is true ||

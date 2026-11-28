@@ -964,8 +964,10 @@ public sealed partial class NewtGame
         DrawRifleShots3D(view, projection, depthMaskOnly: true);
         DrawPlayerGhost3D(view, projection);
         DrawBlendedCutouts(translucentCritters);
+        DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: true);
         DrawWaterSurfaces3D();
         DrawBlendedCutouts(surfaceArt);
+        DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: false);
 
         DrawShockwaveLighting3D(view, projection);
 

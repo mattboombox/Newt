@@ -72,7 +72,7 @@ camera controls. The current rate and pause state appear beside the world tick.
 
 The game starts at 1x. Press `G` to toggle auto speed. While enabled, auto speed
 selects 32x below the population limits and caps speed at 1x once the world has
-at least 20,000 critters or 250 non-barbarian apes.
+at least 10,000 critters or 250 non-barbarian apes.
 
 Temperature and Moisture are global climate tools. Left click adds 0.05 and right
 click subtracts 0.05 from the corresponding world-wide climate offset. Each

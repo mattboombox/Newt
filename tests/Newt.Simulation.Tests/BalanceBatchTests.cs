@@ -55,6 +55,9 @@ public sealed class BalanceBatchTests
             else
                 world.CommitEncounter(new(4, 1), position);
             Assert.True(world.TryGetCritter(ape, out _));
+            foreach (var dog in Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+                .Where(critter => critter.Species is CritterSpecies.Dog))
+                Assert.Equal(dog.MaximumEnergy, dog.Energy);
             dogs += world.GetCritterCount(CritterSpecies.Dog);
         }
         Assert.InRange(dogs, 1, 60);
