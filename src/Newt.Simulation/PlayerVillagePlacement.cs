@@ -79,18 +79,5 @@ public sealed partial class SimulationWorld
     }
 
     private bool ArePlayerBuildingsAdjacent(int existing, int candidate, ApeStructureKind kind)
-    {
-        var first = GetPosition(existing);
-        var second = GetPosition(candidate);
-        if (Body == WorldBody.Planetoid)
-            return CardinalDirections.Any(direction => OffsetTile(first, direction) == second) ||
-                ((kind is ApeStructureKind.NavalDistrict || _apeStructures[existing] is ApeStructureKind.NavalDistrict) &&
-                    ArePathNeighbors(existing, candidate));
-        var dx = Math.Abs(first.X - second.X);
-        dx = Math.Min(dx, Width - dx);
-        var dy = Math.Abs(first.Y - second.Y);
-        return dx + dy == 1 || (dx == 1 && dy == 1 &&
-            (kind is ApeStructureKind.NavalDistrict ||
-                _apeStructures[existing] is ApeStructureKind.NavalDistrict));
-    }
+        => ArePathNeighbors(existing, candidate);
 }

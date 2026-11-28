@@ -131,6 +131,8 @@ public sealed partial class SimulationWorld
 
     private GridPosition? TryMoveLichWarMember(int index, ApeWar war, IReadOnlySet<GridPosition>? reserved)
     {
+        if (TryFollowMonarchDuringWar(index, reserved, out var escortPrey))
+            return escortPrey;
         var current = GetIndex(_positions[index]);
         var neighbors = RoadNeighbors(current).ToArray();
         foreach (var tile in neighbors)

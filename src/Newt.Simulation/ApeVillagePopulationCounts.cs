@@ -50,9 +50,17 @@ public sealed partial class SimulationWorld
 
     private void SetApeVillageHome(int id, int home)
     {
+        var previousHome = _apeVillageHomes.GetValueOrDefault(id, -1);
         if (_apePopulationHomeCount != _apeVillageHomes.Count) _apePopulationCountsTick = -1;
         _apeVillageHomes[id] = home;
         RefreshApePopulationMember(id);
+        if (previousHome >= 0 && previousHome != home &&
+            (_apeVillageCultureChoicesCompleted.Contains(previousHome) || _apeVillageCultureChoices.ContainsKey(previousHome)) &&
+            GetApeVillageResidentCountByTile(previousHome) < ApeCulturePopulationThreshold)
+        {
+            _apeVillageCultureChoices.Remove(previousHome);
+            _apeVillageCultureChoicesCompleted.Remove(previousHome);
+        }
     }
 
     private bool RemoveApeVillageHome(int id, out int home)
@@ -60,6 +68,12 @@ public sealed partial class SimulationWorld
         if (_apePopulationHomeCount != _apeVillageHomes.Count) _apePopulationCountsTick = -1;
         if (!_apeVillageHomes.Remove(id, out home)) return false;
         RefreshApePopulationMember(id);
+        if ((_apeVillageCultureChoicesCompleted.Contains(home) || _apeVillageCultureChoices.ContainsKey(home)) &&
+            GetApeVillageResidentCountByTile(home) < ApeCulturePopulationThreshold)
+        {
+            _apeVillageCultureChoices.Remove(home);
+            _apeVillageCultureChoicesCompleted.Remove(home);
+        }
         return true;
     }
 

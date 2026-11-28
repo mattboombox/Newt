@@ -104,4 +104,17 @@ public sealed partial class SimulationWorld
             TryMoveTowardApeStructure(index, GetIndex(_positions[chief]), reservedPrey);
         return true;
     }
+
+    private bool TryFollowMonarchDuringWar(int index, IReadOnlySet<GridPosition>? reserved,
+        out GridPosition? prey)
+    {
+        prey = null;
+        if (_species[index] is not CritterSpecies.ApeRoyalGuard ||
+            !_apeVillageHomes.TryGetValue(_critterIds[index].Value, out var village) ||
+            !TryGetVillageChieftain(village, out var monarch) ||
+            _species[monarch] is not (CritterSpecies.ApeKing or CritterSpecies.ApeQueen) ||
+            AreWarEnemies(index, monarch) || AreLichWarEnemies(index, monarch))
+            return false;
+        return TryFollowVillageChieftain(index, reserved, out prey);
+    }
 }

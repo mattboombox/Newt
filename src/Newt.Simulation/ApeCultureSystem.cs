@@ -2,9 +2,10 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
-    internal const int ApeCulturePopulationThreshold = 200;
-    internal const int ApeCultureCheckIntervalTicks = 60 * TicksPerSecond;
+    internal const int ApeCulturePopulationThreshold = 250;
     private readonly Dictionary<int, ApeCulture> _apeVillageCultures = [];
+    private readonly Dictionary<int, ApeCulture?> _apeVillageCultureChoices = [];
+    private readonly HashSet<int> _apeVillageCultureChoicesCompleted = [];
 
     private void RecruitApeCultureBombers(ApeWar war, int village)
     {
@@ -69,17 +70,44 @@ public sealed partial class SimulationWorld
         BuildApeStructureAt(village, site, definition.Building);
         RecruitApeCultureLeader(village);
         RecruitApeCultureUnits(village);
+        _apeVillageCultureChoicesCompleted.Add(village);
         _apeVillageMergeCheckNeeded = true;
         return true;
     }
 
     internal bool TryDevelopApeCulture(int village)
     {
-        if (!LifeEnabled || !NaturalEventsEnabled || Tick == 0 || Tick % ApeCultureCheckIntervalTicks != 0 ||
-            !IsRoadVillage(village) || _apeWars.ContainsKey(village) || _apeVillageCultures.ContainsKey(village) ||
-            GetApeVillageResidentCountByTile(village) < ApeCulturePopulationThreshold || NextInt(100) >= 1)
+        if (GetApeVillageResidentCountByTile(village) < ApeCulturePopulationThreshold)
+        {
+            _apeVillageCultureChoices.Remove(village);
+            _apeVillageCultureChoicesCompleted.Remove(village);
             return false;
-        return TryAssignApeCulture(GetPosition(village), ApeCultures.All[NextInt(ApeCultures.All.Count)].Culture);
+        }
+        if (!LifeEnabled ||
+            !IsRoadVillage(village) || _apeWars.ContainsKey(village) ||
+            _apeVillageCultureChoicesCompleted.Contains(village))
+            return false;
+        if (!_apeVillageCultureChoices.TryGetValue(village, out var choice))
+        {
+            var roll = NextInt(ApeCultures.All.Count + 1);
+            choice = roll == ApeCultures.All.Count ? null : ApeCultures.All[roll].Culture;
+            _apeVillageCultureChoices[village] = choice;
+        }
+        if (choice is null)
+        {
+            RemoveApeCulture(village);
+            _apeVillageCultureChoicesCompleted.Add(village);
+            return false;
+        }
+        // Keep the same choice if construction must wait for an available site.
+        if (!_apeVillageCultures.TryGetValue(village, out var currentCulture) || currentCulture != choice.Value)
+        {
+            RemoveApeCulture(village);
+            if (!TryAssignApeCulture(GetPosition(village), choice.Value)) return false;
+        }
+        _apeVillageCultureChoicesCompleted.Add(village);
+        if (NextInt(100) < 50) TryStartApeCivilWar(GetPosition(village));
+        return true;
     }
 
     private IEnumerable<int> FindCultureRecruitmentTiles(int building)

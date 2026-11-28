@@ -580,6 +580,8 @@ public sealed partial class SimulationWorld
     {
         if (!TryGetApeWar(index, out var war))
             return null;
+        if (TryFollowMonarchDuringWar(index, reserved, out var escortPrey))
+            return escortPrey;
         if (war.LichId is not null)
             return TryMoveLichWarMember(index, war, reserved);
         var current = GetIndex(_positions[index]);

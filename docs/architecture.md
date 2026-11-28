@@ -454,7 +454,8 @@ At five residents they build a Grassland or Arid Farm, Swamp or Jungle Rice Padd
 Forest Orchard, or Shallows or Freshwater Lake
 Aquaculture when possible, otherwise a Harbor
 on a saltwater Shallows tile. Harbor sites may connect diagonally to
-the village or its districts. Other districts retain cardinal construction links.
+the village or its districts. All districts can connect diagonally, in automatic
+construction and player placement. Village merging also recognizes diagonal contact.
 Grassland Farms, Rice Paddies, and Orchards produce four food per minute (one every fifteen seconds);
 Arid Farms produce two per minute (one every thirty seconds). Aquaculture scales with
 its tile's natural nutrition capacity: capacities three, four, five, and six produce
@@ -584,7 +585,13 @@ A village saves wood for an eligible Military District before routine food/housi
 expansion. Destroyed Markets and Libraries queue a replacement after one simulation
 minute. Destroying a Temple or Castle strips the village of its culture and demotes
 its cultural roles. Cultural buildings do not automatically rebuild; the village
-must acquire a culture anew through the normal culture event or player tools.
+can regain a culture through player tools. At 250 residents a village draws
+from Luddite, Monarchy, and no culture with equal chances, independently of natural
+events. Adopting a culture has a 50% chance to start a civil war with that culture
+on the defending side. Defending defeat strips the culture; neither that defeat
+nor a no-culture draw causes another automatic culture draw while population stays
+at or above 250. Falling below 250 resets the milestone; returning to 250 makes
+a fresh draw that may keep or replace the current culture, or choose no culture.
 Replacement libraries do not require the village to reach 200
 residents again. Markets and libraries use normal resource and site rules, retry
 when blocked, and reserve their budget before routine expansion once due. Recovery

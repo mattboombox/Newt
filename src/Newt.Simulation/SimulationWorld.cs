@@ -1224,6 +1224,8 @@ public sealed partial class SimulationWorld
             .Concat(_traderJourneys.Where(pair => _apeAuxiliaryVillages.GetValueOrDefault(pair.Value.Market, -1) == tileIndex)
                 .Select(pair => pair.Key)).Distinct().ToArray();
         _apeVillageFood.Remove(tileIndex);
+        _apeVillageCultureChoices.Remove(tileIndex);
+        _apeVillageCultureChoicesCompleted.Remove(tileIndex);
         _apeVillageManagementTicks.Remove(tileIndex);
         RemoveRoadsForVillage(tileIndex);
         _apeFoodExpansionTicks.Remove(tileIndex);
@@ -2279,9 +2281,7 @@ public sealed partial class SimulationWorld
             ApeStructureKind.NavalDistrict,
         })
         {
-            var directions = desiredKind is ApeStructureKind.NavalDistrict
-                ? MovementDirections : CardinalDirections;
-            foreach (var direction in directions)
+            foreach (var direction in MovementDirections)
             {
                 var y = OffsetTile(village, direction).Y;
                 if (y < 0 || y >= Height)
@@ -3132,6 +3132,11 @@ public sealed partial class SimulationWorld
     {
         var candidates = GetApeConstructionCandidates(villageTile, kind);
         if (candidates.Count == 0) return -1;
+        if (kind is ApeStructureKind.LumberCamp)
+        {
+            var fastestInterval = candidates.Min(tile => GetApeLumberProductionIntervalTicks(_biomes[tile]));
+            candidates.RemoveWhere(tile => GetApeLumberProductionIntervalTicks(_biomes[tile]) != fastestInterval);
+        }
         var villagePosition = GetPosition(villageTile);
         var nearbyCandidates = candidates
             .Where(tile => WrappedManhattanDistance(GetPosition(tile), villagePosition) <= ApeVillageClusterRadius)
@@ -3150,9 +3155,7 @@ public sealed partial class SimulationWorld
         foreach (var structureTile in EnumerateConnectedApeStructureTiles(villageTile).ToArray())
         {
             var structurePosition = new GridPosition(structureTile % Width, structureTile / Width);
-            var directions = kind is ApeStructureKind.NavalDistrict
-                ? MovementDirections : CardinalDirections;
-            foreach (var direction in directions)
+            foreach (var direction in MovementDirections)
             {
                 var y = OffsetTile(structurePosition, direction).Y;
                 if (y < 0 || y >= Height)
