@@ -5999,8 +5999,10 @@ public sealed partial class SimulationWorld
                         return;
                     }
                     RecordWarriorCombatKill(defenderIndex);
+                    var apeCombatDeath = IsLivingApe(defenderSpecies) && IsLivingApe(attackerSpecies);
+                    if (apeCombatDeath) DepositTileNutrition(GetIndex(attackerPosition));
                     RemoveCritterAt(attackerPosition);
-                    if (defenderSpecies is not CritterSpecies.Jellyfish)
+                    if (!apeCombatDeath && defenderSpecies is not CritterSpecies.Jellyfish)
                         FeedPredatorAt(defenderPosition, attackerSpecies);
                 }
                 return;
@@ -6056,6 +6058,8 @@ public sealed partial class SimulationWorld
         }
         if (combatKill || IsPredator(preySpecies))
             RecordWarriorCombatKill(predatorIndex);
+        var apeCombatDeath = IsLivingApe(predatorSpecies) && IsLivingApe(preySpecies);
+        if (apeCombatDeath) DepositTileNutrition(GetIndex(preyPosition));
         RemoveCritterAt(preyPosition);
         // Removing the prey may compact the predator to another array index,
         // so resolve it again through its still-occupied source tile.
@@ -6063,7 +6067,7 @@ public sealed partial class SimulationWorld
         var destinationIndex = GetIndex(preyPosition);
         MoveCritter(predatorIndex, destinationIndex, preyPosition);
         _preyTargets[predatorIndex] = -1;
-        FeedPredatorAt(_positions[predatorIndex], preySpecies);
+        if (!apeCombatDeath) FeedPredatorAt(_positions[predatorIndex], preySpecies);
     }
 
     private void BlockApeFeedingAfterDamage(int index)
