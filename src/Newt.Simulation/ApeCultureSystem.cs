@@ -4,7 +4,7 @@ public sealed partial class SimulationWorld
 {
     internal const int ApeCulturePopulationThreshold = 250;
     private readonly Dictionary<int, ApeCulture> _apeVillageCultures = [];
-    private readonly Dictionary<int, ApeCulture?> _apeVillageCultureChoices = [];
+    private readonly Dictionary<int, ApeCulture> _apeVillageCultureChoices = [];
     private readonly HashSet<int> _apeVillageCultureChoicesCompleted = [];
 
     private void RecruitApeCultureBombers(ApeWar war, int village)
@@ -89,21 +89,14 @@ public sealed partial class SimulationWorld
             return false;
         if (!_apeVillageCultureChoices.TryGetValue(village, out var choice))
         {
-            var roll = NextInt(ApeCultures.All.Count + 1);
-            choice = roll == ApeCultures.All.Count ? null : ApeCultures.All[roll].Culture;
+            choice = ApeCultures.All[NextInt(ApeCultures.All.Count)].Culture;
             _apeVillageCultureChoices[village] = choice;
         }
-        if (choice is null)
-        {
-            RemoveApeCulture(village);
-            _apeVillageCultureChoicesCompleted.Add(village);
-            return false;
-        }
         // Keep the same choice if construction must wait for an available site.
-        if (!_apeVillageCultures.TryGetValue(village, out var currentCulture) || currentCulture != choice.Value)
+        if (!_apeVillageCultures.TryGetValue(village, out var currentCulture) || currentCulture != choice)
         {
             RemoveApeCulture(village);
-            if (!TryAssignApeCulture(GetPosition(village), choice.Value)) return false;
+            if (!TryAssignApeCulture(GetPosition(village), choice)) return false;
         }
         _apeVillageCultureChoicesCompleted.Add(village);
         if (NextInt(100) < 50) TryStartApeCivilWar(GetPosition(village));

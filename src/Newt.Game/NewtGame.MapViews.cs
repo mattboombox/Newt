@@ -1,0 +1,216 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using Newt.Simulation;
+
+namespace Newt.Game;
+
+public sealed partial class NewtGame
+{
+    private MapView _mapView;
+    private bool MapViewActive => _mapView is not MapView.Normal;
+    private (MapView View, long ClimateRevision) _chunkMapViewSettings;
+
+    private static bool IsMapViewTool(WorldTool tool) => tool is WorldTool.NormalView or
+        WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView;
+
+    private void ActivateMapViewTool()
+    {
+        if (!IsMapViewTool(CurrentTool)) return;
+        _mapView = CurrentTool switch
+        {
+            WorldTool.TemperatureView => MapView.Temperature,
+            WorldTool.ElevationView => MapView.Elevation,
+            WorldTool.MoistureView => MapView.Moisture,
+            WorldTool.NutrientView => MapView.Nutrient,
+            _ => MapView.Normal,
+        };
+    }
+
+    private void CycleMapView(int step = 1)
+    {
+        _mapView = MapViewScale.Next(_mapView, step);
+        var tool = _mapView switch
+        {
+            MapView.Temperature => WorldTool.TemperatureView,
+            MapView.Elevation => WorldTool.ElevationView,
+            MapView.Moisture => WorldTool.MoistureView,
+            MapView.Nutrient => WorldTool.NutrientView,
+            _ => WorldTool.NormalView,
+        };
+        ResetRoadToolSelection();
+        ResetToolRepeat();
+        _toolCategoryIndex = Array.IndexOf(ToolCategoryOrder, ToolCategory.Other);
+        _toolIndex = Array.IndexOf(OtherToolOrder, tool);
+        _menuCategoryIndex = _toolCategoryIndex;
+    }
+
+    private Color MapViewColor(float amount)
+    {
+        var (r, g, b) = MapViewScale.Color(_mapView, amount);
+        return new Color(r, g, b);
+    }
+
+    private Color MapViewColor(GridPosition tile)
+    {
+        var (r, g, b) = MapViewScale.TileColor(_mapView, _world, tile);
+        return new Color(r, g, b);
+    }
+
+    private void DrawMapViewWaterMarks2D(GridPosition tile, Rectangle bounds)
+    {
+        if (!MapViewActive) return;
+        if (_world.GetSurfaceWater(tile) is SurfaceWaterKind.River && _world.GetSurfaceCover(tile) is not SurfaceCover.Lava)
+        {
+            var width = Math.Max(1, bounds.Width / 3);
+            var centerX = bounds.X + bounds.Width / 2;
+            var centerY = bounds.Y + bounds.Height / 2;
+            Draw(centerX - width / 2, centerY - width / 2, width, width);
+            DrawRiverConnections(_world.GetRiverConnections(tile), bounds.X, bounds.Y, centerX, centerY, width, Color.Black);
+        }
+        var edges = MapViewScale.CoastlineOutline(_world, tile);
+        edges |= MapViewScale.LakeOutline(_world, tile);
+        var thickness = Math.Max(1, bounds.Width / 12);
+        if ((edges & RiverConnection.North) != 0) Draw(bounds.X, bounds.Y, bounds.Width, thickness);
+        if ((edges & RiverConnection.South) != 0) Draw(bounds.X, bounds.Bottom - thickness, bounds.Width, thickness);
+        if ((edges & RiverConnection.West) != 0) Draw(bounds.X, bounds.Y, thickness, bounds.Height);
+        if ((edges & RiverConnection.East) != 0) Draw(bounds.Right - thickness, bounds.Y, thickness, bounds.Height);
+
+        void Draw(int x, int y, int width, int height) =>
+            _spriteBatch!.Draw(_pixel!, new Rectangle(x, y, width, height), Color.Black);
+    }
+
+    private void AddMapViewWaterMarks3D(GridPosition tile, int x, int y, float height,
+        List<VertexPositionColor> vertices, bool terrain)
+    {
+        if (!MapViewActive) return;
+        var edges = MapViewScale.CoastlineOutline(_world, tile);
+        edges |= MapViewScale.LakeOutline(_world, tile);
+        const float thickness = 0.08f;
+        height += 0.004f;
+        if (_world.GetSurfaceWater(tile) is SurfaceWaterKind.River && _world.GetSurfaceCover(tile) is not SurfaceCover.Lava)
+        {
+            foreach (var rect in MapViewScale.RiverChannelRectangles(_world.GetRiverConnections(tile)))
+                Quad(x + rect.Left, y + rect.Top, x + rect.Right, y + rect.Bottom);
+        }
+        if ((edges & RiverConnection.North) != 0) Quad(x, y, x + 1, y + thickness);
+        if ((edges & RiverConnection.South) != 0) Quad(x, y + 1 - thickness, x + 1, y + 1);
+        if ((edges & RiverConnection.West) != 0) Quad(x, y, x + thickness, y + 1);
+        if ((edges & RiverConnection.East) != 0) Quad(x + 1 - thickness, y, x + 1, y + 1);
+
+        void Quad(float left, float top, float right, float bottom)
+        {
+            var a = Point(left, top);
+            var b = Point(right, top);
+            var c = Point(right, bottom);
+            var d = Point(left, bottom);
+            vertices.AddRange([new(a, Color.Black), new(b, Color.Black), new(c, Color.Black),
+                new(a, Color.Black), new(c, Color.Black), new(d, Color.Black)]);
+        }
+
+        Vector3 Point(float px, float py)
+        {
+            var point = new Vector3(px, height, py);
+            return terrain ? WorldPoint3D(point, new GridPosition(x, y)) : point;
+        }
+    }
+
+    private Rectangle MapViewChartBounds => new(WarChartX,
+        Math.Max(0, MapViewportHeight - WarChartHeight - 12), WarChartWidth, WarChartHeight);
+
+    private bool IsPointerOverMapViewChart(MouseState mouse) => MapViewActive &&
+        !_hudHidden && MapViewChartBounds.Contains(mouse.Position);
+
+    private void DrawMapViewChart()
+    {
+        if (!MapViewActive || _hudHidden || _spriteBatch is null || _pixel is null || _hudFont is null) return;
+        var bounds = MapViewChartBounds;
+        _spriteBatch.Draw(_pixel, bounds, new Color(76, 91, 102));
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4),
+            MenuBackgroundColor);
+        var title = $"{_mapView} view";
+        DrawText(title, bounds.X + 12, bounds.Y + 8, new Color(126, 190, 213));
+        var hint = "F / click: cycle";
+        DrawText(hint, bounds.Right - 12 - _hudFont.MeasureString(hint).X, bounds.Y + 8, new Color(190, 198, 204));
+        var graph = new Rectangle(bounds.X + 12, bounds.Y + 36, bounds.Width - 24,
+            _mapView is MapView.Nutrient ? Math.Max(1, (bounds.Width - 24) / (MapViewScale.NutrientScaleMaximum + 1)) : 22);
+        if (_mapView is MapView.Nutrient)
+        {
+            for (var nutrition = 0; nutrition <= MapViewScale.NutrientScaleMaximum; nutrition++)
+            {
+                var band = MapViewScale.NutrientBand(graph.Width, nutrition);
+                _spriteBatch.Draw(_pixel, new Rectangle(graph.X + band.Left, graph.Y, band.Width, graph.Height),
+                    MapViewColor(MapViewScale.Normalize(MapView.Nutrient, nutrition)));
+                var tickX = graph.X + band.Left;
+                if (nutrition == MapViewScale.MaximumNaturalNutrition ||
+                    nutrition == MapViewScale.MaximumNaturalNutrition + 1)
+                {
+                    for (var dashY = graph.Y - 2; dashY < graph.Bottom + 2; dashY += 6)
+                        _spriteBatch.Draw(_pixel, new Rectangle(tickX, dashY, 1, Math.Min(3, graph.Bottom + 2 - dashY)), Color.Black);
+                }
+                else _spriteBatch.Draw(_pixel, new Rectangle(tickX, graph.Y - 2, 1, graph.Height + 4), Color.Black);
+            }
+        }
+        else
+            for (var x = 0; x < graph.Width; x++)
+                _spriteBatch.Draw(_pixel, new Rectangle(graph.X + x, graph.Y, 1, graph.Height),
+                    MapViewColor(x / (float)Math.Max(1, graph.Width - 1)));
+        if (_mapView is MapView.Temperature)
+        {
+            DrawThreshold(ClimateSystem.FreezingThreshold);
+            DrawThreshold(1f);
+        }
+        else if (_mapView is MapView.Elevation) DrawThreshold(_world.SeaLevel);
+        var low = _mapView switch { MapView.Moisture => "Dry 0", MapView.Temperature => "Cold 0",
+            MapView.Nutrient => "Empty 0", _ => "Low -1" };
+        var high = _mapView switch { MapView.Moisture => "Moist 1", MapView.Temperature => "Hot 1.2",
+            MapView.Nutrient => $"Rich {MapViewScale.NutrientScaleMaximum}+", _ => "High 2" };
+        DrawText(low, graph.X, graph.Bottom + 3, Color.White);
+        DrawText(high, graph.Right - _hudFont.MeasureString(high).X, graph.Bottom + 3, Color.White);
+        if (_mapView is MapView.Elevation)
+        {
+            var zeroX = graph.X + (graph.Width - 1) / 3f;
+            DrawText("0", zeroX - 3, graph.Bottom + 3, Color.White);
+        }
+        var mouse = Mouse.GetState();
+        var overUi = mouse.Y >= MapViewportHeight || IsPointerOverMapViewChart(mouse) ||
+            IsPointerOverWarCharts(mouse) ||
+            (_toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position))) ||
+            (_populationWindowMode != 0 && _populationUiBounds.Contains(mouse.Position)) ||
+            (_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) || _setupMenuOpen;
+        if (!overUi && ScreenToWorld(mouse.X, mouse.Y) is { } tile)
+        {
+            var value = MapViewScale.Value(_mapView, _world, tile);
+            var amount = MapViewScale.Normalize(_mapView, value);
+            var markerX = graph.X + (_mapView is MapView.Nutrient
+                ? MapViewScale.NutrientBand(graph.Width, (int)value).Center
+                : (int)MathF.Round(amount * (graph.Width - 1)));
+            if (_mapView is MapView.Nutrient)
+            {
+                // Bracket the unit's center without concealing its solid/dashed tick.
+                _spriteBatch.Draw(_pixel, new Rectangle(markerX - 3, graph.Y - 5, 7, 3), Color.Black);
+                _spriteBatch.Draw(_pixel, new Rectangle(markerX - 2, graph.Y - 4, 5, 1), Color.White);
+                _spriteBatch.Draw(_pixel, new Rectangle(markerX - 3, graph.Bottom + 2, 7, 3), Color.Black);
+                _spriteBatch.Draw(_pixel, new Rectangle(markerX - 2, graph.Bottom + 3, 5, 1), Color.White);
+            }
+            else
+            {
+                _spriteBatch.Draw(_pixel, new Rectangle(markerX - 2, graph.Y - 3, 5, graph.Height + 6), Color.Black);
+                _spriteBatch.Draw(_pixel, new Rectangle(markerX - 1, graph.Y - 3, 2, graph.Height + 6), Color.White);
+            }
+            var detail = _mapView is MapView.Nutrient
+                ? $"{value:0} / {_world.GetTileNutritionCapacity(tile)} nutrients" : $"{value:0.000}";
+            DrawText($"Tile ({tile.X}, {tile.Y})   {detail}", bounds.X + 12, bounds.Bottom - 20, Color.White);
+        }
+        else DrawText("Hover a tile to inspect", bounds.X + 12, bounds.Bottom - 20, new Color(190, 198, 204));
+
+        void DrawText(string text, float x, float y, Color color) =>
+            _spriteBatch.DrawString(_hudFont, text, new Vector2(x, y), color);
+
+        void DrawThreshold(float value)
+        {
+            var x = graph.X + (int)MathF.Round(MapViewScale.Normalize(_mapView, value) * (graph.Width - 1));
+            _spriteBatch.Draw(_pixel, new Rectangle(x, graph.Y - 2, 1, graph.Height + 4), Color.Black);
+        }
+    }
+}

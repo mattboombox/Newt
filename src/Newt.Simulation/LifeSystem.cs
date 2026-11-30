@@ -38,11 +38,14 @@ public static class LifeSystem
 
     /// <summary>
     /// A biome-less ordinary land tile is stone. Biome.None retains its literal
-    /// meaning on water, beaches, mountains, ice sheets, and artificial walls.
+    /// meaning on water, uncovered beaches, mountains, ice sheets, and artificial
+    /// walls. A beach with an explicit stone cover also displays as stone.
     /// </summary>
     public static bool IsStoneBiome(SimulationWorld world, GridPosition position)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if (world.GetTerrain(position) is Terrain.Beach &&
+            world.GetSurfaceCover(position) is SurfaceCover.Stone) return true;
         return world.GetBiome(position) is Biome.None &&
             IsBarrenStoneTerrain(world.GetTerrain(position));
     }

@@ -968,6 +968,7 @@ public sealed class SimulationWorldTests
         world.SeasonsEnabled = false;
         NaturalEvents.SetEnabled(world, false);
         var position = new GridPosition(0, 0);
+        world.SetTemperature(position, 0.5f);
         world.SetSurfaceWater(position, water);
         world.SetBiome(position, biome);
         world.AddCritter(CritterSpecies.Crab, position);
@@ -1181,6 +1182,7 @@ public sealed class SimulationWorldTests
         NaturalEvents.SetEnabled(world, false);
         var shore = new GridPosition(0, 0);
         var lake = new GridPosition(1, 0);
+        world.SetTemperature(lake, 0.5f);
         world.SetSurfaceWater(lake, SurfaceWaterKind.FreshwaterLake);
         world.AddCritter(CritterSpecies.Wolf, shore);
         world.AddCritter(CritterSpecies.Crab, lake);
@@ -1954,6 +1956,7 @@ public sealed class SimulationWorldTests
         swamp.SeasonsEnabled = false;
         jungle.SeasonsEnabled = false;
         river.SetSurfaceWater(new GridPosition(0, 0), SurfaceWaterKind.River);
+        lake.SetTemperature(new GridPosition(0, 0), 0.5f);
         lake.SetSurfaceWater(new GridPosition(0, 0), SurfaceWaterKind.FreshwaterLake);
         frozenLake.SetSurfaceWater(new GridPosition(0, 0), SurfaceWaterKind.FreshwaterLake);
         frozenLake.SetBiome(new GridPosition(0, 0), Biome.Arctic);
@@ -3662,6 +3665,7 @@ public sealed class SimulationWorldTests
         var shore = new GridPosition(0, 0);
         var waterTile = new GridPosition(1, 0);
         world.SetTerrain(waterTile, Terrain.Shallows);
+        world.SetTemperature(waterTile, frozen ? 0.1f : 0.5f);
         world.SetSurfaceWater(waterTile, water);
         if (frozen)
         {

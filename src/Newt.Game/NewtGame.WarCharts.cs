@@ -32,7 +32,8 @@ public sealed partial class NewtGame
             }
     }
 
-    private int VisibleWarChartCount => Math.Max(1, (MapViewportHeight - 42) / (WarChartHeight + WarChartGap));
+    private int VisibleWarChartCount => Math.Max(1,
+        (MapViewportHeight - 42 - (MapViewActive && !_hudHidden ? WarChartHeight + 12 : 0)) / (WarChartHeight + WarChartGap));
     private int WarChartWidth => Math.Max(1, Math.Min(380, GraphicsDevice.Viewport.Width - 24));
     private int WarChartX => GraphicsDevice.Viewport.Width - WarChartWidth - 12;
 

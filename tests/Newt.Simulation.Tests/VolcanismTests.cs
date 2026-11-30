@@ -4,6 +4,30 @@ namespace Newt.Simulation.Tests;
 
 public sealed class VolcanismTests
 {
+    [Fact]
+    public void StoneBeachDisplaysAsStoneUntilNormalRecoveryRestoresItsNutrition()
+    {
+        var world = new SimulationWorld(3, 3, Terrain.Beach) { SeasonsEnabled = false };
+        NaturalEvents.SetEnabled(world, false);
+        var tile = new GridPosition(1, 1);
+        world.SetTemperature(tile, 0.5f);
+        world.SetMoisture(tile, 0.5f);
+        world.SetBiome(tile, Biome.Forest);
+        var elevation = world.GetElevation(tile);
+        Assert.False(LifeSystem.IsStoneBiome(world, tile));
+        Assert.Equal(2, world.GetTileNutritionCapacity(tile));
+        Assert.True(Volcanism.PlaceStone(world, tile));
+        Assert.True(LifeSystem.IsStoneBiome(world, tile));
+        Assert.Equal(0, world.GetTileNutritionCapacity(tile));
+        for (var i = 0; i <= 45 * SimulationWorld.TicksPerSecond; i++) world.AdvanceOneTick();
+        Assert.Equal(SurfaceCover.None, world.GetSurfaceCover(tile));
+        Assert.False(LifeSystem.IsStoneBiome(world, tile));
+        Assert.NotEqual(Biome.None, world.GetBiome(tile));
+        Assert.Equal(Terrain.Beach, world.GetTerrain(tile));
+        Assert.Equal(elevation, world.GetElevation(tile));
+        Assert.Equal(2, world.GetTileNutritionCapacity(tile));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

@@ -4,6 +4,118 @@ namespace Newt.Simulation.Tests;
 
 public sealed class TileNutritionTests
 {
+    [Fact]
+    public void GrowingLakeIsFullRegardlessOfWhichTilesWereInspectedEarlier()
+    {
+        var world = new SimulationWorld(2, 1, Terrain.Plains);
+        var inspected = new GridPosition(0, 0);
+        var untouched = new GridPosition(1, 0);
+        world.SetTemperature(inspected, 0.8f);
+        world.SetTemperature(untouched, 0.8f);
+        world.SetBiome(inspected, Biome.Desert);
+        world.SetBiome(untouched, Biome.Desert);
+        Assert.Equal(1, world.GetTileNutrition(inspected));
+        world.SetSurfaceWater(inspected, SurfaceWaterKind.FreshwaterLake);
+        world.SetSurfaceWater(untouched, SurfaceWaterKind.FreshwaterLake);
+        Assert.Equal(3, world.GetTileNutrition(inspected));
+        Assert.Equal(3, world.GetTileNutrition(untouched));
+    }
+
+    [Fact]
+    public void CapacityIncreaseDoesNotRefillPreviouslyConsumedNutrition()
+    {
+        var world = new SimulationWorld(1, 1, Terrain.Plains);
+        var tile = new GridPosition(0, 0);
+        world.SetBiome(tile, Biome.Grassland);
+        Assert.Equal(3, world.GetTileNutrition(tile));
+        typeof(SimulationWorld).GetMethod("TryConsumeNaturalTileNutrition",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(world, [0]);
+        world.SetBiome(tile, Biome.Jungle);
+        Assert.Equal(6, world.GetTileNutritionCapacity(tile));
+        Assert.Equal(2, world.GetTileNutrition(tile));
+    }
+
+    [Theory]
+    [InlineData(Terrain.Plains, SurfaceWaterKind.River)]
+    [InlineData(Terrain.Mountain, SurfaceWaterKind.River)]
+    [InlineData(Terrain.Plains, SurfaceWaterKind.FreshwaterLake)]
+    [InlineData(Terrain.DeepOcean, SurfaceWaterKind.None)]
+    [InlineData(Terrain.Ocean, SurfaceWaterKind.None)]
+    [InlineData(Terrain.Shallows, SurfaceWaterKind.None)]
+    [InlineData(Terrain.Ice, SurfaceWaterKind.None)]
+    public void StonePreservesWaterTileNutrition(Terrain terrain, SurfaceWaterKind water)
+    {
+        var world = new SimulationWorld(1, 1, terrain);
+        var tile = new GridPosition(0, 0);
+        world.SetTemperature(tile, terrain is Terrain.Ice ? 0.1f : 0.8f);
+        world.SetMoisture(tile, 0.8f);
+        if (terrain is Terrain.Ice) world.SetElevation(tile, -0.1f);
+        world.SetSurfaceWater(tile, water);
+        var capacity = world.GetTileNutritionCapacity(tile);
+        var nutrition = world.GetTileNutrition(tile);
+        var stoneCapacity = water is SurfaceWaterKind.River ? 3 : capacity;
+        Assert.True(Volcanism.PlaceStone(world, tile));
+        Assert.Equal(stoneCapacity, world.GetTileNutritionCapacity(tile));
+        Assert.Equal(Math.Min(nutrition, stoneCapacity), world.GetTileNutrition(tile));
+        ClimateSystem.RebuildBiomesFromCurrentMoisture(world);
+        Assert.Equal(stoneCapacity, world.GetTileNutritionCapacity(tile));
+        Assert.Equal(Math.Min(nutrition, stoneCapacity), world.GetTileNutrition(tile));
+        world.SetSurfaceCover(tile, SurfaceCover.Lava, long.MaxValue);
+        Assert.Equal(0, world.GetTileNutritionCapacity(tile));
+    }
+
+    [Theory]
+    [InlineData(Terrain.Beach)]
+    [InlineData(Terrain.Plains)]
+    public void StoneStillRemovesNutritionOnLand(Terrain terrain)
+    {
+        var world = new SimulationWorld(1, 1, terrain);
+        var tile = new GridPosition(0, 0);
+        world.SetTemperature(tile, 0.5f);
+        world.SetBiome(tile, Biome.Forest);
+        Assert.True(world.GetTileNutritionCapacity(tile) > 0);
+        Assert.True(Volcanism.PlaceStone(world, tile));
+        Assert.Equal(0, world.GetTileNutritionCapacity(tile));
+        Assert.Equal(0, world.GetTileNutrition(tile));
+    }
+
+    [Theory]
+    [InlineData(0.5f, 0.5f)]
+    [InlineData(0.5f, 0.8f)]
+    [InlineData(0.8f, 0.8f)]
+    public void MountainRiversKeepBaseNutritionDespiteRichClimate(float temperature, float moisture)
+    {
+        var world = new SimulationWorld(1, 1, Terrain.Mountain);
+        var tile = new GridPosition(0, 0);
+        world.SetTemperature(tile, temperature);
+        world.SetMoisture(tile, moisture);
+        world.SetSurfaceWater(tile, SurfaceWaterKind.River);
+        Assert.Equal(Biome.River, world.GetBiome(tile));
+        Assert.Equal(3, world.GetTileNutritionCapacity(tile));
+        Assert.Equal(3, world.GetTileNutrition(tile));
+    }
+
+    [Theory]
+    [InlineData(0.8f, 0.8f, 6)]
+    [InlineData(0.5f, 0.8f, 5)]
+    [InlineData(0.5f, 0.5f, 4)]
+    [InlineData(0.5f, 0.1f, 3)]
+    [InlineData(0.8f, 0.1f, 3)]
+    [InlineData(0.1f, 0.8f, 3)]
+    public void RiverNutritionUsesRicherClimateBiomeAndNeverFallsBelowThree(float temperature, float moisture, int expected)
+    {
+        var world = new SimulationWorld(1, 1, Terrain.Plains);
+        var tile = new GridPosition(0, 0);
+        world.SetTemperature(tile, temperature);
+        world.SetMoisture(tile, moisture);
+        world.SetSurfaceWater(tile, SurfaceWaterKind.River);
+        Assert.Equal(Biome.River, world.GetBiome(tile));
+        Assert.Equal(expected, world.GetTileNutritionCapacity(tile));
+        Assert.Equal(expected, world.GetTileNutrition(tile));
+        world.SetSurfaceWater(tile, SurfaceWaterKind.FreshwaterLake);
+        Assert.Equal(3, world.GetTileNutritionCapacity(tile));
+    }
+
     [Theory]
     [InlineData(Terrain.Ocean, Biome.None, SurfaceWaterKind.None, 2)]
     [InlineData(Terrain.Shallows, Biome.None, SurfaceWaterKind.None, 4)]
@@ -254,6 +366,7 @@ public sealed class TileNutritionTests
         var world = new SimulationWorld(1, 1, Terrain.Ocean, seed: 2003);
         world.SeasonsEnabled = false;
         var position = new GridPosition(0, 0);
+        world.SetTemperature(position, 0.5f);
         world.SetTerrain(position, terrain);
         world.SetSurfaceWater(position, water);
         typeof(SimulationWorld).GetMethod("DepositTileNutrition",

@@ -586,12 +586,12 @@ expansion. Destroyed Markets and Libraries queue a replacement after one simulat
 minute. Destroying a Temple or Castle strips the village of its culture and demotes
 its cultural roles. Cultural buildings do not automatically rebuild; the village
 can regain a culture through player tools. At 250 residents a village draws
-from Luddite, Monarchy, and no culture with equal chances, independently of natural
+from Luddite and Monarchy with equal chances, independently of natural
 events. Adopting a culture has a 50% chance to start a civil war with that culture
-on the defending side. Defending defeat strips the culture; neither that defeat
-nor a no-culture draw causes another automatic culture draw while population stays
+on the defending side. Defending defeat strips the culture without another
+automatic culture draw while population stays
 at or above 250. Falling below 250 resets the milestone; returning to 250 makes
-a fresh draw that may keep or replace the current culture, or choose no culture.
+a fresh draw that may keep or replace the current culture.
 Replacement libraries do not require the village to reach 200
 residents again. Markets and libraries use normal resource and site rules, retry
 when blocked, and reserve their budget before routine expansion once due. Recovery

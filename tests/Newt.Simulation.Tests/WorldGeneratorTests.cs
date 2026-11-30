@@ -4,6 +4,20 @@ namespace Newt.Simulation.Tests;
 
 public sealed class WorldGeneratorTests
 {
+    [Theory]
+    [InlineData(WorldMapShape.Board)]
+    [InlineData(WorldMapShape.RingWorld)]
+    [InlineData(WorldMapShape.ONeillCylinder)]
+    [InlineData(WorldMapShape.Nexus)]
+    [InlineData(WorldMapShape.Planetoid)]
+    public void GeneratedWorldStartsWithFullNutritionOnEveryTile(WorldMapShape shape)
+    {
+        var preset = shape is WorldMapShape.Planetoid ? WorldPreset.PlanetoidMicro : WorldPreset.Micro;
+        var world = WorldGenerator.Generate(new(preset, Seed: 42, Shape: shape));
+        foreach (var tile in AllPositions(world))
+            Assert.Equal(world.GetTileNutritionCapacity(tile), world.GetTileNutrition(tile));
+    }
+
     [Fact]
     public void PlanetoidCoastsFollowTheGlobeAcrossAtlasEdges()
     {
@@ -235,7 +249,7 @@ public sealed class WorldGeneratorTests
             Assert.Equal(preset.Height, world.Height);
             if (preset != WorldPreset.Earth)
             {
-                Assert.InRange(world.ActiveSpringCount, 1, 96);
+                Assert.InRange(world.ActiveSpringCount, 1, 48);
             }
         }
     }
@@ -578,6 +592,66 @@ public sealed class WorldGeneratorTests
         }
     }
 
+    [Theory]
+    [InlineData(180, 44, WorldBody.RingWorld)]
+    [InlineData(96, 96, WorldBody.Terrarium)]
+    [InlineData(96, 96, WorldBody.ONeillCylinder)]
+    public void OrdinaryRiverSourcesUseSameSpacingAcrossMapShapes(int width, int height, WorldBody body)
+    {
+        var world = new SimulationWorld(width, height, Terrain.Plains, seed: 42) { Body = body };
+        foreach (var position in AllPositions(world)) world.SetElevation(position, 0.1f);
+        typeof(WorldGenerator).GetMethod("StartNaturalSprings",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(null, [world, world.Seed]);
+
+        Assert.Equal(WorldGenerator.GetNaturalSpringTargetCount(width, height), world.SpringSources.Count);
+        var minimumSquaredDistance = int.MaxValue;
+        for (var i = 0; i < world.SpringSources.Count; i++)
+        for (var j = i + 1; j < world.SpringSources.Count; j++)
+        {
+            var first = world.SpringSources[i].Position;
+            var second = world.SpringSources[j].Position;
+            var dx = Math.Abs(first.X - second.X);
+            dx = Math.Min(dx, width - dx);
+            var dy = first.Y - second.Y;
+            minimumSquaredDistance = Math.Min(minimumSquaredDistance, dx * dx + dy * dy);
+        }
+        // At least nine tiles apart, but not the old map-height-based spacing.
+        Assert.InRange(minimumSquaredDistance, 81, 120);
+    }
+    [Theory]
+    [InlineData(1UL, 9)]
+    [InlineData(42UL, 9)]
+    [InlineData(73UL, 60)]
+    public void SpringsCoverMostSnowyRangesWithoutTakingOverRiverBudget(ulong seed, int rangeCount)
+    {
+        var world = new SimulationWorld(120, 80, Terrain.Plains, seed);
+        foreach (var position in AllPositions(world))
+        {
+            world.SetElevation(position, 0.1f);
+            world.SetBiome(position, Biome.Grassland);
+        }
+        var peaks = Enumerable.Range(0, rangeCount)
+            .Select(i => new GridPosition(3 + i % 10 * 11, 3 + i / 10 * 11)).ToArray();
+        foreach (var peak in peaks)
+        {
+            world.SetTerrain(peak, Terrain.Mountain);
+            world.SetBiome(peak, Biome.Arctic);
+        }
+        var ordinaryMountain = new GridPosition(118, 78);
+        world.SetTerrain(ordinaryMountain, Terrain.Mountain);
+        typeof(WorldGenerator).GetMethod("StartNaturalSprings",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(null, [world, seed]);
+
+        var budget = WorldGenerator.GetNaturalSpringTargetCount(world.Width, world.Height);
+        var snowySources = world.SpringSources.Count(source => peaks.Contains(source.Position));
+        Assert.Equal(Math.Min(budget * 2 / 3, (rangeCount * 2 + 2) / 3), snowySources);
+        Assert.InRange(world.SpringSources.Count, snowySources + 1, budget);
+        Assert.Contains(world.SpringSources, source => source.Position == ordinaryMountain);
+        Assert.Contains(world.SpringSources, source => world.GetTerrain(source.Position) is Terrain.Hills);
+        Assert.All(world.SpringSources, source => Assert.Equal(SpringOrigin.Natural, source.Origin));
+    }
     [Fact]
     public void SpringSelectionDoesNotTurnSeaIceOrBelowSeaLevelGroundIntoHills()
     {
@@ -596,12 +670,12 @@ public sealed class WorldGeneratorTests
     }
 
     [Theory]
-    [InlineData(80, 48, 24)]
-    [InlineData(160, 96, 56)]
-    [InlineData(320, 192, 96)]
-    [InlineData(640, 311, 96)]
-    [InlineData(1280, 642, 96)]
-    public void NaturalRiverTargetsAreDoubledForEveryMapSize(
+    [InlineData(80, 48, 12)]
+    [InlineData(160, 96, 28)]
+    [InlineData(320, 192, 48)]
+    [InlineData(640, 311, 48)]
+    [InlineData(1280, 642, 48)]
+    public void NaturalRiverTargetsUseReducedBudgetForEveryMapSize(
         int width,
         int height,
         int expectedCount)

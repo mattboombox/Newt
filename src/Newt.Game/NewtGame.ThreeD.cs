@@ -330,7 +330,8 @@ public sealed partial class NewtGame
     // Minimum night brightness and the solar elevations where the transition starts and ends.
     private static readonly Vector3 PlanetoidDaylightRamp3D = new(0.24f, -0.10f, 0.22f);
     private bool UsePlanetoidDaylight3D => IsPlanetoid3D && _dayNightCycleEnabled;
-    private Effect TerrainSceneEffect3D => UsePlanetoidDaylight3D ? _planetoidDaylightEffect3D! : _terrainEffect3D!;
+    private Effect TerrainSceneEffect3D => UsePlanetoidDaylight3D && !MapViewActive
+        ? _planetoidDaylightEffect3D! : _terrainEffect3D!;
     private AlphaTestEffect? _cutoutEffect3D;
 
     private static void SetTerrainWorld3D(Effect effect, Matrix world)
@@ -725,7 +726,7 @@ public sealed partial class NewtGame
         PrepareTerrainChunks3D(frustum, bounds);
         foreach (var chunk in _visibleChunks3D)
             CollectTerrainDetails3D(chunk.Tiles, frustum, hovered, elapsedSeconds);
-        for (var i = 0; i < _world.CritterCount; i++)
+        for (var i = 0; !MapViewActive && i < _world.CritterCount; i++)
         {
             var critter = _world.GetCritter(i);
             if (critter.Species is CritterSpecies.Sandworm) continue;
@@ -857,6 +858,7 @@ public sealed partial class NewtGame
         _terrainEffect3D.View = view;
         _terrainEffect3D.Projection = projection;
         _terrainEffect3D.DiffuseColor = terrainTint;
+        if (MapViewActive) _terrainEffect3D.DiffuseColor = Vector3.One;
         if (UsePlanetoidDaylight3D)
         {
             _planetoidDaylightEffect3D ??= Content.Load<Effect>("PlanetoidDaylight");
@@ -871,6 +873,14 @@ public sealed partial class NewtGame
         // Lava emits light even on the night side. Draw it at bed height before water.
         _terrainEffect3D.DiffuseColor = Vector3.One;
         DrawUnbufferedSurface3D(_lavaVertices3D, _terrainEffect3D);
+        if (MapViewActive)
+        {
+            // Use the same unlit spectrum on terrain, water, and ice. Artwork,
+            // clouds, and night lighting would conceal or distort the data colors.
+            DrawWaterSurfaces3D();
+            GraphicsDevice.Viewport = originalViewport;
+            return;
+        }
         _terrainEffect3D.DiffuseColor = terrainTint;
         _cutoutEffect3D.View = view;
         _cutoutEffect3D.Projection = projection;
@@ -1014,7 +1024,8 @@ public sealed partial class NewtGame
                 if (!ContainsTile3D(x, y)) continue;
                 var tile = MapTile3D(x, y);
                 var water = _world.GetSurfaceWater(tile);
-                var river = water is not (SurfaceWaterKind.None or SurfaceWaterKind.FreshwaterLake);
+                var river = water is not (SurfaceWaterKind.None or SurfaceWaterKind.FreshwaterLake) &&
+                    _world.GetSurfaceCover(tile) is not SurfaceCover.Lava;
                 var roads = _world.GetRoadConnections(tile);
                 var whaleFall = _world.GetWhaleFallNutrition(tile) > 0;
                 var shipwreck = _world.GetShipwreck(tile) is not null;
@@ -1025,7 +1036,7 @@ public sealed partial class NewtGame
                     _world.HasTeleporter(tile) || _world.IsCustodianFabricator(tile) ||
                     _world.GetVolcanoState(tile) is { } state && state != VolcanoState.Extinct;
                 var drawColumn = _world.GetSurfaceCover(tile) is SurfaceCover.Lava;
-                var hasWaterSurfaceArt = !river &&
+                var hasWaterSurfaceArt = !drawColumn && !river &&
                     (GetRiverMouths(tile) != RiverConnection.None || BeachwardDirection(tile) != Vector2.Zero);
                 var hasSandworm = _world.TryGetSandwormSegment(tile, out _);
                 if (!drawColumn && hovered != tile && !whaleFall && !hasGroundArt && !hasStructure &&
@@ -1042,18 +1053,20 @@ public sealed partial class NewtGame
                 if (drawColumn || hovered == tile)
                 {
                     var color = TerrainColumnColor3D(tile);
-                    if (!drawColumn && hovered == tile) color = Color.Lerp(color, Color.White, 0.45f);
+                    if (!MapViewActive && !drawColumn && hovered == tile) color = Color.Lerp(color, Color.White, 0.45f);
                     var owner = new GridPosition(x, y);
                     AddColumn3D(owner, drawColumn ? height : height + 0.003f, color,
                         topOnly: !drawColumn);
                     if (drawColumn)
                     {
                         var lava = GetLavaColor(tile);
-                        if (hovered == tile) lava = Color.Lerp(lava, Color.White, 0.45f);
+                        if (!MapViewActive && hovered == tile) lava = Color.Lerp(lava, Color.White, 0.45f);
                         AddColumn3D(owner, height + 0.003f, lava, topOnly: true, vertices: _lavaVertices3D);
                         AddWaterTile3D(tile, x, y, _dynamicWater3D, _dynamicIce3D);
                     }
                 }
+
+                if (MapViewActive) continue;
 
                 // Carcasses stay on the bed, including beneath ice and bridge decks.
                 if (whaleFall)
@@ -1147,6 +1160,7 @@ public sealed partial class NewtGame
         var height = ThreeDGeometry.ColumnHeight(surface.Value) + (ice ? 0.035f : 0.005f);
         var color = ice ? new Color(GetTerrainColor(Terrain.Ice, _world.GetTemperatureBand(tile)), 210)
             : new Color(WaterSurfaceColor(tile), WaterSurfaceTintAlpha3D);
+        if (MapViewActive) color = MapViewColor(tile);
         var waterStart = vertices.Count;
         var iceStart = iceVertices.Count;
         var a = new VertexPositionColor(new Vector3(x, height, y), color);
@@ -1154,6 +1168,7 @@ public sealed partial class NewtGame
         var c = new VertexPositionColor(new Vector3(x + 1, height, y + 1), color);
         var d = new VertexPositionColor(new Vector3(x, height, y + 1), color);
         (ice ? iceVertices : vertices).AddRange([a, b, c, a, c, d]);
+        AddMapViewWaterMarks3D(tile, x, y, height, ice ? iceVertices : vertices, terrain: false);
         if (ice)
         {
             // A thin slab, rather than a white column down to the lake/ocean bed.
@@ -1288,6 +1303,7 @@ public sealed partial class NewtGame
                 new(a, shade), new(c, shade), new(d, shade)]);
         }
         Face(new(x, height, z), new(x + 1, height, z), new(x + 1, height, z + 1), new(x, height, z + 1), color);
+        AddMapViewWaterMarks3D(MapTile3D(tile.X, tile.Y), tile.X, tile.Y, height, vertices, terrain: true);
         if (topOnly) return;
         if (IsRing3D)
             Face(new(x, 0, z), new(x, 0, z + 1), new(x + 1, 0, z + 1), new(x + 1, 0, z),

@@ -3,6 +3,11 @@
 New worlds are generated from a size preset, a 64-bit seed, and a target land
 fraction. Identical options produce identical terrain.
 
+Generated maps initialize every tile at full natural nutrition. Full tiles remain
+full when growing rivers, lakes, or climate changes increase capacity; previously
+consumed nutrition still regenerates normally. Reading the Nutrient View early
+does not leave newly formed lakes with partially filled nutrition.
+
 ## Current algorithm
 
 1. Build a small number of broad, overlapping continental masses. Each mass uses
@@ -29,7 +34,13 @@ fraction. Identical options produce identical terrain.
    regional variation.
 9. Classify biomes and choose the visible lowland surface.
 10. Seed one active volcano if a suitable mountain tile is available.
-11. Select a small, spaced set of mountain tiles and start animated springs from them.
+11. Start animated springs with a size-based budget of 12–48 sources. Prioritize one
+    source in two-thirds of connected snowy mountain ranges, capped at two-thirds
+    of the budget. Prefer other mountains for half the remaining slots, then use
+    random land sources with a shared nine-tile minimum spacing across map shapes.
+    This is roughly half the former Ringworld source density. Snowy ranges may
+    bypass source spacing so nearby
+    ranges can each have a river; all source choices share this budget.
 
 Elevation remains part of world state after generation. It is stored as a signed
 absolute value against the original zero datum and compared with the mutable sea
@@ -180,10 +191,45 @@ The game starts in Critter Tools with Plankton selected.
 - Other / Inspect: left click a critter to show its full entity details and keep
   the camera centered on it. Right click stops following. Inspection also clears
   automatically if the followed critter dies.
+- Other / Normal View, Temperature View, Elevation View, Moisture View, and Nutrient View:
+  select a view to override map colors in 2D or 3D. `F` cycles Normal, Temperature,
+  Elevation, Moisture, and Nutrient in 2D/free camera, or while a view tool is selected.
+  In walking cameras, `F` retains its perspective shortcut with other tools.
+  With a view tool selected, left click the map or the view name in the tool HUD
+  to cycle forward; right click the map cycles backward. Clicking the spectrum
+  also cycles forward. Other tools can edit the world while an overlay remains on.
+  The bottom-right spectrum matches the war chart styling and marks the hovered
+  tile's exact value. Temperature runs from blue (0, cold) through cyan, yellow,
+  and red to magenta (1, hot climate), then white (1.2, lava). Moisture runs from white (0, dry) to dark blue
+  (1, moist). Elevation uses charcoal, green, gold, and pale cream from -1 to 2,
+  with a labeled zero. Artwork and lighting are suppressed in overlays so surface
+  colors match the spectrum. Choose Normal View to restore the usual map.
+  Nutrient View shows available tile nutrition, including food deposits, on a
+  soft off-white at zero through lavender to dark purple at 12+ nutrients.
+  An unlabeled line marks six, the maximum natural nutrition. Extra food deposits
+  above six continue darkening; rivers and lakes retain their nutrient colors.
+  Hovering shows the current count / tile capacity. Colors update as food is
+  consumed or regenerates.
+  In all four data views, river channels appear black and lakes have black
+  shoreline outlines. River banks and lake interiors retain the selected view's
+  colors. These markings also apply to frozen water.
+  All four data views trace sea-to-land coastlines in black, including frozen seas.
 - Terrain Tools: Elevation, River, Volcano, Stone, and Lava. Stone temporarily
   covers one tile without changing elevation before the biome reclaims it;
   Lava covers one tile and deposits `+0.03` elevation. Right click clears
   either cover.
+  Lava tiles have an effective simulation temperature of 1.2 (Hot), even after
+  climate rebuilds; removing the cover restores the underlying climate temperature.
+  Freshwater replaces the land biome: river tiles use River, lakes use Lake,
+  and ice-covered lakes use Frozen Lake. Lakes freeze and thaw with temperature;
+  removing freshwater restores the biome appropriate to the tile's current climate.
+  Lakes retain three nutrition. Rivers use the higher of three or the underlying
+  climate biome's nutrition, while retaining the River biome and existing feeding rules.
+  Rivers on mountains retain the base three nutrition without the biome increase.
+  Tile inspection shows a colored preview beside the tile name, including river
+  channels and lake or frozen-lake colors, without a separate Fresh Water row.
+  Building inspection lists roads or bridges beneath the primary building with
+  their map artwork; road-only tiles also show their infrastructure preview.
 - Critter Tools: left click an empty valid habitat tile to spawn the selected
   Plankton, Jellyfish, Worm, Trilobite, Sea Scorpion, Nautilus, Squid, Squid Egg,
   Fish, Newt, Mega Toad, Therapsid, Monkey, Ape, Deer, Elk, Gazelle, Wolf, Crab,

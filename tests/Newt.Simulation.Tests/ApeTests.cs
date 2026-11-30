@@ -851,6 +851,8 @@ public sealed class ApeTests
             .First(position => !world.IsOccupied(position));
         world.SetSurfaceWater(drySite, SurfaceWaterKind.None);
         world.SetSurfaceWater(dryDistrict, SurfaceWaterKind.None);
+        world.SetBiome(drySite, Biome.Grassland);
+        world.SetBiome(dryDistrict, Biome.Grassland);
 
         for (var tick = 0;
             tick < 30 * SimulationWorld.TicksPerSecond && world.ApeVillageCount == 0;

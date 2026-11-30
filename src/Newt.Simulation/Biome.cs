@@ -1,7 +1,7 @@
 namespace Newt.Simulation;
 
 /// <summary>
-/// Ecological interpretation of a tile's temperature and moisture. Terrain
+/// Ecological interpretation of a tile's climate or freshwater surface. Terrain
 /// remains the physical surface beneath the biome.
 /// </summary>
 public enum Biome : byte
@@ -17,4 +17,7 @@ public enum Biome : byte
     Desert,
     Arid,
     Jungle,
+    Lake,
+    FrozenLake,
+    River,
 }

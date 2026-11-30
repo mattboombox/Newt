@@ -141,7 +141,16 @@ public sealed partial class NewtGame
             else _uiMouseCaptured = false;
             return true;
         }
-        if (clicked && overHud && mouse.X < GraphicsDevice.Viewport.Width / 5)
+        if (clicked && IsPointerOverMapViewChart(mouse) && !wasOpen)
+        {
+            CycleMapView();
+        }
+        else if (clicked && overHud && mouse.X < GraphicsDevice.Viewport.Width / 5 &&
+            IsMapViewTool(CurrentTool) && mouse.Y >= MapViewportHeight + 25 && mouse.Y < MapViewportHeight + 42)
+        {
+            CycleMapView();
+        }
+        else if (clicked && overHud && mouse.X < GraphicsDevice.Viewport.Width / 5)
         {
             _toolMenuOpen = !_toolMenuOpen;
             _menuCategoryIndex = _toolCategoryIndex;
@@ -161,13 +170,14 @@ public sealed partial class NewtGame
                         ResetToolRepeat();
                         _toolCategoryIndex = _menuCategoryIndex;
                         _toolIndex = i;
+                        ActivateMapViewTool();
                         _toolMenuOpen = false;
                         break;
                     }
             }
             else if (clicked) _toolMenuOpen = false;
         }
-        var overUi = overHud || wasOpen || _toolMenuOpen || IsPointerOverWarCharts(mouse) ||
+        var overUi = overHud || wasOpen || _toolMenuOpen || IsPointerOverWarCharts(mouse) || IsPointerOverMapViewChart(mouse) ||
             (_populationWindowMode != 0 && _populationUiBounds.Contains(mouse.Position)) ||
             (_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position));
         if (overUi && down) _uiMouseCaptured = true;

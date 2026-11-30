@@ -4,9 +4,10 @@ namespace Newt.Simulation;
 public static class ClimateSystem
 {
     public const float GlobalClimateEditStep = 0.05f;
+    public const float LavaTemperature = 1.2f;
     private const int Unreachable = int.MaxValue;
     internal const float SeaIceThreshold = 0.16f;
-    internal const float FreezingThreshold = 0.18f;
+    public const float FreezingThreshold = 0.18f;
     internal const float ColdThreshold = 0.33f;
     internal const float HotThreshold = 0.67f;
     internal const float DryThreshold = 0.33f;
@@ -126,6 +127,9 @@ public static class ClimateSystem
     }
 
     internal static void RebuildBiomeAt(SimulationWorld world, GridPosition position)
+        => world.SetBiome(position, GetClimateBiome(world, position));
+
+    internal static Biome GetClimateBiome(SimulationWorld world, GridPosition position)
     {
         var terrain = world.GetTerrain(position);
         var biome = IsSubmerged(terrain)
@@ -134,7 +138,7 @@ public static class ClimateSystem
                 terrain,
                 world.GetTemperature(position),
                 world.GetMoisture(position));
-        world.SetBiome(position, FilterBiomeForLife(world, position, biome));
+        return FilterBiomeForLife(world, position, biome);
     }
 
     private static Biome ClassifyBiomeForTerrain(

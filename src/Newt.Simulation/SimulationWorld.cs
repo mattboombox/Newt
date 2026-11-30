@@ -313,6 +313,8 @@ public sealed partial class SimulationWorld
 
     public int ActiveSpringCount => _activeSprings.Count;
 
+    public int RiverCount => _springSources.Count;
+
     public int VolcanoCount => _volcanoes.Count;
 
     public int ActiveLavaFlowCount => _lavaFlows.Count;
@@ -335,8 +337,15 @@ public sealed partial class SimulationWorld
     /// <summary>Returns absolute ground elevation. Compare with <see cref="SeaLevel"/> for water depth.</summary>
     public float GetElevation(GridPosition position) => _elevation[GetIndex(position)];
 
-    /// <summary>Returns normalized temperature, from zero (freezing) to one (hot).</summary>
-    public float GetTemperature(GridPosition position) => _temperature[GetIndex(position)];
+    /// <summary>Returns temperature from zero (freezing) to one (hot climate), or 1.2 for lava.</summary>
+    public float GetTemperature(GridPosition position)
+    {
+        var index = GetIndex(position);
+        return _surfaceCovers[index] is SurfaceCover.Lava ? ClimateSystem.LavaTemperature : _temperature[index];
+    }
+
+    /// <summary>Changes whenever a climate field value changes, including within a climate band.</summary>
+    public long ClimateRevision { get; private set; }
 
     public TemperatureBand GetTemperatureBand(GridPosition position) =>
         ClimateSystem.ClassifyTemperature(GetTemperature(position));
@@ -814,17 +823,35 @@ public sealed partial class SimulationWorld
         var index = GetIndex(position);
         var previous = _temperature[index];
         _temperature[index] = Math.Clamp(temperature, 0, 1);
+        if (previous != _temperature[index]) ClimateRevision++;
+        if (_surfaceWater[index] is SurfaceWaterKind.FreshwaterLake &&
+            (previous < ClimateSystem.FreezingThreshold) != (_temperature[index] < ClimateSystem.FreezingThreshold))
+            SetBiome(position, _biomes[index]);
         if (TerrainGeometryChanged is { } changed &&
             ClimateSystem.ClassifyTemperature(previous) != ClimateSystem.ClassifyTemperature(_temperature[index]))
             changed(position);
     }
 
-    internal void SetMoisture(GridPosition position, float moisture) =>
-        _moisture[GetIndex(position)] = Math.Clamp(moisture, 0, 1);
+    internal void SetMoisture(GridPosition position, float moisture)
+    {
+        var index = GetIndex(position);
+        var value = Math.Clamp(moisture, 0, 1);
+        if (_moisture[index] == value) return;
+        _moisture[index] = value;
+        ClimateRevision++;
+    }
 
     internal void SetBiome(GridPosition position, Biome biome)
     {
         var index = GetIndex(position);
+        if (_surfaceCovers[index] is not SurfaceCover.Stone)
+            biome = _surfaceWater[index] switch
+            {
+                SurfaceWaterKind.River => Biome.River,
+                SurfaceWaterKind.FreshwaterLake => GetTemperatureBand(position) is TemperatureBand.Freezing
+                    ? Biome.FrozenLake : Biome.Lake,
+                _ => biome,
+            };
         var previousBiome = _biomes[index];
         if (previousBiome == biome)
         {
@@ -894,7 +921,10 @@ public sealed partial class SimulationWorld
                 _lakeTileCounts.Clear();
             }
             _surfaceWater[index] = water;
-            TerrainGeometryChanged?.Invoke(position);
+            var previousBiome = _biomes[index];
+            ClimateSystem.RebuildBiomeAt(this, position);
+            // A biome change already reports this tile's geometry change.
+            if (_biomes[index] == previousBiome) TerrainGeometryChanged?.Invoke(position);
             RemoveInvalidApeStructureAt(position);
             RemoveInvalidMegaSpiderWebAt(position);
         }
@@ -912,9 +942,11 @@ public sealed partial class SimulationWorld
     internal void AddRiverConnection(GridPosition position, RiverConnection connection, bool downstream)
     {
         var index = GetIndex(position);
+        var previousConnections = _riverConnections[index];
         if (downstream && (_riverConnections[index] & connection) == 0)
             _riverOutflows[index] |= connection;
         _riverConnections[index] |= connection;
+        if (_riverConnections[index] != previousConnections) TerrainGeometryChanged?.Invoke(position);
     }
 
     private void ClearMegaWallFreshwater(GridPosition position, int index)
@@ -6768,14 +6800,22 @@ public sealed partial class SimulationWorld
 
     private int CalculateTileNutritionCapacity(int tileIndex)
     {
-        if (_surfaceCovers[tileIndex] is not SurfaceCover.None)
+        var stoneOnWater = _surfaceCovers[tileIndex] is SurfaceCover.Stone &&
+            (_surfaceWater[tileIndex] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake ||
+                _terrain[tileIndex] is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice);
+        if (_surfaceCovers[tileIndex] is not SurfaceCover.None && !stoneOnWater)
         {
             return 0;
         }
 
         var temperatureBand = ClimateSystem.ClassifyTemperature(_temperature[tileIndex]);
-        if (_surfaceWater[tileIndex] is
-            SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake)
+        if (_surfaceWater[tileIndex] is SurfaceWaterKind.River)
+        {
+            if (_terrain[tileIndex] is Terrain.Mountain) return 3;
+            var biome = ClimateSystem.GetClimateBiome(this, GetPosition(tileIndex));
+            return Math.Max(3, GetBiomeNutritionCapacity(biome));
+        }
+        if (_surfaceWater[tileIndex] is SurfaceWaterKind.FreshwaterLake)
         {
             return 3;
         }
@@ -6804,17 +6844,30 @@ public sealed partial class SimulationWorld
             },
             Terrain.Ice => IsIceOverOcean(tileIndex) ? 1 : 0,
             Terrain.Mountain or Terrain.MegaWall => 0,
-            _ => _biomes[tileIndex] switch
-            {
-                Biome.Jungle => 6,
-                Biome.Swamp => 5,
-                Biome.Forest => 4,
-                Biome.Grassland or Biome.Taiga or Biome.Bog => 3,
-                Biome.Arid => 1,
-                Biome.Tundra or Biome.Desert => 1,
-                _ => 0,
-            },
+            _ => GetBiomeNutritionCapacity(_biomes[tileIndex]),
         };
+
+    private static int GetBiomeNutritionCapacity(Biome biome) => biome switch
+    {
+        Biome.Jungle => 6,
+        Biome.Swamp => 5,
+        Biome.Forest => 4,
+        Biome.Grassland or Biome.Taiga or Biome.Bog => 3,
+        Biome.Arid => 1,
+        Biome.Tundra or Biome.Desert => 1,
+        _ => 0,
+    };
+
+    internal void InitializeFullTileNutrition()
+    {
+        for (var tile = 0; tile < _terrain.Length; tile++)
+        {
+            var capacity = (byte)CalculateTileNutritionCapacity(tile);
+            _tileNutritionCapacities[tile] = capacity;
+            _tileNutrition[tile] = capacity;
+            _tileNutritionLastTicks[tile] = Tick;
+        }
+    }
 
     private void RefreshTileNutrition(int tileIndex)
     {
@@ -6831,7 +6884,9 @@ public sealed partial class SimulationWorld
         if (capacity != previousCapacity)
         {
             _tileNutritionCapacities[tileIndex] = (byte)capacity;
-            _tileNutrition[tileIndex] = previousCapacity == 0
+            // Full tiles stay full as initial rivers/lakes grow or climate changes.
+            // Previously consumed nutrition still follows normal regeneration.
+            _tileNutrition[tileIndex] = _tileNutrition[tileIndex] == previousCapacity
                 ? (byte)capacity
                 : (byte)Math.Min(_tileNutrition[tileIndex], capacity);
             _tileNutritionLastTicks[tileIndex] = Tick;
@@ -7796,7 +7851,7 @@ public sealed partial class SimulationWorld
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
         _terrain[tileIndex] is not Terrain.Ice &&
         (_terrain[tileIndex] is Terrain.Beach ||
-            (_biomes[tileIndex] is not Biome.Arctic &&
+            (_biomes[tileIndex] is not (Biome.Arctic or Biome.FrozenLake) &&
                 _terrain[tileIndex] is Terrain.Ocean or Terrain.Shallows or Terrain.Plains or Terrain.Hills or
                     Terrain.Lowlands or Terrain.Canyon or Terrain.Trench));
 
@@ -7830,7 +7885,7 @@ public sealed partial class SimulationWorld
     private bool IsNewtFeedingTile(int tileIndex) =>
         _surfaceWater[tileIndex] is SurfaceWaterKind.River ||
         (_surfaceWater[tileIndex] is SurfaceWaterKind.FreshwaterLake &&
-            _biomes[tileIndex] is not Biome.Arctic);
+            _biomes[tileIndex] is not (Biome.Arctic or Biome.FrozenLake));
 
     private bool IsNewtFoliageTile(int tileIndex) =>
         _terrain[tileIndex] is not Terrain.Beach &&

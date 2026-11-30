@@ -5,6 +5,27 @@ namespace Newt.Simulation.Tests;
 public sealed class FreshwaterFeedingTests
 {
     [Theory]
+    [InlineData(CritterSpecies.Fish, true)]
+    [InlineData(CritterSpecies.Newt, true)]
+    [InlineData(CritterSpecies.Snail, false)]
+    [InlineData(CritterSpecies.Monkey, false)]
+    [InlineData(CritterSpecies.Ape, false)]
+    [InlineData(CritterSpecies.Deer, false)]
+    public void RichRiverNutritionPreservesFreshwaterFeedingRestrictions(CritterSpecies species, bool canFeed)
+    {
+        var world = new SimulationWorld(1, 1, Terrain.Plains);
+        var tile = new GridPosition(0, 0);
+        world.SetTemperature(tile, 0.8f);
+        world.SetMoisture(tile, 0.8f);
+        world.SetSurfaceWater(tile, SurfaceWaterKind.River);
+        Assert.Equal(6, world.GetTileNutritionCapacity(tile));
+        var consume = typeof(SimulationWorld).GetMethod("TryConsumeEnvironmentalNutrition",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.Equal(canFeed, (bool)consume.Invoke(world, [species, 0])!);
+        Assert.Equal(canFeed ? 5 : 6, world.GetTileNutrition(tile));
+    }
+
+    [Theory]
     [InlineData(1, 1, true)]
     [InlineData(1, 2, true)]
     [InlineData(7, 2, true)]
@@ -31,6 +52,7 @@ public sealed class FreshwaterFeedingTests
     public void FreshwaterFoodIsReservedForFishAndNewts(CritterSpecies species, SurfaceWaterKind water, bool canFeed)
     {
         var world = new SimulationWorld(1, 1, Terrain.Shallows);
+        world.SetTemperature(new(0, 0), 0.5f);
         world.SetSurfaceWater(new(0, 0), water);
         Assert.True(world.TrySpawnCritter(species, new(0, 0)));
         var food = world.GetTileNutrition(new(0, 0));

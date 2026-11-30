@@ -66,7 +66,7 @@ public sealed partial class NewtGame
             var height = ThreeDGeometry.ColumnHeight(surface ?? _world.GetElevation(tile));
             var temperature = _world.GetTemperatureBand(tile);
             var color = GetTileColor(tile, UnfrozenBedTerrain(tile), _world.GetBiome(tile), temperature);
-            if (surface is { } water && water > _world.GetElevation(tile))
+            if (!MapViewActive && surface is { } water && water > _world.GetElevation(tile))
                 color = IsIce3D(tile) ? GetTerrainColor(Terrain.Ice, temperature)
                     : Color.Lerp(color, WaterSurfaceColor(tile), WaterSurfaceTintAlpha3D / 255f);
             var right = tile.X + Math.Min(step, size - x);

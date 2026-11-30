@@ -13,6 +13,13 @@ public static partial class WorldGenerator
 
     public static SimulationWorld Generate(WorldGenerationOptions options)
     {
+        var world = GenerateTerrain(options);
+        world.InitializeFullTileNutrition();
+        return world;
+    }
+
+    private static SimulationWorld GenerateTerrain(WorldGenerationOptions options)
+    {
         if (options.LandFraction is < 0.15 or > 0.75)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Land fraction must be between 0.15 and 0.75.");
@@ -373,36 +380,83 @@ public static partial class WorldGenerator
         var random = new GeneratorRandom(seed ^ 0xD1B54A32D192ED03UL);
         Shuffle(candidates, ref random);
         var targetCount = GetNaturalSpringTargetCount(world.Width, world.Height);
-        var minimumDistance = Math.Max(6, Math.Min(world.Width, world.Height) / 8);
+        // Use the same local density on narrow rings and broad maps. Nine tiles
+        // gives roughly half the source density of the old six-tile ring spacing.
+        const int minimumDistance = 9;
         var selected = new List<GridPosition>(targetCount);
 
+        // Give most snowy ranges a source, without increasing the river budget.
+        // One source per connected range keeps large snowfields from taking over.
+        var snowy = candidates.Where(position => world.GetTerrain(position) is Terrain.Mountain &&
+            world.GetBiome(position) is Biome.Arctic).ToHashSet();
+        var snowyRanges = new List<List<GridPosition>>();
         foreach (var candidate in candidates)
         {
-            if (selected.Any(source => WrappedDistanceSquared(world, source, candidate) <
-                minimumDistance * minimumDistance))
+            if (!snowy.Remove(candidate)) continue;
+            var range = new List<GridPosition> { candidate };
+            for (var index = 0; index < range.Count; index++)
             {
-                continue;
+                foreach (var direction in ChainDirections)
+                {
+                    var neighbor = world.Body == WorldBody.Planetoid
+                        ? PlanetoidLayout.Offset(range[index], direction.X, direction.Y, PlanetoidLayout.FaceSize(world.Width))
+                        : new GridPosition((range[index].X + direction.X + world.Width) % world.Width,
+                            range[index].Y + direction.Y);
+                    if (snowy.Remove(neighbor)) range.Add(neighbor);
+                }
             }
+            snowyRanges.Add(range);
+        }
 
+        var snowyBudget = Math.Min(targetCount * 2 / 3, (snowyRanges.Count * 2 + 2) / 3);
+        foreach (var range in snowyRanges)
+        {
+            if (selected.Count >= snowyBudget) break;
+            // Ranges get one source even when neighboring peaks are closer than
+            // the general spacing rule. Other sources retain normal spacing.
+            foreach (var candidate in range)
+                if (TryStart(candidate)) break;
+        }
+
+        // Prefer existing mountains for half the remaining slots, then keep the
+        // shuffled all-land selection so hills and lowlands still receive rivers.
+        var mountainBudget = selected.Count + (targetCount - selected.Count) / 2;
+        foreach (var candidate in candidates.Where(position =>
+            world.GetTerrain(position) is Terrain.Mountain && world.GetBiome(position) is not Biome.Arctic))
+        {
+            if (selected.Count >= mountainBudget) break;
+            TryStartSpaced(candidate);
+        }
+        foreach (var candidate in candidates)
+        {
+            if (selected.Count >= targetCount) break;
+            TryStartSpaced(candidate);
+        }
+
+        bool TryStartSpaced(GridPosition candidate)
+        {
+            if (selected.Any(source => WrappedDistanceSquared(world, source, candidate) <
+                minimumDistance * minimumDistance)) return false;
+            return TryStart(candidate);
+        }
+
+        bool TryStart(GridPosition candidate)
+        {
+            if (!IsNaturalSpringCandidate(world, candidate)) return false;
             if (world.GetTerrain(candidate) is not (Terrain.Hills or Terrain.Mountain))
             {
                 // Islands can be completely flat. Match the River tool by
                 // creating a small source hill before starting the river.
                 world.SetTerrain(candidate, Terrain.Hills);
             }
-            if (Hydrology.StartSnowmeltSpring(world, candidate).Termination is SpringTermination.Flowing)
-            {
-                selected.Add(candidate);
-                if (selected.Count >= targetCount)
-                {
-                    break;
-                }
-            }
+            if (Hydrology.StartSnowmeltSpring(world, candidate).Termination is not SpringTermination.Flowing)
+                return false;
+            selected.Add(candidate);
+            return true;
         }
     }
-
     internal static int GetNaturalSpringTargetCount(int width, int height) =>
-        8 * Math.Clamp(width * height / 2_500 + 1, 3, 12);
+        4 * Math.Clamp(width * height / 2_500 + 1, 3, 12);
 
     private static bool IsNaturalSpringCandidate(SimulationWorld world, GridPosition position) =>
         world.GetTerrain(position) is not

@@ -69,7 +69,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             WorldTool.Farm, WorldTool.LumberCamp, WorldTool.Harbor, WorldTool.ResidentialDistrict,
             WorldTool.MilitaryDistrict, WorldTool.Library, WorldTool.Market, WorldTool.Road];
     private static readonly WorldTool[] OtherToolOrder =
-        [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.Teleport];
+        [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.Teleport,
+            WorldTool.NormalView, WorldTool.TemperatureView, WorldTool.ElevationView, WorldTool.MoistureView, WorldTool.NutrientView];
     private static readonly WorldTool[] WeaponToolOrder =
         [WorldTool.AntiMaterielRifle, WorldTool.GuidedMissiles, WorldTool.RocketPod, WorldTool.Laser];
     private static readonly WorldTool[] CultureToolOrder = [WorldTool.LudditeCulture, WorldTool.MonarchyCulture];
@@ -92,6 +93,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         "Z  all 3D views: zoom 2x, 4x, normal",
         "V  3D free <-> first person",
         "F  1st <-> 3rd (random ghost on 3rd)",
+        "F  free/2D or view tool: cycle map views",
+        "Other: Normal / Temperature / Elevation / Moisture / Nutrient View",
         "L  3D render distance: Full / 3/4 / 1/2 / 1/4",
         "1st/3rd: WASD walk; Left Shift move faster",
         "1st/3rd: mouse or arrows look around",
@@ -384,7 +387,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 return;
             }
             if (WasPressed(keyboard, Keys.V)) ToggleWalkingCamera();
-            if (WasPressed(keyboard, Keys.F)) TogglePlayerPerspective();
+            if (WasPressed(keyboard, Keys.F))
+            {
+                if (!IsWalkingCamera || IsMapViewTool(CurrentTool)) CycleMapView();
+                else TogglePlayerPerspective();
+            }
             if (WasPressed(keyboard, Keys.Z)) CycleViewZoom3D();
             if (_view3D && WasPressed(keyboard, Keys.L)) CycleRenderDistance3D();
             var pointerBlockedByUi = HandleToolMenuInput(mouse);
@@ -489,6 +496,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                     _pixel,
                     tileRectangle,
                     GetTileColor(position, bed, biome, temperatureBand));
+                if (MapViewActive)
+                {
+                    DrawMapViewWaterMarks2D(position, tileRectangle);
+                    continue;
+                }
                 var water = _world.GetSurfaceWater(position);
                 if (water is not SurfaceWaterKind.None && !IsIce3D(position))
                 {
@@ -509,9 +521,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             }
         }
 
-        DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: false);
+        if (!MapViewActive) DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: false);
         // Ice lies above aquatic critters, with terrestrial critters and buildings on top.
-        for (var screenY = 0; screenY < visibleRows && _cameraY + screenY < MapHeight2D; screenY++)
+        for (var screenY = 0; !MapViewActive && screenY < visibleRows && _cameraY + screenY < MapHeight2D; screenY++)
         for (var screenX = 0; screenX < visibleColumns; screenX++)
         {
             var x = _cameraX + screenX;
@@ -524,9 +536,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 MapOffsetY + screenY * TileSize, TileSize, TileSize), ice * (210f / 255));
             DrawTileObjects2D(screenX, screenY, position);
         }
-        DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: true);
-        DrawRifleShots2D();
-        DrawItemDrops2D();
+        if (!MapViewActive)
+        {
+            DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: true);
+            DrawRifleShots2D();
+            DrawItemDrops2D();
+        }
 
         DrawInterface();
         _spriteBatch.End();
@@ -592,6 +607,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             DrawPopulationWindow();
         }
         DrawWarCharts();
+        DrawMapViewChart();
         if (!_hudHidden && _toolMenuOpen) DrawToolMenu();
         if (_controlsWindowOpen)
         {
@@ -1268,6 +1284,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
+        if (IsMapViewTool(CurrentTool))
+        {
+            CycleMapView(primaryActivated ? 1 : -1);
+            return;
+        }
+
         if (CurrentTool is WorldTool.JumpStart && primaryActivated)
         {
             _lifeEnabled = true;
@@ -1657,6 +1679,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         ResetRoadToolSelection();
         _toolCategoryIndex = Mod(_toolCategoryIndex + step, ToolCategoryOrder.Length);
         _toolIndex = 0;
+        ActivateMapViewTool();
         SyncToolMenuKeyboardSelection();
     }
 
@@ -1665,6 +1688,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         ResetRoadToolSelection();
         var tools = GetTools(CurrentToolCategory);
         _toolIndex = Mod(_toolIndex + step, tools.Length);
+        ActivateMapViewTool();
         SyncToolMenuKeyboardSelection();
     }
 
@@ -1821,7 +1845,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 ? $"Sea {_world.SeaLevel:+0.00;-0.00;0.00}   Seeds {1 + _world.AdditionalOceanSeeds.Count}   Primary ({_world.OceanSeed.X}, {_world.OceanSeed.Y})"
                 : $"Datum {_world.SeaLevel:+0.00;-0.00;0.00}   No oceans",
             $"Temperature {_world.GlobalTemperatureOffset:+0.00;-0.00;0.00}",
-            $"Moisture {_world.GlobalMoistureOffset:+0.00;-0.00;0.00}",
+            $"Moisture {_world.GlobalMoistureOffset:+0.00;-0.00;0.00}   Rivers {_world.RiverCount}",
             $"Life {(_world.LifeEnabled ? "enabled" : "disabled")}   Critters {_world.CritterCount}",
             GetWorldSeasonLine());
 
@@ -1829,16 +1853,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             $"TOOL: {GetToolCategoryName(CurrentToolCategory)}",
             GetToolName(CurrentTool),
             GetToolHint(CurrentTool),
-            "Click here to choose a tool",
+            IsMapViewTool(CurrentTool) ? "Click view name / F: next view" : "Click here to choose a tool",
             "Hover a category to browse",
             "< / >  speed   P  pause",
             $"M menu   G auto speed {(_simulationSpeedGuard.Enabled ? "ON" : "OFF")}   ? key for help");
 
         var position = ScreenToWorld(mouse.X, mouse.Y);
-        DrawHudLines(tileX + HudPadding, hudY + 8,
-            position is null
-                ? ["TILE", "Move the pointer over the map"]
-                : GetTileInspectionLines(position.Value));
+        DrawTileInspection(tileX + HudPadding, hudY + 8, position);
         DrawCritterInspection(critterX + HudPadding, hudY + 8, position);
         DrawBuildingInspection(buildingX + HudPadding, hudY + 8, position);
     }
@@ -2190,13 +2211,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var elevation = _world.GetElevation(position);
         var terrain = _world.GetTerrain(position);
         var water = _world.GetSurfaceWater(position);
-        var waterText = water is SurfaceWaterKind.FreshwaterLake
-            ? _world.GetBiome(position) is Biome.Arctic
-                ? $"Frozen Lake   Depth {_world.GetWaterDepth(position):0.000}"
-                : $"Freshwater Lake   Depth {_world.GetWaterDepth(position):0.000}"
-            : water is SurfaceWaterKind.River
-                ? $"River   Connections {_world.GetRiverConnections(position)}"
-                : water.ToString();
         return
         [
             $"TILE {position}",
@@ -2204,7 +2218,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             $"Elevation {elevation:+0.000;-0.000;0.000}",
             $"Temperature {_world.GetTemperature(position):0.000} ({SeasonSystem.GetTemperatureChange(_world, position):+0.000;-0.000;0.000} season)   {_world.GetTemperatureBand(position)}",
             $"Moisture {_world.GetMoisture(position):0.000} ({SeasonSystem.GetMoistureChange(_world, position):+0.000;-0.000;0.000} season)   {_world.GetMoistureBand(position)}",
-            $"Fresh Water {waterText}",
             .. water is SurfaceWaterKind.FreshwaterLake
                 ? new[] { GetLakeSizeLine(position) } : Array.Empty<string>(),
             $"Nutrition {_world.GetTileNutrition(position)} / {_world.GetTileNutritionCapacity(position)}",
@@ -2225,12 +2238,18 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var cover = _world.GetSurfaceCover(position);
         if (cover is SurfaceCover.Lava)
         {
-            return terrain is Terrain.Mountain ? "Lava Mountain" : "Lava";
+            return "Lava";
         }
+        if (_world.GetSurfaceWater(position) is SurfaceWaterKind.River) return "River";
+        if (_world.GetSurfaceWater(position) is SurfaceWaterKind.FreshwaterLake)
+            return temperature is TemperatureBand.Freezing ? "Frozen Lake" : "Lake";
         if (LifeSystem.IsStoneBiome(_world, position))
         {
             return $"Stone {GetTerrainDisplayName(terrain)}";
         }
+        if (biome is Biome.Lake) return "Lake";
+        if (biome is Biome.FrozenLake) return "Frozen Lake";
+        if (biome is Biome.River) return "River";
         return terrain switch
         {
             Terrain.Ice => "Ice Sheet",
@@ -3024,7 +3043,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
-        var color = water is SurfaceWaterKind.FreshwaterLake && _world.GetBiome(worldPosition) is Biome.Arctic
+        if (water is SurfaceWaterKind.River && _world.GetSurfaceCover(worldPosition) is SurfaceCover.Lava)
+            return;
+
+        var color = water is SurfaceWaterKind.FreshwaterLake && _world.GetBiome(worldPosition) is Biome.FrozenLake
             ? new Color(165, 220, 235)
             : GetSurfaceWaterColor(water);
         var originX = MapOffsetX + screenX * TileSize;
@@ -3162,6 +3184,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void DrawWaterSurfaceArt(int screenX, int screenY, GridPosition tile, double elapsedSeconds)
     {
+        if (_world.GetSurfaceCover(tile) is SurfaceCover.Lava) return;
         var mouths = GetRiverMouths(tile);
         if (mouths != RiverConnection.None)
             DrawRiverMouthSpray(screenX, screenY, tile, mouths, elapsedSeconds);
@@ -3699,12 +3722,14 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         int centerX,
         int centerY,
         int width,
-        Color color)
+        Color color, int? spriteSize = null)
     {
         if (_spriteBatch is null || _pixel is null)
         {
             return;
         }
+
+        var size = spriteSize ?? TileSize;
 
         if ((connections & RiverConnection.North) != 0)
         {
@@ -3712,11 +3737,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         if ((connections & RiverConnection.East) != 0)
         {
-            _spriteBatch.Draw(_pixel, new Rectangle(centerX, centerY - width / 2, originX + TileSize - centerX, width), color);
+            _spriteBatch.Draw(_pixel, new Rectangle(centerX, centerY - width / 2, originX + size - centerX, width), color);
         }
         if ((connections & RiverConnection.South) != 0)
         {
-            _spriteBatch.Draw(_pixel, new Rectangle(centerX - width / 2, centerY, width, originY + TileSize - centerY), color);
+            _spriteBatch.Draw(_pixel, new Rectangle(centerX - width / 2, centerY, width, originY + size - centerY), color);
         }
         if ((connections & RiverConnection.West) != 0)
         {
@@ -3724,18 +3749,18 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         if ((connections & RiverConnection.NorthEast) != 0)
         {
-            _spriteBatch.Draw(_pixel, new Rectangle(centerX, centerY - width / 2, originX + TileSize - centerX, width), color);
-            _spriteBatch.Draw(_pixel, new Rectangle(originX + TileSize - width, originY, width, centerY - originY + 1), color);
+            _spriteBatch.Draw(_pixel, new Rectangle(centerX, centerY - width / 2, originX + size - centerX, width), color);
+            _spriteBatch.Draw(_pixel, new Rectangle(originX + size - width, originY, width, centerY - originY + 1), color);
         }
         if ((connections & RiverConnection.SouthEast) != 0)
         {
-            _spriteBatch.Draw(_pixel, new Rectangle(centerX, centerY - width / 2, originX + TileSize - centerX, width), color);
-            _spriteBatch.Draw(_pixel, new Rectangle(originX + TileSize - width, centerY, width, originY + TileSize - centerY), color);
+            _spriteBatch.Draw(_pixel, new Rectangle(centerX, centerY - width / 2, originX + size - centerX, width), color);
+            _spriteBatch.Draw(_pixel, new Rectangle(originX + size - width, centerY, width, originY + size - centerY), color);
         }
         if ((connections & RiverConnection.SouthWest) != 0)
         {
             _spriteBatch.Draw(_pixel, new Rectangle(originX, centerY - width / 2, centerX - originX + 1, width), color);
-            _spriteBatch.Draw(_pixel, new Rectangle(originX, centerY, width, originY + TileSize - centerY), color);
+            _spriteBatch.Draw(_pixel, new Rectangle(originX, centerY, width, originY + size - centerY), color);
         }
         if ((connections & RiverConnection.NorthWest) != 0)
         {
@@ -3757,19 +3782,22 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         GridPosition position,
         Terrain terrain,
         Biome biome,
-        TemperatureBand temperatureBand) =>
+        TemperatureBand temperatureBand, bool useMapView = true) =>
+        useMapView && MapViewActive ? MapViewColor(position) :
         terrain is not Terrain.MegaWall && _world.GetSurfaceCover(position) is SurfaceCover.Lava
-            ? GetLavaColor(position)
-            : GetBedColor(position, terrain, biome, temperatureBand);
+            ? GetLavaColor(position, useMapView)
+            : GetBedColor(position, terrain, biome, temperatureBand, useMapView);
 
-    private Color GetLavaColor(GridPosition position)
+    private Color GetLavaColor(GridPosition position, bool useMapView = true)
     {
+        if (useMapView && MapViewActive) return MapViewColor(position);
         var phase = (_world.Tick % 40) * (MathHelper.TwoPi / 40) + position.X * 0.9f + position.Y * 1.4f;
         return Color.Lerp(new Color(232, 52, 14), new Color(255, 158, 42), 0.5f + 0.5f * MathF.Sin(phase));
     }
 
-    private Color GetBedColor(GridPosition position, Terrain terrain, Biome biome, TemperatureBand temperatureBand)
+    private Color GetBedColor(GridPosition position, Terrain terrain, Biome biome, TemperatureBand temperatureBand, bool useMapView = true)
     {
+        if (useMapView && MapViewActive) return MapViewColor(position);
         if (terrain is Terrain.MegaWall)
         {
             return new Color(112, 126, 136);
@@ -3944,6 +3972,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         Biome.Desert => new Color(205, 172, 94),
         Biome.Arid => new Color(164, 153, 76),
         Biome.Jungle => new Color(25, 105, 53),
+        Biome.Lake => new Color(44, 150, 176),
+        Biome.FrozenLake => new Color(224, 233, 232),
+        Biome.River => new Color(85, 105, 97),
         _ => new Color(110, 110, 100),
     };
 
@@ -4029,6 +4060,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private string GetToolHint(WorldTool tool) => tool switch
     {
+        WorldTool.NormalView or WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView =>
+            "F / L: next view; R: previous",
         WorldTool.Elevation => $"L raise; R lower; -/= {_terrainMagnitudeIndex / 10f:0.0}",
         WorldTool.Smoothing => $"L smooth; -/= {_terrainMagnitudeIndex / 10f:0.0}",
         WorldTool.SeaLevel => _world.HasOceans ? "L raise; R lower" : "No oceans",
@@ -4120,6 +4153,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private static string GetToolName(WorldTool tool) => tool switch
     {
+        WorldTool.NormalView => "Normal View",
+        WorldTool.TemperatureView => "Temperature View",
+        WorldTool.ElevationView => "Elevation View",
+        WorldTool.MoistureView => "Moisture View",
+        WorldTool.NutrientView => "Nutrient View",
         WorldTool.DayNightCycle => "Day/night cycle",
         WorldTool.War => "War",
         WorldTool.BloodWar => "Blood War",
@@ -4172,6 +4210,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private enum WorldTool
     {
+        NormalView,
+        TemperatureView,
+        ElevationView,
+        MoistureView,
+        NutrientView,
         Elevation,
         Smoothing,
         SeaLevel,

@@ -25,6 +25,7 @@ public sealed partial class NewtGame
         public BoundingBox Bounds { get; } = bounds;
         public bool Dirty { get; set; } = true;
         public bool HasPlayableTiles { get; set; } = true;
+        public int[]? NutrientSamples { get; set; }
         public ChunkMesh3D? Terrain { get; set; }
         public ChunkMesh3D? Water { get; set; }
         public ChunkMesh3D? Ice { get; set; }
@@ -175,6 +176,13 @@ public sealed partial class NewtGame
     private void PrepareTerrainChunks3D(BoundingFrustum frustum, Rectangle visibleTiles)
     {
         EnsureTerrainChunks3D();
+        var mapViewSettings = (_mapView,
+            _mapView is MapView.Temperature or MapView.Moisture ? _world.ClimateRevision : 0L);
+        if (_chunkMapViewSettings != mapViewSettings)
+        {
+            _chunkMapViewSettings = mapViewSettings;
+            InvalidateTerrainChunks3D(null);
+        }
         var waterSettings = (_world.SeaLevel, _world.HasOceans);
         if (_chunkWaterSettings3D != waterSettings)
         {
@@ -191,12 +199,31 @@ public sealed partial class NewtGame
         foreach (var view in GetChunkViews3D(visibleTiles))
         {
             if (!frustum.Intersects(view.Bounds)) continue;
+            if (_mapView is MapView.Nutrient) RefreshNutrientChunk3D(view.Chunk);
             if (view.Chunk.Dirty)
                 BuildTerrainChunk3D(view.Chunk, water, ice);
             if (view.Chunk.HasPlayableTiles)
                 _visibleChunks3D.Add(view);
         }
         _terrainVertices3D.Clear();
+    }
+
+    private void RefreshNutrientChunk3D(TerrainChunk3D chunk)
+    {
+        var tiles = chunk.Tiles;
+        chunk.NutrientSamples ??= new int[tiles.Width * tiles.Height];
+        var index = 0;
+        // Nutrition changes on consumption and lazy regeneration. Compare the
+        // visible samples so only chunks whose colors changed rebuild their meshes.
+        for (var y = tiles.Top; y < tiles.Bottom; y++)
+        for (var x = tiles.Left; x < tiles.Right; x++, index++)
+        {
+            if (!ContainsTile3D(x, y)) continue;
+            var value = Math.Min(MapViewScale.NutrientScaleMaximum, _world.GetTileNutrition(new(x, y)));
+            if (chunk.NutrientSamples[index] == value) continue;
+            chunk.NutrientSamples[index] = value;
+            chunk.Dirty = true;
+        }
     }
 
     private void BuildTerrainChunk3D(TerrainChunk3D chunk, List<VertexPositionColor> water,

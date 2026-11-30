@@ -354,7 +354,7 @@ internal static class ThreeDGeometry
     }
 
     internal static bool IsIce(Terrain terrain, SurfaceWaterKind water, Biome biome) =>
-        terrain == Terrain.Ice || water == SurfaceWaterKind.FreshwaterLake && biome == Biome.Arctic;
+        terrain == Terrain.Ice || water == SurfaceWaterKind.FreshwaterLake && biome is Biome.Arctic or Biome.FrozenLake;
 
     internal static float? WaterElevation(Terrain terrain, SurfaceWaterKind water,
         bool hasOceans, float seaLevel, float? lakeLevel) =>

@@ -224,7 +224,7 @@ public sealed partial class NewtGame
 
     private void DrawFirstPersonUnderwaterTint()
     {
-        if (!IsWalkingCamera || _spriteBatch is null || _pixel is null) return;
+        if (MapViewActive || !IsWalkingCamera || _spriteBatch is null || _pixel is null) return;
         var eye = PlayerCameraPosition3D();
         var localEye = LocalPoint3D(eye);
         var tile = MapTile3D((int)MathF.Floor(localEye.X), (int)MathF.Floor(localEye.Z));

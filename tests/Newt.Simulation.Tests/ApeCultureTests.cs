@@ -12,11 +12,13 @@ public sealed class ApeCultureTests
         Add(w, First, CritterSpecies.Ape, 250 - Residents(w, First).Length);
         var tile = Tile(w, First);
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        var choices = (Dictionary<int, ApeCulture?>)typeof(SimulationWorld).GetField("_apeVillageCultureChoices", flags)!.GetValue(w)!;
+        var choices = (Dictionary<int, ApeCulture>)typeof(SimulationWorld).GetField("_apeVillageCultureChoices", flags)!.GetValue(w)!;
         var completed = (HashSet<int>)typeof(SimulationWorld).GetField("_apeVillageCultureChoicesCompleted", flags)!.GetValue(w)!;
-        // First draw chooses no culture. Staying above the threshold does not reroll.
-        choices[tile] = null;
+        // Staying above the threshold does not reroll.
+        choices[tile] = ApeCulture.Luddite;
+        Assert.True(w.TryDevelopApeCulture(tile));
         Assert.False(w.TryDevelopApeCulture(tile));
+        if (w.IsApeVillageAtWar(First)) Assert.True(w.TryStopApeWar(First));
         Assert.Contains(tile, completed);
         w.RemoveCritterAt(Residents(w, First).Last().Position);
         Assert.False(w.TryDevelopApeCulture(tile));
@@ -32,9 +34,11 @@ public sealed class ApeCultureTests
         w.TryDevelopApeCulture(tile);
         Assert.Equal(ApeCulture.Monarchy, w.GetApeVillageCulture(First));
         Add(w, First, CritterSpecies.Ape, 1);
-        choices[tile] = null;
+        choices[tile] = ApeCulture.Luddite;
+        Assert.True(w.TryDevelopApeCulture(tile));
         Assert.False(w.TryDevelopApeCulture(tile));
-        Assert.Null(w.GetApeVillageCulture(First));
+        if (w.IsApeVillageAtWar(First)) Assert.True(w.TryStopApeWar(First));
+        Assert.Equal(ApeCulture.Luddite, w.GetApeVillageCulture(First));
         Assert.Contains(tile, completed);
     }
     private static readonly GridPosition First = new(15, 15), Second = new(35, 15);
@@ -107,7 +111,7 @@ public sealed class ApeCultureTests
     }
 
     [Fact]
-    public void MilestoneCanChooseEitherCultureOrNoneAndCanStartCivilWar()
+    public void MilestoneAlwaysChoosesCultureAndCanStartCivilWar()
     {
         var observed = new HashSet<ApeCulture?>();
         var warOutcomes = new HashSet<bool>();
@@ -121,25 +125,18 @@ public sealed class ApeCultureTests
             observed.Add(culture);
             Assert.Equal(population, w.CritterCount);
             var war = Residents(w, First).Any(c => w.TryGetApeWarSide(c.Id, out _));
-            if (culture is null)
+            Assert.NotNull(culture);
+            warOutcomes.Add(war);
+            if (war)
             {
-                Assert.False(war);
-                for (var i = 0; i < 10; i++) Assert.False(w.TryDevelopApeCulture(Tile(w, First)));
+                Assert.Contains(Residents(w, First), c => w.TryGetApeWarSide(c.Id, out var red) && !red);
+                Assert.True(w.TryStopApeWar(First));
             }
-            else
-            {
-                warOutcomes.Add(war);
-                if (war)
-                {
-                    Assert.Contains(Residents(w, First), c => w.TryGetApeWarSide(c.Id, out var red) && !red);
-                    Assert.True(w.TryStopApeWar(First));
-                }
-                typeof(SimulationWorld).GetMethod("RemoveApeCulture", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(w, [Tile(w, First)]);
-                Assert.False(w.TryDevelopApeCulture(Tile(w, First)));
-                Assert.Null(w.GetApeVillageCulture(First));
-            }
+            typeof(SimulationWorld).GetMethod("RemoveApeCulture", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(w, [Tile(w, First)]);
+            Assert.False(w.TryDevelopApeCulture(Tile(w, First)));
+            Assert.Null(w.GetApeVillageCulture(First));
         }
-        Assert.Contains(null, observed);
+        Assert.DoesNotContain(null, observed);
         Assert.Contains(ApeCulture.Luddite, observed);
         Assert.Contains(ApeCulture.Monarchy, observed);
         Assert.Contains(true, warOutcomes);

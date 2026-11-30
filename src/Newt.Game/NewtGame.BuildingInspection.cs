@@ -15,16 +15,46 @@ public sealed partial class NewtGame
         }
         var position = GetBuildingInspectionPosition(pointer);
         var lines = GetBuildingInspectionLines(position);
-        if (lines[1] == "None")
+        var roadConnections = _world.GetRoadConnections(position);
+        var hasRoad = roadConnections != RiverConnection.None;
+        var hasPrimary = lines[1] != "None";
+        if (!hasPrimary && !hasRoad)
         {
             DrawHudLines(x, y, lines);
             return;
         }
-        DrawBuildingInspectionIcon(position, new Rectangle(x, y + 17, 16, 16));
         DrawHudLines(x, y, lines[0]);
-        for (var i = 1; i < lines.Length; i++)
-            _spriteBatch!.DrawString(_hudFont!, lines[i],
-                new Vector2(x + (i == 1 ? 22 : 0), y + i * 17), new Color(220, 225, 228));
+        var rowY = y + 17;
+        var availableWidth = Math.Max(1, GraphicsDevice.Viewport.Width / 5 - HudPadding * 2);
+        if (hasPrimary)
+        {
+            DrawBuildingInspectionIcon(position, new Rectangle(x, rowY, 16, 16));
+            DrawLine(lines[1], x + 22, rowY, 1f, availableWidth - 22);
+            rowY += 17;
+        }
+        if (hasRoad)
+        {
+            var bounds = new Rectangle(x, rowY, 16, 16);
+            var bridge = _world.HasRoadBridge(position) || _world.GetSurfaceWater(position) is SurfaceWaterKind.River;
+            if (bridge) DrawTileInspectionIcon(position, bounds);
+            DrawConnectionInspectionIcon(roadConnections, bounds, GetRoadColor(position));
+            DrawLine(bridge ? "Bridge" : "Road", x + 22, rowY, 1f, availableWidth - 22);
+            rowY += 17;
+        }
+        // Leave room for the extra infrastructure row without dropping building details.
+        var detailCount = hasPrimary ? lines.Length - 2 : 0;
+        var availableHeight = Math.Max(1, MapViewportHeight + HudHeight - 4 - rowY);
+        var spacing = detailCount > 0 ? Math.Min(17f, availableHeight / (float)detailCount) : 17f;
+        var detailScale = Math.Min(1f, spacing / _hudFont!.LineSpacing);
+        for (var i = 2; hasPrimary && i < lines.Length; i++)
+            DrawLine(lines[i], x, rowY + (i - 2) * spacing, detailScale, availableWidth);
+
+        void DrawLine(string text, float textX, float textY, float scale, int width)
+        {
+            scale = Math.Min(scale, Math.Max(1, width) / Math.Max(1f, _hudFont!.MeasureString(text).X));
+            _spriteBatch!.DrawString(_hudFont!, text, new Vector2(textX, textY), new Color(220, 225, 228),
+                0, Vector2.Zero, scale, SpriteEffects.None, 0);
+        }
     }
 
     private void DrawBuildingInspectionIcon(GridPosition position, Rectangle bounds)
