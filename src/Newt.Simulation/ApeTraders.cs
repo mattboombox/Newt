@@ -71,6 +71,7 @@ public sealed partial class SimulationWorld
             var position = GetPosition(tile);
             var form = IsTraderWater(tile) ? CritterSpecies.ApeTraderSailor : CritterSpecies.ApeTrader;
             if (step > journey.FurthestStep && _occupants[tile] < 0 &&
+                CanTraderWarriorFollow(index, tile) &&
                 reserved?.Contains(position) is not true && CanLiveOn(form, tile) &&
                 GetApeSettlerPathEstimate(GetIndex(current), tile) <= ApeTraderRecoverySteps)
             {
@@ -130,7 +131,7 @@ public sealed partial class SimulationWorld
             return (IsRoadTerrain(from) || IsTraderHarbor(from)) &&
                 (IsRoadTerrain(to) || IsTraderHarbor(to));
         if (IsTraderWater(from) && IsTraderWater(to))
-            return RoadNeighbors(from).Contains(to);
+            return WaterTravelNeighbors(from).Contains(to);
         return IsRoadTerrain(from) && IsRoadTerrain(to) &&
             _roadLinks.TryGetValue(from, out var roadLinks) && roadLinks.Contains(to);
     }
@@ -143,7 +144,7 @@ public sealed partial class SimulationWorld
         if (_roadLinks.TryGetValue(tile, out var roads))
             neighbors.UnionWith(roads);
         if (IsTraderWater(tile))
-            neighbors.UnionWith(RoadNeighbors(tile).Where(IsTraderWater));
+            neighbors.UnionWith(WaterTravelNeighbors(tile).Where(IsTraderWater));
         return neighbors.Where(next => CanTraverseTraderEdge(tile, next)).Order();
     }
 
@@ -263,7 +264,11 @@ public sealed partial class SimulationWorld
                  !IsTraderJourneyValid(journey)))
                 RemoveCritterAtIndex(index);
             else
+            {
                 journey.ValidatedRevision = _transportRevision;
+                EnsureTraderWarrior(index);
+                if (Tick % TicksPerSecond == 0) FeedTraderWarriorAtSettlement(index);
+            }
         }
 
         if (Tick >= _nextMarketConstructionTick)
@@ -314,6 +319,7 @@ public sealed partial class SimulationWorld
             NextRecoveryTick = Tick + ApeTraderStallTicks,
         };
         RefillApeTraderProvisions(index, loading: true);
+        EnsureTraderWarrior(index);
         return true;
     }
 
@@ -518,6 +524,7 @@ public sealed partial class SimulationWorld
             journey.NextRecoveryTick = Tick + ApeTraderStallTicks;
         }
         var next = journey.Tiles[journey.Step + 1];
+        if (!CanTraderWarriorFollow(index, next)) return null;
         if (reservedPrey?.Contains(GetPosition(next)) is true ||
             !CanTraverseTraderEdge(journey.Tiles[journey.Step], next))
             return null;

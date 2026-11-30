@@ -214,6 +214,9 @@ The game starts in Critter Tools with Plankton selected.
   shoreline outlines. River banks and lake interiors retain the selected view's
   colors. These markings also apply to frozen water.
   All four data views trace sea-to-land coastlines in black, including frozen seas.
+  Water and ice surface sheets are invisible in data views: the underlying terrain
+  carries the colors instead. Nutrient View draws critters in grayscale at 60%
+  opacity so nutrition colors remain visible beneath them, including underwater.
 - Terrain Tools: Elevation, River, Volcano, Stone, and Lava. Stone temporarily
   covers one tile without changing elevation before the biome reclaims it;
   Lava covers one tile and deposits `+0.03` elevation. Right click clears
@@ -230,6 +233,17 @@ The game starts in Critter Tools with Plankton selected.
   channels and lake or frozen-lake colors, without a separate Fresh Water row.
   Building inspection lists roads or bridges beneath the primary building with
   their map artwork; road-only tiles also show their infrastructure preview.
+  River bridges cross a single water tile in a straight cardinal direction;
+  roads cannot run along rivers or form junctions on the water. Lake and shallows
+  bridges retain their existing two-tile limit. Road diagonals cannot squeeze
+  past a mountain on either side, while river flow keeps its diagonal routes.
+  The road planner can instead build straight tunnels through one to five
+  mountain tiles, using the same per-tile routing cost as lake bridges. Dark
+  openings with gray arches mark both mountain faces in 2D, 3D, and building
+  inspection. Traders and other critters move directly between the road ends;
+  they never occupy a tunnel's mountain tiles, and an occupied exit blocks entry.
+  Right-click a tunnel with the Road tool to remove it. Changes that break a
+  tunnel invalidate its passage and trigger normal road-network repair.
 - Critter Tools: left click an empty valid habitat tile to spawn the selected
   Plankton, Jellyfish, Worm, Trilobite, Sea Scorpion, Nautilus, Squid, Squid Egg,
   Fish, Newt, Mega Toad, Therapsid, Monkey, Ape, Deer, Elk, Gazelle, Wolf, Crab,

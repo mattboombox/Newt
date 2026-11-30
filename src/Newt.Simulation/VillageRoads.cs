@@ -68,7 +68,9 @@ public sealed partial class SimulationWorld
                     return -1;
                 current = GetIndex(next);
                 if (IsRoadLandTerrain(current)) return current;
-                if (current == tile || !IsBridgeWater(current) || ++waterTiles > 2) return -1;
+                if (current == tile || !IsBridgeWater(current) ||
+                    ++waterTiles > (_surfaceWater[tile] is SurfaceWaterKind.River ||
+                        _surfaceWater[current] is SurfaceWaterKind.River ? 1 : 2)) return -1;
                 direction = ContinueRoadDirection(position, next, direction);
             }
             return -1;
@@ -77,19 +79,21 @@ public sealed partial class SimulationWorld
 
     private bool IsBridgeWater(int tile) =>
         _surfaceCovers[tile] is SurfaceCover.None &&
-        (_terrain[tile] is Terrain.Shallows || _terrain[tile] is not Terrain.MegaWall &&
-            _surfaceWater[tile] is SurfaceWaterKind.FreshwaterLake);
+        (_terrain[tile] is Terrain.Shallows || _terrain[tile] is not (Terrain.MegaWall or Terrain.Mountain) &&
+            _surfaceWater[tile] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake);
 
     private bool IsRoadLandTerrain(int tile) =>
         _terrain[tile] is not (Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or
             Terrain.Ice or Terrain.Mountain or Terrain.MegaWall) &&
-        _surfaceWater[tile] is not SurfaceWaterKind.FreshwaterLake &&
+        _surfaceWater[tile] is not (SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake) &&
         _surfaceCovers[tile] is SurfaceCover.None;
 
     private int RoadTerrainCostMultiplier(int tile) =>
         GetRoadConstructionCost(_terrain[tile], _biomes[tile]);
 
     private int RoadBridgeCost(int tile) => tile < 0 ? 0 :
+        _terrain[tile] is Terrain.Mountain ? 150 :
+        _surfaceWater[tile] is SurfaceWaterKind.River ? 50 :
         _surfaceWater[tile] is SurfaceWaterKind.FreshwaterLake ? 150 : 200;
 
     // Tenths of the grassland/plains cost. Vegetation, climate and earthworks
@@ -133,9 +137,19 @@ public sealed partial class SimulationWorld
         var position = GetPosition(tile);
         foreach (var direction in MovementDirections)
         {
+            if (!IsRoadDiagonalClear(position, direction)) continue;
             if (TryGetPathNeighbor(position, direction, out var neighbor))
                 yield return (neighbor, direction);
         }
+    }
+
+    private bool IsRoadDiagonalClear(GridPosition position, GridPosition direction)
+    {
+        if (direction.X == 0 || direction.Y == 0) return true;
+        var first = OffsetTile(position, new(direction.X, 0));
+        var second = OffsetTile(position, new(0, direction.Y));
+        return Contains(first) && Contains(second) && GetTerrain(first) is not Terrain.Mountain &&
+            GetTerrain(second) is not Terrain.Mountain;
     }
 
     public bool TryPlaceVillageRoad(GridPosition position, bool force = true)
@@ -214,38 +228,54 @@ public sealed partial class SimulationWorld
     private List<int>? FindRoadPath(IEnumerable<int> origins, HashSet<int> targets) =>
         FindRoadPath(origins, targets, allowBridges: true);
 
-    private IEnumerable<(int Tile, int Bridge, int SecondBridge, int StepCost)> RoadPathSteps(int tile, bool allowBridges)
+    private IEnumerable<(int Tile, int[] Span, int StepCost)> RoadPathSteps(int tile, bool allowBridges)
     {
         foreach (var (next, direction) in RoadNeighborSteps(tile))
             if (IsRoadLandTerrain(next))
-                yield return (next, -1, -1, direction.X != 0 && direction.Y != 0 ? 14 : 10);
+                yield return (next, [], direction.X != 0 && direction.Y != 0 ? 14 : 10);
         if (!allowBridges) yield break;
         var position = GetPosition(tile);
         foreach (var startDirection in CardinalDirections)
         {
-            var bridge = -1;
-            var secondBridge = -1;
+            var span = new List<int>();
             var current = position;
             var direction = startDirection;
-            for (var distance = 1; distance <= 3; distance++)
+            var mountain = false;
+            var river = false;
+            for (var distance = 1; distance <= 6; distance++)
             {
                 var next = OffsetTile(current, direction);
                 if (!Contains(next) || next == position) break;
                 var nextTile = GetIndex(next);
                 if (IsRoadLandTerrain(nextTile))
                 {
-                    if (bridge >= 0) yield return (nextTile, bridge, secondBridge, 10);
+                    if (span.Count > 0) yield return (nextTile, span.ToArray(), 10);
                     break;
                 }
-                if (distance == 3 || !IsBridgeWater(nextTile) || _roadLinks.ContainsKey(nextTile)) break;
-                if (distance == 1) bridge = nextTile;
-                else secondBridge = nextTile;
+                if (span.Contains(nextTile) || _roadLinks.ContainsKey(nextTile)) break;
+                var nextMountain = _terrain[nextTile] is Terrain.Mountain;
+                var nextRiver = _surfaceWater[nextTile] is SurfaceWaterKind.River;
+                if (span.Count == 0)
+                {
+                    mountain = nextMountain;
+                    river = nextRiver;
+                }
+                if (mountain)
+                {
+                    if (!nextMountain || _surfaceCovers[nextTile] is SurfaceCover.Lava || span.Count >= 5 ||
+                        _tunnelMountainTiles.Contains(nextTile)) break;
+                }
+                else
+                {
+                    if (!IsBridgeWater(nextTile) || span.Count >= (river || nextRiver ? 1 : 2)) break;
+                    river |= nextRiver;
+                }
+                span.Add(nextTile);
                 direction = ContinueRoadDirection(current, next, direction);
                 current = next;
             }
         }
     }
-
     private List<int>? FindRoadPath(IEnumerable<int> origins, HashSet<int> targets, bool allowBridges)
     {
         var starts = origins.Where(IsRoadLandTerrain).ToHashSet();
@@ -257,7 +287,7 @@ public sealed partial class SimulationWorld
         var preferred = GetPosition(targets.OrderBy(tile =>
             WrappedManhattanDistance(village, GetPosition(tile))).ThenBy(tile => tile).First());
         var previous = new Dictionary<int, int>();
-        var bridges = new Dictionary<int, (int First, int Second)>();
+        var crossings = new Dictionary<int, int[]>();
         var costs = new Dictionary<int, long>();
         var pending = new PriorityQueue<int, (long Cost, int Distance, int Tile)>();
         foreach (var start in starts.Order())
@@ -276,7 +306,7 @@ public sealed partial class SimulationWorld
                 end = current;
                 break;
             }
-            foreach (var (next, bridge, secondBridge, stepCost) in RoadPathSteps(current, allowBridges))
+            foreach (var (next, span, stepCost) in RoadPathSteps(current, allowBridges))
             {
                 if (!IsRoadTerrain(next) ||
                     (_roadLinks.ContainsKey(next) && !starts.Contains(next) && !targets.Contains(next)) ||
@@ -286,15 +316,12 @@ public sealed partial class SimulationWorld
                 var destination = GetPosition(next);
                 var cost = costs[current] +
                     stepCost * RoadTerrainCostMultiplier(next) +
-                    // Rivers are cheapest; lake spans cost less than shallows.
-                    // Charge each water tile separately, including mixed spans.
-                    (_surfaceWater[next] is SurfaceWaterKind.River ? 50 : 0) +
-                    RoadBridgeCost(bridge) + RoadBridgeCost(secondBridge);
+                    span.Sum(RoadBridgeCost);
                 if (costs.TryGetValue(next, out var known) && known <= cost)
                     continue;
                 costs[next] = cost;
                 previous[next] = current;
-                bridges[next] = (bridge, secondBridge);
+                crossings[next] = span;
                 pending.Enqueue(next, (cost, WrappedManhattanDistance(destination, preferred), next));
             }
         }
@@ -305,11 +332,8 @@ public sealed partial class SimulationWorld
         for (var tile = end; tile >= 0; tile = previous[tile])
         {
             path.Add(tile);
-            if (bridges.TryGetValue(tile, out var span))
-            {
-                if (span.Second >= 0) path.Add(span.Second);
-                if (span.First >= 0) path.Add(span.First);
-            }
+            if (crossings.TryGetValue(tile, out var span))
+                for (var index = span.Length - 1; index >= 0; index--) path.Add(span[index]);
         }
         path.Reverse();
 
@@ -338,19 +362,35 @@ public sealed partial class SimulationWorld
     {
         for (var i = 1; i < path.Count; i++)
         {
-            if (!_roadLinks.TryGetValue(path[i - 1], out var first))
-                _roadLinks[path[i - 1]] = first = [];
-            if (!_roadLinks.TryGetValue(path[i], out var second))
-                _roadLinks[path[i]] = second = [];
-            first.Add(path[i]);
-            second.Add(path[i - 1]);
+            var from = path[i - 1];
+            var to = path[i];
+            if (_terrain[to] is Terrain.Mountain)
+            {
+                var first = i;
+                while (i < path.Count && _terrain[path[i]] is Terrain.Mountain) i++;
+                if (i == path.Count) break;
+                to = path[i];
+                RegisterMountainTunnel(from, to, path.Skip(first).Take(i - first).ToArray());
+            }
+            if (!_roadLinks.TryGetValue(from, out var firstLinks)) _roadLinks[from] = firstLinks = [];
+            if (!_roadLinks.TryGetValue(to, out var secondLinks)) _roadLinks[to] = secondLinks = [];
+            firstLinks.Add(to);
+            secondLinks.Add(from);
         }
     }
-
     public bool RemoveVillageRoadAt(GridPosition position)
     {
         if (!Contains(position))
             return false;
+        var tunnelAtTile = _mountainTunnels.Values.FirstOrDefault(tunnel => tunnel.Tiles.Contains(GetIndex(position)));
+        if (tunnelAtTile is not null)
+        {
+            _roadLinks[tunnelAtTile.First].Remove(tunnelAtTile.Second);
+            _roadLinks[tunnelAtTile.Second].Remove(tunnelAtTile.First);
+            RemoveMountainTunnel(tunnelAtTile);
+            PruneUnusedRoadBranches();
+            return true;
+        }
         if (GetApeStructureVillage(position) is { } village)
         {
             if (!_roadVillages.Remove(GetIndex(village)))
@@ -378,20 +418,30 @@ public sealed partial class SimulationWorld
         if (_roadVillages.RemoveWhere(tile => !IsRoadVillage(tile)) > 0)
             PruneUnusedRoadBranches();
         var blocked = _roadLinks.Keys.Where(tile => !IsRoadTerrain(tile)).ToHashSet();
-        if (blocked.Count == 0)
+        var invalidEdges = _roadLinks.SelectMany(pair => pair.Value.Where(next => next > pair.Key)
+            .Select(next => (First: pair.Key, Second: next))).Where(edge =>
+                _mountainTunnels.TryGetValue(TunnelKey(edge.First, edge.Second), out var tunnel)
+                    ? !IsTunnelUsable(tunnel) : !RoadNeighbors(edge.First).Contains(edge.Second)).ToArray();
+        if (blocked.Count == 0 && invalidEdges.Length == 0)
             return;
 
         // Capture each affected network before cutting it; disconnected networks
         // elsewhere should not be rebuilt or gain new routes during a repair.
         var affected = new List<HashSet<int>>();
         var visited = new HashSet<int>();
-        foreach (var tile in blocked.Order())
+        foreach (var tile in blocked.Concat(invalidEdges.Select(edge => edge.First)).Order())
         {
             if (visited.Contains(tile))
                 continue;
             var component = GetRoadComponent(tile);
             visited.UnionWith(component);
             affected.Add(component);
+        }
+        foreach (var edge in invalidEdges)
+        {
+            _roadLinks[edge.First].Remove(edge.Second);
+            _roadLinks[edge.Second].Remove(edge.First);
+            if (_mountainTunnels.TryGetValue(TunnelKey(edge.First, edge.Second), out var tunnel)) RemoveMountainTunnel(tunnel);
         }
         foreach (var tile in blocked)
             RemoveRoadTile(tile);
@@ -449,6 +499,8 @@ public sealed partial class SimulationWorld
     {
         if (!_roadLinks.Remove(tile, out var neighbors))
             return false;
+        foreach (var tunnel in _mountainTunnels.Values.Where(tunnel => tunnel.First == tile || tunnel.Second == tile).ToArray())
+            RemoveMountainTunnel(tunnel);
         foreach (var neighbor in neighbors)
             _roadLinks[neighbor].Remove(tile);
         _roadVillages.Remove(tile);

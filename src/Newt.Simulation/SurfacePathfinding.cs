@@ -18,6 +18,7 @@ public sealed partial class SimulationWorld
         tile = -1;
         var next = OffsetTile(position, direction);
         if (!Contains(next) || next == position) return false;
+        if (!IsMovementDiagonalClear(position, direction)) return false;
         if (Body == WorldBody.Planetoid && direction.X != 0 && direction.Y != 0)
         {
             // Cross shared edges; diagonals at three-face corners are ambiguous.
@@ -26,11 +27,22 @@ public sealed partial class SimulationWorld
                 return false;
         }
         tile = GetIndex(next);
+        if (TryGetTunnelExit(GetIndex(position), tile, out var exit)) tile = exit;
         return true;
+    }
+
+    private bool IsMovementDiagonalClear(GridPosition position, GridPosition direction)
+    {
+        if (direction.X == 0 || direction.Y == 0) return true;
+        var next = OffsetTile(position, direction);
+        if (Contains(next) && _surfaceWater[GetIndex(position)] is SurfaceWaterKind.River &&
+            _surfaceWater[GetIndex(next)] is SurfaceWaterKind.River) return true;
+        return IsRoadDiagonalClear(position, direction);
     }
 
     private int SurfacePathLowerBound(int from, int to)
     {
+        if (_mountainTunnels.Count > 0) return 0;
         // Each legal step turns by at most pi / faceSize, including diagonals.
         // Great-circle distance therefore supplies an admissible A* estimate.
         var dot = System.Numerics.Vector3.Dot(GetPlanetoidTileDirection(GetPosition(from)),

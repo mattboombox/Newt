@@ -62,7 +62,9 @@ public sealed partial class NewtGame
         var x = bounds.X;
         var y = bounds.Y;
         var size = Math.Min(bounds.Width, bounds.Height);
-        if (_world.GetWhaleFallNutrition(position) > 0)
+        if (_world.GetRoadTunnelEntrances(position).Count > 0)
+            DrawTunnelArchSprite(bounds);
+        else if (_world.GetWhaleFallNutrition(position) > 0)
             DrawRemainsInspectionIcon(_whaleFallSprite, bounds);
         else if (_world.GetShipwreck(position) is { } wreck)
             DrawRemainsInspectionIcon(wreck is ShipwreckKind.Pirate ? _pirateShipwreckSprite : _shipwreckSprite, bounds);

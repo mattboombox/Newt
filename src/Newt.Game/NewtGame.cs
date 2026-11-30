@@ -275,6 +275,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         LoadCritterSprite(CritterSpecies.ApeSailor, "ape-sailor.png");
         LoadCritterSprite(CritterSpecies.ApeTrader, "ape-trader.png");
         LoadCritterSprite(CritterSpecies.ApeTraderSailor, "ape-trader-sailor.png");
+        LoadTraderWarriorSprites();
         LoadCritterSprite(CritterSpecies.ApeWarrior, "ape-warrior.png");
         LoadCritterSprite(CritterSpecies.ApeScholar, "ape-scholar.png");
         LoadCritterSprite(CritterSpecies.ApeFarmer, "ape-farmer.png");
@@ -499,6 +500,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 if (MapViewActive)
                 {
                     DrawMapViewWaterMarks2D(position, tileRectangle);
+                    if (_mapView is MapView.Nutrient) DrawSandwormSegment(screenX, screenY, position);
                     continue;
                 }
                 var water = _world.GetSurfaceWater(position);
@@ -521,7 +523,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             }
         }
 
-        if (!MapViewActive) DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: false);
+        if (!MapViewActive || _mapView is MapView.Nutrient)
+            DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: false);
         // Ice lies above aquatic critters, with terrestrial critters and buildings on top.
         for (var screenY = 0; !MapViewActive && screenY < visibleRows && _cameraY + screenY < MapHeight2D; screenY++)
         for (var screenX = 0; screenX < visibleColumns; screenX++)
@@ -536,9 +539,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 MapOffsetY + screenY * TileSize, TileSize, TileSize), ice * (210f / 255));
             DrawTileObjects2D(screenX, screenY, position);
         }
+        if (!MapViewActive || _mapView is MapView.Nutrient)
+            DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: true);
         if (!MapViewActive)
         {
-            DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: true);
             DrawRifleShots2D();
             DrawItemDrops2D();
         }
@@ -557,6 +561,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void DrawTileObjects2D(int screenX, int screenY, GridPosition position)
     {
+        DrawTunnelEntrances2D(screenX, screenY, position);
         DrawShipwreck(screenX, screenY, position);
         DrawVillageRoad(screenX, screenY, position);
         DrawApeStructure(screenX, screenY, position);
@@ -922,7 +927,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var isBarbarian = _world.IsBarbarianApe(critter.Id);
         var usePirateSprite = isBarbarian && !walkingOnIce && _world.IsApePirate(critter.Id);
         var colonistInWater = critter.IsColonist && inWater;
-        if (critter.Species is CritterSpecies.Dog && isBarbarian &&
+        if (TraderWarriorSprites(critter) is { } traderWarrior)
+        {
+            (sprite, flashSprite) = traderWarrior;
+        }
+        else if (critter.Species is CritterSpecies.Dog && isBarbarian &&
             _barbarianDogSprite is not null)
         {
             sprite = _barbarianDogSprite;
@@ -1041,6 +1050,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         if (sprite is not null)
         {
+            if (_mapView is MapView.Nutrient)
+            {
+                var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
+                _spriteBatch!.Draw(NutrientCritterSprite(sprite), bounds, Color.White * NutrientCritterOpacity);
+                return;
+            }
             if (critter.IsDamageFlashing && flashSprite is not null)
             {
                 sprite = flashSprite;
@@ -1096,7 +1111,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 MapOffsetY + screenY * TileSize + GetCritterMarkerInset(),
                 GetCritterMarkerSize(),
                 GetCritterMarkerSize()),
-            WithSpriteBrightness(GetCritterColor(critter), brightness));
+            _mapView is MapView.Nutrient ? new Color(155, 155, 155) * NutrientCritterOpacity :
+                WithSpriteBrightness(GetCritterColor(critter), brightness));
     }
 
     private static Color WithSpriteBrightness(Color color, float brightness) => brightness == 1f
@@ -2292,7 +2308,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         var lines = GetCritterInspectionLines(inspected, _inspectedCritterId == inspected.Id);
         DrawCritterIcon(inspected.Species, new Rectangle(x, y + 17, 16, 16),
-            inspected.Species is CritterSpecies.Dog && _world.IsBarbarianApe(inspected.Id) ? _barbarianDogSprite : null);
+            TraderWarriorSprites(inspected)?.Sprite ??
+                (inspected.Species is CritterSpecies.Dog && _world.IsBarbarianApe(inspected.Id) ? _barbarianDogSprite : null));
         DrawHudLines(x, y, lines[0]);
         for (var i = 1; i < lines.Length; i++)
             _spriteBatch!.DrawString(_hudFont!, lines[i], new Vector2(x + (i == 1 ? 22 : 0), y + i * 17), new Color(220, 225, 228));
@@ -2306,6 +2323,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private string[] GetBuildingInspectionLines(GridPosition position)
     {
+        if (_world.GetRoadTunnelEntrances(position) is { Count: > 0 } mouths)
+            return ["BUILDING", "Mountain Tunnel", $"Length {mouths[0].Length} / 5 mountains",
+                $"Road {mouths[0].Road}", $"Exit {mouths[0].Exit}", "Behavior Instant road passage"];
         if (_world.GetWhaleFallNutrition(position) is > 0 and var nutrition)
             return ["BUILDING", "Whale Fall", $"Stored nutrition {nutrition}", "Behavior Feeds scavengers"];
         if (_world.GetShipwreck(position) is { } wreck)
@@ -2499,6 +2519,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     ];
 
     private string GetCritterDisplayName(CritterSnapshot critter) =>
+        _world.IsTraderWarrior(critter.Id)
+            ? $"{(critter.IsVeteranWarrior ? "Veteran " : "")}Trader Warrior{(IsWaterTile(critter.Position) ? " Sailor" : "")}" :
         critter.IsColonist ? (critter.Species is CritterSpecies.Vampire ? "Vampire Settler" : "Ape Settler") :
         _world.IsBarbarianApe(critter.Id) ? critter.Species switch
         {

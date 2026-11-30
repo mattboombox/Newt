@@ -77,6 +77,7 @@ public sealed partial class SimulationWorld
 
     internal bool TryDevelopApeCulture(int village)
     {
+        if (_apeVillageCultures.ContainsKey(village)) return false;
         if (GetApeVillageResidentCountByTile(village) < ApeCulturePopulationThreshold)
         {
             _apeVillageCultureChoices.Remove(village);

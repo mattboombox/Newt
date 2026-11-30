@@ -47,6 +47,7 @@ public sealed class RoadNetworkTests
                 if ((connections & flag) != 0)
                 {
                     var neighbor = new GridPosition((current.X + x + world.Width) % world.Width, current.Y + y);
+                    neighbor = world.GetRoadTunnelExit(current, neighbor) ?? neighbor;
                     var opposite = Directions.Single(d => d.X == -x && d.Y == -y).Flag;
                     Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(neighbor) & opposite);
                     pending.Enqueue(neighbor);
@@ -158,8 +159,8 @@ public sealed class RoadNetworkTests
         // The last step into the trunk must be diagonal.
         for (var x = 0; x < world.Width; x++)
             if (x != 25)
-                world.SetTerrain(new(x, 11), Terrain.Mountain);
-        world.SetTerrain(new(25, 10), Terrain.Mountain);
+                world.SetTerrain(new(x, 11), Terrain.Ocean);
+        world.SetTerrain(new(25, 10), Terrain.Ocean);
         Assert.True(world.TryPlaceVillageRoad(Branch));
         Assert.Contains(Second, Reachable(world, Branch));
         Assert.Contains(Roads(world), pair => pair.Key.Y == 10 &&
@@ -175,7 +176,7 @@ public sealed class RoadNetworkTests
         Assert.True(world.TrySpawnTestApeVillage(isolated));
         Assert.True(world.TrySpawnTestApeVillage(Second));
         foreach (var (_, x, y) in Directions)
-            world.SetTerrain(new(isolated.X + x, isolated.Y + y), Terrain.Mountain);
+            world.SetTerrain(new(isolated.X + x, isolated.Y + y), Terrain.Ocean);
         Assert.True(world.TryPlaceVillageRoad(First));
         Assert.Contains(Second, Reachable(world, First));
         Assert.Equal(RiverConnection.None, world.GetRoadConnections(isolated));
@@ -328,7 +329,7 @@ public sealed class RoadNetworkTests
         Assert.True(world.TrySpawnTestApeVillage(Second));
         for (var y = 0; y < world.Height; y++)
         {
-            world.SetTerrain(new(25, y), Terrain.Mountain);
+            world.SetTerrain(new(25, y), Terrain.Ocean);
             world.SetTerrain(new(75, y), Terrain.Ocean);
         }
         world.SetTerrain(new(25, 10), terrain);
@@ -385,7 +386,7 @@ public sealed class RoadNetworkTests
         Assert.True(world.TrySpawnTestApeVillage(Second));
         for (var y = 0; y < world.Height; y++)
         {
-            world.SetTerrain(new(25, y), Terrain.Mountain);
+            world.SetTerrain(new(25, y), Terrain.Ocean);
             world.SetTerrain(new(75, y), Terrain.Ocean);
         }
         var crossing = new GridPosition(25, 10);

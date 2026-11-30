@@ -6,20 +6,23 @@ namespace Newt.Simulation.Tests;
 public sealed class ApeTerrainDamageTests
 {
     [Theory]
-    [InlineData(CritterSpecies.Ape)]
-    [InlineData(CritterSpecies.ApeWarrior)]
-    [InlineData(CritterSpecies.ApeChieftain)]
-    [InlineData(CritterSpecies.ApeSailor)]
-    [InlineData(CritterSpecies.ApeTraderSailor)]
-    public void MountainRiversDoNotCauseMountainExposureDamage(CritterSpecies species)
+    [MemberData(nameof(MountainFreshwaterCases))]
+    public void MountainFreshwaterDoesNotCauseMountainExposureDamage(CritterSpecies species, SurfaceWaterKind water)
     {
         var world = CreateWorld(species, Terrain.Mountain);
-        world.SetSurfaceWater(new(0, 0), SurfaceWaterKind.River);
+        world.SetSurfaceWater(new(0, 0), water);
         var before = world.GetCritter(0).Energy;
         for (var tick = 0; tick < 3 * SimulationWorld.TicksPerSecond; tick++)
             world.AdvanceOneTick();
         Assert.Equal(before, world.GetCritter(0).Energy);
         Assert.False(world.GetCritter(0).IsDamageFlashing);
+    }
+
+    public static IEnumerable<object[]> MountainFreshwaterCases()
+    {
+        foreach (var species in Enum.GetValues<CritterSpecies>().Where(species => species.ToString().StartsWith("Ape")))
+        foreach (var water in new[] { SurfaceWaterKind.River, SurfaceWaterKind.FreshwaterLake })
+            yield return [species, water];
     }
 
     public static IEnumerable<object[]> ExposureCases()

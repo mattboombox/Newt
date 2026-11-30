@@ -8,6 +8,49 @@ public sealed class ApeTraderTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void TraderHasOneWarriorWhoFollowsEveryRouteStep(bool sea)
+    {
+        var world = CreateWorld(sea);
+        if (!sea) Assert.True(world.TryPlaceVillageRoad(First));
+        var trader = Recruit(world, AddMarket(world, First));
+        var guardId = world.GetTraderWarrior(trader.Id)!.Value;
+        for (var step = 0; step < 100; step++)
+        {
+            var previous = trader.Position;
+            trader = Move(world, trader);
+            Assert.True(world.TryGetCritter(guardId, out var guard));
+            Assert.Equal(CritterSpecies.ApeWarrior, guard.Species);
+            if (trader.Position != previous) Assert.Equal(previous, guard.Position);
+            world.AdvanceApeTraders();
+            Assert.Equal(guardId, world.GetTraderWarrior(trader.Id));
+            Assert.Equal(trader.Id, world.GetWarriorTrader(guardId));
+            Assert.Single(Enumerable.Range(0, world.CritterCount).Select(world.GetCritter),
+                c => world.IsTraderWarrior(c.Id));
+        }
+    }
+
+    [Fact]
+    public void TraderWarriorRemembersAttackerAndUsesNormalWarriorDamage()
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var trader = Recruit(world, AddMarket(world, First));
+        var guard = world.GetTraderWarrior(trader.Id)!.Value;
+        var attacker = world.AddCritter(CritterSpecies.ApeWarrior, new(30, 15));
+        var indices = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterIndicesById",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        typeof(SimulationWorld).GetMethod("ApplyCombatDamage", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(world, [indices[attacker.Value], indices[trader.Id.Value]]);
+        var threats = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_traderWarriorThreats",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        Assert.Equal(attacker.Value, threats[guard.Value]);
+        var damage = typeof(SimulationWorld).GetMethod("GetCombatDamage", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.Equal(damage.Invoke(world, [indices[attacker.Value]]), damage.Invoke(world, [indices[guard.Value]]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void StableLandAndSeaNetworksReuseSearchesAndDetectBrokenConnections(bool sea)
     {
         var world = CreateWorld(sea);
@@ -384,7 +427,7 @@ public sealed class ApeTraderTests
         world.StoreApeVillageFood(Second, 3);
         Assert.True(world.TryRecruitApeMarketTrader(secondMarket.Y * world.Width + secondMarket.X));
         var second = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
-            .Single(critter => critter.Id != first.Id);
+            .Single(critter => critter.Id != first.Id && critter.Species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor);
         var y = sea ? 8 : 10;
         first = Arrive(world, first, new(19, y));
         second = Arrive(world, second, new(20, y));
@@ -437,7 +480,7 @@ public sealed class ApeTraderTests
         world.StoreApeVillageFood(Second, 3);
         Assert.True(world.TryRecruitApeMarketTrader(secondMarket.Y * world.Width + secondMarket.X));
         var second = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
-            .Single(critter => critter.Id != first.Id);
+            .Single(critter => critter.Id != first.Id && critter.Species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor);
         second = Arrive(world, second, firstMarket);
         var y = sea ? 8 : 10;
         second = Arrive(world, second, new(20, y));

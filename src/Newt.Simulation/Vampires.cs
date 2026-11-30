@@ -43,6 +43,7 @@ public sealed partial class SimulationWorld
 
     private void ApplyCombatDamage(int attacker, int victim)
     {
+        RememberTraderAttacker(attacker, victim);
         if (_species[attacker] is CritterSpecies.Vampire && _species[victim] is CritterSpecies.Vampire)
             return;
         var hitDamage = GetCombatDamage(attacker);

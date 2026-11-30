@@ -5,6 +5,46 @@ namespace Newt.Simulation.Tests;
 public sealed class FreshwaterFeedingTests
 {
     [Theory]
+    [InlineData(CritterSpecies.Fish, SurfaceWaterKind.River)]
+    [InlineData(CritterSpecies.Newt, SurfaceWaterKind.River)]
+    [InlineData(CritterSpecies.Fish, SurfaceWaterKind.FreshwaterLake)]
+    [InlineData(CritterSpecies.Newt, SurfaceWaterKind.FreshwaterLake)]
+    public void FreshwaterFeedersConsumeWaterNutritionOnBeachTiles(CritterSpecies species, SurfaceWaterKind water)
+    {
+        var world = new SimulationWorld(1, 1, Terrain.Beach);
+        var tile = new GridPosition(0, 0);
+        world.SetTemperature(tile, 0.5f);
+        world.SetSurfaceWater(tile, water);
+        world.AddCritter(species, tile);
+        var food = world.GetTileNutrition(tile);
+        var energy = world.GetCritter(0).Energy;
+        var feed = typeof(SimulationWorld).GetMethod("TryFeedFromTerrain",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.True((bool)feed.Invoke(world, [0])!);
+        Assert.Equal(food - 1, world.GetTileNutrition(tile));
+        Assert.Equal(energy + 1, world.GetCritter(0).Energy);
+    }
+
+    [Fact]
+    public void NewtCanForageAdjacentBeachRiverButSnailCannot()
+    {
+        foreach (var species in new[] { CritterSpecies.Newt, CritterSpecies.Snail })
+        {
+            var world = new SimulationWorld(2, 1, Terrain.Plains);
+            var river = new GridPosition(1, 0);
+            world.SetTerrain(river, Terrain.Beach);
+            world.SetTemperature(river, 0.5f);
+            world.SetSurfaceWater(river, SurfaceWaterKind.River);
+            var consume = typeof(SimulationWorld).GetMethod("TryConsumeEnvironmentalNutrition",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var food = world.GetTileNutrition(river);
+            var allowed = species is CritterSpecies.Newt;
+            Assert.Equal(allowed, (bool)consume.Invoke(world, [species, 0])!);
+            Assert.Equal(food - (allowed ? 1 : 0), world.GetTileNutrition(river));
+        }
+    }
+
+    [Theory]
     [InlineData(CritterSpecies.Fish, true)]
     [InlineData(CritterSpecies.Newt, true)]
     [InlineData(CritterSpecies.Snail, false)]

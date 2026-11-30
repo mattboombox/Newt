@@ -72,7 +72,7 @@ public sealed partial class SimulationWorld
                 // Settlers resolve traffic while moving. Even the first step's
                 // occupants must not make a terrain route appear unreachable.
                 if (!TryGetPathNeighbor(GetPosition(node.Tile), direction, out var next) ||
-                    !(settler ? IsApeSettlerTransitTile(index, next) : CanCritterLiveOn(index, next)) ||
+                    !(settler ? IsApeSettlerTransitTile(index, next) : CanCritterOccupyTile(index, next)) ||
                     reserved?.Contains(GetPosition(next)) is true ||
                     !settler && _occupants[next] >= 0 && _occupants[next] != index &&
                         !CanShoveMovementBlocker(index, next, reserved) && !CanSwapPastMovementBlocker(index, next, reserved, node.Tile)) continue;
@@ -87,7 +87,7 @@ public sealed partial class SimulationWorld
         if (!pending) _apeWorkerSearches.Remove(id);
         return null;
 
-        int Estimate(int tile) => Math.Max(0, (Body == WorldBody.Planetoid
+        int Estimate(int tile) => _mountainTunnels.Count > 0 ? 0 : Math.Max(0, (Body == WorldBody.Planetoid
             ? SurfacePathLowerBound(tile, target) : GetApeSettlerPathEstimate(tile, target)) - (stopAdjacent ? 1 : 0));
     }
 

@@ -584,8 +584,13 @@ public sealed partial class NewtGame
                 RenderDistance3D(far, cameraDistance)));
     }
 
-    private float TileHeight3D(GridPosition tile) =>
-        ThreeDGeometry.ColumnHeight(_world.GetElevation(tile));
+    private float TileHeight3D(GridPosition tile)
+    {
+        var height = ThreeDGeometry.ColumnHeight(_world.GetElevation(tile));
+        foreach (var mouth in _world.GetRoadTunnelEntrances(tile))
+            height = Math.Max(height, ThreeDGeometry.ColumnHeight(_world.GetElevation(mouth.Road)) + 1.03f);
+        return height;
+    }
 
     private GridPosition MapTile3D(int x, int y) => new(
         _world.Body == WorldBody.Nexus ? Math.Clamp(x, 0, _world.Width - 1)
@@ -726,7 +731,7 @@ public sealed partial class NewtGame
         PrepareTerrainChunks3D(frustum, bounds);
         foreach (var chunk in _visibleChunks3D)
             CollectTerrainDetails3D(chunk.Tiles, frustum, hovered, elapsedSeconds);
-        for (var i = 0; !MapViewActive && i < _world.CritterCount; i++)
+        for (var i = 0; (!MapViewActive || _mapView is MapView.Nutrient) && i < _world.CritterCount; i++)
         {
             var critter = _world.GetCritter(i);
             if (critter.Species is CritterSpecies.Sandworm) continue;
@@ -760,7 +765,7 @@ public sealed partial class NewtGame
                 spriteHeight = Math.Max(TileHeight3D(tile) + 0.001f,
                     ThreeDGeometry.ColumnHeight(planktonSurface) + (IsIce3D(tile) ? 0f : 0.015f));
             }
-            if (ShouldFlattenUnderWaterCover3D(critter))
+            if (_mapView is not MapView.Nutrient && ShouldFlattenUnderWaterCover3D(critter))
                 spriteHeight = ThreeDGeometry.ColumnHeight(WaterElevation3D(tile)!.Value);
             var firstX = _world.Body == WorldBody.Nexus ? tile.X
                 : ThreeDGeometry.FirstVisibleCopy(tile.X, bounds.Left, _world.Width);
@@ -875,11 +880,14 @@ public sealed partial class NewtGame
         DrawUnbufferedSurface3D(_lavaVertices3D, _terrainEffect3D);
         if (MapViewActive)
         {
-            // Use the same unlit spectrum on terrain, water, and ice. Artwork,
-            // clouds, and night lighting would conceal or distort the data colors.
+            // Data colors belong to the terrain; water/ice surfaces are invisible.
+            // Nutrient View also draws its translucent grayscale critters below.
             DrawWaterSurfaces3D();
-            GraphicsDevice.Viewport = originalViewport;
-            return;
+            if (_mapView is not MapView.Nutrient)
+            {
+                GraphicsDevice.Viewport = originalViewport;
+                return;
+            }
         }
         _terrainEffect3D.DiffuseColor = terrainTint;
         _cutoutEffect3D.View = view;
@@ -919,7 +927,8 @@ public sealed partial class NewtGame
                 // Screen-aligned sprites stay flat and upright even directly overhead.
                 var spriteScale = (!item.Ground && !farm) || item.Critter == WhaleFallCutout3D ? SpriteScale3D : 1f;
                 var scale = spriteScale * (IsWalkingCamera ? WalkingSpriteScale3D : 1f);
-                var underWaterCover = critter is { } occupant && ShouldFlattenUnderWaterCover3D(occupant);
+                var underWaterCover = _mapView is not MapView.Nutrient &&
+                    critter is { } occupant && ShouldFlattenUnderWaterCover3D(occupant);
                 var spriteRight = right * scale;
                 var spriteUp = up * scale;
                 var center = WorldPoint3D(p) + SurfaceUp3D(p.X, p.Z) * (0.5f * scale);
@@ -937,7 +946,7 @@ public sealed partial class NewtGame
                         center = WorldPoint3D(basePosition) + spriteUp * visibleHeight;
                     }
                 }
-                var tint = item.Critter >= 0 ? Color.White : UsePlanetoidDaylight3D
+                var tint = item.Critter >= 0 || _mapView is MapView.Nutrient ? Color.White : UsePlanetoidDaylight3D
                     ? new Color(new Vector3(PlanetoidTileBrightness3D(item.Tile, sunDirection))) : spriteTint;
                 var a = new VertexPositionColorTexture(center - spriteRight + spriteUp, tint, new Vector2(u, v));
                 var b = new VertexPositionColorTexture(center + spriteRight + spriteUp, tint, new Vector2(u + step, v));
@@ -959,7 +968,8 @@ public sealed partial class NewtGame
                     c.Position = WorldPoint3D(p + new Vector3(halfSize, 0, halfSize), item.Tile);
                     d.Position = WorldPoint3D(p + new Vector3(-halfSize, 0, halfSize), item.Tile);
                 }
-                var target = item.Critter == WaterSurfaceArtCutout3D ? surfaceQuads ??= []
+                var target = _mapView is MapView.Nutrient ? translucentQuads ??= []
+                    : item.Critter == WaterSurfaceArtCutout3D ? surfaceQuads ??= []
                     : critter is { Species: CritterSpecies.Jellyfish, IsDamageFlashing: false }
                         ? translucentQuads ??= [] : quads;
                 target.AddRange([a, b, c, a, c, d]);
@@ -969,6 +979,12 @@ public sealed partial class NewtGame
             if (translucentQuads is not null)
                 translucentCritters.Add((page, translucentQuads));
             DrawCutoutPage(page, quads);
+        }
+        if (_mapView is MapView.Nutrient)
+        {
+            DrawBlendedCutouts(translucentCritters);
+            GraphicsDevice.Viewport = originalViewport;
+            return;
         }
         // Preserve terrain occlusion while allowing tracers to show through the translucent avatar.
         DrawRifleShots3D(view, projection, depthMaskOnly: true);
@@ -1039,8 +1055,9 @@ public sealed partial class NewtGame
                 var hasWaterSurfaceArt = !drawColumn && !river &&
                     (GetRiverMouths(tile) != RiverConnection.None || BeachwardDirection(tile) != Vector2.Zero);
                 var hasSandworm = _world.TryGetSandwormSegment(tile, out _);
+                var hasTunnel = _world.GetRoadTunnelEntrances(tile).Count > 0;
                 if (!drawColumn && hovered != tile && !whaleFall && !hasGroundArt && !hasStructure &&
-                    !hasWaterSurfaceArt && !hasSandworm && !shipwreck)
+                    !hasWaterSurfaceArt && !hasSandworm && !shipwreck && !hasTunnel)
                     continue;
 
                 var height = TileHeight3D(tile);
@@ -1066,9 +1083,15 @@ public sealed partial class NewtGame
                     }
                 }
 
-                if (MapViewActive) continue;
+                if (MapViewActive)
+                {
+                    if (_mapView is MapView.Nutrient && hasSandworm)
+                        _cutouts3D.Add((new Vector3(x + 0.5f, top + 0.06f, y + 0.5f), tile, SandwormCutout3D, true));
+                    continue;
+                }
 
                 // Carcasses stay on the bed, including beneath ice and bridge decks.
+                if (hasTunnel) AddTunnelEntrances3D(tile, x, y);
                 if (whaleFall)
                     _cutouts3D.Add((new Vector3(x + 0.5f, height + 0.012f, y + 0.5f), tile, WhaleFallCutout3D, true));
                 if (shipwreck)
@@ -1152,6 +1175,8 @@ public sealed partial class NewtGame
     private void AddWaterTile3D(GridPosition tile, int x, int y,
         List<VertexPositionColor> vertices, List<VertexPositionColor> iceVertices)
     {
+        // Keep data on the bed instead of duplicating it on a raised water sheet.
+        if (MapViewActive) return;
         // Lakes use their own spill elevation, including on worlds without oceans.
         // Pick one surface per tile so lakes below sea level do not get two sheets.
         var surface = WaterElevation3D(tile);
@@ -1327,6 +1352,8 @@ public sealed partial class NewtGame
 
     protected override void UnloadContent()
     {
+        foreach (var sprite in _nutrientCritterSprites.Values) sprite.Dispose();
+        _nutrientCritterSprites.Clear();
         _planetoidFoldEffect?.Dispose();
         _shipwreckSprite?.Dispose();
         _pirateShipwreckSprite?.Dispose();

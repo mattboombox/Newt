@@ -44,7 +44,7 @@ public sealed partial class SimulationWorld
     internal const int LoneApeSailorColonistDelayTicks = 60 * TicksPerSecond;
     internal const int ApeReproductionStallTicks = 30 * TicksPerSecond;
     private const int ApeVillageBasePopulationCapacity = 5;
-    private const int BarbarianVillagePopulationCapacity = 10;
+    private const int BarbarianVillagePopulationCapacity = 20;
     private const int ApeResidentialPopulationCapacity = 3;
     internal const int ApeResidentialUnderuseTicks = 2 * 60 * TicksPerSecond;
     internal const long ApeRuinDecayTicks = 2L * SeasonSystem.TicksPerYear;
@@ -1678,7 +1678,8 @@ public sealed partial class SimulationWorld
             if (TryFeedFromWhaleFall(index))
                 continue;
 
-            var prey = isStranded
+            var prey = IsTraderWarrior(_critterIds[index]) ? TryMoveTraderWarrior(index, reservedPrey)
+                : isStranded
                 ? TryMoveStranded(index)
                 : _returningWarSailors.ContainsKey(_critterIds[index].Value) && !TryGetApeWar(index, out _)
                     ? TryReturnWarSailor(index, reservedPrey)
@@ -1828,7 +1829,7 @@ public sealed partial class SimulationWorld
             if (Tick % TicksPerSecond == 0 &&
                 (IsLivingApe(species) || species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
                 (_terrain[GetIndex(_positions[index])] is Terrain.Mountain &&
-                    _surfaceWater[GetIndex(_positions[index])] is not SurfaceWaterKind.River ||
+                    !IsFreshwaterTile(GetIndex(_positions[index])) ||
                     HasOceans && _terrain[GetIndex(_positions[index])] is (Terrain.Ocean or Terrain.DeepOcean) &&
                     isStranded))
             {
@@ -2702,6 +2703,16 @@ public sealed partial class SimulationWorld
         if (population < (barbarian ? GetApeVillagePopulationCapacityByTile(villageTile) : ApeSettlerPopulationThreshold) ||
             Tick == 0 || Tick % ApeSettlerCheckIntervalTicks != 0 ||
             NextInt(100) >= ApeSettlerChancePercent ||
+            _apeWars.ContainsKey(villageTile))
+        {
+            return;
+        }
+        if (barbarian && !_anarchyCampTiles.Contains(villageTile) && NextInt(2) == 0)
+        {
+            TryStartBarbarianRaid(villageTile);
+            return;
+        }
+        if (
             !_apeVillageFood.TryGetValue(villageTile, out var food) ||
             food < ApeSettlerFoodCost)
         {
@@ -3964,6 +3975,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -4026,6 +4038,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -4050,6 +4063,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height ||
                 _occupants[GetIndex(candidate)] >= 0 ||
                 !CanOccupyMegaWall(species, GetIndex(candidate)) ||
@@ -4193,6 +4207,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -4227,7 +4242,7 @@ public sealed partial class SimulationWorld
     {
         var predatorSpecies = _species[critterIndex];
         var prioritizeTargetDirection = predatorSpecies is CritterSpecies.ToothedWhale or CritterSpecies.BaleenWhale;
-        if (TryFollowVillageChieftain(critterIndex, reservedPrey, out var escortPrey))
+        if (!IsBarbarianApe(critterIndex) && TryFollowVillageChieftain(critterIndex, reservedPrey, out var escortPrey))
             return escortPrey;
         if (predatorSpecies is CritterSpecies.ApeWarrior &&
             TryMoveVillageDefenseWarrior(critterIndex, reservedPrey, out var squadPrey))
@@ -4306,6 +4321,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -4534,6 +4550,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height ||
                 reservedPrey?.Contains(candidate) is true)
             {
@@ -4602,6 +4619,7 @@ public sealed partial class SimulationWorld
             {
                 var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
                 var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
                 if (candidate.Y < 0 || candidate.Y >= Height)
                 {
                     continue;
@@ -5057,7 +5075,7 @@ public sealed partial class SimulationWorld
                 if (!TryGetPathNeighbor(position, direction, out var neighborTile)) continue;
                 var nextSteps = node.Steps + 1;
                 if (!(pathSpecies is { } species
-                        ? species == _species[apeIndex] ? CanCritterLiveOn(apeIndex, neighborTile) : CanLiveOn(species, neighborTile) :
+                        ? species == _species[apeIndex] ? CanCritterOccupyTile(apeIndex, neighborTile) : CanLiveOn(species, neighborTile) :
                         !sailorRoute ? IsApeSettlerTransitTile(apeIndex, neighborTile) :
                         CanLiveOn(CritterSpecies.ApeSailor, neighborTile)) ||
                     reservedPrey?.Contains(GetPosition(neighborTile)) is true ||
@@ -5092,7 +5110,7 @@ public sealed partial class SimulationWorld
         }
         return new Queue<int>(reversePath);
 
-        int Estimate(int tile) => sailorRoute ? 0 : Math.Max(0,
+        int Estimate(int tile) => sailorRoute || _mountainTunnels.Count > 0 ? 0 : Math.Max(0,
             (Body == WorldBody.Planetoid ? SurfacePathLowerBound(tile, targetTile)
                 : GetApeSettlerPathEstimate(tile, targetTile)) - (stopAdjacent ? 1 : 0));
     }
@@ -5172,6 +5190,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -5414,6 +5433,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -5464,6 +5484,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -5512,6 +5533,7 @@ public sealed partial class SimulationWorld
             {
                 var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
                 var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
                 if (candidate.Y < 0 || candidate.Y >= Height)
                 {
                     continue;
@@ -5579,6 +5601,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -5687,6 +5710,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -5790,6 +5814,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -5830,6 +5855,7 @@ public sealed partial class SimulationWorld
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height)
             {
                 continue;
@@ -6237,6 +6263,7 @@ public sealed partial class SimulationWorld
 
     private bool CanEatInCurrentContext(int predatorIndex, int preyIndex)
     {
+        if (IsTraderWarriorThreat(predatorIndex, preyIndex)) return true;
         if (IsLichUndead(_species[predatorIndex]) && IsLichUndead(_species[preyIndex]))
             return false;
         if (_species[predatorIndex] is CritterSpecies.Therapsid)
@@ -6604,6 +6631,7 @@ public sealed partial class SimulationWorld
         foreach (var direction in CardinalDirections)
         {
             var candidate = OffsetTile(current, direction);
+            if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height || reservedPrey?.Contains(candidate) is true)
                 continue;
             var occupant = _occupants[GetIndex(candidate)];
@@ -6635,8 +6663,7 @@ public sealed partial class SimulationWorld
 
     private bool TryFeedFromTerrain(int critterIndex)
     {
-        if (_terrain[GetIndex(_positions[critterIndex])] is Terrain.Beach &&
-            _species[critterIndex] is not CritterSpecies.Crab)
+        if (BeachBlocksEnvironmentalFeeding(_species[critterIndex], GetIndex(_positions[critterIndex])))
             return false;
         var nutrition = CritterNutritions.Get(_species[critterIndex]);
         if (!nutrition.FeedsFromEnvironment || _energy[critterIndex] >= nutrition.MaximumEnergy)
@@ -6699,7 +6726,7 @@ public sealed partial class SimulationWorld
         // Carcasses are a separate food source from the species' usual foraging terrain.
         if (HasWhaleFallNutrition(species, tileIndex))
             return tileIndex;
-        if (_terrain[tileIndex] is Terrain.Beach && species is not CritterSpecies.Crab)
+        if (BeachBlocksEnvironmentalFeeding(species, tileIndex))
             return -1;
         if (species is CritterSpecies.Nautilus && !IsNautilusFeedingTile(tileIndex))
             return -1;
@@ -6736,7 +6763,7 @@ public sealed partial class SimulationWorld
                 continue;
             }
             var candidateTile = GetIndex(OffsetTile(position, direction));
-            if (_terrain[candidateTile] is not Terrain.Beach &&
+            if ((_terrain[candidateTile] is not Terrain.Beach || IsFreshwaterTile(candidateTile)) &&
                 IsNewtFeedingTile(candidateTile) &&
                 (!IsFreshwaterTile(candidateTile) || CanFeedInFreshwater(species)) &&
                 (HasDepositedTileNutrition(species, candidateTile) ||
@@ -6794,6 +6821,10 @@ public sealed partial class SimulationWorld
 
     private bool IsFreshwaterTile(int tileIndex) =>
         _surfaceWater[tileIndex] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake;
+
+    private bool BeachBlocksEnvironmentalFeeding(CritterSpecies species, int tileIndex) =>
+        _terrain[tileIndex] is Terrain.Beach && species is not CritterSpecies.Crab &&
+        !(IsFreshwaterTile(tileIndex) && CanFeedInFreshwater(species));
 
     private static bool CanFeedInFreshwater(CritterSpecies species) => species is
         CritterSpecies.Fish or CritterSpecies.Newt;
@@ -6995,6 +7026,7 @@ public sealed partial class SimulationWorld
         int destinationIndex,
         IReadOnlySet<GridPosition>? reservedPrey = null)
     {
+        if (IsOwnTraderWarrior(moverIndex, destinationIndex)) return true;
         if (_occupants[destinationIndex] < 0)
         {
             return true;
@@ -7401,13 +7433,25 @@ public sealed partial class SimulationWorld
         bool activateTeleporter = true)
     {
         var origin = _positions[critterIndex];
+        foreach (var direction in MovementDirections)
+            if (OffsetTile(origin, direction) == destination && !IsMovementDiagonalClear(origin, direction)) return;
         var movingSpecies = _species[critterIndex];
+        if (_mountainTunnels.TryGetValue(TunnelKey(GetIndex(origin), destinationIndex), out var directTunnel) &&
+            (!IsTunnelUsable(directTunnel) || (_occupants[destinationIndex] >= 0 && !IsOwnTraderWarrior(critterIndex, destinationIndex)) ||
+                !CanCritterOccupyTile(critterIndex, destinationIndex))) return;
+        if (TryGetTunnelExit(GetIndex(origin), destinationIndex, out var tunnelExit))
+        {
+            if (_occupants[tunnelExit] >= 0 || !CanCritterLiveOn(critterIndex, tunnelExit)) return;
+            destinationIndex = tunnelExit;
+            destination = GetPosition(tunnelExit);
+        }
         if (!CanOccupyMegaWall(movingSpecies, destinationIndex) || IsWhaleMountain(movingSpecies, destinationIndex))
             return;
 
         _occupants[GetIndex(origin)] = -1;
         _occupants[destinationIndex] = critterIndex;
         _positions[critterIndex] = destination;
+        MoveTraderWarriorWithTrader(critterIndex, GetIndex(origin));
         if (activateTeleporter)
         {
             TryActivateTeleporterAt(destination);
@@ -7650,6 +7694,7 @@ public sealed partial class SimulationWorld
     private bool RemoveCritterAtIndex(int critterIndex)
     {
         NotifyCritterDeath(critterIndex);
+        DetachTraderWarrior(_critterIds[critterIndex].Value);
         var tileIndex = GetIndex(_positions[critterIndex]);
         DepositShipwreck(critterIndex, tileIndex);
         _discardedApeEquipment.Remove(_critterIds[critterIndex].Value);
@@ -7808,7 +7853,14 @@ public sealed partial class SimulationWorld
                     _biomes[tileIndex],
                     _surfaceCovers[tileIndex])));
 
-    private bool CanCritterLiveOn(int critterIndex, int tileIndex) =>
+    private bool CanCritterLiveOn(int critterIndex, int tileIndex)
+    {
+        if (TryGetTunnelExit(GetIndex(_positions[critterIndex]), tileIndex, out var exit))
+            return _occupants[exit] < 0 && CanCritterOccupyTile(critterIndex, exit);
+        return CanCritterOccupyTile(critterIndex, tileIndex);
+    }
+
+    private bool CanCritterOccupyTile(int critterIndex, int tileIndex) =>
         (IsLivingApe(_species[critterIndex]) && IsBarbarianApe(critterIndex)) ||
         IsApeMilitary(_species[critterIndex]) || CanWarApeSail(critterIndex)
             ? CanLiveOn(CritterSpecies.Ape, tileIndex) || CanLiveOn(CritterSpecies.ApeSailor, tileIndex)

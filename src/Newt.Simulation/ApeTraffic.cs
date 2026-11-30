@@ -11,6 +11,7 @@ public sealed partial class SimulationWorld
         _vampireColonists.ContainsKey(_critterIds[index].Value);
 
     private bool CanMoverDisplace(int mover, int blocker) =>
+        (_species[mover] is (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) && IsTraderWarrior(_critterIds[blocker])) ||
         (IsTravelingSettler(mover) && _species[blocker] is not CritterSpecies.Sandworm) ||
         CanDisplace(_species[mover], _species[blocker]) || AreFriendlyMilitary(mover, blocker);
 

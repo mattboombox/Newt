@@ -62,6 +62,9 @@ public sealed partial class NewtGame
                 break;
             case CritterSpecies.ApeRoyalGuard: Royal(); break;
             case CritterSpecies.ApeChieftain: Drop("crown-bone"); Weapon(); break;
+            case CritterSpecies.ApeWarrior when _world.IsTraderWarrior(critter.Id):
+                Drop("spear" + old);
+                break;
             case CritterSpecies.ApeWarrior:
                 Weapon();
                 if (!_world.IsBarbarianApe(critter.Id))

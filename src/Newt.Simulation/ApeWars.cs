@@ -2,6 +2,17 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
+    private bool TryStartBarbarianRaid(int camp)
+    {
+        foreach (var target in _apeStructures.Where(pair => pair.Value is ApeStructureKind.Village &&
+                     pair.Key != camp && !_barbarianVillageTiles.Contains(pair.Key) && !_apeWars.ContainsKey(pair.Key))
+                     .Select(pair => pair.Key)
+                     .Where(tile => WrappedManhattanDistance(GetPosition(camp), GetPosition(tile)) <= 60)
+                     .OrderBy(tile => WrappedManhattanDistance(GetPosition(camp), GetPosition(tile))))
+            if (TryStartApeWar(GetPosition(camp), GetPosition(target), bloodWar: true)) return true;
+        return false;
+    }
+
     private sealed class ApeWar(int attacker, int defender, int[] distances, bool bloodWar)
     {
         public long Id;
@@ -262,6 +273,10 @@ public sealed partial class SimulationWorld
                 _species[_critterIndicesById[id]] is CritterSpecies.Ape or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard)))
             return false;
         var war = new ApeWar(attacker, defender, distances, bloodWar) { Id = _nextApeWarId++ };
+        if (_barbarianVillageTiles.Contains(attacker))
+            war.AttackingParticipants = residents[0]
+                .OrderByDescending(id => _species[_critterIndicesById[id]] is CritterSpecies.ApeChieftain)
+                .ThenBy(id => id).Take(Math.Max(0, residents[0].Length - 4)).ToHashSet();
         if (barbarianDefender)
         {
             var standingArmy = residents[0].Where(id => IsBarbarianWarFighter(_critterIndicesById[id]) || IsApeMilitary(_species[_critterIndicesById[id]]) ||
@@ -580,6 +595,8 @@ public sealed partial class SimulationWorld
     {
         if (!TryGetApeWar(index, out var war))
             return null;
+        if (IsBarbarianApe(index) && _apeVillageHomes[_critterIds[index].Value] == war.Defender)
+            return TryMoveHunter(index, ApeDefenderPerceptionRadius, reserved);
         if (TryFollowMonarchDuringWar(index, reserved, out var escortPrey))
             return escortPrey;
         if (war.LichId is not null)
