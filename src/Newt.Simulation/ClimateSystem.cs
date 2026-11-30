@@ -8,10 +8,10 @@ public static class ClimateSystem
     private const int Unreachable = int.MaxValue;
     internal const float SeaIceThreshold = 0.16f;
     public const float FreezingThreshold = 0.18f;
-    internal const float ColdThreshold = 0.33f;
-    internal const float HotThreshold = 0.67f;
-    internal const float DryThreshold = 0.33f;
-    internal const float WetThreshold = 0.67f;
+    public const float ColdThreshold = 0.33f;
+    public const float HotThreshold = 0.67f;
+    public const float DryThreshold = 0.33f;
+    public const float WetThreshold = 0.67f;
     private const float RiverMoistureStrength = 0.45f;
     private const float RiverMoistureReach = 6f;
     private const float LakeMoistureStrength = 0.75f;

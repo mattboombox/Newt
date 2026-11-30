@@ -5,6 +5,32 @@ namespace Newt.Simulation.Tests;
 
 public sealed class ApeWarTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SettlersNeitherJoinWarsNorFightOrBecomeWarriorTargets(bool blood)
+    {
+        var world = CreateWorld();
+        var settler = world.AddCritter(CritterSpecies.Ape, new(22, 15));
+        var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        homes[settler.Value] = First.Y * world.Width + First.X;
+        var targets = (Dictionary<int, (int OriginVillageTile, int TargetVillageTile)>)typeof(SimulationWorld)
+            .GetField("_apeSettlerTargets", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        targets[settler.Value] = (First.Y * world.Width + First.X, 25 * world.Width + 45);
+        Assert.True(world.TryStartApeWar(First, Second, blood));
+        Assert.True(world.TryGetCritter(settler, out var colonist));
+        Assert.Equal(CritterSpecies.Ape, colonist.Species);
+        Assert.False(world.TryGetApeWarSide(settler, out _));
+        var warrior = Residents(world, Second).First(c => c.Species is CritterSpecies.ApeWarrior);
+        int Index(CritterId id) => Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == id);
+        var canAttack = typeof(SimulationWorld).GetMethod("CanEatInCurrentContext", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.False((bool)canAttack.Invoke(world, [Index(settler), Index(warrior.Id)])!);
+        Assert.False((bool)canAttack.Invoke(world, [Index(warrior.Id), Index(settler)])!);
+        var canTarget = typeof(SimulationWorld).GetMethod("CanTargetWarApe", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.False((bool)canTarget.Invoke(world, [Index(warrior.Id), Index(settler)])!);
+    }
+
     [Fact]
     public void NaturalWarSelectionIncludesNearbyWolfDens()
     {

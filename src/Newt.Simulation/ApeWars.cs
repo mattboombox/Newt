@@ -282,7 +282,8 @@ public sealed partial class SimulationWorld
         if (distances[attacker] < 0)
             return false;
         var residents = new[] { attacker, defender }.Select(village => _apeVillageHomes
-            .Where(pair => pair.Value == village && _critterIndicesById.ContainsKey(pair.Key))
+            .Where(pair => pair.Value == village && _critterIndicesById.ContainsKey(pair.Key) &&
+                !_apeSettlerTargets.ContainsKey(pair.Key))
             .Select(pair => pair.Key).Order().ToArray()).ToArray();
         if (!residents[0].Any(id => IsBarbarianWarFighter(_critterIndicesById[id]) ||
                 _species[_critterIndicesById[id]] is CritterSpecies.Ape or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard) ||
@@ -353,6 +354,7 @@ public sealed partial class SimulationWorld
 
     private IEnumerable<int> GetBloodWarTargets(ApeWar war) => _apeVillageHomes
         .Where(pair => pair.Value == war.Defender && _critterIndicesById.TryGetValue(pair.Key, out var index) &&
+            !_apeSettlerTargets.ContainsKey(pair.Key) &&
             _species[index] is not (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor))
         .Select(pair => GetIndex(_positions[_critterIndicesById[pair.Key]]));
 
@@ -383,6 +385,11 @@ public sealed partial class SimulationWorld
 
     private bool TryGetApeWar(int index, out ApeWar war)
     {
+        if (_apeSettlerTargets.ContainsKey(_critterIds[index].Value))
+        {
+            war = null!;
+            return false;
+        }
         if (TryGetLichWar(index, out war))
             return true;
         war = null!;
@@ -405,11 +412,14 @@ public sealed partial class SimulationWorld
                 war.DefendingWarriors.Contains(_critterIds[first].Value) && war.AttackingWarriors.Contains(_critterIds[second].Value))
             : other == (home == war.Attacker ? war.Defender : war.Attacker));
 
-    private bool CanTargetWarApe(int first, int second) => AreWolfDenWarEnemies(first, second) || AreLichWarEnemies(first, second) || (AreWarEnemies(first, second) &&
+    private bool CanTargetWarApe(int first, int second) =>
+        !_apeSettlerTargets.ContainsKey(_critterIds[first].Value) &&
+        !_apeSettlerTargets.ContainsKey(_critterIds[second].Value) &&
+        (AreWolfDenWarEnemies(first, second) || AreLichWarEnemies(first, second) || (AreWarEnemies(first, second) &&
         (IsBarbarianWarFighter(first) && IsLivingApe(_species[second]) ||
             IsBarbarianWarFighter(second) || _species[second] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen ||
             TryGetApeWar(first, out var war) && war.BloodWar &&
-            _apeVillageHomes[_critterIds[first].Value] == war.Attacker));
+            _apeVillageHomes[_critterIds[first].Value] == war.Attacker)));
 
     internal void AdvanceApeWars()
     {

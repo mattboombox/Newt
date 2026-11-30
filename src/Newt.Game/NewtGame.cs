@@ -69,8 +69,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             WorldTool.Farm, WorldTool.LumberCamp, WorldTool.Harbor, WorldTool.ResidentialDistrict,
             WorldTool.MilitaryDistrict, WorldTool.Library, WorldTool.Market, WorldTool.Road];
     private static readonly WorldTool[] OtherToolOrder =
-        [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.Teleport,
-            WorldTool.NormalView, WorldTool.TemperatureView, WorldTool.ElevationView, WorldTool.MoistureView, WorldTool.NutrientView];
+        [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.Teleport];
     private static readonly WorldTool[] WeaponToolOrder =
         [WorldTool.AntiMaterielRifle, WorldTool.GuidedMissiles, WorldTool.RocketPod, WorldTool.Laser];
     private static readonly WorldTool[] CultureToolOrder = [WorldTool.LudditeCulture, WorldTool.MonarchyCulture];
@@ -92,8 +91,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         "Tab  2D <-> 3D",
         "Z  all 3D views: zoom 2x, 4x, normal",
         "V  3D free <-> first person",
-        "F  1st <-> 3rd (random ghost on 3rd)",
-        "F  free/2D or view tool: cycle map views",
+        "Shift+F  1st <-> 3rd (random ghost on 3rd)",
+        "F  cycle map views",
         "Other: Normal / Temperature / Elevation / Moisture / Nutrient View",
         "L  3D render distance: Full / 3/4 / 1/2 / 1/4",
         "1st/3rd: WASD walk; Left Shift move faster",
@@ -390,7 +389,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             if (WasPressed(keyboard, Keys.V)) ToggleWalkingCamera();
             if (WasPressed(keyboard, Keys.F))
             {
-                if (!IsWalkingCamera || IsMapViewTool(CurrentTool)) CycleMapView();
+                if (!IsWalkingCamera || !keyboard.IsKeyDown(Keys.LeftShift) && !keyboard.IsKeyDown(Keys.RightShift)) CycleMapView();
                 else TogglePlayerPerspective();
             }
             if (WasPressed(keyboard, Keys.Z)) CycleViewZoom3D();
@@ -1987,7 +1986,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             };
             var linkBounds = new Rectangle(x, y, columnWidth, rowHeight);
             _populationLinks.Add((linkBounds, entry.Species, selection));
-            if (linkBounds.Contains(Mouse.GetState().Position))
+            if (!IsPointerOverToolMenu(Mouse.GetState()) && linkBounds.Contains(Mouse.GetState().Position))
                 _spriteBatch.Draw(_pixel, linkBounds, new Color(48, 83, 102));
             DrawCritterIcon(entry.Species, new Rectangle(x, y, 18, 18), entry.Icon);
             _spriteBatch.DrawString(
@@ -2388,23 +2387,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                         : isBarbarian ? "Barbarian Camp" : "Ape Village",
                     $"Residents {_world.GetApeVillageResidentCount(position)} / {_world.GetApeVillagePopulationCapacity(position)}",
                     $"Culture {_world.GetApeVillageCulture(position)?.ToString() ?? "None"}",
-                    .. isBarbarian
-                        ? new[]
-                        {
-                            $"Barbarians {_world.GetApeVillageResidentCount(position) - _world.GetApeVillageChieftainCount(position)}",
-                            $"Leaders {_world.GetApeVillageChieftainCount(position)}",
-                        }
-                        : new[]
-                        {
-                            $"Civilians {_world.GetApeVillageCivilianCount(position)}   Sailors {_world.GetApeVillageSailorCount(position)}",
-                            $"Leaders {_world.GetApeVillageChieftainCount(position)}   Warriors {_world.GetApeVillageWarriorCount(position)}",
-                        },
                     isBarbarian
                         ? $"Food {_world.GetApeVillageFood(position)}/{_world.GetApeVillageFoodCapacity(position)}"
-                        : $"Food {_world.GetApeVillageFood(position)}/{_world.GetApeVillageFoodCapacity(position)} {_world.GetApeVillageFarmCount(position)} farms, {_world.GetApeVillageFoodPerMinute(position):0.#} food/min",
+                        : $"Food {_world.GetApeVillageFood(position)}/{_world.GetApeVillageFoodCapacity(position)}   Wood {_world.GetApeVillageWood(position)}/{_world.GetApeVillageWoodCapacity(position)}   {_world.GetApeVillageFarmCount(position)} farms, {_world.GetApeVillageFoodPerMinute(position):0.#} food/min",
                     $"Dogs {_world.GetApeVillageDogCount(position)} / {_world.GetApeVillageDogCapacity(position)}",
-                    .. isBarbarian ? Array.Empty<string>()
-                        : new[] { $"Wood {_world.GetApeVillageWood(position)} / {_world.GetApeVillageWoodCapacity(position)}" },
                     isBarbarian ? "Behavior Raiding camp" :
                         "Behavior Settlement",
                 ];

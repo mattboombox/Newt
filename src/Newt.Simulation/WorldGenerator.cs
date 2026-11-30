@@ -124,7 +124,7 @@ public static partial class WorldGenerator
             }
         }
 
-        AddSecondaryLandmassRanges(world);
+        AddSecondaryLandmassRanges(world, pangaea: options.MapType is WorldMapType.Pangaea);
         FinishGeneratedTerrain(world, includeLargeSecondaryBasins: true, seedVolcanoes: true);
         return world;
     }

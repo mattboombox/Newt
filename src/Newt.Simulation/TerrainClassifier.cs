@@ -13,7 +13,7 @@ public static class TerrainClassifier
         world.SetTerrain(position, wet ? ClassifyOcean(world.SeaLevel - world.GetElevation(position), world.GetTemperature(position))
             : ClassifyDryLand(world.GetElevation(position)));
     }
-    public const float MountainElevationThreshold = 0.58f;
+    public const float MountainElevationThreshold = 0.65f;
     public const float DeepOceanDepthThreshold = 0.20f;
 
     /// <summary>Rebuilds climate, terrain, coastlines, and biome surfaces.</summary>

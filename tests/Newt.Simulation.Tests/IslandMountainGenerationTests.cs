@@ -5,6 +5,30 @@ namespace Newt.Simulation.Tests;
 public sealed class IslandMountainGenerationTests
 {
     [Fact]
+    public void PangaeaSecondaryContinentsReceiveMoreDistributedMountainCoverage()
+    {
+        var baseline = Create();
+        var pangaea = Create();
+        WorldGenerator.AddSecondaryLandmassRanges(baseline);
+        WorldGenerator.AddSecondaryLandmassRanges(pangaea, pangaea: true);
+        Assert.True(Mountains(pangaea) > Mountains(baseline) + 10);
+        Assert.Equal(0.15f, pangaea.GetElevation(new(62, 20)));
+        Assert.Equal(0.15f, pangaea.GetElevation(new(20, 20)));
+
+        static SimulationWorld Create()
+        {
+            var world = new SimulationWorld(112, 56, Terrain.DeepOcean, seed: 42);
+            for (var y = 0; y < world.Height; y++)
+            for (var x = 0; x < world.Width; x++)
+                world.SetElevation(new(x, y), x is >= 4 and <= 40 && y is >= 4 and <= 48 ||
+                    x is >= 62 and <= 100 && y is >= 10 and <= 40 ? 0.15f : -0.4f);
+            return world;
+        }
+        static int Mountains(SimulationWorld world) => Enumerable.Range(10, 31)
+            .Sum(y => Enumerable.Range(62, 39).Count(x => world.GetElevation(new(x, y)) > TerrainClassifier.MountainElevationThreshold));
+    }
+
+    [Fact]
     public void FlatSecondaryLandmassGetsMountainsAndFoothillsButKeepsItsCoast()
     {
         var world = new SimulationWorld(64, 32, Terrain.DeepOcean);

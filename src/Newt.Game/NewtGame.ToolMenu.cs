@@ -110,6 +110,9 @@ public sealed partial class NewtGame
             bounds.Y + index % ToolMenuRows * ToolMenuRowHeight, width, ToolMenuRowHeight);
     }
 
+    private bool IsPointerOverToolMenu(MouseState mouse) => _toolMenuOpen &&
+        (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position));
+
     private bool HandleToolMenuInput(MouseState mouse)
     {
         if (_hudHidden) _toolMenuOpen = false;
@@ -135,7 +138,7 @@ public sealed partial class NewtGame
             }
         }
         if ((_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) ||
-            (_populationWindowMode != 0 && _populationUiBounds.Contains(mouse.Position)))
+            (_populationWindowMode != 0 && _populationUiBounds.Contains(mouse.Position) && !IsPointerOverToolMenu(mouse)))
         {
             if (down) _uiMouseCaptured = true;
             else _uiMouseCaptured = false;

@@ -35,7 +35,7 @@ public static partial class WorldGenerator
             if (height < 0) height *= depthScale;
             world.SetElevation(new(x, y), (float)height);
         }
-        AddSecondaryLandmassRanges(world);
+        AddSecondaryLandmassRanges(world, pangaea: options.MapType is WorldMapType.Pangaea);
         FinishGeneratedTerrain(world, includeLargeSecondaryBasins: true, seedVolcanoes: true);
         return world;
     }

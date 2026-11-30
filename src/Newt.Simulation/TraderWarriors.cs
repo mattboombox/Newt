@@ -26,7 +26,9 @@ public sealed partial class SimulationWorld
             var index = GetIndex(tile);
             if (_occupants[index] >= 0 || _apeStructures.ContainsKey(index) ||
                 !(CanLiveOn(CritterSpecies.Ape, index) || CanLiveOn(CritterSpecies.ApeSailor, index))) continue;
-            var id = AddCritter(CritterSpecies.ApeWarrior, tile);
+            // Military movement supports both land and sailor habitat. The checks
+            // above validate that union, including lakes on hills and mountains.
+            var id = AddCritterUnchecked(CritterSpecies.ApeWarrior, tile, index);
             _energy[_critterIndicesById[id.Value]] = CritterNutritions.Get(CritterSpecies.ApeWarrior).MaximumEnergy;
             _traderWarriors[traderId] = id.Value;
             _warriorTraders[id.Value] = traderId;

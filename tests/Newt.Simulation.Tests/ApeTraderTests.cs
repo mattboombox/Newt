@@ -6,6 +6,30 @@ namespace Newt.Simulation.Tests;
 public sealed class ApeTraderTests
 {
     [Theory]
+    [InlineData(Terrain.Hills, SurfaceWaterKind.None)]
+    [InlineData(Terrain.Hills, SurfaceWaterKind.FreshwaterLake)]
+    [InlineData(Terrain.Mountain, SurfaceWaterKind.River)]
+    [InlineData(Terrain.Mountain, SurfaceWaterKind.FreshwaterLake)]
+    public void TraderGuardCanSpawnInItsLandAndSailorHabitats(Terrain terrain, SurfaceWaterKind water)
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var trader = Recruit(world, AddMarket(world, First));
+        Assert.True(world.TryGetCritter(world.GetTraderWarrior(trader.Id)!.Value, out var previous));
+        world.RemoveCritterAt(previous.Position);
+        world.SetTerrain(previous.Position, terrain);
+        world.SetSurfaceWater(previous.Position, water);
+        var index = Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == trader.Id);
+        typeof(SimulationWorld).GetMethod("EnsureTraderWarrior", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(world, [index]);
+        var guard = world.GetTraderWarrior(trader.Id);
+        Assert.NotNull(guard);
+        Assert.True(world.TryGetCritter(guard.Value, out var spawned));
+        Assert.Equal(terrain, world.GetTerrain(spawned.Position));
+        Assert.Equal(water, world.GetSurfaceWater(spawned.Position));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void TraderHasOneWarriorWhoFollowsEveryRouteStep(bool sea)

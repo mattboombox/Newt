@@ -30,6 +30,8 @@ does not leave newly formed lakes with partially filled nutrition.
    widths and summit heights, matching the mainland's geological features. Inland depth limits
    the peaks and foothills, preserving shore elevations and leaving tiny islets alone.
    Continents, Pangaea, and Archipelago share this pass across map shapes.
+   Pangaea allows more mountain coverage on secondary continents and places up to
+   six separate ranges according to landmass size, preferring unused inland sites.
    Before climate, rivers, and springs are generated, narrow only large mountain
    masses. Existing small ranges retain their slopes; larger ranges keep several
    mountain tiles around each crest and descend through graded foothills instead

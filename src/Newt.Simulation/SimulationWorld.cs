@@ -6278,6 +6278,12 @@ public sealed partial class SimulationWorld
 
     private bool CanEatInCurrentContext(int predatorIndex, int preyIndex)
     {
+        // Colonists travel independently of village armies and do not fight apes.
+        if (_apeSettlerTargets.ContainsKey(_critterIds[predatorIndex].Value) &&
+            (IsLivingApe(_species[preyIndex]) || _species[preyIndex] is CritterSpecies.Dog)) return false;
+        if (_apeSettlerTargets.ContainsKey(_critterIds[preyIndex].Value) &&
+            !IsBarbarianApe(predatorIndex) &&
+            (IsLivingApe(_species[predatorIndex]) || _species[predatorIndex] is CritterSpecies.Dog)) return false;
         if (IsTraderWarriorThreat(predatorIndex, preyIndex)) return true;
         if (IsLichUndead(_species[predatorIndex]) && IsLichUndead(_species[preyIndex]))
             return false;

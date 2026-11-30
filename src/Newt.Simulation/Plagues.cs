@@ -82,7 +82,8 @@ public sealed partial class SimulationWorld
             CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or CritterSpecies.ApeBomber;
 
     private bool CanRecruitApe(int index) =>
-        IsLivingApe(_species[index]) && !_plagues.ContainsKey(_critterIds[index].Value);
+        IsLivingApe(_species[index]) && !_plagues.ContainsKey(_critterIds[index].Value) &&
+        !_apeSettlerTargets.ContainsKey(_critterIds[index].Value);
 
     internal void AdvanceVillagePlagueOutbreaks()
     {

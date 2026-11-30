@@ -141,13 +141,13 @@ public sealed partial class NewtGame
             var header = row.Species is null;
             var linkBounds = new Rectangle(x, y, bounds.Width - padding * 2, VillagePopulationRowHeight);
             _villagePopulationLinks.Add((linkBounds, row.Village.Id, row.Village.Position, row.Species));
-            if (!header && linkBounds.Contains(mouse.Position))
+            if (!header && !IsPointerOverToolMenu(mouse) && linkBounds.Contains(mouse.Position))
                 _spriteBatch.Draw(_pixel!, linkBounds, new Color(48, 83, 102));
             string label;
             var color = titleColor;
             if (header)
             {
-                var hovered = linkBounds.Contains(mouse.Position) || row.Village.Id == hoveredVillageId;
+                var hovered = !IsPointerOverToolMenu(mouse) && (linkBounds.Contains(mouse.Position) || row.Village.Id == hoveredVillageId);
                 _spriteBatch.Draw(_pixel!, linkBounds, hovered ? new Color(65, 105, 126) : new Color(48, 83, 102));
                 DrawBuildingMenuIcon(row.Village.IsNecropolis ? WorldTool.Necropolis :
                     row.Village.Barbarian ? WorldTool.BarbarianApeVillage : WorldTool.ApeVillage,

@@ -72,13 +72,16 @@ public sealed partial class NewtGame
         _warChartScroll = Math.Clamp(_warChartScroll, 0, Math.Max(0, _activeWars.Count - VisibleWarChartCount));
     }
 
-    private static Color WarArmyColor(ApeWarArmyStatus army, bool attacking) =>
-        army.Undead ? new Color(113, 136, 81) : army.Culture switch
+    private static Color WarArmyColor(ApeWarArmyStatus army, bool attacking, bool barbarian)
+    {
+        var color = barbarian ? new Color(145, 38, 38) : army.Undead ? new Color(113, 136, 81) : army.Culture switch
         {
             ApeCulture.Monarchy => new Color(130, 90, 200),
             ApeCulture.Luddite => new Color(65, 145, 75),
             _ => attacking ? new Color(195, 65, 65) : new Color(65, 110, 200),
         };
+        return attacking ? new Color(color.ToVector3() * 0.85f) : color;
+    }
 
     private void DrawWarCharts()
     {
@@ -97,8 +100,8 @@ public sealed partial class NewtGame
                 new Vector2(bounds.X + 12, bounds.Y + 8), new Color(126, 190, 213));
             var attacking = war.Armies.Attacking;
             var defending = war.Armies.Defending;
-            var red = WarArmyColor(attacking, true);
-            var blue = WarArmyColor(defending, false);
+            var red = WarArmyColor(attacking, true, war.AttackerPosition is { } attackerTile && _world.IsBarbarianVillage(attackerTile));
+            var blue = WarArmyColor(defending, false, war.DefenderPosition is { } defenderTile && _world.IsBarbarianVillage(defenderTile));
             DrawLegend(attacking, "Attack", red, bounds.X + 12, true);
             DrawLegend(defending, "Defend", blue, bounds.X + bounds.Width / 2, false);
 

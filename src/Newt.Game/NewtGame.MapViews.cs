@@ -30,19 +30,6 @@ public sealed partial class NewtGame
     private void CycleMapView(int step = 1)
     {
         _mapView = MapViewScale.Next(_mapView, step);
-        var tool = _mapView switch
-        {
-            MapView.Temperature => WorldTool.TemperatureView,
-            MapView.Elevation => WorldTool.ElevationView,
-            MapView.Moisture => WorldTool.MoistureView,
-            MapView.Nutrient => WorldTool.NutrientView,
-            _ => WorldTool.NormalView,
-        };
-        ResetRoadToolSelection();
-        ResetToolRepeat();
-        _toolCategoryIndex = Array.IndexOf(ToolCategoryOrder, ToolCategory.Other);
-        _toolIndex = Array.IndexOf(OtherToolOrder, tool);
-        _menuCategoryIndex = _toolCategoryIndex;
     }
 
     private Color MapViewColor(float amount)
@@ -134,7 +121,7 @@ public sealed partial class NewtGame
             MenuBackgroundColor);
         var title = $"{_mapView} view";
         DrawText(title, bounds.X + 12, bounds.Y + 8, new Color(126, 190, 213));
-        var hint = "F / click: cycle";
+        var hint = "F: cycle";
         DrawText(hint, bounds.Right - 12 - _hudFont.MeasureString(hint).X, bounds.Y + 8, new Color(190, 198, 204));
         var graph = new Rectangle(bounds.X + 12, bounds.Y + 36, bounds.Width - 24,
             _mapView is MapView.Nutrient ? Math.Max(1, (bounds.Width - 24) / (MapViewScale.NutrientScaleMaximum + 1)) : 22);
@@ -162,7 +149,14 @@ public sealed partial class NewtGame
         if (_mapView is MapView.Temperature)
         {
             DrawThreshold(ClimateSystem.FreezingThreshold);
+            DrawThreshold(ClimateSystem.ColdThreshold);
+            DrawThreshold(ClimateSystem.HotThreshold);
             DrawThreshold(1f);
+        }
+        else if (_mapView is MapView.Moisture)
+        {
+            DrawThreshold(ClimateSystem.DryThreshold);
+            DrawThreshold(ClimateSystem.WetThreshold);
         }
         else if (_mapView is MapView.Elevation)
         {
@@ -174,16 +168,16 @@ public sealed partial class NewtGame
             DrawThreshold(_world.SeaLevel - TerrainClassifier.DeepOceanDepthThreshold);
             DrawThreshold(_world.SeaLevel);
         }
-        var low = _mapView switch { MapView.Moisture => "Dry 0", MapView.Temperature => "Cold 0",
-            MapView.Nutrient => "Empty 0", _ => "Low -1" };
-        var high = _mapView switch { MapView.Moisture => "Moist 1", MapView.Temperature => "Hot 1.2",
-            MapView.Nutrient => $"Rich {MapViewScale.NutrientScaleMaximum}+", _ => "High 2" };
+        var low = _mapView switch { MapView.Moisture => "Dry 0", MapView.Temperature => "Freezing 0",
+            MapView.Nutrient => "Empty 0", _ => "Trench -1" };
+        var high = _mapView switch { MapView.Moisture => "Wet 1", MapView.Temperature => "Very hot 1.2",
+            MapView.Nutrient => $"Rich {MapViewScale.NutrientScaleMaximum}+", _ => "Mountain 2" };
         DrawText(low, graph.X, graph.Bottom + 3, Color.White);
         DrawText(high, graph.Right - _hudFont.MeasureString(high).X, graph.Bottom + 3, Color.White);
         if (_mapView is MapView.Elevation)
         {
             var zeroX = graph.X + (graph.Width - 1) / 3f;
-            DrawText("0", zeroX - 3, graph.Bottom + 3, Color.White);
+            DrawText("Plains 0", zeroX - _hudFont.MeasureString("Plains 0").X / 2, graph.Bottom + 3, Color.White);
         }
         var mouse = Mouse.GetState();
         var overUi = mouse.Y >= MapViewportHeight || IsPointerOverMapViewChart(mouse) ||
@@ -211,8 +205,17 @@ public sealed partial class NewtGame
                 _spriteBatch.Draw(_pixel, new Rectangle(markerX - 2, graph.Y - 3, 5, graph.Height + 6), Color.Black);
                 _spriteBatch.Draw(_pixel, new Rectangle(markerX - 1, graph.Y - 3, 2, graph.Height + 6), Color.White);
             }
+            var level = _mapView switch
+            {
+                MapView.Temperature => value > 1f ? "Very hot" : _world.GetTemperatureBand(tile).ToString(),
+                MapView.Moisture => _world.GetMoistureBand(tile).ToString(),
+                MapView.Elevation => value < -0.45f ? "Trench" : value < -0.20f ? "Canyon" :
+                    value <= 0 ? "Lowlands" : value <= 0.34f ? "Plains" :
+                    value <= TerrainClassifier.MountainElevationThreshold ? "Hills" : "Mountain",
+                _ => "",
+            };
             var detail = _mapView is MapView.Nutrient
-                ? $"{value:0} / {_world.GetTileNutritionCapacity(tile)} nutrients" : $"{value:0.000}";
+                ? $"{value:0} / {_world.GetTileNutritionCapacity(tile)} nutrients" : $"{value:0.000} {level}";
             DrawText($"Tile ({tile.X}, {tile.Y})   {detail}", bounds.X + 12, bounds.Bottom - 20, Color.White);
         }
         else DrawText("Hover a tile to inspect", bounds.X + 12, bounds.Bottom - 20, new Color(190, 198, 204));
