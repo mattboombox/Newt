@@ -151,17 +151,17 @@ permanently erode the walls.
 Nexus is a rounded ten-petal megastructure available under Map Shape, with
 Standard (384 × 384) and Mega (768 × 768) sizes. Clockwise from the north arm,
 the temperature zones are one freezing, three cold, three temperate, and three hot.
-Each group of three has dry, neutral, and wet moisture tendencies. These are
-additive biases, not fixed biomes: rivers, lakes, coasts, elevation, and natural
-variation use the ordinary moisture calculation at full strength. Seasons remain
+Temperature blends smoothly over the full span between neighboring petal centers.
+The inner region is hot, favoring an inner desert wherever natural moisture is low.
+Moisture has no Nexus-specific bands or bias: rivers, lakes, coasts, elevation,
+and natural variation use the ordinary moisture calculation. Seasons remain
 disabled, as on Ring World; global temperature and moisture tools still work.
 Each petal independently generates continental masses, volcanic mountain chains,
 and layered terrain noise using its own seed and local feature scale, so terrain
 does not continue across the gaps. Land coverage is measured inside the petals,
 allowing their own oceans, coasts, hills, mountains, natural volcanoes, and springs
-without changing the flower boundary or engineered temperature/moisture sectors.
-Temperature gently blends across petal boundaries and toward the center; petal
-interiors retain their engineered temperatures.
+without changing the flower boundary or temperature pattern. The hot inner region
+blends gradually outward into the outer petal temperatures.
 
 Seeded terrain around the central opening blends smoothly into the petal roots.
 Each arm has one teleporter, for ten total.

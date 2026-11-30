@@ -37,7 +37,7 @@ public sealed class VillageDestructionTests
 
     [Theory]
     [MemberData(nameof(Roles))]
-    public void DestroyedSettlementResetsSurvivorRolesAndAllowsJungleForaging(CritterSpecies role, bool barbarian)
+    public void DestroyedSettlementResetsRolesAndScattersBeforeAllowingJungleForaging(CritterSpecies role, bool barbarian)
     {
         var (world, ape) = Create(role, barbarian);
         Assert.True(world.RemoveApeStructureAt(Village));
@@ -50,11 +50,18 @@ public sealed class VillageDestructionTests
         world.SetTerrain(Survivor, Terrain.Plains);
         typeof(SimulationWorld).GetMethod("TryMoveApe", Private)!.Invoke(world, [0, null]);
         Assert.True(world.TryGetCritter(ape, out survivor));
+        Assert.Equal(2, survivor.Energy);
+        Assert.NotEqual(Survivor, survivor.Position);
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, (long)SimulationWorld.ApeRefugeeScatterTicks);
+        world.SetTerrain(survivor.Position, Terrain.Plains);
+        world.SetBiome(survivor.Position, Biome.Jungle);
+        typeof(SimulationWorld).GetMethod("TryMoveApe", Private)!.Invoke(world, [0, null]);
+        Assert.True(world.TryGetCritter(ape, out survivor));
         Assert.Equal(3, survivor.Energy);
     }
 
     [Fact]
-    public void MeteorSurvivingChiefBecomesAnUnsettledApeAndForages()
+    public void MeteorSurvivingChiefScattersBeforeForaging()
     {
         var (world, ape) = Create(CritterSpecies.ApeChieftain, false);
         Impacts.CreateMeteorImpact(world, Village, 0f);
@@ -67,6 +74,13 @@ public sealed class VillageDestructionTests
         world.SetBiome(Survivor, Biome.Jungle);
         typeof(SimulationWorld).GetMethod("TryMoveApe", Private)!.Invoke(world, [0, null]);
         Assert.True(world.TryGetCritter(ape, out var foraging));
+        Assert.Equal(survivor.Energy, foraging.Energy);
+        Assert.NotEqual(survivor.Position, foraging.Position);
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, (long)SimulationWorld.ApeRefugeeScatterTicks);
+        world.SetTerrain(foraging.Position, Terrain.Plains);
+        world.SetBiome(foraging.Position, Biome.Jungle);
+        typeof(SimulationWorld).GetMethod("TryMoveApe", Private)!.Invoke(world, [0, null]);
+        Assert.True(world.TryGetCritter(ape, out foraging));
         Assert.True(foraging.Energy > survivor.Energy);
     }
 }

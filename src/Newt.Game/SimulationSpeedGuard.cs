@@ -11,9 +11,12 @@ internal sealed class SimulationSpeedGuard
     internal bool Enabled { get; set; } = true;
     internal bool AutomaticallyReduced { get; private set; }
 
-    internal double GetRate(double rate, int critterCount, int nonBarbarianApeCount)
+    internal double GetRate(double rate, int critterCount, int nonBarbarianApeCount,
+        int planktonCount = 0, int jellyfishCount = 0)
     {
-        var aboveLimit = critterCount >= MinimumCritterCount ||
+        // These slow-moving species contribute half as much to the population limit.
+        var weightedCritterCount = critterCount - planktonCount * 0.5 - jellyfishCount * 0.5;
+        var aboveLimit = weightedCritterCount >= MinimumCritterCount ||
             nonBarbarianApeCount >= MinimumNonBarbarianApeCount;
         if (!Enabled)
         {

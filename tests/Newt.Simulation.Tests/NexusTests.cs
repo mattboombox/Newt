@@ -5,6 +5,41 @@ namespace Newt.Simulation.Tests;
 public sealed class NexusTests
 {
     [Fact]
+    public void InnerNexusIsHotAndNaturallyDryWithoutEngineeredMoistureBands()
+    {
+        var nexus = new SimulationWorld(96, 96, Terrain.Plains, seed: 731) { Body = WorldBody.Nexus };
+        var natural = new SimulationWorld(96, 96, Terrain.Plains, seed: 731);
+        ClimateSystem.RebuildTemperature(nexus);
+        ClimateSystem.RebuildMoistureAndBiomes(nexus);
+        ClimateSystem.RebuildMoistureAndBiomes(natural);
+        for (var arm = 0; arm < NexusLayout.ArmCount; arm++)
+        {
+            var inner = NexusLayout.ArmPosition(nexus, arm, 0.22f);
+            Assert.True(nexus.GetTemperature(inner) > 0.8f);
+            Assert.Equal(Biome.Desert, nexus.GetBiome(inner));
+            var outer = NexusLayout.ArmPosition(nexus, arm);
+            Assert.Equal(natural.GetMoisture(outer), nexus.GetMoisture(outer), 5);
+            Assert.Equal(natural.GetMoisture(inner), nexus.GetMoisture(inner), 5);
+        }
+    }
+
+    [Fact]
+    public void OuterTemperatureTransitionsAreBroadAndContinuousAroundAllPetals()
+    {
+        var world = new SimulationWorld(384, 384, Terrain.Plains) { Body = WorldBody.Nexus };
+        var center = NexusLayout.Center(world);
+        float At(int degree)
+        {
+            var angle = degree * MathF.PI / 180;
+            var radius = NexusLayout.Radius(world) * 0.75f;
+            return NexusLayout.Temperature(world, new(center.X + (int)MathF.Round(MathF.Cos(angle) * radius),
+                center.Y + (int)MathF.Round(MathF.Sin(angle) * radius)));
+        }
+        Assert.Equal(0.9f, NexusLayout.Temperature(world, center), 4);
+        for (var degree = 0; degree < 360; degree++) Assert.InRange(Math.Abs(At(degree + 1) - At(degree)), 0, 0.06f);
+    }
+
+    [Fact]
     public void PetalTerrainIsDeterministicAndVariesBetweenArmsAndSeeds()
     {
         var world = new SimulationWorld(192, 192, Terrain.Plains) { Body = WorldBody.Nexus };
@@ -97,14 +132,14 @@ public sealed class NexusTests
         GridPosition Boundary(float degrees)
         {
             var angle = degrees * MathF.PI / 180 - MathF.PI / 2;
-            var radius = NexusLayout.Radius(world) * 0.33f;
+            var radius = NexusLayout.Radius(world) * 0.72f;
             return new(center.X + (int)MathF.Round(MathF.Cos(angle) * radius),
                 center.Y + (int)MathF.Round(MathF.Sin(angle) * radius));
         }
-        Assert.InRange(NexusLayout.Climate(world, Boundary(18)).Temperature, 0.12f, 0.20f);
-        Assert.InRange(NexusLayout.Climate(world, Boundary(342)).Temperature, 0.30f, 0.60f);
-        Assert.Equal(0.06f, NexusLayout.Climate(world, NexusLayout.ArmPosition(world, 0)).Temperature, 4);
-        Assert.Equal(0.84f, NexusLayout.Climate(world, NexusLayout.ArmPosition(world, 9)).Temperature, 4);
+        Assert.InRange(NexusLayout.Temperature(world, Boundary(18)), 0.12f, 0.20f);
+        Assert.InRange(NexusLayout.Temperature(world, Boundary(342)), 0.30f, 0.60f);
+        Assert.Equal(0.06f, NexusLayout.Temperature(world, NexusLayout.ArmPosition(world, 0)), 4);
+        Assert.Equal(0.84f, NexusLayout.Temperature(world, NexusLayout.ArmPosition(world, 9)), 4);
     }
 
     [Fact]

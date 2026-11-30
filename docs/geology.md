@@ -66,13 +66,37 @@ The Tsunami tool starts a wave only when left-clicked over ocean. Press `-` or `
 to adjust its magnitude. It reuses the impact-wave animation with a blue front and
 lowers the elevation of land reached by the wave.
 
+In 3D, a small subset of gray cloud cells can produce rare lightning, with strike
+attempts spaced 45–120 unpaused weather seconds apart. Bolts form a thin white
+zigzag from the cloud to the ground with a blue-white glow and a brief double
+flash. Lightning does not use the rain eligibility filter, so dry desert tiles
+can be struck. The target receives lava without an elevation increase; that lava
+cools to stone and recovers through the normal surface-cover cycle.
+
+Other / Lightning strikes the clicked ground tile directly, without requiring a
+cloud or rain. Its source is one world-height unit above maximum ground elevation,
+so even the highest mountains can be struck. Manual strikes work in 2D and 3D,
+can leave lava on occupied tiles, and keep normal lava cooling behavior.
+
+The Other category's Mass Teleport tool places one expanding blue-purple pulse.
+Press `-` or `=` to set its magnitude, scaling its radius from 1 to 21 tiles.
+The front leaves temporary stone, recovering through the normal stone cycle after
+about 45 simulation seconds (faster near rivers), and teleports each touched critter once to a random empty
+tile it can inhabit, preferring arrivals outside the pulse. Sandworms travel as
+whole connected bodies. The pulse does not apply impact damage or change elevation.
+Each successful critter arrival displays a blue-purple pulse confined to its
+destination tile. Other / Teleport uses the same arrival pulse for the player.
+These effects last 0.6 unpaused real-time seconds, independent of simulation speed,
+and do not add stone or trigger another teleport.
+
 `<` and `>` step the simulation rate through 0.25x, 0.5x, 1x, 2x, 4x,
 8x, 16x, and 32x. `P` pauses or resumes simulation time without disabling tools or
 camera controls. The current rate and pause state appear beside the world tick.
 
 The game starts at 1x. Press `G` to toggle auto speed. While enabled, auto speed
 selects 32x below the population limits and caps speed at 1x once the world has
-at least 10,000 critters or 250 non-barbarian apes.
+at least 10,000 weighted critters or 250 non-barbarian apes. Plankton and jellyfish
+each count as half a critter for this threshold; all other species count as one.
 
 Temperature and Moisture are global climate tools. Left click adds 0.05 and right
 click subtracts 0.05 from the corresponding world-wide climate offset. Each

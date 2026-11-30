@@ -43,7 +43,7 @@ public static class ClimateSystem
                     _ => 0.06f + latitudeWarmth * 0.98f - polarCooling + SeasonSystem.GetTemperatureOffset(world, latitude),
                 };
                 var temperature = world.Body is WorldBody.Nexus
-                    ? NexusLayout.Climate(world, position).Temperature + variation * 0.15f + world.GlobalTemperatureOffset
+                    ? NexusLayout.Temperature(world, position) + variation * 0.15f + world.GlobalTemperatureOffset
                     : baseline - elevationCooling + variation + world.GlobalTemperatureOffset;
                 world.SetTemperature(position, temperature);
             }
@@ -84,7 +84,6 @@ public static class ClimateSystem
                 {
                     WorldBody.RingWorld => GetRingMoistureNormal(world, x),
                     WorldBody.ONeillCylinder => cylinderMoisture,
-                    WorldBody.Nexus => (NexusLayout.Climate(world, position).Moisture - 0.5f) * 0.6f,
                     _ => 0f,
                 };
                 var moisture = 0.08f + oceanInfluence + riverInfluence + lakeInfluence + variation - elevationPenalty +

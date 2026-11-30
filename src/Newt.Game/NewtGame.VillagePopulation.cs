@@ -10,7 +10,7 @@ public sealed partial class NewtGame
     private readonly Dictionary<(int Village, CritterSpecies? Species), List<int>> _villagePopulationHistory = [];
     private readonly List<(Rectangle Bounds, int VillageId, GridPosition Position, CritterSpecies? Species)> _villagePopulationLinks = [];
     private readonly List<(Rectangle Bounds, CritterSpecies Species, PopulationCounts.Selection Selection)> _populationLinks = [];
-    private CritterId _lastPopulationTarget;
+    private readonly PopulationCounts.ClickCycle _populationClickCycle = new();
     private int _villagePopulationScroll;
     private int _villagePopulationMaximumScroll;
     private const int VillagePopulationRowHeight = 24;
@@ -43,6 +43,7 @@ public sealed partial class NewtGame
 
     private void HandleVillagePopulationClick(MouseState mouse)
     {
+        if (IsWalkingCamera) return;
         if (_villageAgeSortBounds.Contains(mouse.Position) || _villageCountSortBounds.Contains(mouse.Position))
         {
             var sort = _villageAgeSortBounds.Contains(mouse.Position)
@@ -56,22 +57,21 @@ public sealed partial class NewtGame
             if (link.Bounds.Contains(mouse.Position) && _world.GetPopulationSettlementId(link.Position) == link.VillageId)
             {
                 var target = link.Species is { } species
-                    ? PopulationCounts.FindCritter(_world, species, village: link.Position, previous: _lastPopulationTarget) : null;
-                if (target is { } resident) _lastPopulationTarget = resident.Id;
-                TeleportCameraToTile(target?.Position ?? link.Position);
+                    ? _populationClickCycle.Find(_world, species, village: link.Position) : null;
+                MoveCameraFromChart(target?.Position ?? link.Position);
                 break;
             }
     }
 
     private void HandlePopulationClick(MouseState mouse)
     {
+        if (IsWalkingCamera) return;
         foreach (var link in _populationLinks)
             if (link.Bounds.Contains(mouse.Position))
             {
-                if (PopulationCounts.FindCritter(_world, link.Species, link.Selection, previous: _lastPopulationTarget) is { } target)
+                if (_populationClickCycle.Find(_world, link.Species, link.Selection) is { } target)
                 {
-                    _lastPopulationTarget = target.Id;
-                    TeleportCameraToTile(target.Position);
+                    MoveCameraFromChart(target.Position);
                 }
                 break;
             }
@@ -152,8 +152,7 @@ public sealed partial class NewtGame
                 DrawBuildingMenuIcon(row.Village.IsNecropolis ? WorldTool.Necropolis :
                     row.Village.Barbarian ? WorldTool.BarbarianApeVillage : WorldTool.ApeVillage,
                     new Rectangle(x + 3, y + 3, 18, 18));
-                label = row.Village.Lich is { } lich ? $"Necropolis (Lich #{lich.Value})  {row.Village.Position}" :
-                    $"{(row.Village.Barbarian ? "Barbarian Camp" : "Village")} #{row.Village.Id}  {row.Village.Position}  {row.Village.Culture}";
+                label = $"{row.Village.SettlementName}  {row.Village.Position}";
             }
             else
             {

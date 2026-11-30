@@ -1,0 +1,22 @@
+namespace Newt.Simulation;
+
+public static class ApeSettlementNames
+{
+    public static string Kind(bool barbarian, ApeCulture? culture) => barbarian ? "Barbarian Camp" : culture switch
+    {
+        ApeCulture.Monarchy => "Kingdom",
+        ApeCulture.Luddite => "Sanctum",
+        _ => "Village",
+    };
+}
+
+public sealed partial class SimulationWorld
+{
+    public string GetApeSettlementName(GridPosition position)
+    {
+        var center = GetApeStructureVillage(position) ?? position;
+        var kind = ApeSettlementNames.Kind(IsBarbarianVillage(center), GetApeVillageCulture(center));
+        var id = GetApeVillageId(center);
+        return id is { } number ? $"{kind} #{number}" : kind;
+    }
+}

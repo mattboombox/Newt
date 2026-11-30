@@ -19,11 +19,12 @@ public sealed partial class SimulationWorld
                     CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen ||
                     _species[index] is CritterSpecies.Ape && CanRecruitApe(index)))
             .Select(pair => pair.Key).ToHashSet();
-        var war = new ApeWar(village, den, BuildWarDistances(den), false)
+        var war = new ApeWar(village, den, distances, false)
         {
             Id = _nextApeWarId++, WolfDen = true, AttackingParticipants = participants,
-            StartingTargetPopulation = GetWolfDenAssociatedWolfCount(denPosition)
         };
+        war.StartingTargetPopulation = WolfDenWarMembers(war).Count();
+        war.Distances = BuildWarDistances(WolfDenWarTargets(war));
         foreach (var id in participants)
         {
             var index = _critterIndicesById[id];
@@ -42,6 +43,33 @@ public sealed partial class SimulationWorld
 
     private bool AreWolfDenWarEnemies(int attacker, int wolf) =>
         _species[wolf] is CritterSpecies.Wolf && TryGetApeWar(attacker, out var war) && war.WolfDen &&
-        (_wolfDenHomes.TryGetValue(_critterIds[wolf].Value, out var home) && home == war.Defender ||
+        (war.WolfDefenders.Contains(_critterIds[wolf].Value) ||
+            _wolfDenHomes.TryGetValue(_critterIds[wolf].Value, out var home) && home == war.Defender ||
             _wolfDenTargets.TryGetValue(_critterIds[wolf].Value, out var target) && target == war.Defender);
+
+    private void TrackWolfDenWarMembers(ApeWar war)
+    {
+        foreach (var (id, home) in _wolfDenHomes)
+            if (home == war.Defender) war.WolfDefenders.Add(id);
+        foreach (var (id, target) in _wolfDenTargets)
+            if (target == war.Defender) war.WolfDefenders.Add(id);
+    }
+
+    private IEnumerable<int> WolfDenWarMembers(ApeWar war)
+    {
+        TrackWolfDenWarMembers(war);
+        return war.WolfDefenders.Where(id => _critterIndicesById.TryGetValue(id, out var index) &&
+            _species[index] is CritterSpecies.Wolf);
+    }
+
+    private IEnumerable<int> WolfDenWarTargets(ApeWar war) =>
+        WolfDenWarMembers(war).Select(id => GetIndex(_positions[_critterIndicesById[id]]));
+
+    private bool TryFinishWolfDenWar(ApeWar war)
+    {
+        if (WolfDenWarMembers(war).Any()) return false;
+        RemoveWolfDenAt(GetPosition(war.Defender));
+        EndApeWar(war);
+        return true;
+    }
 }

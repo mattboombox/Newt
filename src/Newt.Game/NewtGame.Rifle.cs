@@ -51,11 +51,12 @@ public sealed partial class NewtGame
             : new Vector3(mapPoint, ProjectileSurfaceHeight(tile) + 0.035f);
         _rifleShots.Add(new(tile, _view3D, point, point, mapPoint, mapPoint, timing));
     }
-    private bool HasVisibleImpactWave => _world.ActiveImpactWaveCount > 0 ||
+    private bool HasVisibleImpactWave => _world.ActiveImpactWaveCount > 0 || _teleportArrivals.Count > 0 ||
         _rifleShots.Any(shot => shot.Timing.ShockwaveVisible);
 
     private bool TryGetVisibleImpactWave(GridPosition tile, out ImpactWaveSnapshot wave, bool impactOnly = false)
     {
+        if (!impactOnly && TryGetTeleportArrival(tile, out wave)) return true;
         foreach (var shot in _rifleShots)
         {
             if (!shot.Timing.ShockwaveVisible) continue;

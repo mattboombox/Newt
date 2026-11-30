@@ -32,7 +32,7 @@ public sealed class ApeWarTests
     }
 
     [Fact]
-    public void NaturalWarSelectionIncludesNearbyWolfDens()
+    public void NaturalWarSelectionDoesNotTargetNearbyWolfDens()
     {
         var world = CreateWorld();
         NaturalEvents.SetEnabled(world, true);
@@ -48,16 +48,12 @@ public sealed class ApeWarTests
         }
         typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
             .SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
-        var started = false;
-        for (var i = 0; i < 5000 && !started; i++) started = world.TryStartVillageWar(home);
-        Assert.True(started);
-        Assert.Equal("Wolf Den", Assert.Single(world.GetActiveApeWars()).Defender);
-        Assert.True(world.TryStopApeWar(den));
+        for (var i = 0; i < 5000; i++) Assert.False(world.TryStartVillageWar(home));
         Assert.Empty(world.GetActiveApeWars());
     }
 
     [Fact]
-    public void DenWarsFightAssociatedWolvesAndEndWhenDenIsRemoved()
+    public void DenWarsKeepFightingAssociatedWolvesAfterDenIsRemoved()
     {
         var world = CreateWorld();
         var den = new GridPosition(First.X + 8, First.Y + 3);
@@ -79,6 +75,11 @@ public sealed class ApeWarTests
         Assert.True((bool)canEat.Invoke(world, [Index(wolf), Index(soldier.Id)])!);
         Assert.Equal(1, Assert.Single(world.GetActiveApeWars()).Armies.Defending.Fighters);
         Assert.True(world.RemoveWolfDenAt(den));
+        world.AdvanceApeWars();
+        Assert.Single(world.GetActiveApeWars());
+        Assert.True((bool)enemies.Invoke(world, [Index(soldier.Id), Index(wolf)])!);
+        Assert.True(world.TryGetCritter(wolf, out var survivor));
+        Assert.True(world.RemoveCritterAt(survivor.Position));
         world.AdvanceApeWars();
         Assert.Empty(world.GetActiveApeWars());
     }
@@ -129,6 +130,13 @@ public sealed class ApeWarTests
             .Invoke(world, [index, den.Y * world.Width + den.X, den, false]);
         typeof(SimulationWorld).GetMethod("TryMoveWarApe", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(world, [index, null]);
+        // Entering the charged den releases a wolf, which must be defeated first.
+        Assert.NotNull(world.GetWolfDenCharges(den));
+        var war = Assert.Single(world.GetActiveApeWars());
+        var wolves = world.GetApeWarParticipants(war.Id, false);
+        Assert.NotEmpty(wolves);
+        foreach (var wolf in wolves) Assert.True(world.RemoveCritterAt(wolf.Position));
+        world.AdvanceApeWars();
         Assert.Null(world.GetWolfDenCharges(den));
         Assert.Empty(world.GetActiveApeWars());
         Assert.True(world.TryGetCritter(recruit, out var civilian));
@@ -479,19 +487,19 @@ public sealed class ApeWarTests
         });
         world.AdvanceApeWars();
         Assert.True(world.IsApeVillageAtWar(First));
+        var chief = Residents(world, Second).Single(c => c.Species == CritterSpecies.ApeChieftain).Id;
         foreach (var resident in Residents(world, Second).Where(c => c.Species != CritterSpecies.ApeChieftain))
-            world.RemoveCritterAt(resident.Position);
-        world.AdvanceApeWars();
-        Assert.True(world.IsApeVillageAtWar(Second));
-        foreach (var resident in Residents(world, Second))
             world.RemoveCritterAt(resident.Position);
         world.AdvanceApeWars();
         Assert.False(world.IsApeVillageAtWar(First));
         Assert.False(world.IsApeVillageAtWar(Second));
+        Assert.True(world.TryGetCritter(chief, out var refugee));
+        Assert.Equal(CritterSpecies.Ape, refugee.Species);
+        Assert.Null(world.GetApeHomeVillage(chief));
     }
 
     [Fact]
-    public void NaturalRegularWarRollCanTargetSmallCampAndBecomesBloodWar()
+    public void NaturalRegularWarRollCannotTargetSmallCamp()
     {
         var world = CreateCampWarWorld(false);
         var tile = First.Y * world.Width + First.X;
@@ -504,15 +512,8 @@ public sealed class ApeWarTests
         }
         typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
             .SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
-        var started = false;
-        for (var attempt = 0; attempt < 10000 && !started; attempt++)
-            started = world.TryStartVillageWar(tile);
-        Assert.True(started);
-        var wars = (System.Collections.IDictionary)typeof(SimulationWorld)
-            .GetField("_apeWars", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
-        var war = wars[tile]!;
-        Assert.True((bool)war.GetType().GetField("BloodWar")!.GetValue(war)!);
-        Assert.False((bool)war.GetType().GetField("CivilWar")!.GetValue(war)!);
+        for (var attempt = 0; attempt < 10000; attempt++) Assert.False(world.TryStartVillageWar(tile));
+        Assert.Empty(world.GetActiveApeWars());
     }
     [Theory]
     [InlineData(false, false, false)]
@@ -852,9 +853,13 @@ public sealed class ApeWarTests
     }
 
     [Fact]
-    public void BloodWarContinuesAfterArmyDefeatAndPursuesLastDistantWorker()
+    public void BloodWarContinuesAfterArmyDefeatWhenDefendersAreNotOutnumberedTwoToOne()
     {
         var world = CreateWorld();
+        // Start with a one-warrior army so keeping one survivor does not itself
+        // end the war at the attacker's ninety-percent-loss threshold.
+        foreach (var resident in Residents(world, First).Skip(1))
+            world.RemoveCritterAt(resident.Position);
         world.RemoveCritterAt(Residents(world, Second).First().Position);
         var worker = world.AddCritter(CritterSpecies.ApeLumberjack, new(20, 25));
         Assert.True(world.TryAssignApeToVillage(worker, Second));
@@ -865,6 +870,7 @@ public sealed class ApeWarTests
         Assert.True(world.TryAssignApeToVillage(worker, Second));
         foreach (var resident in Residents(world, Second).Where(c => c.Id != worker))
             world.RemoveCritterAt(resident.Position);
+        // One attacking warrior against one worker is below the surrender ratio.
         world.AdvanceApeWars();
         Assert.True(world.IsApeVillageAtWar(First));
         var attacker = Residents(world, First).First(c => c.Species == CritterSpecies.ApeWarrior);

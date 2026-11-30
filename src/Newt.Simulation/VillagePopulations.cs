@@ -4,6 +4,8 @@ public sealed record VillagePopulationSnapshot(int Id, GridPosition Position, bo
     ApeCulture? Culture, int Capacity, IReadOnlyDictionary<CritterSpecies, int> Counts, CritterId? Lich = null)
 {
     public bool IsNecropolis => Lich is not null;
+    public string SettlementName => Lich is { } lich ? $"Necropolis (Lich #{lich.Value})" :
+        $"{ApeSettlementNames.Kind(Barbarian, Culture)} #{Id}";
     public long FoundedTick { get; init; }
     public int ApeCount => Counts.Where(pair => pair.Key != CritterSpecies.Dog).Sum(pair => pair.Value);
 }

@@ -104,10 +104,12 @@ public sealed class CritterEnergyBalanceTests
     }
 
     [Fact]
-    public void CrittersSmallerThanTherapsidsHaveAtMostEightEnergy()
+    public void TherapsidsHaveElevenEnergyAndSmallerCrittersKeepEightEnergyCap()
     {
         var therapsid = CritterNutritions.Get(CritterSpecies.Therapsid);
-        Assert.Equal(8, therapsid.MaximumEnergy);
+        Assert.Equal(11, therapsid.MaximumEnergy);
+        Assert.Equal(11, therapsid.ReproductionThreshold);
+        Assert.Equal(6, therapsid.ReproductionCost);
         var smaller = Enum.GetValues<CritterSpecies>()
             // Mechanical drones carry a fixed battery rather than biological food reserves.
             .Where(species => species is not CritterSpecies.Custodian)
@@ -117,9 +119,9 @@ public sealed class CritterEnergyBalanceTests
         Assert.All(smaller, species =>
         {
             var nutrition = CritterNutritions.Get(species);
-            Assert.True(nutrition.InitialEnergy <= therapsid.MaximumEnergy,
+            Assert.True(nutrition.InitialEnergy <= 8,
                 $"{species} starts with more than eight energy.");
-            Assert.True(nutrition.MaximumEnergy <= therapsid.MaximumEnergy,
+            Assert.True(nutrition.MaximumEnergy <= 8,
                 $"{species} can store more than eight energy.");
             Assert.True(nutrition.ReproductionThreshold <= nutrition.MaximumEnergy,
                 $"{species} cannot reach its reproduction threshold.");

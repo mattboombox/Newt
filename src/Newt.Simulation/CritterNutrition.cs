@@ -76,7 +76,7 @@ public static class CritterNutritions
     private static readonly CritterNutrition Squid = new(CritterBodySize.Large, CritterFeedingStrategy.Hunter, 10);
     private static readonly CritterNutrition SquidEgg = new(CritterBodySize.Tiny, CritterFeedingStrategy.Hunter, 1,
         CanReproduce: false, HasMetabolism: false);
-    private static readonly CritterNutrition Therapsid = new(CritterBodySize.Large, CritterFeedingStrategy.TerrainOnly, 8);
+    private static readonly CritterNutrition Therapsid = new(CritterBodySize.Large, CritterFeedingStrategy.TerrainOnly, 11);
     private static readonly CritterNutrition Monkey = new(CritterBodySize.Big, CritterFeedingStrategy.TerrainOnly, 8);
     private static readonly CritterNutrition Ape = new(CritterBodySize.Large, CritterFeedingStrategy.Hunter, 12,
         VillageFeedingThreshold: 5);

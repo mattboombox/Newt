@@ -4,11 +4,9 @@ namespace Newt.Simulation;
 public static class NexusLayout
 {
     public const int ArmCount = 10;
-    private static readonly (float Temperature, float Moisture)[] Climates =
+    private static readonly float[] Temperatures =
     [
-        (0.06f, 0.5f), (0.26f, 0.12f), (0.26f, 0.5f), (0.26f, 0.9f),
-        (0.52f, 0.12f), (0.52f, 0.5f), (0.52f, 0.9f),
-        (0.84f, 0.12f), (0.84f, 0.5f), (0.84f, 0.9f),
+        0.06f, 0.26f, 0.26f, 0.26f, 0.52f, 0.52f, 0.52f, 0.84f, 0.84f, 0.84f,
     ];
 
     public static GridPosition Center(SimulationWorld world) => new(world.Width / 2, world.Height / 2);
@@ -57,33 +55,21 @@ public static class NexusLayout
         return false;
     }
 
-    internal static (float Temperature, float Moisture) Climate(SimulationWorld world, GridPosition position)
+    internal static float Temperature(SimulationWorld world, GridPosition position)
     {
         var center = Center(world);
         var dx = position.X - center.X;
         var dy = position.Y - center.Y;
         var angle = MathF.Atan2(dy, dx) + MathF.PI / 2;
-        var sector = angle * ArmCount / MathF.Tau + 0.5f;
+        var sector = angle * ArmCount / MathF.Tau;
         var cell = (int)MathF.Floor(sector);
         var fraction = sector - MathF.Floor(sector);
         var arm = (cell % ArmCount + ArmCount) % ArmCount;
-        var temperature = Climates[arm].Temperature;
-        // Blend a narrow band on each side of a petal boundary, including the angular seam.
-        const float bleed = 0.12f;
-        if (fraction < bleed)
-        {
-            var previous = Climates[(arm + ArmCount - 1) % ArmCount].Temperature;
-            var blend = Smooth(0.5f + fraction / (2 * bleed));
-            temperature = previous + (temperature - previous) * blend;
-        }
-        else if (fraction > 1 - bleed)
-        {
-            var next = Climates[(arm + 1) % ArmCount].Temperature;
-            temperature += (next - temperature) * Smooth((fraction - (1 - bleed)) / (2 * bleed));
-        }
+        // Blend across the full span between petal centers, including the seam.
+        var temperature = Temperatures[arm] +
+            (Temperatures[(arm + 1) % ArmCount] - Temperatures[arm]) * Smooth(fraction);
         var radius = MathF.Sqrt(dx * dx + dy * dy) / Radius(world);
-        temperature = 0.52f + (temperature - 0.52f) * Smooth(Math.Clamp((radius - 0.12f) / 0.20f, 0, 1));
-        return (temperature, radius < 0.26f ? 0.5f : Climates[arm].Moisture);
+        return 0.90f + (temperature - 0.90f) * Smooth(Math.Clamp((radius - 0.30f) / 0.35f, 0, 1));
     }
 
     internal static int ArmIndex(SimulationWorld world, GridPosition position)

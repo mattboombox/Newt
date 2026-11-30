@@ -1,7 +1,7 @@
 namespace Newt.Simulation;
 
 public sealed record ApeWarArmyStatus(int Fighters, int StartingFighters, int StopAt,
-    ApeCulture? Culture, bool Undead = false, bool PopulationTarget = false);
+    ApeCulture? Culture, bool Undead = false, bool PopulationTarget = false, bool Wolves = false);
 
 public sealed record ApeWarStatus(ApeWarArmyStatus Attacking, ApeWarArmyStatus Defending);
 

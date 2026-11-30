@@ -341,7 +341,10 @@ Reproduction has no species-specific terrain requirement. Parents still need an
 open adjacent tile that is valid habitat for the offspring.
 
 Therapsids form the terrestrial amniote branch from Newts and evolve into
-Monkeys, Deer, Wolves, or Toothed Whales; Deer continue into Elk or Gazelle. Deer and Gazelles
+Monkeys, Deer, Wolves, or Toothed Whales; they store up to 11 energy, must reach
+11 to breed, and spend six energy per reproduction. Their ordinary starting
+reserve is three energy.
+Deer continue into Elk or Gazelle. Deer and Gazelles
 move every three seconds, while Elk move every six seconds. Gazelles graze Arid
 and Grassland foliage plus Desert nutrition, but not Forest. Therapsids hunt only Fish within
 a Manhattan radius of four; Monkeys and larger animals are not prey.
@@ -456,6 +459,9 @@ Aquaculture when possible, otherwise a Harbor
 on a saltwater Shallows tile. Harbor sites may connect diagonally to
 the village or its districts. All districts can connect diagonally, in automatic
 construction and player placement. Village merging also recognizes diagonal contact.
+Automatic expansion, initial auxiliary sites, player placement, and merging all
+require a legal movement connection: a mountain beside either side of a diagonal
+blocks that corner, subject to the same freshwater-corridor exceptions as movement.
 Grassland Farms, Rice Paddies, and Orchards produce four food per minute (one every fifteen seconds);
 Arid Farms produce two per minute (one every thirty seconds). Aquaculture scales with
 its tile's natural nutrition capacity: capacities three, four, five, and six produce
@@ -511,8 +517,11 @@ the number needed for the current population begin an underuse timer; if still u
 two simulated minutes, they become ruins, replacing the former annual removal of housing
 only when excess capacity exceeded thirty.
 
-Villages with at least one hundred residents may rarely spend one hundred stored food to
-send an Ape settler with 100 energy to a valid village site far from its origin. Settlers
+Villages with at least one hundred residents have a 1% chance per simulation minute
+to spend 25 stored food and send an Ape settler to a valid distant village site.
+The minute check runs independently of staggered village management, so large
+villages receive every scheduled roll. Settlers start with ordinary Ape starting
+energy plus the 25 food provisions, matching barbarian camp settlers. Settlers
 are not residents of their source village, ignore predators while traveling, and cross
 all non-Mountain land and water terrain, including sea ice and Stone, without using
 village food stores. Their route search detours around Mountain barriers while keeping
@@ -739,12 +748,24 @@ attacker selection. Manual peace transfers no stores and uses normal demobilizat
 including allowing units at sea to land before returning levies to ordinary apes.
 Normal wars target opposing warriors and chiefs. Blood War attackers instead target
 every resident of the defending village, including employed workers and sailors;
-defenders still target the invading military. Losing the defending army does not
-end a Blood War: it ends when no defending residents remain or the attackers lose
+defenders still target the invading military. If no defending military remains
+and the surviving attacking army outnumbers the remaining defending ape population
+by at least two to one, the village surrenders. Its population becomes villageless
+apes and scatters for 30 simulation seconds without feeding, founding settlements,
+or reproducing. Otherwise losing the defending army does not end a Blood War:
+it ends when no defending residents remain or the attackers lose
 90% of their initial warriors (or their village is lost). A shared route field to
 surviving defending residents refreshes every simulation second so attackers seek
 out residents away from the village as well. Spoils and demobilization follow the
 normal war rules.
+
+Surrender and village destruction use the same refugee rules. One tenth of the
+displaced apes (rounded down, with a minimum of one for a nonempty group) become
+settlers if provisions can be paid. Each costs 25 stored village food, and the
+number is capped by affordability; under 25 food creates no settlers. These are
+existing refugees, not extra spawned apes. Provisions are reserved before the
+winner receives any remaining food. Refugee settlers also scatter first, then
+resume normal settler travel; a temporarily unavailable destination can be retried.
 
 Events / Civil War starts with one click on a village or its building. Its current
 living ape residents, excluding traders and sailor traders, are randomly split into
@@ -760,11 +781,16 @@ No stores transfer and surviving recruits recover their original roles; existing
 warriors remain warriors. A village cannot join another war during its civil war.
 
 Villages can also launch expeditions against wolf dens reachable within 16 travel
-steps of their center, through natural war selection or the war tool. They recruit
+steps of their center, through retaliation or the war tool. They recruit
 unemployed apes and send their standing military, fight wolves associated with the
-target den, and destroy the den when a soldier reaches it. Distant or unreachable
-dens cannot be targeted. Losing the attacking army or removing the den ends the
-expedition; surviving recruits return to their ordinary roles, as in other wars.
+target den, and pursue all defending wolves at their current positions. The pack
+includes wolves returning to the den and wolves that join during the war. Victory
+requires eliminating every defending wolf; only then is the den destroyed.
+Stepping onto the den does not win, and destroying it early does not end pursuit
+of surviving pack members. Distant or unreachable dens cannot be targeted.
+Losing the attacking army still ends the expedition; surviving recruits return
+to their ordinary roles, as in other wars. The Defend chart link pans to a random
+surviving defending wolf, including after the den itself is destroyed.
 
 Liches and their associated undead share an ape-kill tally. The player can place a Necropolis with
 Building Tools / Necropolis: an empty land tile with room for four adjacent guards
@@ -835,6 +861,30 @@ count toward these thresholds. Inter-village wars require a reachable opponent;
 diplomacy is ignored. Every war ending, including manual peace, grants both villages
 five simulation minutes of protection from natural wars. Manual tools remain
 available regardless of these natural-event thresholds and cooldowns.
+Random village outbreaks never target barbarian camps or wolf dens. Barbarian camps
+can launch organized Blood War raids against reachable camps or villages within
+60 tiles when a full camp dispatches an overflow settler or passes its periodic
+dispatch roll. A raid leaves four residents at home and respects both sides' war
+cooldowns. Ordinary villages still require provocation to attack camps. A wolf or barbarian attack
+on a village ape has a 1% chance to trigger retaliation against the attacker's
+den or camp. Both sides must be out of war and past their war cooldowns; wolf
+dens must also be within the existing reachable 16-step expedition range.
+Retaliation works even when natural events are disabled. Manual wars remain available.
+
+Monarchy settlements are named Kingdoms and Luddite settlements Sanctums. The
+settlement population chart, settlement and district hover cards, ape home and
+trader destination labels, and war headings use the current culture-based name.
+Uncultured settlements remain Villages and barbarian settlements remain Camps.
+
+War chart Attack and Defend links move the camera to a random living ape on that
+side's army without starting inspection or following, matching population clicks;
+war and population navigation use a 0.65-second eased camera pan. Wrapped maps
+take the short route across the seam, and free 3D planetoid views pan along the
+surface. These navigation clicks are disabled in first- and third-person views.
+Manual camera controls interrupt a pending pan.
+Camp/Village headings focus the settlement. Wolf-den Defend links select a wolf
+from the defending pack. A side with no eligible participant falls
+back to its settlement or den. Both links use the same blue text and white hover color.
 Traders and sailor traders are never recruited for Blood War and do not keep a
 defeated village or its Blood War alive. They also do not prevent the existing
 lone-sailor colonist departure and abandonment behavior.

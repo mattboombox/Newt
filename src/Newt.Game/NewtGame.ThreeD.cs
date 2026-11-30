@@ -364,6 +364,7 @@ public sealed partial class NewtGame
 
     private void ToggleWalkingCamera()
     {
+        CancelChartCameraPan();
         if (!_view3D) return;
         if (!IsWalkingCamera)
         {
@@ -381,6 +382,7 @@ public sealed partial class NewtGame
 
     private void Toggle3DView()
     {
+        CancelChartCameraPan();
         if (IsWalkingCamera) ToggleWalkingCamera();
         if (_view3D && IsPlanetoid3D)
         {
@@ -998,6 +1000,7 @@ public sealed partial class NewtGame
         DrawShockwaveLighting3D(view, projection);
 
         DrawClouds3D(elapsedSeconds, frustum, bounds, terrainBrightness, view, projection);
+        DrawLightning3D(view, projection);
         DrawRifleShots3D(view, projection);
         GraphicsDevice.Viewport = originalViewport;
 
@@ -1067,6 +1070,11 @@ public sealed partial class NewtGame
                 if (hasImpactWave && TryGetVisibleImpactWave(tile, out _, impactOnly: true))
                     AddColumn3D(new GridPosition(x, y), top + (IsIce3D(tile) ? 0.045f : 0.012f),
                         new Color(115, 96, 64), vertices: _shockwaveLightVertices3D);
+                if (hasImpactWave && TryGetVisibleImpactWave(tile, out var teleportWave) &&
+                    teleportWave.Kind is WaveKind.MassTeleport or WaveKind.TeleportArrival)
+                    AddColumn3D(new GridPosition(x, y), top + (IsIce3D(tile) ? 0.045f : 0.012f),
+                        new Color(80, 65, 190) * (teleportWave.Kind is WaveKind.TeleportArrival ? 1 - teleportWave.CurrentRadius : 1),
+                        vertices: _shockwaveLightVertices3D);
                 if (drawColumn || hovered == tile)
                 {
                     var color = TerrainColumnColor3D(tile);

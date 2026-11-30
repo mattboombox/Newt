@@ -31,7 +31,9 @@
     <Compile Include="..\..\src\Newt.Game\MapViewScale.cs" Link="MapViewScale.cs" />
     <Compile Include="..\..\src\Newt.Game\RemainsOrientation.cs" Link="RemainsOrientation.cs" />
     <Compile Include="..\..\src\Newt.Game\PopulationCounts.cs" Link="PopulationCounts.cs" />
+    <Compile Include="..\..\src\Newt.Game\ChartCameraPan.cs" Link="ChartCameraPan.cs" />
     <Compile Include="..\..\src\Newt.Game\WeatherVisuals.cs" Link="WeatherVisuals.cs" />
+    <Compile Include="..\..\src\Newt.Game\LightningVisuals.cs" Link="LightningVisuals.cs" />
     <Compile Include="..\..\src\Newt.Game\RifleShotTiming.cs" Link="RifleShotTiming.cs" />
     <Compile Include="..\..\src\Newt.Game\ItemDropMotion.cs" Link="ItemDropMotion.cs" />
     <Compile Include="..\..\src\Newt.Game\GuidedMissileFlight.cs" Link="GuidedMissileFlight.cs" />

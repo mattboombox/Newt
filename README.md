@@ -28,9 +28,9 @@ dotnet run --project src/Newt.Game/Newt.Game.csproj
 Press Escape to exit. Press **Tab** to switch between **2D and 3D**.
 In 2D, planetoids unfold into four equatorial faces with the two polar faces attached above and below.
 In 3D, press **V** to switch between the free camera and first person.
-While in a character view, press **F** to swap **first person ↔ third person**.
+While in a character view, press **C** to swap **first person ↔ third person**.
 This changes only the camera perspective: position, walking/swimming height,
-under-ice state, and look direction are preserved. **F** has no effect in 2D or
+under-ice state, and look direction are preserved. **C** has no effect in 2D or
 the 3D free camera; use **V** to enter first person.
 In any 3D view, press **L** to cycle render distance **Max → Medium → Low → Max**.
 Max is the default and keeps the original view distance. Medium and Low draw
@@ -38,8 +38,9 @@ up to 64 and 32 tiles ahead, with extra allowance for free-camera orbit distance
 so zooming out keeps the focused terrain visible. The setting carries across
 3D camera modes and world regeneration for the current session.
 Entering first person with **V** randomly chooses a critter sprite for the player.
-Every **F** press that enters third person chooses a different random critter
-sprite; returning to first person leaves the choice unchanged. Third person
+Every **C** press that enters third person chooses a different random critter
+sprite, including cosmetic variants but excluding sandworm parts; returning to
+first person leaves the choice unchanged. Third person
 follows this slightly translucent, blue-tinted ghost at the same sprite scale as
 other critters in the walking views. The ghost is
 only a visual player marker: it does not occupy tiles, shove critters, or take

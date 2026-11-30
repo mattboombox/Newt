@@ -46,7 +46,8 @@ public sealed partial class SimulationWorld
             foreach (var direction in MovementDirections)
             {
                 var adjacent = OffsetTile(position, direction);
-                if (!Contains(adjacent) || !owners.TryGetValue(GetIndex(adjacent), out var neighbor))
+                if (!Contains(adjacent) || !ArePathNeighbors(pair.Key, GetIndex(adjacent)) ||
+                    !owners.TryGetValue(GetIndex(adjacent), out var neighbor))
                     continue;
                 var first = Root(pair.Value);
                 var second = Root(neighbor);

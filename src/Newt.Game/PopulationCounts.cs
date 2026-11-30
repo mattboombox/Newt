@@ -17,6 +17,23 @@ internal static class PopulationCounts
     }
     internal enum Selection { Species, CondensedApes, Barbarians, BarbarianChiefs, SickApes, Colonists }
 
+    internal sealed class ClickCycle
+    {
+        private readonly Dictionary<(CritterSpecies Species, Selection Selection, GridPosition? Village), CritterId> _previous = [];
+
+        internal CritterSnapshot? Find(SimulationWorld world, CritterSpecies species,
+            Selection selection = Selection.Species, GridPosition? village = null)
+        {
+            var key = (species, selection, village);
+            var target = FindCritter(world, species, selection, village, _previous.GetValueOrDefault(key));
+            if (target is { } critter) _previous[key] = critter.Id;
+            else _previous.Remove(key);
+            return target;
+        }
+
+        internal void Clear() => _previous.Clear();
+    }
+
     private static CritterSpecies ChartSpecies(CritterSpecies species) =>
         species == CritterSpecies.ApeTraderSailor ? CritterSpecies.ApeTrader : species;
 
@@ -41,8 +58,8 @@ internal static class PopulationCounts
     {
         CritterSnapshot? match = null;
         CritterSnapshot? fallback = null;
-        CritterSnapshot? previousMatch = null;
-        CritterSnapshot? previousFallback = null;
+        CritterSnapshot? wrapMatch = null;
+        CritterSnapshot? wrapFallback = null;
         var matchCount = 0;
         var fallbackCount = 0;
         for (var index = 0; index < world.CritterCount; index++)
@@ -54,9 +71,9 @@ internal static class PopulationCounts
                     ? world.GetNecropolisPopulationHome(critter.Id) : world.GetApeHomeVillage(critter.Id);
                 if (populationHome != home) continue;
                 if (VillageRowSpecies(critter.Species, world.IsBarbarianApe(critter.Id)) == species)
-                    Sample(critter, ref match, ref previousMatch, ref matchCount);
+                    Sample(critter, ref match, ref wrapMatch, ref matchCount);
                 else if (IsCondensedApe(critter.Species))
-                    Sample(critter, ref fallback, ref previousFallback, ref fallbackCount);
+                    Sample(critter, ref fallback, ref wrapFallback, ref fallbackCount);
                 continue;
             }
             var barbarian = world.IsBarbarianApe(critter.Id);
@@ -70,21 +87,24 @@ internal static class PopulationCounts
                 _ => ChartSpecies(critter.Species) == ChartSpecies(species) && (!IsApe(species) || !barbarian) &&
                     !(critter.Species == CritterSpecies.Ape && critter.IsColonist),
             };
-            if (matches) Sample(critter, ref match, ref previousMatch, ref matchCount);
+            if (matches) Sample(critter, ref match, ref wrapMatch, ref matchCount);
         }
-        return match ?? previousMatch ?? fallback ?? previousFallback;
+        return match ?? wrapMatch ?? fallback ?? wrapFallback;
 
-        // Reservoir sampling keeps each eligible critter equally likely without
-        // allocating a list or consuming the simulation's random sequence.
+        // Randomize the first click, then advance by stable ID. Dense simulation
+        // slots can swap after deaths; ID order still visits every survivor before
+        // wrapping, without a shuffled list or simulation RNG changes.
         void Sample(CritterSnapshot critter, ref CritterSnapshot? chosen,
-            ref CritterSnapshot? repeated, ref int count)
+            ref CritterSnapshot? wrap, ref int count)
         {
-            if (critter.Id == previous)
+            if (!previous.IsValid)
             {
-                repeated = critter;
+                if (Random.Shared.Next(++count) == 0) chosen = critter;
                 return;
             }
-            if (Random.Shared.Next(++count) == 0) chosen = critter;
+            if (wrap is null || critter.Id.Value < wrap.Value.Id.Value) wrap = critter;
+            if (critter.Id.Value > previous.Value &&
+                (chosen is null || critter.Id.Value < chosen.Value.Id.Value)) chosen = critter;
         }
     }
 

@@ -79,6 +79,7 @@ public sealed partial class NewtGame
 
     private void ResetClouds3D()
     {
+        ResetLightning();
         _weatherDrops3D.Clear();
         _weatherStreams3D.Clear();
         _nextWeatherCleanup3D = 0;

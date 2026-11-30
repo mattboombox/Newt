@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Newt.Simulation;
 
@@ -18,16 +19,27 @@ public sealed partial class NewtGame
     private readonly Dictionary<long, WarChartHistory> _warCharts = [];
     private IReadOnlyList<ActiveApeWar> _activeWars = [];
     private int _warChartScroll;
-    private readonly List<(Rectangle Bounds, long WarId, bool Attacking)> _warChartLinks = [];
+    private readonly List<(Rectangle Bounds, long WarId, bool Attacking, bool Settlement)> _warChartLinks = [];
 
     private void HandleWarChartClick(MouseState mouse)
     {
+        if (IsWalkingCamera) return;
         foreach (var link in _warChartLinks)
             if (link.Bounds.Contains(mouse.Position))
             {
                 var war = _activeWars.FirstOrDefault(war => war.Id == link.WarId);
+                if (!link.Settlement)
+                {
+                    var participants = _world.GetApeWarParticipants(link.WarId, link.Attacking);
+                    if (participants.Count > 0)
+                    {
+                        var participant = participants[Random.Shared.Next(participants.Count)];
+                        MoveCameraFromChart(participant.Position);
+                        break;
+                    }
+                }
                 var destination = link.Attacking ? war?.AttackerPosition : war?.DefenderPosition;
-                if (destination is { } tile) TeleportCameraToTile(tile);
+                if (destination is { } tile) MoveCameraFromChart(tile);
                 break;
             }
     }
@@ -74,7 +86,10 @@ public sealed partial class NewtGame
 
     private static Color WarArmyColor(ApeWarArmyStatus army, bool attacking, bool barbarian)
     {
-        var color = barbarian ? new Color(145, 38, 38) : army.Undead ? new Color(113, 136, 81) : army.Culture switch
+        if (army.Wolves) return Color.Gray;
+        // Match the red/blue cloth pixels in the barbarian and pirate war sprites.
+        if (barbarian) return attacking ? new Color(153, 18, 23) : new Color(41, 104, 204);
+        var color = army.Undead ? new Color(113, 136, 81) : army.Culture switch
         {
             ApeCulture.Monarchy => new Color(130, 90, 200),
             ApeCulture.Luddite => new Color(65, 145, 75),
@@ -96,8 +111,13 @@ public sealed partial class NewtGame
             _spriteBatch.Draw(_pixel, bounds, new Color(76, 91, 102));
             _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4),
                 MenuBackgroundColor);
-            _spriteBatch.DrawString(_hudFont, $"{war.Attacker} / {war.Defender} / {war.WarType}",
-                new Vector2(bounds.X + 12, bounds.Y + 8), new Color(126, 190, 213));
+            var heading = $"{war.Attacker} / {war.Defender} / {war.WarType}";
+            var headingScale = Math.Min(1f, (bounds.Width - 24) / Math.Max(1f, _hudFont.MeasureString(heading).X));
+            var headingX = (float)bounds.X + 12;
+            DrawSettlementLink(war.Attacker, true);
+            DrawHeadingText(" / ");
+            DrawSettlementLink(war.Defender, false);
+            DrawHeadingText($" / {war.WarType}");
             var attacking = war.Armies.Attacking;
             var defending = war.Armies.Defending;
             var red = WarArmyColor(attacking, true, war.AttackerPosition is { } attackerTile && _world.IsBarbarianVillage(attackerTile));
@@ -127,11 +147,30 @@ public sealed partial class NewtGame
                 var linkBounds = Rectangle.Intersect(bounds,
                     new Rectangle(x, bounds.Y + 25, 16 + (int)MathF.Ceiling(textSize.X),
                         Math.Max(16, (int)MathF.Ceiling(textSize.Y))));
-                _warChartLinks.Add((linkBounds, war.Id, attackingSide));
+                _warChartLinks.Add((linkBounds, war.Id, attackingSide, false));
                 _spriteBatch.Draw(_pixel, new Rectangle(x, bounds.Y + 29, 10, 10), color);
                 _spriteBatch.DrawString(_hudFont, text,
                     new Vector2(x + 16, bounds.Y + 26),
-                    linkBounds.Contains(Mouse.GetState().Position) ? Color.White : new Color(220, 225, 228));
+                    linkBounds.Contains(Mouse.GetState().Position) ? Color.White : new Color(126, 190, 213));
+            }
+
+            void DrawHeadingText(string text)
+            {
+                _spriteBatch.DrawString(_hudFont, text, new Vector2(headingX, bounds.Y + 8), new Color(126, 190, 213),
+                    0, Vector2.Zero, headingScale, SpriteEffects.None, 0);
+                headingX += _hudFont.MeasureString(text).X * headingScale;
+            }
+
+            void DrawSettlementLink(string text, bool attackingSide)
+            {
+                var size = _hudFont.MeasureString(text) * headingScale;
+                var linkBounds = new Rectangle((int)headingX, bounds.Y + 7, (int)MathF.Ceiling(size.X),
+                    Math.Max(16, (int)MathF.Ceiling(size.Y)));
+                _warChartLinks.Add((linkBounds, war.Id, attackingSide, true));
+                _spriteBatch.DrawString(_hudFont, text, new Vector2(headingX, bounds.Y + 8),
+                    linkBounds.Contains(Mouse.GetState().Position) ? Color.White : new Color(126, 190, 213),
+                    0, Vector2.Zero, headingScale, SpriteEffects.None, 0);
+                headingX += size.X;
             }
 
             int GraphY(int value) => graph.Bottom - 2 - (int)MathF.Round(value / (float)maximum * (graph.Height - 3));

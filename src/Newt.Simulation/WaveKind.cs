@@ -4,4 +4,6 @@ public enum WaveKind : byte
 {
     Impact,
     Tsunami,
+    MassTeleport,
+    TeleportArrival,
 }

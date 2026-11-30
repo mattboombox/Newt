@@ -5,6 +5,20 @@ namespace Newt.Simulation.Tests;
 
 public sealed class SimulationSpeedGuardTests
 {
+    [Theory]
+    [InlineData(19_999, 19_999, 0, 32)]
+    [InlineData(20_000, 20_000, 0, 1)]
+    [InlineData(19_999, 0, 19_999, 32)]
+    [InlineData(20_000, 0, 20_000, 1)]
+    [InlineData(15_000, 5_001, 5_000, 32)]
+    [InlineData(15_000, 5_000, 5_000, 1)]
+    public void PlanktonAndJellyfishCountAsHalfTowardSlowdown(int total, int plankton, int jellyfish, double expected)
+    {
+        var guard = new SimulationSpeedGuard();
+        Assert.Equal(expected, guard.GetRate(32, total, 0, plankton, jellyfish));
+        Assert.Equal(1, guard.GetRate(32, total, 250, plankton, jellyfish));
+    }
+
     [Fact]
     public void AutoSpeedIsEnabledByDefault() => Assert.True(new SimulationSpeedGuard().Enabled);
 

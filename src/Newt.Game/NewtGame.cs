@@ -17,7 +17,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private GridPosition? _roadStartVillage;
     private const string DefaultRoadToolStatus = "L select start village, then destination / R remove";
     private string _roadToolStatus = DefaultRoadToolStatus;
-    private string _colonistToolStatus = "L village/lair: auto; tile: target";
+    private string _colonistToolStatus = "L village/camp/lair: auto; tile: target; costs 25 food";
     private string _cultureToolStatus = "L village: assign Luddite culture (any population)";
     private string _monarchyToolStatus = "L village: assign Monarchy culture (any population)";
     private string _anarchyToolStatus = "L village: unemployed apes form camps of 11; dogs join";
@@ -69,7 +69,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             WorldTool.Farm, WorldTool.LumberCamp, WorldTool.Harbor, WorldTool.ResidentialDistrict,
             WorldTool.MilitaryDistrict, WorldTool.Library, WorldTool.Market, WorldTool.Road];
     private static readonly WorldTool[] OtherToolOrder =
-        [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.Teleport];
+        [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.Teleport, WorldTool.MassTeleport, WorldTool.Lightning];
     private static readonly WorldTool[] WeaponToolOrder =
         [WorldTool.AntiMaterielRifle, WorldTool.GuidedMissiles, WorldTool.RocketPod, WorldTool.Laser];
     private static readonly WorldTool[] CultureToolOrder = [WorldTool.LudditeCulture, WorldTool.MonarchyCulture];
@@ -91,7 +91,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         "Tab  2D <-> 3D",
         "Z  all 3D views: zoom 2x, 4x, normal",
         "V  3D free <-> first person",
-        "Shift+F  1st <-> 3rd (random ghost on 3rd)",
+        "C  1st <-> 3rd (random ghost on 3rd)",
         "F  cycle map views",
         "Other: Normal / Temperature / Elevation / Moisture / Nutrient View",
         "L  3D render distance: Full / 3/4 / 1/2 / 1/4",
@@ -163,6 +163,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private Texture2D? _apeBomberSailorSprite, _apeBomberSailorFlashSprite;
     private Texture2D? _apeGreenSailorWarriorSprite, _apeGreenSailorWarriorFlashSprite;
     private readonly Dictionary<(bool Attacking, bool Sailing, bool Veteran), (Texture2D Sprite, Texture2D Flash)> _apeWarTeamSprites = [];
+    private readonly Dictionary<(bool Attacking, bool Pirate, bool Veteran), (Texture2D Sprite, Texture2D Flash)> _barbarianWarTeamSprites = [];
     private readonly Dictionary<(bool Sailing, bool Veteran), (Texture2D Sprite, Texture2D Flash)> _apeMonarchyWarSprites = [];
     private readonly Dictionary<(CritterSpecies Species, bool Sailing, bool Veteran), (Texture2D Sprite, Texture2D Flash)> _apeRoyalSprites = [];
     private TimeSpan _accumulator;
@@ -235,11 +236,14 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private int TileSize => _drawing3DAtlas ? 32 : ZoomLevels[_zoomIndex];
 
-    private int MapOffsetX => _drawing3DAtlas || IsPlanetoid3D ? 0 : Math.Max(0,
+    private int MapBaseOffsetX => _drawing3DAtlas || IsPlanetoid3D ? 0 : Math.Max(0,
         (GraphicsDevice.Viewport.Width - MapWidth2D * TileSize) / 2);
 
-    private int MapOffsetY => _drawing3DAtlas || IsPlanetoid3D ? 0 : Math.Max(0,
+    private int MapBaseOffsetY => _drawing3DAtlas || IsPlanetoid3D ? 0 : Math.Max(0,
         (MapViewportHeight - MapHeight2D * TileSize) / 2);
+
+    private int MapOffsetX => MapBaseOffsetX - (_view3D || _drawing3DAtlas ? 0 : (int)MathF.Round(_chartCameraFraction.X * TileSize));
+    private int MapOffsetY => MapBaseOffsetY - (_view3D || _drawing3DAtlas ? 0 : (int)MathF.Round(_chartCameraFraction.Y * TileSize));
 
     protected override void LoadContent()
     {
@@ -299,6 +303,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         LoadCritterSprite(CritterSpecies.Crab, "crab.png");
         LoadCritterSprite(CritterSpecies.ToothedWhale, "toothed-whale.png");
         LoadCritterSprite(CritterSpecies.BaleenWhale, "baleen-whale.png");
+        LoadRemainingPlayerGhostSprites();
         var whaleFallPath = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Buildings", "whale-fall.png");
         if (File.Exists(whaleFallPath))
         {
@@ -387,14 +392,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 return;
             }
             if (WasPressed(keyboard, Keys.V)) ToggleWalkingCamera();
-            if (WasPressed(keyboard, Keys.F))
-            {
-                if (!IsWalkingCamera || !keyboard.IsKeyDown(Keys.LeftShift) && !keyboard.IsKeyDown(Keys.RightShift)) CycleMapView();
-                else TogglePlayerPerspective();
-            }
+            if (WasPressed(keyboard, Keys.F)) CycleMapView();
+            if (WasPressed(keyboard, Keys.C)) TogglePlayerPerspective();
             if (WasPressed(keyboard, Keys.Z)) CycleViewZoom3D();
             if (_view3D && WasPressed(keyboard, Keys.L)) CycleRenderDistance3D();
             var pointerBlockedByUi = HandleToolMenuInput(mouse);
+            CancelChartCameraPanForInput(keyboard, mouse, pointerBlockedByUi);
             if (_view3D)
                 HandleCamera3D(keyboard, mouse, (float)gameTime.ElapsedGameTime.TotalSeconds, !pointerBlockedByUi);
             else
@@ -410,7 +413,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         if (!_paused && IsActive)
         {
             var rate = SimulationRates[_simulationRateIndex];
-            var adjusted = _simulationSpeedGuard.GetRate(rate, _world.CritterCount, _world.NonBarbarianApeCount);
+            var adjusted = _simulationSpeedGuard.GetRate(rate, _world.CritterCount, _world.NonBarbarianApeCount,
+                _world.GetCritterCount(CritterSpecies.Plankton), _world.GetCritterCount(CritterSpecies.Jellyfish));
             _speedAutomaticallyReduced = _simulationSpeedGuard.AutomaticallyReduced;
             if (adjusted != rate)
             {
@@ -436,8 +440,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
 
         UpdateWarCharts();
+        UpdateTeleportArrivalEffects((float)gameTime.ElapsedGameTime.TotalSeconds);
+        UpdateLightning();
         if (!_paused) UpdateItemDrops((float)gameTime.ElapsedGameTime.TotalSeconds);
         UpdateInspectedCritterFollow();
+        UpdateChartCameraPan((float)gameTime.ElapsedGameTime.TotalSeconds);
 
         _previousKeyboard = keyboard;
         _previousMouse = mouse;
@@ -464,10 +471,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
-        var visibleColumns = MapOffsetX > 0
+        var visibleColumns = MapBaseOffsetX > 0
             ? MapWidth2D
             : GraphicsDevice.Viewport.Width / TileSize + 2;
-        var visibleRows = MapOffsetY > 0
+        var visibleRows = MapBaseOffsetY > 0
             ? MapHeight2D
             : MapViewportHeight / TileSize + 2;
         _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
@@ -545,6 +552,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             DrawRifleShots2D();
             DrawItemDrops2D();
         }
+        DrawLightning2D();
 
         DrawInterface();
         _spriteBatch.End();
@@ -665,6 +673,16 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void LoadApeVariantSprites()
     {
+        foreach (var attacking in new[] { true, false })
+        foreach (var pirate in new[] { true, false })
+        foreach (var barbarianVeteran in new[] { true, false })
+        {
+            var role = pirate ? "ape-pirate" : "ape-barbarian";
+            var suffix = barbarianVeteran ? "-veteran" : "";
+            var color = attacking ? "red" : "blue";
+            if (TryLoadCritterSprite($"{role}{suffix}-{color}.png", out var warSprite, out var warFlash))
+                _barbarianWarTeamSprites[(attacking, pirate, barbarianVeteran)] = (warSprite, warFlash);
+        }
         foreach (var (royalSpecies, royalSailing, royalVeteran, royalFilename) in new[]
         {
             (CritterSpecies.ApeRoyalGuard, false, false, "ape-royal-guard.png"),
@@ -811,6 +829,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
 
         sprite = texture;
+        // Include base sprites and every cosmetic variant, using the original
+        // texture rather than its damage flash. Sandworm parts use their own loader.
+        _playerGhostSprites.TryAdd(fileName, sprite);
 
         var flashPixels = new Color[sprite.Width * sprite.Height];
         sprite.GetData(flashPixels);
@@ -1014,6 +1035,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             sprite = _apeWarriorVeteranSprite;
             flashSprite = _apeWarriorVeteranFlashSprite;
+        }
+        else if (isBarbarian && critter.Species is not (CritterSpecies.Dog or CritterSpecies.ApeChieftain) &&
+            _world.TryGetApeWarSide(critter.Id, out var barbarianAttacking) &&
+            (_barbarianWarTeamSprites.TryGetValue((barbarianAttacking, usePirateSprite, critter.IsVeteranWarrior), out var barbarianTeam) ||
+             _barbarianWarTeamSprites.TryGetValue((barbarianAttacking, usePirateSprite, false), out barbarianTeam)))
+        {
+            (sprite, flashSprite) = barbarianTeam;
         }
         else if (critter.IsVeteranWarrior && isBarbarian &&
             (usePirateSprite ? _apePirateVeteranSprite : _apeBarbarianVeteranSprite) is not null)
@@ -1231,7 +1259,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             case WorldTool.Meteor:
                 _meteorMagnitudeIndex = Math.Clamp(_meteorMagnitudeIndex + change, 0, 20);
                 break;
-            case WorldTool.Tsunami:
+            case WorldTool.Tsunami or WorldTool.MassTeleport:
                 _eventMagnitudeIndex = Math.Clamp(_eventMagnitudeIndex + change, 0, 10);
                 break;
         }
@@ -1334,6 +1362,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         switch (CurrentTool)
         {
+            case WorldTool.Lightning when primaryActivated:
+                StrikeLightningAt(position.Value);
+                break;
+            case WorldTool.MassTeleport when primaryActivated:
+                _world.CreateMassTeleport(position.Value, _eventMagnitudeIndex / 10f);
+                break;
             case WorldTool.Laser when primaryActivated:
                 FireLaser(position.Value);
                 break;
@@ -1348,6 +1382,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 break;
             case WorldTool.Teleport when primaryActivated:
                 TeleportCameraToTile(position.Value);
+                ShowTeleportArrival(position.Value);
                 break;
             case WorldTool.Plague when primaryActivated:
                 _world.TryInfectApeAt(position.Value, PlagueKind.Plague);
@@ -1519,9 +1554,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 if (_world.HasVampireLair(position.Value))
                     _world.TrySendVampireColonist(position.Value, out _colonistToolStatus);
                 else
-                    _colonistToolStatus = _world.TrySendApeColonist(position.Value)
-                        ? "Ape settler launched!"
-                        : "Cannot launch: check village, spawn space and destination";
+                    _world.TrySendApeColonist(position.Value, out _colonistToolStatus);
                 break;
             case WorldTool.MonarchyCulture when primaryActivated:
                 _monarchyToolStatus = _world.TryAssignApeCulture(position.Value, ApeCulture.Monarchy, ignorePopulationRequirement: true)
@@ -1770,6 +1803,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void TeleportCameraToTile(GridPosition tile)
     {
+        CancelChartCameraPan();
         _inspectedCritterId = default;
         _focus3D = new Vector2(tile.X + 0.5f, tile.Y + 0.5f);
         if (_view3D)
@@ -2350,7 +2384,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         if (_world.GetWolfDenCharges(position) is { } charges)
         {
-            return ["BUILDING", "Wolf Den", $"Charges {charges}", "Behavior Ambush nursery"];
+            return ["BUILDING", "Wolf Den", $"Wolves {_world.GetWolfDenAssociatedWolfCount(position)}",
+                $"Charges {charges}", "Behavior Ambush nursery"];
         }
 
         if (_world.GetMegaSpiderWebFood(position) is { } webFood)
@@ -2372,7 +2407,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         if (_world.GetApeStructure(position) is { } apeStructure)
         {
             if (apeStructure is ApeStructureKind.BlightedFarm)
-                return ["BUILDING", "Blighted Farm", "No food production or workers",
+                return ["BUILDING", "Blighted Farm",
+                    .. _world.GetApeStructureVillage(position) is { } blightedOwner
+                        ? new[] { _world.GetApeSettlementName(blightedOwner) } : Array.Empty<string>(),
+                    "No food production or workers",
                     $"Clears in {Math.Max(0, (_world.GetFarmBlightRecoveryTick(position).GetValueOrDefault() - _world.Tick) / SimulationWorld.TicksPerSecond)} seconds",
                     "Spreads to adjacent crop farms; blocks construction"];
             var village = _world.GetApeStructureVillage(position);
@@ -2382,9 +2420,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 var isBarbarian = _world.IsBarbarianVillage(position);
                 return [
                     "BUILDING",
-                    villageId.HasValue
-                        ? $"{(isBarbarian ? "Barbarian Camp" : "Ape Village")} #{villageId.Value}"
-                        : isBarbarian ? "Barbarian Camp" : "Ape Village",
+                    _world.GetApeSettlementName(position),
                     $"Residents {_world.GetApeVillageResidentCount(position)} / {_world.GetApeVillagePopulationCapacity(position)}",
                     $"Culture {_world.GetApeVillageCulture(position)?.ToString() ?? "None"}",
                     isBarbarian
@@ -2401,7 +2437,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                     "BUILDING",
                     _world.GetApeMilitaryDistrictNumber(position) is { } districtNumber
                         ? $"Military District #{districtNumber}" : GetApeStructureDisplayName(apeStructure),
-                    villageId.HasValue ? $"Village #{villageId.Value}" : "Village",
+                    _world.GetApeSettlementName(owner),
                     $"Residents {_world.GetApeVillageResidentCount(owner)} / {_world.GetApeVillagePopulationCapacity(owner)}",
                     .. GetApeStructureProductionLines(position, apeStructure),
                     _world.IsApeStructureOperational(position)
@@ -2491,15 +2527,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 $"Stall recoveries {_world.GetApeTraderRecoveryCount(critter.Id)}   World total {_world.ApeTraderRecoveryCount}" }
             : Array.Empty<string>(),
         .. _world.GetApeTraderDestination(critter.Id) is { } destination
-            ? new[] { $"Destination Village #{_world.GetApeVillageId(destination)}   {destination}" }
+            ? new[] { $"Destination {_world.GetApeSettlementName(destination)}   {destination}" }
             : Array.Empty<string>(),
         .. _world.GetApeHomeVillage(critter.Id) is { } village
             ? new[]
             {
-                _world.IsBarbarianVillage(village)
-                    ? $"Village Barbarian Camp #{_world.GetApeVillageId(village)}"
-                    : $"Village Ape Village #{_world.GetApeVillageId(village)}" +
-                        (_world.GetApeWarriorSquadNumber(critter.Id) is { } squadNumber ? $"   Squad #{squadNumber}" : ""),
+                $"Home {_world.GetApeSettlementName(village)}" +
+                    (_world.GetApeWarriorSquadNumber(critter.Id) is { } squadNumber ? $"   Squad #{squadNumber}" : ""),
             }
             : Array.Empty<string>(),
     ];
@@ -2703,6 +2737,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void GenerateWorld()
     {
+        CancelChartCameraPan();
         ResetRoadToolSelection();
         ResetSpeedGuard();
         _warAttacker = null; _warAttackerLich = null;
@@ -2711,9 +2746,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _megaCylinderRenderDistanceLevel3D = 0;
         _megaCylinderFirstPersonDistanceLevel3D = 1;
         _world = WorldGenerator.Generate(new WorldGenerationOptions(_preset, _seed, MapType: _mapType, Shape: _mapShape));
+        _populationClickCycle.Clear();
         _itemDrops.Clear();
         _world.CritterEquipmentDropped += DropCritterItems;
         _world.BomberDetonated += ShowBomberDetonation;
+        _world.CritterTeleported += ShowTeleportArrival;
         _planetoidFoldAge = PlanetoidFoldSeconds;
         _world.NaturalMeteorLauncher = LaunchMeteor;
         _world.ImpactFragmentLauncher = (source, tile, radius, magnitude) => LaunchMeteorFragment(source, tile, radius, magnitude);
@@ -2723,6 +2760,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _warChartScroll = 0;
         ResetClouds3D();
         _rifleShots.Clear();
+        _teleportArrivals.Clear();
+        _teleportEffectSeconds = 0;
         _rifleCooldownRemaining = 0;
         _missileCooldownRemaining = 0;
         _rocketPodCooldownRemaining = 0;
@@ -3709,17 +3748,23 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         if (TryGetVisibleImpactWave(position, out var wave))
         {
-            var inset = Math.Max(0, TileSize / 5);
+            var arrival = wave.Kind is WaveKind.TeleportArrival;
+            var size = arrival ? Math.Max(1, (int)MathF.Round(TileSize * wave.CurrentRadius))
+                : Math.Max(1, TileSize - 2 * Math.Max(0, TileSize / 5));
+            var inset = (TileSize - size) / 2;
             _spriteBatch.Draw(
                 _pixel,
                 new Rectangle(
                     MapOffsetX + screenX * TileSize + inset,
                     MapOffsetY + screenY * TileSize + inset,
-                    Math.Max(1, TileSize - inset * 2),
-                    Math.Max(1, TileSize - inset * 2)),
-                wave.Kind is WaveKind.Tsunami
-                    ? new Color(45, 180, 255, 210)
-                    : new Color(255, 222, 145, 185));
+                    size,
+                    size),
+                (wave.Kind switch
+                {
+                    WaveKind.Tsunami => new Color(45, 180, 255, 210),
+                    WaveKind.MassTeleport or WaveKind.TeleportArrival => new Color(115, 100, 240, 210),
+                    _ => new Color(255, 222, 145, 185),
+                }) * (arrival ? 1 - wave.CurrentRadius : 1));
             return;
         }
     }
@@ -4142,6 +4187,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.AntiMaterielRifle => _rifleCooldownRemaining > 0
             ? $"Reloading {_rifleCooldownRemaining:0.0}s" : "L fire: single-tile hit, no shockwave",
         WorldTool.Teleport => IsWalkingCamera ? "L teleport to crosshair tile" : "L teleport to tile",
+        WorldTool.MassTeleport => $"L expanding teleport pulse; -/= {_eventMagnitudeIndex / 10f:0.0}",
+        WorldTool.Lightning => "L strike lightning anywhere; leaves cooling lava",
         WorldTool.Colonist => _colonistToolStatus,
         WorldTool.LudditeCulture => _cultureToolStatus,
         WorldTool.MonarchyCulture => _monarchyToolStatus,
@@ -4179,6 +4226,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.MilitaryDistrict => "Military District",
         WorldTool.BarbarianApeVillage => "Barbarian Ape Village",
         WorldTool.JumpStart => "Jump Start",
+        WorldTool.MassTeleport => "Mass Teleport",
         WorldTool.Laser => "Laser",
         WorldTool.RocketPod => "Rocket Pod",
         WorldTool.GuidedMissiles => "Guided Missiles",
@@ -4288,6 +4336,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         Road,
         Inspect,
         Teleport,
+        MassTeleport,
+        Lightning,
         AntiMaterielRifle,
         GuidedMissiles,
         RocketPod,

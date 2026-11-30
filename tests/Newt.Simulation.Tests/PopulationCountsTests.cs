@@ -5,6 +5,43 @@ namespace Newt.Simulation.Tests;
 
 public sealed class PopulationCountsTests
 {
+    [Fact]
+    public void PopulationClicksVisitEveryCritterInForwardIdOrderBeforeRepeating()
+    {
+        var world = new SimulationWorld(20, 10, Terrain.Plains);
+        var ids = Enumerable.Range(0, 8).Select(i => world.AddCritter(CritterSpecies.Ape, new(i + 1, 2))).ToArray();
+        var cycle = new PopulationCounts.ClickCycle();
+        var first = cycle.Find(world, CritterSpecies.Ape)!.Value.Id;
+        var start = Array.IndexOf(ids, first);
+        for (var click = 1; click <= ids.Length * 2; click++)
+            Assert.Equal(ids[(start + click) % ids.Length], cycle.Find(world, CritterSpecies.Ape)!.Value.Id);
+    }
+
+    [Fact]
+    public void CyclingDifferentPopulationRowsKeepsTheirPositionsIndependent()
+    {
+        var world = new SimulationWorld(20, 10, Terrain.Plains);
+        var apes = Enumerable.Range(0, 4).Select(i => world.AddCritter(CritterSpecies.Ape, new(i + 1, 2))).ToArray();
+        var deer = Enumerable.Range(0, 4).Select(i => world.AddCritter(CritterSpecies.Deer, new(i + 1, 4))).ToArray();
+        var cycle = new PopulationCounts.ClickCycle();
+        var firstApe = cycle.Find(world, CritterSpecies.Ape)!.Value.Id;
+        var firstDeer = cycle.Find(world, CritterSpecies.Deer)!.Value.Id;
+        Assert.Equal(apes[(Array.IndexOf(apes, firstApe) + 1) % apes.Length], cycle.Find(world, CritterSpecies.Ape)!.Value.Id);
+        Assert.Equal(deer[(Array.IndexOf(deer, firstDeer) + 1) % deer.Length], cycle.Find(world, CritterSpecies.Deer)!.Value.Id);
+    }
+
+    [Fact]
+    public void DeathAndSlotCompactionDoNotReverseTheSelectionOrder()
+    {
+        var world = new SimulationWorld(20, 10, Terrain.Plains);
+        var ids = Enumerable.Range(0, 5).Select(i => world.AddCritter(CritterSpecies.Ape, new(i + 1, 2))).ToArray();
+        Assert.True(world.RemoveCritterAt(new(1, 2)));
+        Assert.Equal(ids[2], PopulationCounts.FindCritter(world, CritterSpecies.Ape, previous: ids[1])!.Value.Id);
+        Assert.True(world.RemoveCritterAt(new(3, 2)));
+        Assert.Equal(ids[3], PopulationCounts.FindCritter(world, CritterSpecies.Ape, previous: ids[2])!.Value.Id);
+        Assert.Equal(ids[1], PopulationCounts.FindCritter(world, CritterSpecies.Ape, previous: ids[4])!.Value.Id);
+    }
+
     [Theory]
     [InlineData(false, false, 2, 1, -3)]
     [InlineData(false, true, -3, 1, 2)]
@@ -74,6 +111,8 @@ public sealed class PopulationCountsTests
         var civilian = world.AddCritter(CritterSpecies.Ape, new(0, 0));
         ColonistTestFood.Fund(world, Camp);
         Assert.True(world.TrySendApeColonist(Camp));
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!
+            .SetValue(world, (long)SimulationWorld.BarbarianSettlerCooldownTicks);
         ColonistTestFood.Fund(world, Camp);
         Assert.True(world.TrySendApeColonist(Camp));
         var barbarians = world.GetBarbarianPopulationBySpecies();

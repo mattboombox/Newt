@@ -3,6 +3,7 @@ namespace Newt.Simulation;
 /// <summary>Meteor crater excavation, ejecta, fragmentation, melt, and shockwaves.</summary>
 public static class Impacts
 {
+    internal const float ShockFrontThickness = 0.85f;
     private const float MinimumMagnitude = 0f;
     private const float MaximumMagnitude = 1f;
 
@@ -132,7 +133,11 @@ public static class Impacts
             var wave = world.ImpactWaves[index];
             var previousRadius = wave.CurrentRadius;
             wave.CurrentRadius = Math.Min(wave.MaximumRadius, wave.CurrentRadius + wave.Speed);
-            if (wave.Kind is WaveKind.Tsunami)
+            if (wave.Kind is WaveKind.MassTeleport)
+            {
+                world.AdvanceMassTeleportWave(wave);
+            }
+            else if (wave.Kind is WaveKind.Tsunami)
             {
                 ApplyTsunamiAnnulus(world, wave, previousRadius, wave.CurrentRadius);
             }
@@ -174,9 +179,10 @@ public static class Impacts
         SimulationWorld world,
         GridPosition position,
         ImpactWaveSnapshot wave,
-        float thickness = 0.85f)
+        float thickness = ShockFrontThickness)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if (wave.Kind is WaveKind.TeleportArrival) return position == wave.Center;
         if (wave.Kind is WaveKind.Impact && wave.MaximumRadius <= 1)
         {
             var nearby = false;
@@ -493,7 +499,7 @@ public static class Impacts
         world.RemoveCritterAt(position);
     }
 
-    private static float DistortedDistance(
+    internal static float DistortedDistance(
         SimulationWorld world,
         GridPosition center,
         GridPosition position)

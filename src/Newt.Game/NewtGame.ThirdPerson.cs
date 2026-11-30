@@ -7,18 +7,33 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private AlphaTestEffect? _ghostEffect3D;
-    private CritterSpecies _playerGhostSpecies = CritterSpecies.Ape;
+    private readonly Dictionary<string, Texture2D> _playerGhostSprites = new(StringComparer.OrdinalIgnoreCase);
+    private Texture2D? _playerGhostSprite;
     private float _thirdPersonDistance = 4f;
     private const float MinimumThirdPersonDistance = 1f;
     private const float MaximumThirdPersonDistance = 40f;
+
+    private void LoadRemainingPlayerGhostSprites()
+    {
+        var directory = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Critters");
+        if (!Directory.Exists(directory)) return;
+        foreach (var path in Directory.EnumerateFiles(directory, "*.png").Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var name = Path.GetFileName(path);
+            if (name.StartsWith("sand-worm-", StringComparison.OrdinalIgnoreCase) ||
+                _playerGhostSprites.ContainsKey(name)) continue;
+            if (LoadCritterTexture(name) is { } sprite)
+                _playerGhostSprites.Add(name, sprite);
+        }
+    }
 
     private void RandomizePlayerGhostSprite()
     {
         // Cosmetic randomness never advances the simulation RNG. Avoid an
         // immediate repeat when another loaded critter sprite is available.
-        var choices = _critterSprites.Keys.Where(species => species != _playerGhostSpecies).ToArray();
+        var choices = _playerGhostSprites.Values.Where(sprite => sprite != _playerGhostSprite).ToArray();
         if (choices.Length > 0)
-            _playerGhostSpecies = choices[Random.Shared.Next(choices.Length)];
+            _playerGhostSprite = choices[Random.Shared.Next(choices.Length)];
     }
 
     private Vector3 PlayerCameraPosition3D()
@@ -68,8 +83,7 @@ public sealed partial class NewtGame
 
     private void DrawPlayerGhost3D(Matrix view, Matrix projection)
     {
-        if (_playerView is not PlayerView.ThirdPerson ||
-            !_critterSprites.TryGetValue(_playerGhostSpecies, out var sprite)) return;
+        if (_playerView is not PlayerView.ThirdPerson || _playerGhostSprite is not { } sprite) return;
         // This is visual camera state only: it never occupies a simulation tile
         // or participates in collision, hunger, combat, or critter movement.
         var camera = Matrix.Invert(view);

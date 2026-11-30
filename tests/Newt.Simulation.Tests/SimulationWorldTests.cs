@@ -2833,12 +2833,12 @@ public sealed class SimulationWorldTests
     }
 
     [Theory]
-    [InlineData(Biome.Swamp, 6)]
-    [InlineData(Biome.Jungle, 8)]
-    [InlineData(Biome.Forest, 1)]
-    [InlineData(Biome.Arid, 2)]
-    [InlineData(Biome.Bog, 4)]
-    [InlineData(Biome.None, 1)]
+    [InlineData(Biome.Swamp, 7)]
+    [InlineData(Biome.Jungle, 9)]
+    [InlineData(Biome.Forest, 2)]
+    [InlineData(Biome.Arid, 3)]
+    [InlineData(Biome.Bog, 5)]
+    [InlineData(Biome.None, 2)]
     public void HungryTherapsidForagesOnlyInSupportedBiomes(
         Biome biome,
         int expectedEnergy)

@@ -7,7 +7,7 @@ public static class Volcanism
     private const int TerrainRefreshIntervalTicks = 10 * SimulationWorld.TicksPerSecond;
     private const int LandLavaLifetimeTicks = 9 * SimulationWorld.TicksPerSecond;
     private const int SubmergedLavaLifetimeTicks = 3 * SimulationWorld.TicksPerSecond;
-    private const int BaseStoneLifetimeTicks = 45 * SimulationWorld.TicksPerSecond;
+    internal const int BaseStoneLifetimeTicks = 45 * SimulationWorld.TicksPerSecond;
 
     // Most new rock belongs on the flanks, rather than repeatedly piling up at the vent.
     private static float VentElevationGain(SimulationWorld world) => 0.003f + world.NextUnitFloat() * 0.007f;
@@ -49,6 +49,16 @@ public static class Volcanism
             return false;
         }
 
+        RebuildAfterDeposits(world);
+        return true;
+    }
+
+    /// <summary>Leaves a normal cooling lava deposit without uplifting the struck tile.</summary>
+    public static bool CreateLightningStrike(SimulationWorld world, GridPosition position, bool allowOccupied = false)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (!world.Contains(position) || world.GetTerrain(position) is Terrain.MegaWall ||
+            !DepositLava(world, position, 0, allowOccupied)) return false;
         RebuildAfterDeposits(world);
         return true;
     }
@@ -348,9 +358,9 @@ public static class Volcanism
         return best;
     }
 
-    internal static bool DepositLava(SimulationWorld world, GridPosition position, float elevationGain)
+    internal static bool DepositLava(SimulationWorld world, GridPosition position, float elevationGain, bool allowOccupied = false)
     {
-        if (world.IsOccupied(position) && !world.TryGetSandwormSegment(position, out _))
+        if (!allowOccupied && world.IsOccupied(position) && !world.TryGetSandwormSegment(position, out _))
         {
             return false;
         }

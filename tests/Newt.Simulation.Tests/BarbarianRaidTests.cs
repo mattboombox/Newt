@@ -8,6 +8,136 @@ public sealed class BarbarianRaidTests
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OrganizedRaidsCanTargetVillagesOrCampsAndLeaveFourResidentsHome(bool campTarget)
+    {
+        var (world, camp, target) = Setup(campTarget);
+        Assert.True(world.TryStartBarbarianRaid(camp.Y * world.Width + camp.X));
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Equal(camp, war.AttackerPosition);
+        Assert.Equal(target, war.DefenderPosition);
+        Assert.Equal("Blood War", war.WarType);
+        Assert.Equal(11, war.Armies.Attacking.Fighters);
+        Assert.False(world.TryStartBarbarianRaid(camp.Y * world.Width + camp.X));
+        Assert.True(world.TryStopApeWar(camp));
+        Assert.False(world.TryStartBarbarianRaid(camp.Y * world.Width + camp.X));
+    }
+
+    [Fact]
+    public void FullCampAutomaticDispatchCanRaidWithoutSettlerProvisions()
+    {
+        var (world, camp, _) = Setup();
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!
+            .SetValue(world, (long)(60 * SimulationWorld.TicksPerSecond));
+        var send = typeof(SimulationWorld).GetMethod("TrySendApeSettler", Private)!;
+        for (var attempt = 0; attempt < 5000 && !world.IsApeVillageAtWar(camp); attempt++)
+            send.Invoke(world, [camp.Y * world.Width + camp.X, world.GetApeVillageResidentCount(camp)]);
+        Assert.True(world.IsApeVillageAtWar(camp));
+        Assert.Equal(0, world.GetApeVillageFood(camp));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ActualAttacksCanDeclareRetaliationWars(bool wolfAttack)
+    {
+        var (world, camp, village) = Setup();
+        world.RemoveCritterAt(new(24, 15));
+        GridPosition source = new(5, 5), target = new(6, 5), den = new(village.X + 5, village.Y + 3);
+        var attacker = world.AddCritter(wolfAttack ? CritterSpecies.Wolf : CritterSpecies.ApeWarrior, source);
+        var victim = world.AddCritter(CritterSpecies.ApeFarmer, target);
+        Assert.True(world.TryAssignApeToVillage(victim, village));
+        if (wolfAttack)
+        {
+            Assert.True(world.TryPlaceWolfDen(den));
+            var wolfHomes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_wolfDenHomes", Private)!.GetValue(world)!;
+            wolfHomes[attacker.Value] = den.Y * world.Width + den.X;
+        }
+        else Assert.True(world.TryAssignApeToVillage(attacker, camp));
+        var indices = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterIndicesById", Private)!.GetValue(world)!;
+        var energy = (int[])typeof(SimulationWorld).GetField("_energy", Private)!.GetValue(world)!;
+        for (var attempt = 0; attempt < 2000 && !world.IsApeVillageAtWar(village); attempt++)
+        {
+            energy[indices[attacker.Value]] = 6;
+            energy[indices[victim.Value]] = 100;
+            world.CommitEncounter(source, target);
+        }
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Equal(village, war.AttackerPosition);
+        Assert.Equal(wolfAttack ? den : camp, war.DefenderPosition);
+    }
+
+    [Fact]
+    public void BarbarianAttackCanTriggerVillageRetaliationAndRespectsCooldown()
+    {
+        var (world, camp, village) = Setup();
+        var residents = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter).ToArray();
+        var attacker = residents.First(c => c.Species == CritterSpecies.ApeWarrior && world.GetApeHomeVillage(c.Id) == camp);
+        var victim = residents.First(c => c.Species == CritterSpecies.Ape && world.GetApeHomeVillage(c.Id) == village);
+        int Index(CritterId id) => Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == id);
+        var started = false;
+        for (var i = 0; i < 2000 && !started; i++)
+            started = world.TryDeclareVillageRetaliationWar(Index(attacker.Id), Index(victim.Id));
+        Assert.True(started);
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Equal(village, war.AttackerPosition);
+        Assert.Equal(camp, war.DefenderPosition);
+        Assert.NotEmpty(world.GetApeWarParticipants(war.Id, true));
+        Assert.NotEmpty(world.GetApeWarParticipants(war.Id, false));
+        Assert.All(world.GetApeWarParticipants(war.Id, true), c => Assert.True(world.TryGetApeWarSide(c.Id, out var side) && side));
+        Assert.All(world.GetApeWarParticipants(war.Id, false), c => Assert.True(world.TryGetApeWarSide(c.Id, out var side) && !side));
+        Assert.True(world.TryStopApeWar(village));
+        for (var i = 0; i < 200; i++)
+            Assert.False(world.TryDeclareVillageRetaliationWar(Index(attacker.Id), Index(victim.Id)));
+        Assert.Empty(world.GetApeWarParticipants(war.Id, true));
+    }
+
+    [Fact]
+    public void RandomVillageOutbreaksCannotTargetCampsOrStartFromCamps()
+    {
+        var (world, camp, village) = Setup();
+        NaturalEvents.SetEnabled(world, true);
+        var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes", Private)!.GetValue(world)!;
+        for (var i = 0; i < 50; i++)
+        {
+            var id = world.AddCritter(CritterSpecies.ApeWarrior, new(1 + i % 50, 20 + i / 50));
+            homes[id.Value] = village.Y * world.Width + village.X;
+        }
+        typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
+            .SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
+        for (var i = 0; i < 5000; i++)
+        {
+            Assert.False(world.TryStartVillageWar(village.Y * world.Width + village.X));
+            Assert.False(world.TryStartVillageWar(camp.Y * world.Width + camp.X));
+        }
+        Assert.Empty(world.GetActiveApeWars());
+    }
+
+    [Fact]
+    public void WolfAttackCanTriggerRetaliationAgainstItsDenButUnaffiliatedWolvesCannot()
+    {
+        var (world, _, village) = Setup();
+        GridPosition den = new(village.X + 5, village.Y + 3);
+        Assert.True(world.TryPlaceWolfDen(den));
+        var wolf = world.AddCritter(CritterSpecies.Wolf, new(45, 18));
+        var victim = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+            .First(c => c.Species == CritterSpecies.Ape && world.GetApeHomeVillage(c.Id) == village);
+        int Index(CritterId id) => Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == id);
+        for (var i = 0; i < 200; i++) Assert.False(world.TryDeclareVillageRetaliationWar(Index(wolf), Index(victim.Id)));
+        var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_wolfDenHomes", Private)!.GetValue(world)!;
+        homes[wolf.Value] = den.Y * world.Width + den.X;
+        var started = false;
+        for (var i = 0; i < 2000 && !started; i++)
+            started = world.TryDeclareVillageRetaliationWar(Index(wolf), Index(victim.Id));
+        Assert.True(started);
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Equal(village, war.AttackerPosition);
+        Assert.Equal(den, war.DefenderPosition);
+        Assert.True(war.Armies.Defending.Wolves);
+    }
+
+    [Theory]
     [InlineData(CritterSpecies.ApeSailor, CritterSpecies.ApeFarmer, false)]
     [InlineData(CritterSpecies.ApeSailor, CritterSpecies.ApeLumberjack, true)]
     [InlineData(CritterSpecies.Ape, CritterSpecies.ApeScholar, false)]
@@ -46,42 +176,6 @@ public sealed class BarbarianRaidTests
     }
 
     [Fact]
-    public void FullCampCanRaidAnotherCamp()
-    {
-        var (world, camp, target) = Setup(campTarget: true);
-        Assert.True((bool)typeof(SimulationWorld).GetMethod("TryStartBarbarianRaid", Private)!
-            .Invoke(world, [camp.Y * world.Width + camp.X])!);
-        Assert.True(world.IsApeVillageAtWar(target));
-        var war = Assert.Single(world.GetActiveApeWars());
-        Assert.Equal("Blood War", war.WarType);
-        Assert.Equal(11, war.Armies.Attacking.Fighters);
-    }
-
-    [Fact]
-    public void FullCampSendsColonistDuringWarCooldownAndCanRaidAgainWithoutPopulationDip()
-    {
-        var (world, camp, _) = Setup(campTarget: true);
-        var campTile = camp.Y * world.Width + camp.X;
-        var raid = typeof(SimulationWorld).GetMethod("TryStartBarbarianRaid", Private)!;
-        Assert.True((bool)raid.Invoke(world, [campTile])!);
-        Assert.True(world.TryStopApeWar(camp));
-        Assert.Equal(15, world.GetApeVillageResidentCount(camp));
-        Assert.False((bool)raid.Invoke(world, [campTile])!);
-        world.StoreApeVillageFood(camp, 50);
-        typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
-            .SetValue(world, (long)(60 * SimulationWorld.TicksPerSecond));
-        var send = typeof(SimulationWorld).GetMethod("TrySendApeSettler", Private)!;
-        bool HasColonist() => Enumerable.Range(0, world.CritterCount).Select(world.GetCritter).Any(c => c.IsColonist);
-        for (var roll = 0; roll < 5000 && !HasColonist(); roll++) send.Invoke(world, [campTile, 15]);
-        Assert.True(HasColonist());
-        Assert.False(world.IsApeVillageAtWar(camp));
-        Assert.Equal(15, world.GetApeVillageResidentCount(camp));
-        typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
-            .SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
-        Assert.True((bool)raid.Invoke(world, [campTile])!);
-    }
-
-    [Fact]
     public void ChiefAndWarriorReturnHomeAfterWarInsteadOfSwappingBackAndForth()
     {
         var (world, camp, target) = Setup();
@@ -108,28 +202,6 @@ public sealed class BarbarianRaidTests
             Assert.True(world.TryGetCritter(id, out var arrived));
             Assert.InRange(Math.Abs(arrived.Position.X - camp.X) + Math.Abs(arrived.Position.Y - camp.Y), 0, 1);
         }
-    }
-
-    [Fact]
-    public void RaidIncludesChiefAndLeavesFourResidentsOutOfWar()
-    {
-        var (world, camp, village) = Setup();
-        Assert.Equal(15, world.GetApeVillagePopulationCapacity(camp));
-        Assert.True((bool)typeof(SimulationWorld).GetMethod("TryStartBarbarianRaid", Private)!
-            .Invoke(world, [camp.Y * world.Width + camp.X])!);
-        Assert.True(world.IsApeVillageAtWar(village));
-        Assert.Equal("Blood War", Assert.Single(world.GetActiveApeWars()).WarType);
-        var indices = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterIndicesById", Private)!.GetValue(world)!;
-        var participants = 0;
-        foreach (var resident in Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
-                     .Where(c => world.GetApeHomeVillage(c.Id) == camp))
-        {
-            object?[] args = [indices[resident.Id.Value], null];
-            var participating = (bool)typeof(SimulationWorld).GetMethod("TryGetApeWar", Private)!.Invoke(world, args)!;
-            if (participating) participants++;
-            if (resident.Species is CritterSpecies.ApeChieftain) Assert.True(participating);
-        }
-        Assert.Equal(11, participants);
     }
 
     [Fact]
