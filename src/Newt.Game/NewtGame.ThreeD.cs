@@ -1121,8 +1121,8 @@ public sealed partial class NewtGame
     {
         // Composite after opaque terrain and cutouts, tinting submerged objects without
         // hiding them or blocking subsequent depth tests with transparent fragments.
-        GraphicsDevice.BlendState = BlendState.NonPremultiplied;
-        GraphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+        GraphicsDevice.BlendState = MapViewActive ? BlendState.Opaque : BlendState.NonPremultiplied;
+        GraphicsDevice.DepthStencilState = MapViewActive ? DepthStencilState.Default : DepthStencilState.DepthRead;
         DrawTerrainChunks3D(static chunk => chunk.Ice);
         DrawUnbufferedWater3D(_dynamicIce3D);
         DrawTerrainChunks3D(static chunk => chunk.Water);
@@ -1176,7 +1176,7 @@ public sealed partial class NewtGame
             {
                 var lowerP = p - Vector3.Up * 0.03f;
                 var lowerQ = q - Vector3.Up * 0.03f;
-                var shade = new Color(new Vector4(color.ToVector3() * 0.8f, 0.3f));
+                var shade = MapViewActive ? color : new Color(new Vector4(color.ToVector3() * 0.8f, 0.3f));
                 iceVertices.AddRange([new(p, shade), new(q, shade), new(lowerQ, shade),
                     new(p, shade), new(lowerQ, shade), new(lowerP, shade)]);
             }
