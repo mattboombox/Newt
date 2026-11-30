@@ -29,6 +29,7 @@ public static partial class WorldGenerator
             FinishGeneratedTerrain(world, includeLargeSecondaryBasins: true, seedVolcanoes: true);
         else
         {
+            SharpenMountainRanges(world);
             SelectOceanSeeds(world, includeLargeSecondaryBasins: true);
             TerrainClassifier.RebuildAll(world);
             StartNaturalSprings(world, options.Seed);

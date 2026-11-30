@@ -44,7 +44,7 @@ public sealed partial class SimulationWorld
     internal const int LoneApeSailorColonistDelayTicks = 60 * TicksPerSecond;
     internal const int ApeReproductionStallTicks = 30 * TicksPerSecond;
     private const int ApeVillageBasePopulationCapacity = 5;
-    private const int BarbarianVillagePopulationCapacity = 20;
+    private const int BarbarianVillagePopulationCapacity = 15;
     private const int ApeResidentialPopulationCapacity = 3;
     internal const int ApeResidentialUnderuseTicks = 2 * 60 * TicksPerSecond;
     internal const long ApeRuinDecayTicks = 2L * SeasonSystem.TicksPerYear;
@@ -288,6 +288,9 @@ public sealed partial class SimulationWorld
 
     /// <summary>Optional presentation hook; the launcher applies the impact when the meteor arrives.</summary>
     public Action<GridPosition, float>? NaturalMeteorLauncher { get; set; }
+    public Action<GridPosition, GridPosition, int>? VolcanicShotLauncher { get; set; }
+
+    internal List<VolcanicShot> VolcanicShots { get; } = [];
     public Action<GridPosition, GridPosition, int, float>? ImpactFragmentLauncher { get; set; }
     internal List<ImpactFragmentActivity> ImpactFragments { get; } = [];
 
@@ -1683,6 +1686,7 @@ public sealed partial class SimulationWorld
                 ? TryMoveStranded(index)
                 : _returningWarSailors.ContainsKey(_critterIds[index].Value) && !TryGetApeWar(index, out _)
                     ? TryReturnWarSailor(index, reservedPrey)
+                : TryReturnApeAfterWar(index, reservedPrey) ? null
                 : TryMoveNecropolisMember(index, reservedPrey, out var necropolisPrey)
                     ? necropolisPrey
                 : TryGetLichWar(index, out var lichWar) &&
@@ -6312,7 +6316,7 @@ public sealed partial class SimulationWorld
             return IsLivingApe(_species[preyIndex]);
         if (AreWolfDenWarEnemies(preyIndex, predatorIndex)) return true;
         if (AreWarEnemies(predatorIndex, preyIndex))
-            return _species[predatorIndex] is (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen) &&
+            return (IsBarbarianWarFighter(predatorIndex) || _species[predatorIndex] is (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen)) &&
                 CanTargetWarApe(predatorIndex, preyIndex);
         if (IsReservedVillageDog(predatorIndex))
             return false;
@@ -7706,6 +7710,7 @@ public sealed partial class SimulationWorld
     {
         NotifyCritterDeath(critterIndex);
         DetachTraderWarrior(_critterIds[critterIndex].Value);
+        _postwarReturningApes.Remove(_critterIds[critterIndex].Value);
         var tileIndex = GetIndex(_positions[critterIndex]);
         DepositShipwreck(critterIndex, tileIndex);
         _discardedApeEquipment.Remove(_critterIds[critterIndex].Value);

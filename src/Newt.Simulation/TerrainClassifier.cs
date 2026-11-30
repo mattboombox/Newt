@@ -14,7 +14,7 @@ public static class TerrainClassifier
             : ClassifyDryLand(world.GetElevation(position)));
     }
     public const float MountainElevationThreshold = 0.58f;
-    internal const float DeepOceanDepthThreshold = 0.20f;
+    public const float DeepOceanDepthThreshold = 0.20f;
 
     /// <summary>Rebuilds climate, terrain, coastlines, and biome surfaces.</summary>
     public static void RebuildAll(SimulationWorld world)

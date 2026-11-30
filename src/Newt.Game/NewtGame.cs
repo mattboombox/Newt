@@ -13,7 +13,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 {
     private GridPosition? _warAttacker;
     private CritterId? _warAttackerLich;
-    private string _warToolStatus = "L select attacker / village at war: stop";
+    private string _warToolStatus = "L select attacker / settlement at war: stop";
     private GridPosition? _roadStartVillage;
     private const string DefaultRoadToolStatus = "L select start village, then destination / R remove";
     private string _roadToolStatus = DefaultRoadToolStatus;
@@ -1577,7 +1577,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             case WorldTool.BloodWar when secondaryActivated:
             case WorldTool.CivilWar when secondaryActivated:
                 _warAttacker = null; _warAttackerLich = null;
-                _warToolStatus = "L select attacker / village at war: stop";
+                _warToolStatus = "L select attacker / settlement at war: stop";
                 break;
             case WorldTool.ApeVillage when primaryActivated:
                 _world.TrySpawnTestApeVillage(position.Value);
@@ -2720,7 +2720,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         ResetRoadToolSelection();
         ResetSpeedGuard();
         _warAttacker = null; _warAttackerLich = null;
-        _warToolStatus = "L select attacker / village at war: stop";
+        _warToolStatus = "L select attacker / settlement at war: stop";
         ReleaseTerrainChunks3D();
         _megaCylinderRenderDistanceLevel3D = 0;
         _megaCylinderFirstPersonDistanceLevel3D = 1;
@@ -2730,7 +2730,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _world.BomberDetonated += ShowBomberDetonation;
         _planetoidFoldAge = PlanetoidFoldSeconds;
         _world.NaturalMeteorLauncher = LaunchMeteor;
-        _world.ImpactFragmentLauncher = LaunchMeteorFragment;
+        _world.ImpactFragmentLauncher = (source, tile, radius, magnitude) => LaunchMeteorFragment(source, tile, radius, magnitude);
+        _world.VolcanicShotLauncher = (source, tile, ticks) => LaunchMeteorFragment(source, tile, 0, 0.2f, lava: true, flightTicks: ticks);
         _warCharts.Clear();
         _activeWars = [];
         _warChartScroll = 0;

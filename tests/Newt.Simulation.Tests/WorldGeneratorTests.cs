@@ -423,16 +423,18 @@ public sealed class WorldGeneratorTests
             var b = narrow.GetElevation(new(x + 1, y));
             var c = wide.GetElevation(new(x, y + 10));
             var d = wide.GetElevation(new(x + 1, y + 10));
-            // Sea-level calibration shifts land uniformly. Ocean depth scaling
-            // and the small number of spring/volcano edits are handled separately.
+            // Sea-level calibration shifts lowlands uniformly. Mountain shoulders
+            // now receive a nonlinear ridge-shaping pass after that calibration.
+            // Different crops can also expose different secondary islands, whose
+            // added ranges include a small number of lowland foothill tiles.
             if (Math.Min(Math.Min(a, b), Math.Min(c, d)) <= 0 ||
-                Math.Max(Math.Max(a, b), Math.Max(c, d)) >= 1.9f)
+                Math.Max(Math.Max(a, b), Math.Max(c, d)) >= 0.46f)
                 continue;
             compared++;
             if (Math.Abs((b - a) - (d - c)) < 0.00001f) matching++;
         }
         Assert.True(compared > 100);
-        Assert.True(matching >= compared * 0.98, $"Matching relief: {matching}/{compared}");
+        Assert.True(matching >= compared * 0.96, $"Matching relief: {matching}/{compared}");
     }
 
     [Fact]

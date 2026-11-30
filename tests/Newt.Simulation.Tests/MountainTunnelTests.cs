@@ -5,6 +5,28 @@ namespace Newt.Simulation.Tests;
 
 public sealed class MountainTunnelTests
 {
+    public static IEnumerable<object[]> FreshwaterTravelers()
+    {
+        foreach (var species in new[] { CritterSpecies.Fish, CritterSpecies.ApeSailor,
+                     CritterSpecies.ApeTraderSailor, CritterSpecies.Newt, CritterSpecies.Snail, CritterSpecies.MegaToad })
+        foreach (var reverse in new[] { false, true })
+            yield return [species, reverse];
+    }
+
+    [Theory]
+    [MemberData(nameof(FreshwaterTravelers))]
+    public void FreshwaterTravelersMoveDiagonallyBetweenMountainRiverAndLake(CritterSpecies species, bool reverse)
+    {
+        var world = new SimulationWorld(5, 5, Terrain.Mountain) { SeasonsEnabled = false };
+        GridPosition source = new(1, 1), destination = new(2, 2);
+        world.SetSurfaceWater(source, reverse ? SurfaceWaterKind.FreshwaterLake : SurfaceWaterKind.River);
+        world.SetSurfaceWater(destination, reverse ? SurfaceWaterKind.River : SurfaceWaterKind.FreshwaterLake);
+        var id = world.AddCritter(species, source);
+        typeof(SimulationWorld).GetMethod("TryMove", Private)!.Invoke(world, [0, null, false]);
+        Assert.True(world.TryGetCritter(id, out var moved));
+        Assert.Equal(destination, moved.Position);
+    }
+
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     private static (SimulationWorld World, GridPosition First, GridPosition Second) Corridor(int length, bool river = false)
@@ -226,5 +248,22 @@ public sealed class MountainTunnelTests
         world.SetSurfaceWater(new(2, 2), SurfaceWaterKind.River);
         Assert.True((bool)typeof(SimulationWorld).GetMethod("TryGetPathNeighbor", Private)!.Invoke(world, args)!);
         Assert.Equal(12, args[2]);
+    }
+
+    [Theory]
+    [InlineData(SurfaceWaterKind.River, SurfaceWaterKind.FreshwaterLake, true)]
+    [InlineData(SurfaceWaterKind.FreshwaterLake, SurfaceWaterKind.River, true)]
+    [InlineData(SurfaceWaterKind.River, SurfaceWaterKind.River, true)]
+    [InlineData(SurfaceWaterKind.FreshwaterLake, SurfaceWaterKind.FreshwaterLake, false)]
+    [InlineData(SurfaceWaterKind.None, SurfaceWaterKind.FreshwaterLake, false)]
+    public void FreshwaterDiagonalMovementRespectsMountainCornerExceptions(
+        SurfaceWaterKind source, SurfaceWaterKind destination, bool allowed)
+    {
+        var world = new SimulationWorld(5, 5, Terrain.Mountain);
+        world.SetSurfaceWater(new(1, 1), source);
+        world.SetSurfaceWater(new(2, 2), destination);
+        object[] args = [new GridPosition(1, 1), new GridPosition(1, 1), -1];
+        Assert.Equal(allowed, (bool)typeof(SimulationWorld).GetMethod("TryGetPathNeighbor", Private)!.Invoke(world, args)!);
+        if (allowed) Assert.Equal(12, args[2]);
     }
 }

@@ -82,6 +82,17 @@ public sealed partial class SimulationWorld
             !GetChieftainEscort(GetPosition(village)).Contains(_critterIds[index]))
             return false;
 
+        // Escorts that arrive first wait at home while their chief finishes returning.
+        if (_postwarReturningApes.Contains(_critterIds[chief].Value) && !TryGetApeWar(index, out _))
+        {
+            if (!IsAtOrAdjacentToConnectedApeStructure(index, village))
+            {
+                var home = FindNearestConnectedApeStructure(index, village);
+                if (home >= 0) TryMoveAlongSurfacePath(index, home, reservedPrey, stopAdjacent: true);
+            }
+            return true;
+        }
+
         _preyTargets[index] = -1;
         if (_chieftainAttackTargets.TryGetValue(_critterIds[chief].Value, out var attack) &&
             Tick < attack.Until && _critterIndicesById.TryGetValue(attack.Target, out var target) &&
@@ -105,7 +116,7 @@ public sealed partial class SimulationWorld
         if (IsBarbarianApe(index) && IsLivingApe(_species[index]) && TryFeedApeFoliage(index))
             return true;
         if (WrappedManhattanDistance(_positions[index], _positions[chief]) > ChieftainEscortDistance)
-            TryMoveTowardApeStructure(index, GetIndex(_positions[chief]), reservedPrey);
+            TryMoveAlongSurfacePath(index, GetIndex(_positions[chief]), reservedPrey, stopAdjacent: true);
         return true;
     }
 

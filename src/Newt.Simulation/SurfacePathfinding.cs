@@ -35,8 +35,15 @@ public sealed partial class SimulationWorld
     {
         if (direction.X == 0 || direction.Y == 0) return true;
         var next = OffsetTile(position, direction);
-        if (Contains(next) && _surfaceWater[GetIndex(position)] is SurfaceWaterKind.River &&
-            _surfaceWater[GetIndex(next)] is SurfaceWaterKind.River) return true;
+        if (Contains(next))
+        {
+            var sourceWater = _surfaceWater[GetIndex(position)];
+            var destinationWater = _surfaceWater[GetIndex(next)];
+            if (sourceWater is SurfaceWaterKind.River &&
+                    destinationWater is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake ||
+                sourceWater is SurfaceWaterKind.FreshwaterLake && destinationWater is SurfaceWaterKind.River)
+                return true;
+        }
         return IsRoadDiagonalClear(position, direction);
     }
 

@@ -14,12 +14,18 @@ public sealed partial class NewtGame
         public bool FollowCursor { get; init; }
         public float? MeteorMagnitude { get; init; }
         public int? FragmentRadius { get; init; }
+        public long? LavaLaunchTick { get; init; }
         public Vector3 ArcOffset { get; init; }
         public Vector2 MapArcOffset { get; init; }
         public Color? BeamColor { get; init; }
         public GridPosition ImpactTile { get; set; } = Tile;
     }
     private readonly List<RifleShot> _rifleShots = [];
+    private void SyncVolcanicShot(RifleShot shot)
+    {
+        if (shot.LavaLaunchTick is not { } launchTick) return;
+        shot.Timing.Advance(Math.Max(0, (_world.Tick - launchTick) / (float)SimulationWorld.TicksPerSecond - shot.Timing.Age));
+    }
     private readonly VertexPositionColor[] _rifleLineVertices = new VertexPositionColor[2];
     private readonly VertexPositionColor[] _rifleGlowVertices = new VertexPositionColor[6];
     private SoundEffect? _rifleSound;
@@ -241,7 +247,10 @@ public sealed partial class NewtGame
             else
             {
                 var previousHead = MeteorPosition3D(shot, shot.Timing.Progress);
-                if (shot.Timing.Advance(seconds))
+                var elapsed = shot.LavaLaunchTick is { } launchTick
+                    ? Math.Max(0, (_world.Tick - launchTick) / (float)SimulationWorld.TicksPerSecond - shot.Timing.Age)
+                    : seconds;
+                if (shot.Timing.Advance(elapsed) && shot.LavaLaunchTick is null)
                 {
                     if (shot.FragmentRadius is { } radius)
                         Impacts.CreateFragmentImpact(_world, shot.ImpactTile, radius, shot.MeteorMagnitude ?? 0);
@@ -294,6 +303,7 @@ public sealed partial class NewtGame
         foreach (var shot in _rifleShots)
         {
             if (!shot.ThreeD) continue;
+            SyncVolcanicShot(shot); // Simulation ticks can advance after the projectile update.
             if (shot.MeteorMagnitude is not null)
                 DrawMeteorSmoke3D(shot, view, projection, camera);
             var color = new Color(shot.BeamColor ?? new Color(155, 155, 155), (int)(220 * shot.Timing.Opacity));
@@ -352,6 +362,7 @@ public sealed partial class NewtGame
         foreach (var shot in _rifleShots)
         {
             if (shot.ThreeD) continue;
+            SyncVolcanicShot(shot);
             if (shot.MeteorMagnitude is not null) DrawMeteorSmoke2D(shot);
             var from = new Vector2(MapOffsetX + (shot.MapOrigin.X - _cameraX) * TileSize,
                 MapOffsetY + (shot.MapOrigin.Y - _cameraY) * TileSize);

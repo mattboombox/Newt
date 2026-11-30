@@ -124,6 +124,7 @@ public static partial class WorldGenerator
             }
         }
 
+        AddSecondaryLandmassRanges(world);
         FinishGeneratedTerrain(world, includeLargeSecondaryBasins: true, seedVolcanoes: true);
         return world;
     }
@@ -217,6 +218,7 @@ public static partial class WorldGenerator
         else
         {
             OpenEarthSeaPassage(world, westLongitude: -6.1, eastLongitude: -4.7, latitude: 35.9);
+            SharpenMountainRanges(world);
             TerrainClassifier.RebuildAll(world);
             StartNaturalSprings(world, options.Seed);
         }
@@ -234,6 +236,7 @@ public static partial class WorldGenerator
 
     private static void FinishGeneratedTerrain(SimulationWorld world, bool includeLargeSecondaryBasins, bool seedVolcanoes)
     {
+        SharpenMountainRanges(world);
         var nexus = world.Body == WorldBody.Nexus;
         if (world.IsRingHabitat || nexus)
             world.SeasonsEnabled = false;

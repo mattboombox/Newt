@@ -24,6 +24,20 @@ does not leave newly formed lakes with partially filled nutrition.
    relief that gives shores sharper inlets and projections. Larger presets add
    more continents and ranges instead of stretching these features.
 4. Select an elevation threshold that approximates the requested land fraction.
+   Procedural maps inspect their connected landmasses and add short, proportionate
+   ranges to substantial secondary islands that lack mountains. These use curved
+   chains of overlapping, rotated shields with noise-distorted outlines and varied
+   widths and summit heights, matching the mainland's geological features. Inland depth limits
+   the peaks and foothills, preserving shore elevations and leaving tiny islets alone.
+   Continents, Pangaea, and Archipelago share this pass across map shapes.
+   Before climate, rivers, and springs are generated, narrow only large mountain
+   masses. Existing small ranges retain their slopes; larger ranges keep several
+   mountain tiles around each crest and descend through graded foothills instead
+   of isolated one-tile peaks. Ridge detection first smooths small-scale noise;
+   continuous slope curves and three smoothing passes round off peaks and junctions.
+   This shared pass applies to every shape and
+   terrain type, including imported Earth, Moon, and Mars relief. Lowlands, ocean
+   depths, and habitat walls retain their elevations.
 5. Find the largest connected below-sea-level basin and place the world's primary
    saltwater seed at its deepest tile. Disconnected basins covering at least one
    percent of the map, with a 64-tile minimum, receive secondary saltwater seeds.

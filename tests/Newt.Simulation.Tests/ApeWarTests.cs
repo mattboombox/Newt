@@ -385,9 +385,9 @@ public sealed class ApeWarTests
         Assert.All(unemployedIds, id => Assert.Contains(expedition, c => c.Id == id));
         Assert.True(expedition.Length > Residents(world, Second).Length * 4);
         Assert.Contains(expedition, c => c.Id == attackingDog);
-        Assert.All(expedition, c => Assert.Equal($"B Attacking village #{world.GetApeVillageId(Second)}", world.GetApeWarBehavior(c.Id)));
+        Assert.All(expedition, c => Assert.Equal($"B Attacking camp #{world.GetApeVillageId(Second)}", world.GetApeWarBehavior(c.Id)));
         Assert.DoesNotContain(Residents(world, First), c => c.Species is CritterSpecies.Ape);
-        Assert.Equal($"B Defending village #{world.GetApeVillageId(Second)}", world.GetApeWarBehavior(campDog));
+        Assert.Equal($"B Defending camp #{world.GetApeVillageId(Second)}", world.GetApeWarBehavior(campDog));
     }
 
     [Theory]

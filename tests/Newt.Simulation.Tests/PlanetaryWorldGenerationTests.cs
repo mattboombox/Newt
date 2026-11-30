@@ -70,7 +70,7 @@ public sealed class PlanetaryWorldGenerationTests
     [Theory]
     [InlineData(WorldMapType.Moon, "MoonElevation", 6000f)]
     [InlineData(WorldMapType.Mars, "MarsElevation", 10000f)]
-    public void PlanetaryMapsKeepOriginalReliefAndChooseDeepestOceanSeed(WorldMapType type, string resource, float scale)
+    public void PlanetaryMapsKeepOriginalLowlandReliefAndChooseDeepestOceanSeed(WorldMapType type, string resource, float scale)
     {
         var world = WorldGenerator.Generate(new(WorldPreset.Standard, 19, MapType: type));
         using var stream = typeof(WorldGenerator).Assembly.GetManifestResourceStream($"Newt.Simulation.{resource}")!;
@@ -79,6 +79,7 @@ public sealed class PlanetaryWorldGenerationTests
         var source = new short[2560 * 1280];
         for (var index = 0; index < source.Length; index++) source[index] = reader.ReadInt16();
         var matches = 0;
+        var unshapedTiles = 0;
         var compared = 0;
         var distinct = 0;
         for (var y = 0; y < world.Height; y++)
@@ -87,9 +88,13 @@ public sealed class PlanetaryWorldGenerationTests
             var sourceX = (int)((x + 0.5) * 2560 / world.Width);
             var sourceY = (int)((y + 0.5) * 1280 / world.Height);
             var expected = source[sourceY * 2560 + sourceX] / scale;
-            if (Math.Abs(world.GetElevation(new(x, y)) - Math.Clamp(expected,
-                SimulationWorld.MinimumGroundElevation, SimulationWorld.MaximumGroundElevation)) < 0.00001f)
-                matches++;
+            if (expected <= TerrainClassifier.MountainElevationThreshold)
+            {
+                unshapedTiles++;
+                if (Math.Abs(world.GetElevation(new(x, y)) - Math.Clamp(expected,
+                    SimulationWorld.MinimumGroundElevation, SimulationWorld.MaximumGroundElevation)) < 0.00001f)
+                    matches++;
+            }
             if (x > 0 && expected > SimulationWorld.MinimumGroundElevation &&
                 expected < SimulationWorld.MaximumGroundElevation)
             {
@@ -97,8 +102,8 @@ public sealed class PlanetaryWorldGenerationTests
                 if (world.GetElevation(new(x, y)) != world.GetElevation(new(x - 1, y))) distinct++;
             }
         }
-        // Natural springs can raise a small number of source tiles.
-        Assert.True(matches > world.Width * world.Height * 0.99);
+        // Highlands are deliberately reshaped; springs can also raise a few source tiles.
+        Assert.True(matches > unshapedTiles * 0.99);
         // The old 240-column grid duplicated about a quarter of Standard's
         // adjacent columns. Real source detail should resolve those steps.
         Assert.True(distinct > compared * 0.90, $"Distinct neighboring elevations: {distinct}/{compared}");

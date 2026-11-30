@@ -542,6 +542,23 @@ public sealed class ClimateTests
     }
 
     [Theory]
+    [InlineData(Terrain.Hills, Biome.Taiga)]
+    [InlineData(Terrain.Mountain, Biome.Taiga)]
+    [InlineData(Terrain.Plains, Biome.Bog)]
+    [InlineData(Terrain.Lowlands, Biome.Bog)]
+    [InlineData(Terrain.Canyon, Biome.Bog)]
+    [InlineData(Terrain.Trench, Biome.Bog)]
+    public void BogClimateUsesTaigaAbovePlains(Terrain terrain, Biome expected)
+    {
+        var world = new SimulationWorld(1, 1, terrain, seed: 72);
+        var position = new GridPosition(0, 0);
+        world.SetTemperature(position, 0.20f);
+        world.SetMoisture(position, 0.80f);
+        ClimateSystem.RebuildBiomeAt(world, position);
+        Assert.Equal(expected, world.GetBiome(position));
+    }
+
+    [Theory]
     [InlineData(Terrain.Plains)]
     [InlineData(Terrain.Lowlands)]
     [InlineData(Terrain.Canyon)]

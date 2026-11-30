@@ -71,7 +71,7 @@ public sealed class ApeTests
         Assert.True(world.TrySpawnBarbarianApeVillage(camp));
 
         var population = world.GetBarbarianPopulationBySpecies();
-        Assert.Equal(20, world.GetApeVillagePopulationCapacity(camp));
+        Assert.Equal(15, world.GetApeVillagePopulationCapacity(camp));
         Assert.Equal(1, population[(int)CritterSpecies.ApeChieftain]);
         Assert.Equal(9, population[(int)CritterSpecies.ApeWarrior]);
         Assert.Equal(0, population[(int)CritterSpecies.ApeSailor]);

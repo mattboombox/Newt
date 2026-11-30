@@ -143,6 +143,13 @@ public static class Volcanism
     internal static void Advance(SimulationWorld world)
     {
         var terrainChanged = AdvanceVolcanoes(world);
+        for (var index = world.VolcanicShots.Count - 1; index >= 0; index--)
+        {
+            var shot = world.VolcanicShots[index];
+            if (world.Tick < shot.LandingTick) continue;
+            terrainChanged |= DepositLava(world, shot.Target, shot.ElevationGain);
+            world.VolcanicShots.RemoveAt(index);
+        }
         terrainChanged |= AdvanceFlows(world);
         AdvanceSurfaceCovers(world);
         world.VolcanicTerrainRefreshPending |= terrainChanged;
@@ -258,7 +265,9 @@ public static class Volcanism
                 direction.Y * distance + scatter.Y * world.NextInt(2));
             if (target is not null)
             {
-                changed |= DepositLava(world, target.Value, FlowElevationGain(world));
+                var flightTicks = SimulationWorld.TicksPerSecond + distance * 2;
+                world.VolcanicShots.Add(new(target.Value, world.Tick + flightTicks, FlowElevationGain(world)));
+                world.VolcanicShotLauncher?.Invoke(volcano.Position, target.Value, flightTicks);
             }
         }
 

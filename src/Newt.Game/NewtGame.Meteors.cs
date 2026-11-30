@@ -12,7 +12,8 @@ public sealed partial class NewtGame
     private static Vector2 MeteorPosition2D(RifleShot shot, float progress) =>
         Vector2.Lerp(shot.MapOrigin, shot.MapTarget, progress) + shot.MapArcOffset * (4 * progress * (1 - progress));
 
-    private void LaunchMeteorFragment(Newt.Simulation.GridPosition source, Newt.Simulation.GridPosition tile, int radius, float magnitude)
+    private void LaunchMeteorFragment(Newt.Simulation.GridPosition source, Newt.Simulation.GridPosition tile, int radius, float magnitude,
+        bool lava = false, int flightTicks = 0)
     {
         var origin = ProjectileTarget3D(source);
         var target = ProjectileTarget3D(tile);
@@ -24,12 +25,14 @@ public sealed partial class NewtGame
         var (_, up, _) = SurfaceFrame3D(source.X + 0.5f, source.Y + 0.5f);
         var distance = Vector3.Distance(origin, target);
         var flight = Math.Clamp(0.45f + Vector2.Distance(mapOrigin, mapTarget) / 35f, 0.5f, 2.5f);
+        if (lava) flight = flightTicks / (float)Newt.Simulation.SimulationWorld.TicksPerSecond;
         var mapDelta = mapTarget - mapOrigin;
         var bend = mapDelta.LengthSquared() > 0 ? Vector2.Normalize(new(-mapDelta.Y, mapDelta.X)) : Vector2.UnitY;
         _rifleShots.Add(new(tile, _view3D, origin, target, mapOrigin, mapTarget,
             new(distance, travelSeconds: flight))
         {
             MeteorMagnitude = magnitude, FragmentRadius = radius,
+            LavaLaunchTick = lava ? _world.Tick : null,
             ArcOffset = up * Math.Max(2, distance * 0.4f),
             MapArcOffset = bend * Math.Max(1, mapDelta.Length() * 0.22f)
         });

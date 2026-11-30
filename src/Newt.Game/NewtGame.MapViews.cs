@@ -93,6 +93,10 @@ public sealed partial class NewtGame
             foreach (var rect in MapViewScale.RiverChannelRectangles(_world.GetRiverConnections(tile)))
                 Quad(x + rect.Left, y + rect.Top, x + rect.Right, y + rect.Bottom);
         }
+        // Water sheets stay invisible in data views, but their shore outlines
+        // belong at the ocean/lake surface rather than down on the exposed bed.
+        if (WaterElevation3D(tile) is { } waterLevel)
+            height = ThreeDGeometry.ColumnHeight(waterLevel) + 0.004f;
         if ((edges & RiverConnection.North) != 0) Quad(x, y, x + 1, y + thickness);
         if ((edges & RiverConnection.South) != 0) Quad(x, y + 1 - thickness, x + 1, y + 1);
         if ((edges & RiverConnection.West) != 0) Quad(x, y, x + thickness, y + 1);
@@ -160,7 +164,16 @@ public sealed partial class NewtGame
             DrawThreshold(ClimateSystem.FreezingThreshold);
             DrawThreshold(1f);
         }
-        else if (_mapView is MapView.Elevation) DrawThreshold(_world.SeaLevel);
+        else if (_mapView is MapView.Elevation)
+        {
+            DrawThreshold(-0.45f); // Trench / canyon.
+            DrawThreshold(-0.20f); // Canyon / lowlands.
+            DrawThreshold(0f);     // Lowlands / plains.
+            DrawThreshold(0.34f);  // Plains / hills.
+            DrawThreshold(TerrainClassifier.MountainElevationThreshold);
+            DrawThreshold(_world.SeaLevel - TerrainClassifier.DeepOceanDepthThreshold);
+            DrawThreshold(_world.SeaLevel);
+        }
         var low = _mapView switch { MapView.Moisture => "Dry 0", MapView.Temperature => "Cold 0",
             MapView.Nutrient => "Empty 0", _ => "Low -1" };
         var high = _mapView switch { MapView.Moisture => "Moist 1", MapView.Temperature => "Hot 1.2",

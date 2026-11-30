@@ -5,6 +5,37 @@ namespace Newt.Simulation.Tests;
 public sealed class VolcanismTests
 {
     [Fact]
+    public void VolcanicSplatterDepositsLavaOnlyWhenItsFlightLands()
+    {
+        var world = new SimulationWorld(40, 40, Terrain.Plains, seed: 42) { SeasonsEnabled = false };
+        NaturalEvents.SetEnabled(world, false);
+        GridPosition vent = new(20, 20);
+        Assert.True(Volcanism.SpawnVolcano(world, vent));
+        var launches = 0;
+        world.VolcanicShotLauncher = (source, target, ticks) =>
+        {
+            Assert.Equal(vent, source);
+            Assert.NotEqual(source, target);
+            Assert.True(ticks > 0);
+            launches++;
+        };
+        Assert.True(Volcanism.TriggerEruption(world, vent));
+        Assert.NotEmpty(world.VolcanicShots);
+        Assert.Equal(world.VolcanicShots.Count, launches);
+        world.Volcanoes.Clear();
+        world.LavaFlows.Clear();
+        var shot = world.VolcanicShots.MinBy(shot => shot.LandingTick)!;
+        var height = world.GetElevation(shot.Target);
+        while (world.Tick < shot.LandingTick - 1) world.AdvanceOneTick();
+        Assert.NotEqual(SurfaceCover.Lava, world.GetSurfaceCover(shot.Target));
+        Assert.Equal(height, world.GetElevation(shot.Target));
+        world.AdvanceOneTick();
+        Assert.Equal(SurfaceCover.Lava, world.GetSurfaceCover(shot.Target));
+        Assert.True(world.GetElevation(shot.Target) > height);
+        Assert.DoesNotContain(world.VolcanicShots, pending => pending.LandingTick <= world.Tick);
+    }
+
+    [Fact]
     public void StoneBeachDisplaysAsStoneUntilNormalRecoveryRestoresItsNutrition()
     {
         var world = new SimulationWorld(3, 3, Terrain.Beach) { SeasonsEnabled = false };

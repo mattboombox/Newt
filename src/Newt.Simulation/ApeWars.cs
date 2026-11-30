@@ -4,8 +4,10 @@ public sealed partial class SimulationWorld
 {
     private bool TryStartBarbarianRaid(int camp)
     {
+        if (_apeWars.ContainsKey(camp) || Tick < _villageWarCooldowns.GetValueOrDefault(camp)) return false;
         foreach (var target in _apeStructures.Where(pair => pair.Value is ApeStructureKind.Village &&
-                     pair.Key != camp && !_barbarianVillageTiles.Contains(pair.Key) && !_apeWars.ContainsKey(pair.Key))
+                     pair.Key != camp && !_apeWars.ContainsKey(pair.Key) &&
+                     Tick >= _villageWarCooldowns.GetValueOrDefault(pair.Key))
                      .Select(pair => pair.Key)
                      .Where(tile => WrappedManhattanDistance(GetPosition(camp), GetPosition(tile)) <= 60)
                      .OrderBy(tile => WrappedManhattanDistance(GetPosition(camp), GetPosition(tile))))
@@ -46,6 +48,7 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<int, ApeWar> _apeWars = [];
     private long _nextApeWarId = 1;
     private readonly Dictionary<int, CritterSpecies?> _returningWarSailors = [];
+    private readonly HashSet<int> _postwarReturningApes = [];
     public const int VillageWarCheckIntervalTicks = 60 * TicksPerSecond;
     public const int VillageWarCooldownTicks = 5 * 60 * TicksPerSecond;
     public const int VillageWarPopulationThreshold = 50;
@@ -146,7 +149,8 @@ public sealed partial class SimulationWorld
             village = war.Attacker;
         }
         var villageId = GetApeVillageId(GetPosition(village));
-        return $"{kind} {(attacking ? "Attacking" : "Defending")} village #{villageId}";
+        var settlement = _barbarianVillageTiles.Contains(village) ? "camp" : "village";
+        return $"{kind} {(attacking ? "Attacking" : "Defending")} {settlement} #{villageId}";
     }
 
     public ApeWarStatus? GetApeWarStatus(CritterId id)
@@ -159,9 +163,9 @@ public sealed partial class SimulationWorld
     public IReadOnlyList<ActiveApeWar> GetActiveApeWars() => _apeWars.Values.Distinct()
         .OrderBy(war => war.Id).Select(war =>
         {
-            var attacker = $"Village #{GetApeVillageId(GetPosition(war.Attacker))}";
+            var attacker = WarSettlementName(war.Attacker);
             var defender = war.WolfDen ? "Wolf Den" : war.LichId is { } lich ? $"Lich #{lich}" :
-                $"Village #{GetApeVillageId(GetPosition(war.Defender))}";
+                WarSettlementName(war.Defender);
             GridPosition? attackerPosition = GetPosition(war.Attacker);
             GridPosition? defenderPosition = war.LichId is { } leader
                 ? _critterIndicesById.TryGetValue(leader, out var leaderIndex) ? _positions[leaderIndex] : null
@@ -175,6 +179,9 @@ public sealed partial class SimulationWorld
                 war.CivilWar ? "Civil War" : war.BloodWar ? "Blood War" : "War", GetApeWarStatus(war))
                 { AttackerPosition = attackerPosition, DefenderPosition = defenderPosition };
         }).ToArray();
+
+    private string WarSettlementName(int tile) =>
+        $"{(_barbarianVillageTiles.Contains(tile) ? "Camp" : "Village")} #{GetApeVillageId(GetPosition(tile))}";
 
     private ApeWarStatus GetApeWarStatus(ApeWar war)
     {
@@ -399,7 +406,8 @@ public sealed partial class SimulationWorld
             : other == (home == war.Attacker ? war.Defender : war.Attacker));
 
     private bool CanTargetWarApe(int first, int second) => AreWolfDenWarEnemies(first, second) || AreLichWarEnemies(first, second) || (AreWarEnemies(first, second) &&
-        (IsBarbarianWarFighter(second) || _species[second] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen ||
+        (IsBarbarianWarFighter(first) && IsLivingApe(_species[second]) ||
+            IsBarbarianWarFighter(second) || _species[second] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen ||
             TryGetApeWar(first, out var war) && war.BloodWar &&
             _apeVillageHomes[_critterIds[first].Value] == war.Attacker));
 
@@ -555,6 +563,33 @@ public sealed partial class SimulationWorld
             PrioritizeVillageVeterans(war.Attacker);
         if (war.Defender != war.Attacker && !_barbarianVillageTiles.Contains(war.Defender))
             PrioritizeVillageVeterans(war.Defender);
+        foreach (var pair in _apeVillageHomes)
+            if ((pair.Value == war.Attacker || pair.Value == war.Defender) &&
+                _critterIndicesById.TryGetValue(pair.Key, out var index) &&
+                (war.AttackingWarriors.Contains(pair.Key) || war.DefendingWarriors.Contains(pair.Key) ||
+                    war.OriginalRoles.ContainsKey(pair.Key) ||
+                    _species[index] is CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen))
+                _postwarReturningApes.Add(pair.Key);
+    }
+
+    private bool TryReturnApeAfterWar(int index, IReadOnlySet<GridPosition>? reserved)
+    {
+        var id = _critterIds[index].Value;
+        if (!_postwarReturningApes.Contains(id)) return false;
+        if (TryGetApeWar(index, out _) || !_apeVillageHomes.TryGetValue(id, out var village) ||
+            !_apeStructures.ContainsKey(village) || IsAtOrAdjacentToConnectedApeStructure(index, village))
+        {
+            _postwarReturningApes.Remove(id);
+            return false;
+        }
+        var target = FindNearestConnectedApeStructure(index, village);
+        if (target < 0)
+        {
+            _postwarReturningApes.Remove(id);
+            return false;
+        }
+        TryMoveAlongSurfacePath(index, target, reserved, stopAdjacent: true);
+        return true;
     }
 
     private bool IsBarbarianWarFighter(int index) => IsBarbarianApe(index) &&

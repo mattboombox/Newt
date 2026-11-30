@@ -120,7 +120,7 @@ public sealed partial class NewtGame
         _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4), MenuBackgroundColor);
         var textColor = new Color(220, 225, 228);
         var titleColor = new Color(126, 190, 213);
-        _spriteBatch.DrawString(_hudFont!, "POPULATION BY VILLAGE", new Vector2(bounds.X + padding, bounds.Y + 11), titleColor);
+        _spriteBatch.DrawString(_hudFont!, "POPULATION BY SETTLEMENT", new Vector2(bounds.X + padding, bounds.Y + 11), titleColor);
         _spriteBatch.DrawString(_hudFont!, $"{villages.Count} settlements   {villages.Sum(village => village.ApeCount):N0} residents",
             new Vector2(bounds.X + padding, bounds.Y + 31), textColor);
         var sortWidth = Math.Max(1, (bounds.Width - padding * 2 - 8) / 2);
@@ -131,7 +131,7 @@ public sealed partial class NewtGame
         DrawSortButton(_villageCountSortBounds, PopulationCounts.VillageSort.Population,
             _villagePopulationSort == PopulationCounts.VillageSort.Population && _villagePopulationSortReverse ? "Population: smallest first" : "Population: largest first");
         if (rows.Count == 0)
-            _spriteBatch.DrawString(_hudFont!, "No villages exist.", new Vector2(bounds.X + padding, bounds.Y + headerHeight), textColor);
+            _spriteBatch.DrawString(_hudFont!, "No settlements exist.", new Vector2(bounds.X + padding, bounds.Y + headerHeight), textColor);
         for (var i = 0; i < visibleRows && i + _villagePopulationScroll < rows.Count; i++)
         {
             var row = rows[i + _villagePopulationScroll];
