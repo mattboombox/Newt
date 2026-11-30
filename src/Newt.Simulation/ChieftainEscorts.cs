@@ -72,6 +72,10 @@ public sealed partial class SimulationWorld
         out GridPosition? prey)
     {
         prey = null;
+        if (IsBarbarianApe(index) && _apeVillageHomes.TryGetValue(_critterIds[index].Value, out var camp) &&
+            _apeWars.TryGetValue(camp, out var campWar) &&
+            (camp == campWar.Defender || campWar.AttackingParticipants is { } raiders &&
+                !raiders.Contains(_critterIds[index].Value))) return false;
         if (!CanFollowVillageChieftain(index) ||
             !_apeVillageHomes.TryGetValue(_critterIds[index].Value, out var village) ||
             !TryGetVillageChieftain(village, out var chief) ||

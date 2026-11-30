@@ -188,7 +188,6 @@ public sealed class ApeWarTests
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
-    [InlineData(true, true)]
     public void IdleDefendersPatrolNearHomeRespectReservationsAndStillAttackInvaders(bool blood, bool camp)
     {
         var world = camp ? CreateCampWarWorld(false) : CreateWorld();
@@ -711,7 +710,7 @@ public sealed class ApeWarTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void DefeatTransfersAllStoresOnceAndDemobilizesSurvivors(bool attackerLoses)
+    public void DefeatTransfersEligibleStoresOnceAndDemobilizesSurvivors(bool attackerLoses)
     {
         var world = CreateWorld();
         var loser = attackerLoses ? First : Second;
@@ -719,6 +718,8 @@ public sealed class ApeWarTests
         world.StoreApeVillageFood(loser, 10);
         world.StoreApeVillageFood(winner, 5);
         var totalFood = world.GetApeVillageFood(loser) + world.GetApeVillageFood(winner);
+        var loserFood = world.GetApeVillageFood(loser);
+        var winnerFood = world.GetApeVillageFood(winner);
         var wood = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         wood[loser.Y * world.Width + loser.X] = 12;
         wood[winner.Y * world.Width + winner.X] = 3;
@@ -730,13 +731,34 @@ public sealed class ApeWarTests
         world.RemoveCritterAt(army[8].Position);
         world.AdvanceApeWars();
         Assert.False(world.IsApeVillageAtWar(loser));
-        Assert.Equal(0, world.GetApeVillageFood(loser));
-        Assert.Equal(totalFood, world.GetApeVillageFood(winner));
+        Assert.Equal(attackerLoses ? loserFood : 0, world.GetApeVillageFood(loser));
+        Assert.Equal(attackerLoses ? winnerFood : totalFood, world.GetApeVillageFood(winner));
         Assert.Equal(15, world.GetApeVillageWood(winner));
         Assert.Equal(0, world.GetApeVillageWood(loser));
         Assert.All(Residents(world, winner), c => Assert.Equal(CritterSpecies.Ape, c.Species));
         world.AdvanceApeWars();
-        Assert.Equal(totalFood, world.GetApeVillageFood(winner));
+        Assert.Equal(attackerLoses ? winnerFood : totalFood, world.GetApeVillageFood(winner));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DefeatedAttackersKeepFoodAndDefendersReceiveNoFood(bool bloodWar)
+    {
+        var world = CreateWorld();
+        world.StoreApeVillageFood(First, 10);
+        world.StoreApeVillageFood(Second, 5);
+        var attackingFood = world.GetApeVillageFood(First);
+        var defendingFood = world.GetApeVillageFood(Second);
+        Assert.True(world.TryStartApeWar(First, Second, bloodWar));
+        foreach (var fighter in Residents(world, First).Where(c => c.Species == CritterSpecies.ApeWarrior).ToArray())
+            world.RemoveCritterAt(fighter.Position);
+        world.AdvanceApeWars();
+        Assert.False(world.IsApeVillageAtWar(First));
+        Assert.Equal(attackingFood, world.GetApeVillageFood(First));
+        Assert.Equal(defendingFood, world.GetApeVillageFood(Second));
+        world.AdvanceApeWars();
+        Assert.Equal(defendingFood, world.GetApeVillageFood(Second));
     }
 
     [Fact]

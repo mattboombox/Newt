@@ -137,7 +137,7 @@ public sealed partial class SimulationWorld
         var position = GetPosition(tile);
         foreach (var direction in MovementDirections)
         {
-            if (!IsRoadDiagonalClear(position, direction)) continue;
+            if (!IsMovementDiagonalClear(position, direction)) continue;
             if (TryGetPathNeighbor(position, direction, out var neighbor))
                 yield return (neighbor, direction);
         }

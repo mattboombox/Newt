@@ -2308,6 +2308,7 @@ public sealed class SimulationWorldTests
         var diagonalFreshwaterMountain = new GridPosition(1, 1);
         world.SetTerrain(start, Terrain.Plains);
         world.SetSurfaceWater(diagonalFreshwaterMountain, water);
+        if (water is SurfaceWaterKind.River) world.SetSurfaceWater(start, water);
         world.AddCritter(species, start);
 
         for (var tick = 0; tick < movementSeconds * SimulationWorld.TicksPerSecond; tick++)
@@ -2315,7 +2316,7 @@ public sealed class SimulationWorldTests
             world.AdvanceOneTick();
         }
 
-        Assert.Equal(diagonalFreshwaterMountain, world.GetCritter(0).Position);
+        Assert.Equal(water is SurfaceWaterKind.River ? diagonalFreshwaterMountain : start, world.GetCritter(0).Position);
     }
 
     [Fact]
@@ -3125,11 +3126,15 @@ public sealed class SimulationWorldTests
     }
 
     [Theory]
-    [InlineData(CritterSpecies.Wolf, false)]
-    [InlineData(CritterSpecies.Wolf, true)]
-    [InlineData(CritterSpecies.MegaToad, false)]
-    [InlineData(CritterSpecies.MegaToad, true)]
-    public void LandPredatorCanEatDiagonalMonkey(CritterSpecies predator, bool acrossMapSeam)
+    [InlineData(CritterSpecies.Wolf, false, false)]
+    [InlineData(CritterSpecies.Wolf, true, false)]
+    [InlineData(CritterSpecies.MegaToad, false, false)]
+    [InlineData(CritterSpecies.MegaToad, true, false)]
+    [InlineData(CritterSpecies.Wolf, false, true)]
+    [InlineData(CritterSpecies.Wolf, true, true)]
+    [InlineData(CritterSpecies.MegaToad, false, true)]
+    [InlineData(CritterSpecies.MegaToad, true, true)]
+    public void LandPredatorDiagonalHuntingRespectsMountainCorners(CritterSpecies predator, bool acrossMapSeam, bool blocked)
     {
         var world = new SimulationWorld(5, 3, Terrain.Mountain, seed: 90);
         world.SeasonsEnabled = false;
@@ -3138,6 +3143,11 @@ public sealed class SimulationWorldTests
         var monkeyPosition = new GridPosition(acrossMapSeam ? 4 : 1, 2);
         world.SetTerrain(predatorPosition, Terrain.Plains);
         world.SetTerrain(monkeyPosition, Terrain.Plains);
+        if (!blocked)
+        {
+            world.SetTerrain(new(predatorPosition.X, monkeyPosition.Y), Terrain.Plains);
+            world.SetTerrain(new(monkeyPosition.X, predatorPosition.Y), Terrain.Plains);
+        }
         world.AddCritter(predator, predatorPosition);
         world.AddCritter(CritterSpecies.Monkey, monkeyPosition);
 
@@ -3146,8 +3156,8 @@ public sealed class SimulationWorldTests
             world.AdvanceOneTick();
         }
 
-        Assert.Equal(0, world.GetCritterCount(CritterSpecies.Monkey));
-        AssertMealEnergy(world.GetCritter(0), CritterSpecies.Monkey);
+        Assert.Equal(blocked ? 1 : 0, world.GetCritterCount(CritterSpecies.Monkey));
+        if (!blocked) AssertMealEnergy(world.GetCritter(0), CritterSpecies.Monkey);
     }
 
     [Theory]

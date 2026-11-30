@@ -6,40 +6,22 @@ namespace Newt.Simulation.Tests;
 public sealed class ApeCultureTests
 {
     [Fact]
-    public void CultureDrawResetsBelow250AndRunsAgainOnRegrowth()
+    public void ExistingCultureSurvivesPopulationDipAndRegrowthWithoutAnotherEvent()
     {
         var w = World();
-        Add(w, First, CritterSpecies.Ape, 250 - Residents(w, First).Length);
+        Assert.True(w.TryAssignApeCulture(First, ApeCulture.Monarchy, ignorePopulationRequirement: true));
         var tile = Tile(w, First);
-        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        var choices = (Dictionary<int, ApeCulture>)typeof(SimulationWorld).GetField("_apeVillageCultureChoices", flags)!.GetValue(w)!;
-        var completed = (HashSet<int>)typeof(SimulationWorld).GetField("_apeVillageCultureChoicesCompleted", flags)!.GetValue(w)!;
-        // Staying above the threshold does not reroll.
-        choices[tile] = ApeCulture.Luddite;
-        Assert.True(w.TryDevelopApeCulture(tile));
         Assert.False(w.TryDevelopApeCulture(tile));
-        if (w.IsApeVillageAtWar(First)) Assert.True(w.TryStopApeWar(First));
-        Assert.Contains(tile, completed);
+        Add(w, First, CritterSpecies.Ape, 250 - Residents(w, First).Length);
+        Assert.False(w.TryDevelopApeCulture(tile));
+        Assert.Equal(ApeCulture.Monarchy, w.GetApeVillageCulture(First));
+        Assert.False(w.IsApeVillageAtWar(First));
         w.RemoveCritterAt(Residents(w, First).Last().Position);
         Assert.False(w.TryDevelopApeCulture(tile));
-        Assert.DoesNotContain(tile, completed);
-        Assert.False(choices.ContainsKey(tile));
         Add(w, First, CritterSpecies.Ape, 1);
-        choices[tile] = ApeCulture.Monarchy;
-        Assert.True(w.TryDevelopApeCulture(tile));
-        Assert.Equal(ApeCulture.Monarchy, w.GetApeVillageCulture(First));
-        Assert.Contains(tile, completed);
-        if (w.IsApeVillageAtWar(First)) Assert.True(w.TryStopApeWar(First));
-        w.RemoveCritterAt(Residents(w, First).Last().Position);
-        w.TryDevelopApeCulture(tile);
-        Assert.Equal(ApeCulture.Monarchy, w.GetApeVillageCulture(First));
-        Add(w, First, CritterSpecies.Ape, 1);
-        choices[tile] = ApeCulture.Luddite;
-        Assert.True(w.TryDevelopApeCulture(tile));
         Assert.False(w.TryDevelopApeCulture(tile));
-        if (w.IsApeVillageAtWar(First)) Assert.True(w.TryStopApeWar(First));
-        Assert.Equal(ApeCulture.Luddite, w.GetApeVillageCulture(First));
-        Assert.Contains(tile, completed);
+        Assert.Equal(ApeCulture.Monarchy, w.GetApeVillageCulture(First));
+        Assert.False(w.IsApeVillageAtWar(First));
     }
     private static readonly GridPosition First = new(15, 15), Second = new(35, 15);
     private static SimulationWorld World(ulong seed = 17)

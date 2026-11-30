@@ -9,7 +9,17 @@ public sealed partial class SimulationWorld
                      .Select(pair => pair.Key)
                      .Where(tile => WrappedManhattanDistance(GetPosition(camp), GetPosition(tile)) <= 60)
                      .OrderBy(tile => WrappedManhattanDistance(GetPosition(camp), GetPosition(tile))))
-            if (TryStartApeWar(GetPosition(camp), GetPosition(target), bloodWar: true)) return true;
+            if (TryStartApeWar(GetPosition(camp), GetPosition(target), bloodWar: true))
+            {
+                var war = _apeWars[camp];
+                var residents = _apeVillageHomes.Where(pair => pair.Value == camp &&
+                    _critterIndicesById.ContainsKey(pair.Key)).Select(pair => pair.Key).ToArray();
+                war.AttackingParticipants = residents
+                    .OrderByDescending(id => _species[_critterIndicesById[id]] is CritterSpecies.ApeChieftain)
+                    .ThenBy(id => id).Take(Math.Max(0, residents.Length - 4)).ToHashSet();
+                war.AttackingWarriors.IntersectWith(war.AttackingParticipants);
+                return true;
+            }
         return false;
     }
 
@@ -273,10 +283,6 @@ public sealed partial class SimulationWorld
                 _species[_critterIndicesById[id]] is CritterSpecies.Ape or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard)))
             return false;
         var war = new ApeWar(attacker, defender, distances, bloodWar) { Id = _nextApeWarId++ };
-        if (_barbarianVillageTiles.Contains(attacker))
-            war.AttackingParticipants = residents[0]
-                .OrderByDescending(id => _species[_critterIndicesById[id]] is CritterSpecies.ApeChieftain)
-                .ThenBy(id => id).Take(Math.Max(0, residents[0].Length - 4)).ToHashSet();
         if (barbarianDefender)
         {
             var standingArmy = residents[0].Where(id => IsBarbarianWarFighter(_critterIndicesById[id]) || IsApeMilitary(_species[_critterIndicesById[id]]) ||
@@ -453,9 +459,13 @@ public sealed partial class SimulationWorld
             {
                 var loser = attackerLost ? war.Attacker : war.Defender;
                 var winner = attackerLost ? war.Defender : war.Attacker;
-                _apeVillageFood[winner] = _apeVillageFood.GetValueOrDefault(winner) + _apeVillageFood.GetValueOrDefault(loser);
+                if (!attackerLost)
+                {
+                    _apeVillageFood[winner] = _apeVillageFood.GetValueOrDefault(winner) + _apeVillageFood.GetValueOrDefault(loser);
+                    _apeVillageFood[loser] = 0;
+                }
                 _apeVillageWood[winner] = _apeVillageWood.GetValueOrDefault(winner) + _apeVillageWood.GetValueOrDefault(loser);
-                _apeVillageFood[loser] = _apeVillageWood[loser] = 0;
+                _apeVillageWood[loser] = 0;
             }
             if (war.CivilWar && defenderLost)
                 RemoveApeCulture(war.Attacker);

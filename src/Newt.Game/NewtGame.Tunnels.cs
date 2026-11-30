@@ -52,7 +52,6 @@ public sealed partial class NewtGame
         foreach (var mouth in _world.GetRoadTunnelEntrances(tile))
         {
             var direction = TunnelFaceDirection(mouth);
-            var mountainHeight = TileHeight3D(tile);
             var floor = TileHeight3D(mouth.Road) + 0.01f;
             const float height = 1f;
             const int strips = 12;

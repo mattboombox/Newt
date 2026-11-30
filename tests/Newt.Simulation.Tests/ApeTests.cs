@@ -71,7 +71,7 @@ public sealed class ApeTests
         Assert.True(world.TrySpawnBarbarianApeVillage(camp));
 
         var population = world.GetBarbarianPopulationBySpecies();
-        Assert.Equal(10, world.GetApeVillagePopulationCapacity(camp));
+        Assert.Equal(20, world.GetApeVillagePopulationCapacity(camp));
         Assert.Equal(1, population[(int)CritterSpecies.ApeChieftain]);
         Assert.Equal(9, population[(int)CritterSpecies.ApeWarrior]);
         Assert.Equal(0, population[(int)CritterSpecies.ApeSailor]);
@@ -1531,7 +1531,7 @@ public sealed class ApeTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void SailorLeavesBeachThroughDiagonalMountainRiverAndHuntsInLake(bool wraps)
+    public void SailorFollowsDiagonalRiverChainPastMountains(bool wraps)
     {
         var world = new SimulationWorld(5, 4, Terrain.Mountain, seed: 5203);
         world.SeasonsEnabled = false;
@@ -1540,8 +1540,9 @@ public sealed class ApeTests
         var river = new GridPosition(wraps ? 0 : 1, 1);
         var lake = new GridPosition(wraps ? 1 : 2, 2);
         world.SetTerrain(start, Terrain.Beach);
+        world.SetSurfaceWater(start, SurfaceWaterKind.River);
         world.SetSurfaceWater(river, SurfaceWaterKind.River);
-        world.SetSurfaceWater(lake, SurfaceWaterKind.FreshwaterLake);
+        world.SetSurfaceWater(lake, SurfaceWaterKind.River);
         var sailorId = world.AddCritter(CritterSpecies.ApeSailor, start);
         var fishId = world.AddCritter(CritterSpecies.Fish, lake);
         var usedRiver = false;

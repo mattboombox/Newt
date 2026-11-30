@@ -221,6 +221,9 @@ public sealed class MountainTunnelTests
             .GetMethod("RoadNeighborSteps", Private)!.Invoke(world, [6])!;
         Assert.DoesNotContain(steps, step => step.Tile == 12);
         object[] args = [start, new GridPosition(1, 1), -1];
+        Assert.False((bool)typeof(SimulationWorld).GetMethod("TryGetPathNeighbor", Private)!.Invoke(world, args)!);
+        world.SetSurfaceWater(start, SurfaceWaterKind.River);
+        world.SetSurfaceWater(new(2, 2), SurfaceWaterKind.River);
         Assert.True((bool)typeof(SimulationWorld).GetMethod("TryGetPathNeighbor", Private)!.Invoke(world, args)!);
         Assert.Equal(12, args[2]);
     }

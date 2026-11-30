@@ -9,16 +9,16 @@ public sealed class BarbarianColonistTests
     private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Theory]
-    [InlineData(10, 1, 50, 1)]
-    [InlineData(9, 1, 50, 0)]
-    [InlineData(9, 2, 50, 1)]
-    [InlineData(10, 2, 50, 1)]
-    [InlineData(10, 1, 49, 1)]
-    [InlineData(10, 1, 1, 0)]
-    [InlineData(10, 2, 23, 0)]
-    [InlineData(10, 1, 24, 0)]
-    [InlineData(10, 1, 25, 1)]
-    [InlineData(10, 1, 0, 0)]
+    [InlineData(20, 1, 50, 1)]
+    [InlineData(19, 1, 50, 0)]
+    [InlineData(19, 2, 50, 1)]
+    [InlineData(20, 2, 50, 1)]
+    [InlineData(20, 1, 49, 1)]
+    [InlineData(20, 1, 1, 0)]
+    [InlineData(20, 2, 23, 0)]
+    [InlineData(20, 1, 24, 0)]
+    [InlineData(20, 1, 25, 1)]
+    [InlineData(20, 1, 0, 0)]
     public void ReproductionAtCampCapacityLaunchesOverflowAsColonists(int residents, int parents, int food, int expectedColonists)
     {
         var world = CreateWorld();
@@ -52,7 +52,7 @@ public sealed class BarbarianColonistTests
         typeof(SimulationWorld).GetMethod("AdvanceCritterLifecycles", PrivateInstance)!.Invoke(world, null);
         var colonists = Residents(world).Where(critter => critter.IsColonist).ToArray();
         Assert.Equal(expectedColonists, colonists.Length);
-        Assert.Equal(10, world.GetApeVillageResidentCount(Camp));
+        Assert.Equal(20, world.GetApeVillageResidentCount(Camp));
         Assert.All(colonists, colonist =>
         {
             Assert.Equal(CritterSpecies.Ape, colonist.Species);
@@ -60,7 +60,7 @@ public sealed class BarbarianColonistTests
             Assert.Null(world.GetApeHomeVillage(colonist.Id));
             Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy + 25, colonist.Energy);
         });
-        var successfulBirths = Math.Min(parents, 10 - residents) + expectedColonists;
+        var successfulBirths = Math.Min(parents, 20 - residents) + expectedColonists;
         var parentNumber = 0;
         foreach (var parentId in parentIds)
         {
@@ -75,6 +75,7 @@ public sealed class BarbarianColonistTests
     public void OverflowAfterGrowthFeedingWaitsForTwentyFiveFood()
     {
         var world = CreateWorld();
+        FillCamp(world);
         var energy = (int[])typeof(SimulationWorld).GetField("_energy", PrivateInstance)!.GetValue(world)!;
         var parent = Residents(world).First(critter =>
             Math.Abs(critter.Position.X - Camp.X) + Math.Abs(critter.Position.Y - Camp.Y) <= 1);
@@ -106,7 +107,13 @@ public sealed class BarbarianColonistTests
         var colonist = Assert.Single(Residents(world), critter => critter.IsColonist);
         Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy + 25, colonist.Energy);
         Assert.Equal(0, world.GetApeVillageFood(Camp));
-        Assert.Equal(10, world.GetApeVillageResidentCount(Camp));
+        Assert.Equal(20, world.GetApeVillageResidentCount(Camp));
+    }
+
+    private static void FillCamp(SimulationWorld world)
+    {
+        for (var i = world.GetApeVillageResidentCount(Camp); i < 20; i++)
+            Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.ApeWarrior, new(30 + i * 2, 10)), Camp));
     }
 
     private static SimulationWorld CreateWorld()
@@ -129,6 +136,7 @@ public sealed class BarbarianColonistTests
     public void NaturalCampEventCostsTwentyFiveFood(int food)
     {
         var world = CreateWorld();
+        FillCamp(world);
         world.StoreApeVillageFood(Camp, food);
         typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!.SetValue(world,
             (long)(60 * SimulationWorld.TicksPerSecond));

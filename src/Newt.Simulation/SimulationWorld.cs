@@ -2017,7 +2017,15 @@ public sealed partial class SimulationWorld
         // lifecycle turn immediately and cannot claim another reserved birth tile.
         if (campColonists is not null)
         {
+            var decidedCamps = new HashSet<int>();
             foreach (var colonist in campColonists)
+            {
+                if (_apeWars.ContainsKey(colonist.Village) || !decidedCamps.Add(colonist.Village)) continue;
+                if (!_anarchyCampTiles.Contains(colonist.Village) && NextInt(2) == 0 &&
+                    TryStartBarbarianRaid(colonist.Village))
+                {
+                    continue;
+                }
                 if (_critterIndicesById.TryGetValue(colonist.Parent.Value, out var parentIndex) &&
                     _apeVillageFood.GetValueOrDefault(colonist.Village) >= 25 &&
                     TryCreateApeSettler(colonist.Village, _apeVillageFood.GetValueOrDefault(colonist.Village),
@@ -2026,6 +2034,7 @@ public sealed partial class SimulationWorld
                     _energy[parentIndex] -= colonist.EnergyCost;
                     _apeReproductionStalls.Remove(colonist.Parent.Value);
                 }
+            }
         }
     }
 
@@ -2707,13 +2716,12 @@ public sealed partial class SimulationWorld
         {
             return;
         }
-        if (barbarian && !_anarchyCampTiles.Contains(villageTile) && NextInt(2) == 0)
+        if (barbarian && !_anarchyCampTiles.Contains(villageTile) && NextInt(2) == 0 &&
+            TryStartBarbarianRaid(villageTile))
         {
-            TryStartBarbarianRaid(villageTile);
             return;
         }
-        if (
-            !_apeVillageFood.TryGetValue(villageTile, out var food) ||
+        if (!_apeVillageFood.TryGetValue(villageTile, out var food) ||
             food < ApeSettlerFoodCost)
         {
             return;
@@ -4242,7 +4250,7 @@ public sealed partial class SimulationWorld
     {
         var predatorSpecies = _species[critterIndex];
         var prioritizeTargetDirection = predatorSpecies is CritterSpecies.ToothedWhale or CritterSpecies.BaleenWhale;
-        if (!IsBarbarianApe(critterIndex) && TryFollowVillageChieftain(critterIndex, reservedPrey, out var escortPrey))
+        if (TryFollowVillageChieftain(critterIndex, reservedPrey, out var escortPrey))
             return escortPrey;
         if (predatorSpecies is CritterSpecies.ApeWarrior &&
             TryMoveVillageDefenseWarrior(critterIndex, reservedPrey, out var squadPrey))
@@ -5958,6 +5966,9 @@ public sealed partial class SimulationWorld
 
     internal void CommitEncounter(GridPosition predatorPosition, GridPosition preyPosition)
     {
+        foreach (var direction in MovementDirections)
+            if (OffsetTile(predatorPosition, direction) == preyPosition &&
+                !IsMovementDiagonalClear(predatorPosition, direction)) return;
         var predatorIndex = _occupants[GetIndex(predatorPosition)];
         var preyIndex = _occupants[GetIndex(preyPosition)];
         if (predatorIndex < 0 || preyIndex < 0)
