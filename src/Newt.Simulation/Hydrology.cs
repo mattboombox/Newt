@@ -69,7 +69,7 @@ public static class Hydrology
     {
         if (!world.Contains(position) ||
             world.GetTerrain(position) is not Terrain.Mountain &&
-                (!allowHills || world.GetTerrain(position) is not Terrain.Hills) ||
+                (!allowHills || world.GetTerrain(position) is not (Terrain.Hills or Terrain.Highlands)) ||
             world.GetSurfaceCover(position) is SurfaceCover.Lava)
         {
             return false;

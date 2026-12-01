@@ -140,13 +140,13 @@ public static class ClimateSystem
         return FilterBiomeForLife(world, position, biome);
     }
 
-    private static Biome ClassifyBiomeForTerrain(
+    internal static Biome ClassifyBiomeForTerrain(
         Terrain terrain,
         float temperature,
         float moisture)
     {
         var biome = ClassifyBiome(temperature, moisture);
-        return terrain is Terrain.Hills or Terrain.Mountain ? biome switch
+        return terrain is Terrain.Hills or Terrain.Highlands or Terrain.Mountain ? biome switch
         {
             Biome.Swamp => Biome.Forest,
             Biome.Bog => Biome.Taiga,

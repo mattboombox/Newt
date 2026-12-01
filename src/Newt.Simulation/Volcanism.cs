@@ -58,8 +58,11 @@ public static class Volcanism
     {
         ArgumentNullException.ThrowIfNull(world);
         if (!world.Contains(position) || world.GetTerrain(position) is Terrain.MegaWall ||
-            !DepositLava(world, position, 0, allowOccupied)) return false;
-        RebuildAfterDeposits(world);
+            !allowOccupied && world.IsOccupied(position) && !world.TryGetSandwormSegment(position, out _)) return false;
+        // Lightning melts the existing surface; it deposits no material and
+        // performs no elevation, landform, or drainage rebuild.
+        world.SetSurfaceCover(position, SurfaceCover.Lava, world.Tick +
+            (IsOcean(world.GetTerrain(position)) ? SubmergedLavaLifetimeTicks : LandLavaLifetimeTicks));
         return true;
     }
 

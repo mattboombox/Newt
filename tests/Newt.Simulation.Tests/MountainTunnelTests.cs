@@ -184,7 +184,7 @@ public sealed class MountainTunnelTests
     }
 
     [Fact]
-    public void BridgeScaleTunnelCostAllowsTunnelEvenWhenLandDetourExists()
+    public void TunnelCostPrefersAvailableShortLandDetour()
     {
         var (world, first, second) = Corridor(1);
         foreach (var tile in new[] { new GridPosition(4, 2), new(5, 2), new(6, 2) })
@@ -193,7 +193,7 @@ public sealed class MountainTunnelTests
             world.SetBiome(tile, Biome.Grassland);
         }
         Assert.True(world.TryConnectVillageRoad(first, second, out _));
-        Assert.Equal(1, world.RoadTunnelCount);
+        Assert.Equal(0, world.RoadTunnelCount);
     }
 
     [Fact]
@@ -224,8 +224,9 @@ public sealed class MountainTunnelTests
 
     [Theory]
     [InlineData(1, true)]
-    [InlineData(2, false)]
-    public void RiverBridgeSpanIsExactlyOneTile(int length, bool connects)
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void RiverBridgeSpanIsAtMostTwoTiles(int length, bool connects)
     {
         var (world, first, second) = Corridor(length, river: true);
         Assert.Equal(connects, world.TryConnectVillageRoad(first, second, out _));

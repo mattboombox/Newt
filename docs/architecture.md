@@ -750,7 +750,7 @@ Normal wars target opposing warriors and chiefs. Blood War attackers instead tar
 every resident of the defending village, including employed workers and sailors;
 defenders still target the invading military. If no defending military remains
 and the surviving attacking army outnumbers the remaining defending ape population
-by at least two to one, the village surrenders. Its population becomes villageless
+by any amount, the village surrenders (also in ordinary settlement wars). Its population becomes villageless
 apes and scatters for 30 simulation seconds without feeding, founding settlements,
 or reproducing. Otherwise losing the defending army does not end a Blood War:
 it ends when no defending residents remain or the attackers lose
@@ -864,8 +864,11 @@ available regardless of these natural-event thresholds and cooldowns.
 Random village outbreaks never target barbarian camps or wolf dens. Barbarian camps
 can launch organized Blood War raids against reachable camps or villages within
 60 tiles when a full camp dispatches an overflow settler or passes its periodic
-dispatch roll. A raid leaves four residents at home and respects both sides' war
-cooldowns. Ordinary villages still require provocation to attack camps. A wolf or barbarian attack
+dispatch roll. A raid sends the entire camp population and respects both sides' war
+cooldowns. The war chart labels these attacks Raid and names camps Barbarian Camp.
+A surviving village gets one 20% chance to launch a retaliatory Blood War if its
+recruitable unemployed apes number at least twice the raid's original army size.
+This response bypasses the fresh peace cooldown. Ordinary villages still require provocation to attack camps. A wolf or barbarian attack
 on a village ape has a 1% chance to trigger retaliation against the attacker's
 den or camp. Both sides must be out of war and past their war cooldowns; wolf
 dens must also be within the existing reachable 16-step expedition range.
@@ -904,10 +907,14 @@ barbarian growth-feeding exceptions. Hunting, foliage, birth costs, housing limi
 birth-site checks, and barbarian overflow colonists retain their distinct roles.
 All living ape roles,
 including traders and village-less apes, have a 25% dog recruitment chance after
-a wolf kill; village dog caps still apply to assigned apes. Roads weigh land routes
-against straight bridges across up to two Shallows or Freshwater Lake tiles between
-land banks. Each lake bridge tile costs 1.5 ordinary grassland steps and each
-shallows bridge tile costs two; river crossings add only half a step to the terrain cost. Short land detours therefore
-avoid unnecessary water bridges while river crossings remain affordable.
+a wolf kill; village dog caps still apply to assigned apes. Roads use A* with the
+costs in `road-pathfinding.md`, centralized in `RoadConstructionRules`. Eight-way
+walking multiplies biome difficulty by elevation, adds slope cost, and forbids
+elevation jumps of two levels or diagonal mountain/water corner cuts. Orthogonal
+bridges span one or two river/lake/shallows tiles; tunnels span one to five mountains.
+Both require land endpoints within one elevation level. Ice sheets, lava, and
+open ocean are impassable. Stone uses its climate-derived underlying biome.
+Existing roads cost 3; reusing an exact bridge or tunnel span also omits its entry
+cost. Built spans remain explicit structures and are revalidated after changes.
 Shallows bridges use the same gray color as river bridges, and their decks sit
 above ice sheets in both views.

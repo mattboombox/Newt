@@ -7,8 +7,8 @@ internal static class LightningVisuals
     internal static float ToolSourceHeight => ThreeDGeometry.ColumnHeight(Newt.Simulation.SimulationWorld.MaximumGroundElevation) + 1f;
     internal const float Lifetime = 0.45f;
     internal static bool CanStrike(CloudKind kind, uint seed) =>
-        kind == CloudKind.Moist && WeatherVisuals.Hash(seed) % 12 == 0;
-    internal static double NextDelay(uint seed) => 45 + 75 * WeatherVisuals.RandomFraction(seed);
+        kind == CloudKind.Moist && WeatherVisuals.Hash(seed) % 10 == 0;
+    internal static double NextDelay(uint seed) => 5 + 7 * WeatherVisuals.RandomFraction(seed);
     internal static float Intensity(double age) => age < 0 || age >= Lifetime ? 0 :
         age < 0.05 || age is >= 0.11 and < 0.17 ? 1 : (float)((Lifetime - age) / Lifetime) * 0.4f;
 

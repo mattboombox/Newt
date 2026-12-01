@@ -9,6 +9,7 @@ public sealed class TerrainShadingTests
     [InlineData(Terrain.Beach)]
     [InlineData(Terrain.Plains)]
     [InlineData(Terrain.Hills)]
+    [InlineData(Terrain.Highlands)]
     [InlineData(Terrain.Lowlands)]
     [InlineData(Terrain.Canyon)]
     [InlineData(Terrain.Trench)]

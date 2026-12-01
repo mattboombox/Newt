@@ -33,7 +33,7 @@ public static class LifeSystem
     }
 
     public static bool IsBarrenStoneTerrain(Terrain terrain) => terrain is
-        Terrain.Plains or Terrain.Hills or Terrain.Lowlands or
+        Terrain.Plains or Terrain.Hills or Terrain.Highlands or Terrain.Lowlands or
         Terrain.Canyon or Terrain.Trench;
 
     /// <summary>

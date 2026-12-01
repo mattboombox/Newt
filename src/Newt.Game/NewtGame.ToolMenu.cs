@@ -212,6 +212,11 @@ public sealed partial class NewtGame
                 (_toolCategoryIndex == _menuCategoryIndex && _toolIndex == i), category == ToolCategory.CritterTools ? GetCritterSpecies(tools[i]) : null,
                 category == ToolCategory.BuildingTools ? tools[i] : null);
         }
+        var choices = ToolChoiceMenuBounds;
+        var dividerTop = Math.Min(categories.Top, choices.Top);
+        var dividerBottom = Math.Max(categories.Bottom, choices.Bottom);
+        _spriteBatch!.Draw(_pixel!, new Rectangle(categories.Right - 1, dividerTop, 2, dividerBottom - dividerTop),
+            new Color(126, 190, 213));
     }
 
     private void DrawToolMenuRow(Rectangle bounds, string text, bool highlighted, CritterSpecies? species = null, WorldTool? building = null)

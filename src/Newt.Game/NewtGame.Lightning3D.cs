@@ -29,8 +29,11 @@ public sealed partial class NewtGame
         _lightningBolts2D.RemoveAll(bolt => seconds - bolt.BornAt >= LightningVisuals.Lifetime);
         if (!_view3D || _paused || !IsActive || seconds < _nextLightningAt) return;
         var seed = WeatherVisuals.Hash(++_lightningSequence);
-        _nextLightningAt = seconds + LightningVisuals.NextDelay(seed);
+        // Retry promptly if no eligible cloud has a visible ground target yet.
+        _nextLightningAt = seconds + 1;
         if (_precipitationEmitters3D.Count == 0) return;
+        var (view, projection) = Matrices3D();
+        var viewProjection = view * projection;
         var start = (int)(seed % (uint)_precipitationEmitters3D.Count);
         for (var i = 0; i < _precipitationEmitters3D.Count; i++)
         {
@@ -43,10 +46,14 @@ public sealed partial class NewtGame
             // Lightning is independent of rain eligibility: deserts remain valid targets.
             var height = Math.Max(TileHeight3D(tile), ThreeDGeometry.ColumnHeight(WaterElevation3D(tile) ?? _world.GetElevation(tile))) + 0.035f;
             var ground = WorldPoint3D(new(local.X, height, local.Z), tile);
+            var clip = Vector4.Transform(new Vector4(ground, 1), viewProjection);
+            if (clip.W <= 0 || clip.Z < 0 || clip.Z > clip.W ||
+                Math.Abs(clip.X) > clip.W * 0.95f || Math.Abs(clip.Y) > clip.W * 0.95f) continue;
             if (Vector3.Dot(source - ground, SurfaceUp3D(local.X, local.Z)) <= 0 ||
                 !Volcanism.CreateLightningStrike(_world, tile)) continue;
             var points = LightningVisuals.Bolt(Numerics(source), Numerics(ground), seed).Select(Framework).ToArray();
             _lightningBolts3D.Add(new(points, seconds));
+            _nextLightningAt = seconds + LightningVisuals.NextDelay(seed);
             break;
         }
     }
@@ -134,7 +141,9 @@ public sealed partial class NewtGame
             }
         }
         GraphicsDevice.BlendState = BlendState.Additive;
-        GraphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+        // Clouds write their nearest surface into the depth buffer. Draw the
+        // brief bolt and its glow as an overlay so that surface cannot hide it.
+        GraphicsDevice.DepthStencilState = DepthStencilState.None;
         GraphicsDevice.RasterizerState = RasterizerState.CullNone;
         DrawUnbufferedSurface3D(_lightningGlowVertices, _projectileEffect3D);
         GraphicsDevice.BlendState = BlendState.Opaque;

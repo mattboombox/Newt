@@ -22,7 +22,10 @@ public sealed class RoadNetworkTests
         world.ApeVillageMergingEnabled = false;
         NaturalEvents.SetEnabled(world, false);
         foreach (var position in Positions(world))
+        {
             world.SetBiome(position, Biome.Grassland);
+            world.SetTemperature(position, 0.5f);
+        }
         return world;
     }
 
@@ -152,7 +155,7 @@ public sealed class RoadNetworkTests
     }
 
     [Fact]
-    public void DiagonalContactCreatesReciprocalConnection()
+    public void DiagonalContactCannotCutAcrossWaterCorners()
     {
         var world = CreateTrunk();
         Assert.True(world.TrySpawnTestApeVillage(Branch));
@@ -161,10 +164,8 @@ public sealed class RoadNetworkTests
             if (x != 25)
                 world.SetTerrain(new(x, 11), Terrain.Ocean);
         world.SetTerrain(new(25, 10), Terrain.Ocean);
-        Assert.True(world.TryPlaceVillageRoad(Branch));
-        Assert.Contains(Second, Reachable(world, Branch));
-        Assert.Contains(Roads(world), pair => pair.Key.Y == 10 &&
-            (pair.Value & (RiverConnection.SouthEast | RiverConnection.SouthWest)) != 0);
+        Assert.False(world.TryPlaceVillageRoad(Branch));
+        Assert.Equal(RiverConnection.None, world.GetRoadConnections(Branch));
     }
 
     [Fact]
@@ -318,11 +319,11 @@ public sealed class RoadNetworkTests
     }
 
     [Theory]
-    [InlineData(Terrain.Hills)]
-    [InlineData(Terrain.Canyon)]
-    [InlineData(Terrain.Beach)]
-    [InlineData(Terrain.Trench)]
-    public void RoughTerrainRemainsUsableWhenItIsTheOnlyCrossing(Terrain terrain)
+    [InlineData(Terrain.Hills, true)]
+    [InlineData(Terrain.Canyon, false)]
+    [InlineData(Terrain.Beach, true)]
+    [InlineData(Terrain.Trench, false)]
+    public void OnlyCrossingMustStillRespectElevationLimits(Terrain terrain, bool connects)
     {
         var world = CreateWorld();
         Assert.True(world.TrySpawnTestApeVillage(First));
@@ -333,9 +334,13 @@ public sealed class RoadNetworkTests
             world.SetTerrain(new(75, y), Terrain.Ocean);
         }
         world.SetTerrain(new(25, 10), terrain);
-        Assert.True(world.TryPlaceVillageRoad(First));
-        Assert.Contains(Second, Reachable(world, First));
-        Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(new(25, 10)));
+        Assert.Equal(connects, world.TryPlaceVillageRoad(First));
+        if (connects)
+        {
+            Assert.Contains(Second, Reachable(world, First));
+            Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(new(25, 10)));
+        }
+        else Assert.Empty(Roads(world));
     }
 
     [Fact]

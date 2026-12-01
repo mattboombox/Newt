@@ -150,7 +150,8 @@ permanently erode the walls.
 
 Nexus is a rounded ten-petal megastructure available under Map Shape, with
 Standard (384 × 384) and Mega (768 × 768) sizes. Clockwise from the north arm,
-the temperature zones are one freezing, three cold, three temperate, and three hot.
+the temperature zones are three freezing, three cold, two temperate, and two hot.
+The two remainder petals use cooler bands because the center is always hot.
 Temperature blends smoothly over the full span between neighboring petal centers.
 The inner region is hot, favoring an inner desert wherever natural moisture is low.
 Moisture has no Nexus-specific bands or bias: rivers, lakes, coasts, elevation,

@@ -15,4 +15,6 @@ public enum Terrain : byte
     Canyon,
     Trench,
     MegaWall,
+    // Append to preserve the numeric values used by existing terrain data.
+    Highlands,
 }

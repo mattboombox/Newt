@@ -163,7 +163,8 @@ public sealed partial class NewtGame
             DrawThreshold(-0.45f); // Trench / canyon.
             DrawThreshold(-0.20f); // Canyon / lowlands.
             DrawThreshold(0f);     // Lowlands / plains.
-            DrawThreshold(0.34f);  // Plains / hills.
+            DrawThreshold(TerrainClassifier.HillsElevationThreshold);
+            DrawThreshold(TerrainClassifier.HighlandsElevationThreshold);
             DrawThreshold(TerrainClassifier.MountainElevationThreshold);
             DrawThreshold(_world.SeaLevel - TerrainClassifier.DeepOceanDepthThreshold);
             DrawThreshold(_world.SeaLevel);
@@ -210,8 +211,9 @@ public sealed partial class NewtGame
                 MapView.Temperature => value > 1f ? "Very hot" : _world.GetTemperatureBand(tile).ToString(),
                 MapView.Moisture => _world.GetMoistureBand(tile).ToString(),
                 MapView.Elevation => value < -0.45f ? "Trench" : value < -0.20f ? "Canyon" :
-                    value <= 0 ? "Lowlands" : value <= 0.34f ? "Plains" :
-                    value <= TerrainClassifier.MountainElevationThreshold ? "Hills" : "Mountain",
+                    value <= 0 ? "Lowlands" : value <= TerrainClassifier.HillsElevationThreshold ? "Plains" :
+                    value <= TerrainClassifier.HighlandsElevationThreshold ? "Hills" :
+                    value <= TerrainClassifier.MountainElevationThreshold ? "Highlands" : "Mountain",
                 _ => "",
             };
             var detail = _mapView is MapView.Nutrient

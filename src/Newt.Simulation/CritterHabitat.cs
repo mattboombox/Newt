@@ -63,7 +63,7 @@ public static class CritterHabitats
         {
             CritterHabitat.LandAndWaterDweller =>
                 terrain is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Beach or
-                    Terrain.Lowlands or Terrain.Canyon or Terrain.Trench or Terrain.Plains or Terrain.Hills,
+                    Terrain.Lowlands or Terrain.Canyon or Terrain.Trench or Terrain.Plains or Terrain.Hills or Terrain.Highlands,
             CritterHabitat.OceanDweller =>
             terrain is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows,
 
@@ -79,7 +79,7 @@ public static class CritterHabitats
             CritterHabitat.LandDweller =>
             freshwater is not SurfaceWaterKind.FreshwaterLake &&
             terrain is Terrain.Shallows or Terrain.Beach or Terrain.Lowlands or
-                Terrain.Canyon or Terrain.Trench or Terrain.Plains or Terrain.Hills or Terrain.Ice,
+                Terrain.Canyon or Terrain.Trench or Terrain.Plains or Terrain.Hills or Terrain.Highlands or Terrain.Ice,
 
             CritterHabitat.FreshwaterDweller =>
             freshwater is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake,

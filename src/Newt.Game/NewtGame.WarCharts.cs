@@ -87,9 +87,8 @@ public sealed partial class NewtGame
     private static Color WarArmyColor(ApeWarArmyStatus army, bool attacking, bool barbarian)
     {
         if (army.Wolves) return Color.Gray;
-        // Match the red/blue cloth pixels in the barbarian and pirate war sprites.
-        if (barbarian) return attacking ? new Color(153, 18, 23) : new Color(41, 104, 204);
-        var color = army.Undead ? new Color(113, 136, 81) : army.Culture switch
+        if (barbarian && !attacking) return new Color(41, 104, 204);
+        var color = barbarian ? new Color(195, 65, 65) : army.Undead ? new Color(113, 136, 81) : army.Culture switch
         {
             ApeCulture.Monarchy => new Color(130, 90, 200),
             ApeCulture.Luddite => new Color(65, 145, 75),
@@ -111,13 +110,13 @@ public sealed partial class NewtGame
             _spriteBatch.Draw(_pixel, bounds, new Color(76, 91, 102));
             _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4),
                 MenuBackgroundColor);
-            var heading = $"{war.Attacker} / {war.Defender} / {war.WarType}";
+            var heading = $"{war.WarType} / {war.Attacker} / {war.Defender}";
             var headingScale = Math.Min(1f, (bounds.Width - 24) / Math.Max(1f, _hudFont.MeasureString(heading).X));
             var headingX = (float)bounds.X + 12;
+            DrawHeadingText($"{war.WarType} / ");
             DrawSettlementLink(war.Attacker, true);
             DrawHeadingText(" / ");
             DrawSettlementLink(war.Defender, false);
-            DrawHeadingText($" / {war.WarType}");
             var attacking = war.Armies.Attacking;
             var defending = war.Armies.Defending;
             var red = WarArmyColor(attacking, true, war.AttackerPosition is { } attackerTile && _world.IsBarbarianVillage(attackerTile));

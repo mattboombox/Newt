@@ -1385,6 +1385,9 @@ public sealed partial class NewtGame
         ReleaseCloudPatches3D();
         _cloudDepthStencil3D?.Dispose();
         _cloudDepthOnlyBlend3D?.Dispose();
+        _precipitationTerrainMask3D?.Dispose();
+        _precipitationCloudOverlay3D?.Dispose();
+        _precipitationDepthOnlyBlend3D?.Dispose();
         base.UnloadContent();
     }
 }

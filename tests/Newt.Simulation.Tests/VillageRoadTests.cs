@@ -29,7 +29,7 @@ public sealed class VillageRoadTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ShortLandDetourAvoidsShallowsButStillCrossesRiver(bool river)
+    public void ShortLandDetourAvoidsUnnecessaryBridges(bool river)
     {
         var world = CreateWorld();
         var crossing = new GridPosition(20, 10);
@@ -37,7 +37,7 @@ public sealed class VillageRoadTests
         else world.SetTerrain(crossing, Terrain.Shallows);
 
         Assert.True(world.TryConnectVillageRoad(First, Second, out _));
-        Assert.Equal(river, world.GetRoadConnections(crossing) != RiverConnection.None);
+        Assert.Equal(RiverConnection.None, world.GetRoadConnections(crossing));
         if (!river) Assert.DoesNotContain(Positions(world), world.HasRoadBridge);
     }
 
@@ -193,28 +193,32 @@ public sealed class VillageRoadTests
     }
 
     [Fact]
-    public void RoadCostsRankBiomesAndAddEarthworksToBiomeDifficulty()
+    public void RoadCostsMultiplyBiomeDifficultyByElevation()
     {
-        var ordered = new[] { Biome.Grassland, Biome.Arid, Biome.Desert, Biome.Forest,
-            Biome.Tundra, Biome.Taiga, Biome.Arctic, Biome.Jungle, Biome.Bog };
+        var ordered = new[] { Biome.Grassland, Biome.Arid, Biome.Forest,
+            Biome.Taiga, Biome.Arctic, Biome.Bog, Biome.Swamp, Biome.Jungle };
         for (var index = 1; index < ordered.Length; index++)
             Assert.True(SimulationWorld.GetRoadConstructionCost(Terrain.Plains, ordered[index]) >
                 SimulationWorld.GetRoadConstructionCost(Terrain.Plains, ordered[index - 1]));
-        Assert.Equal(SimulationWorld.GetRoadConstructionCost(Terrain.Plains, Biome.Bog),
-            SimulationWorld.GetRoadConstructionCost(Terrain.Plains, Biome.Swamp));
+        Assert.Equal(14, SimulationWorld.GetRoadConstructionCost(Terrain.Plains, Biome.Forest));
+        Assert.Equal(16, SimulationWorld.GetRoadConstructionCost(Terrain.Plains, Biome.Taiga));
+        Assert.All(Enum.GetValues<Biome>(), biome =>
+            Assert.Equal(13, SimulationWorld.GetRoadConstructionCost(Terrain.Beach, biome)));
         foreach (var biome in Enum.GetValues<Biome>())
         {
             var plains = SimulationWorld.GetRoadConstructionCost(Terrain.Plains, biome);
-            Assert.Equal(plains + 10, SimulationWorld.GetRoadConstructionCost(Terrain.Hills, biome));
-            Assert.Equal(plains + 20, SimulationWorld.GetRoadConstructionCost(Terrain.Canyon, biome));
-            Assert.Equal(plains + 25, SimulationWorld.GetRoadConstructionCost(Terrain.Trench, biome));
+            Assert.Equal(plains * 1.15, SimulationWorld.GetRoadConstructionCost(Terrain.Lowlands, biome));
+            Assert.Equal(plains * 1.3, SimulationWorld.GetRoadConstructionCost(Terrain.Hills, biome));
+            Assert.Equal(plains * 1.7, SimulationWorld.GetRoadConstructionCost(Terrain.Highlands, biome));
+            Assert.Equal(plains * 1.8, SimulationWorld.GetRoadConstructionCost(Terrain.Canyon, biome));
+            Assert.Equal(plains * 2.5, SimulationWorld.GetRoadConstructionCost(Terrain.Trench, biome));
         }
     }
 
     [Theory]
     [InlineData(Terrain.Plains, Biome.Arctic)]
-    [InlineData(Terrain.Plains, Biome.Forest)]
-    [InlineData(Terrain.Plains, Biome.Taiga)]
+    [InlineData(Terrain.Plains, Biome.Jungle)]
+    [InlineData(Terrain.Plains, Biome.Bog)]
     [InlineData(Terrain.Plains, Biome.Swamp)]
     [InlineData(Terrain.Hills, Biome.Grassland)]
     [InlineData(Terrain.Canyon, Biome.Grassland)]
@@ -262,7 +266,7 @@ public sealed class VillageRoadTests
     [InlineData(2, true, true, false)]
     [InlineData(2, true, true, true)]
     [InlineData(3, false, false, true)]
-    public void CheapBridgesBeatLongLandDetoursAndSpanUpToTwoTiles(int width, bool landRoute, bool connects, bool lake)
+    public void BridgesSpanUpToTwoTilesAndPreferReasonableLandDetours(int width, bool landRoute, bool connects, bool lake)
     {
         var world = CreateWorld();
         for (var y = 0; y < world.Height; y++)
@@ -280,7 +284,8 @@ public sealed class VillageRoadTests
         var bridges = Positions(world).Where(world.HasRoadBridge).ToArray();
         if (connects)
         {
-            Assert.Equal(width, bridges.Length);
+            Assert.Equal(landRoute ? 0 : width, bridges.Length);
+            if (landRoute) return;
             Assert.All(bridges, bridge =>
                 Assert.Equal(RiverConnection.East | RiverConnection.West, world.GetRoadConnections(bridge)));
             world.AdvanceOneTick();
@@ -303,7 +308,10 @@ public sealed class VillageRoadTests
         world.ApeVillageMergingEnabled = false;
         NaturalEvents.SetEnabled(world, false);
         foreach (var position in Positions(world))
+        {
             world.SetBiome(position, Biome.Grassland);
+            world.SetTemperature(position, 0.5f);
+        }
         foreach (var village in new[] { First, Second })
         {
             Assert.True(world.TrySpawnTestApeVillage(village));

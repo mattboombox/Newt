@@ -23,7 +23,8 @@ public sealed partial class SimulationWorld
         first < second ? (first, second) : (second, first);
 
     private bool IsTunnelUsable(MountainTunnel tunnel) =>
-        tunnel.Tiles.Length is >= 1 and <= 5 && IsRoadLandTerrain(tunnel.First) && IsRoadLandTerrain(tunnel.Second) &&
+        tunnel.Tiles.Length is >= 1 and <= RoadConstructionRules.MaxTunnelLength &&
+        IsRoadLandTerrain(tunnel.First) && IsRoadLandTerrain(tunnel.Second) && RoadSlope(tunnel.First, tunnel.Second) <= 1 &&
         tunnel.Tiles.All(tile => _terrain[tile] is Terrain.Mountain && _surfaceCovers[tile] is not SurfaceCover.Lava) &&
         _roadLinks.TryGetValue(tunnel.First, out var links) && links.Contains(tunnel.Second);
 

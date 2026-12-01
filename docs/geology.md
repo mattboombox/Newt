@@ -8,7 +8,7 @@ Ordinary land and stone use elevation shading, capped at a 10%
 brightness change. Higher ground is slightly lighter; exposed depressions are
 slightly darker. Ocean, shallows, and sea ice use a smaller depth cue, capped at
 3%, with deeper water darker. These shades preserve the existing biome colors.
-Hills use the same biome palette as plains at 92% base brightness. Lowlands,
+Hills and Highlands use the same biome palette as plains, shaded continuously by elevation. Lowlands,
 canyons, and trenches use 92%, 84%, and 76%, respectively, before elevation
 shading. Stone follows the same progression, keeping landform boundaries gentler
 while making the continuous elevation differences easier to see.
@@ -66,8 +66,9 @@ The Tsunami tool starts a wave only when left-clicked over ocean. Press `-` or `
 to adjust its magnitude. It reuses the impact-wave animation with a blue front and
 lowers the elevation of land reached by the wave.
 
-In 3D, a small subset of gray cloud cells can produce rare lightning, with strike
-attempts spaced 45–120 unpaused weather seconds apart. Bolts form a thin white
+In 3D, about one in ten rainy gray cloud sources can produce lightning, with strikes
+spaced 5–12 unpaused weather seconds apart when an eligible target is visible.
+Targets are chosen on screen, and failed attempts retry after one second. Bolts form a thin white
 zigzag from the cloud to the ground with a blue-white glow and a brief double
 flash. Lightning does not use the rain eligibility filter, so dry desert tiles
 can be struck. The target receives lava without an elevation increase; that lava

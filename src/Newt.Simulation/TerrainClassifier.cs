@@ -13,7 +13,9 @@ public static class TerrainClassifier
         world.SetTerrain(position, wet ? ClassifyOcean(world.SeaLevel - world.GetElevation(position), world.GetTemperature(position))
             : ClassifyDryLand(world.GetElevation(position)));
     }
+    public const float HillsElevationThreshold = 0.34f;
     public const float MountainElevationThreshold = 0.65f;
+    public const float HighlandsElevationThreshold = 0.495f; // Midpoint of the former hills band.
     public const float DeepOceanDepthThreshold = 0.20f;
 
     /// <summary>Rebuilds climate, terrain, coastlines, and biome surfaces.</summary>
@@ -183,7 +185,12 @@ public static class TerrainClassifier
             return Terrain.Mountain;
         }
 
-        if (elevation > 0.34)
+        if (elevation > HighlandsElevationThreshold)
+        {
+            return Terrain.Highlands;
+        }
+
+        if (elevation > HillsElevationThreshold)
         {
             return Terrain.Hills;
         }
@@ -251,6 +258,6 @@ public static class TerrainClassifier
     }
 
     private static bool IsLand(Terrain terrain) => terrain is
-        Terrain.Plains or Terrain.Hills or Terrain.Mountain or Terrain.Beach or
+        Terrain.Plains or Terrain.Hills or Terrain.Highlands or Terrain.Mountain or Terrain.Beach or
         Terrain.Lowlands or Terrain.Canyon or Terrain.Trench;
 }

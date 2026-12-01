@@ -3802,13 +3802,13 @@ public sealed partial class SimulationWorld
                     continue;
                 }
 
-                if (_terrain[tileIndex] is Terrain.Hills && distance < bestHillDistance)
+                if (_terrain[tileIndex] is Terrain.Hills or Terrain.Highlands && distance < bestHillDistance)
                 {
                     bestHill = tileIndex;
                     bestHillDistance = distance;
                     hillTies = 1;
                 }
-                else if (_terrain[tileIndex] is Terrain.Hills &&
+                else if (_terrain[tileIndex] is Terrain.Hills or Terrain.Highlands &&
                     distance == bestHillDistance && NextInt(++hillTies) == 0)
                 {
                     bestHill = tileIndex;
@@ -7989,7 +7989,7 @@ public sealed partial class SimulationWorld
         _terrain[tileIndex] is not Terrain.Ice &&
         (_terrain[tileIndex] is Terrain.Beach ||
             (_biomes[tileIndex] is not (Biome.Arctic or Biome.FrozenLake) &&
-                _terrain[tileIndex] is Terrain.Ocean or Terrain.Shallows or Terrain.Plains or Terrain.Hills or
+                _terrain[tileIndex] is Terrain.Ocean or Terrain.Shallows or Terrain.Plains or Terrain.Hills or Terrain.Highlands or
                     Terrain.Lowlands or Terrain.Canyon or Terrain.Trench));
 
     internal bool IsValidReproductionSite(CritterSpecies species, GridPosition position) => true;
@@ -8000,18 +8000,18 @@ public sealed partial class SimulationWorld
     private bool IsMegaToadTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
         (_terrain[tileIndex] is Terrain.Shallows or Terrain.Beach or Terrain.Plains or
-            Terrain.Hills or Terrain.Lowlands or Terrain.Canyon or Terrain.Trench ||
+            Terrain.Hills or Terrain.Highlands or Terrain.Lowlands or Terrain.Canyon or Terrain.Trench ||
             IsFreshwaterMountain(tileIndex));
 
     private bool IsNewtTransitTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
         (_terrain[tileIndex] is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or
-            Terrain.Beach or Terrain.Plains or Terrain.Hills or Terrain.Lowlands or
+            Terrain.Beach or Terrain.Plains or Terrain.Hills or Terrain.Highlands or Terrain.Lowlands or
             Terrain.Canyon or Terrain.Trench || IsFreshwaterMountain(tileIndex));
 
     private bool IsNewtOrdinaryTile(int tileIndex) =>
         IsNewtTransitTile(tileIndex) &&
-        (_terrain[tileIndex] is Terrain.Beach or Terrain.Plains or Terrain.Hills or
+        (_terrain[tileIndex] is Terrain.Beach or Terrain.Plains or Terrain.Hills or Terrain.Highlands or
             Terrain.Lowlands or Terrain.Canyon or Terrain.Trench ||
             IsFreshwaterMountain(tileIndex));
 

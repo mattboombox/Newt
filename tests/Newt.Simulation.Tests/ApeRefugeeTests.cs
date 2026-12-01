@@ -38,11 +38,12 @@ public sealed class ApeRefugeeTests
     }
 
     [Theory]
-    [InlineData(5, 3, false, false)]
+    [InlineData(3, 3, false, false)]
+    [InlineData(4, 3, false, true)]
     [InlineData(6, 3, false, true)]
     [InlineData(7, 3, false, true)]
     [InlineData(6, 3, true, false)]
-    public void SurrenderRequiresNoWarriorsAndAtLeastTwoAttackersPerRemainingResident(int attackers, int defenders, bool warrior, bool surrenders)
+    public void SurrenderRequiresNoWarriorsAndStrictlyMoreAttackersThanResidents(int attackers, int defenders, bool warrior, bool surrenders)
     {
         var (world, ids) = Create(attackers, defenders, 0, warrior);
         Assert.True(world.TryStartApeWar(Attacker, Defender, bloodWar: true));

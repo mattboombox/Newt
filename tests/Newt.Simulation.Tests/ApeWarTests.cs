@@ -277,7 +277,7 @@ public sealed class ApeWarTests
         Assert.Equal(Second, world.GetWarToolParticipant(Second));
         Assert.True(world.TryStartApeWar(Second, First, blood));
         var war = Assert.Single(world.GetActiveApeWars());
-        Assert.Equal(blood ? "Blood War" : "War", war.WarType);
+        Assert.Equal(blood ? "Raid" : "War", war.WarType);
         Assert.Equal(11, war.Armies.Attacking.Fighters);
         Assert.Equal(11, war.Armies.Attacking.StartingFighters);
         Assert.Equal(1, war.Armies.Attacking.StopAt);
@@ -313,7 +313,7 @@ public sealed class ApeWarTests
             .ToDictionary(c => c.Id, c => c.Species);
         Assert.True(world.TryStartApeWar(Second, third));
         var war = Assert.Single(world.GetActiveApeWars());
-        Assert.Equal("Blood War", war.WarType);
+        Assert.Equal("Raid", war.WarType);
         Assert.Equal(10, war.Armies.Attacking.Fighters);
         world.AdvanceApeWars();
         Assert.True(world.IsApeVillageAtWar(Second));

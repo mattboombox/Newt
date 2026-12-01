@@ -296,7 +296,7 @@ public sealed class WorldGeneratorTests
         Assert.All(world.SpringSources, source =>
         {
             Assert.Equal(SpringOrigin.Natural, source.Origin);
-            Assert.True(world.GetTerrain(source.Position) is Terrain.Hills or Terrain.Mountain);
+            Assert.True(world.GetTerrain(source.Position) is Terrain.Hills or Terrain.Highlands or Terrain.Mountain);
             Assert.Equal(SurfaceWaterKind.River, world.GetSurfaceWater(source.Position));
         });
     }
@@ -363,7 +363,7 @@ public sealed class WorldGeneratorTests
         Assert.All(elevations, elevation => Assert.True(elevation < world.SeaLevel));
         Assert.True(elevations.Max() - elevations.Min() > 0.15f);
         Assert.DoesNotContain(AllPositions(world), position => world.GetTerrain(position) is
-            Terrain.Plains or Terrain.Hills or Terrain.Mountain or Terrain.Beach or
+            Terrain.Plains or Terrain.Hills or Terrain.Highlands or Terrain.Mountain or Terrain.Beach or
             Terrain.Lowlands or Terrain.Canyon or Terrain.Trench);
         Assert.Equal(0, world.VolcanoCount);
         Assert.Equal(0, world.ActiveSpringCount);
@@ -590,7 +590,7 @@ public sealed class WorldGeneratorTests
         Assert.Equal(sources.Count, world.ActiveSpringCount);
         foreach (var source in sources)
         {
-            Assert.True(world.GetTerrain(source) is Terrain.Hills or Terrain.Mountain);
+            Assert.True(world.GetTerrain(source) is Terrain.Hills or Terrain.Highlands or Terrain.Mountain);
         }
     }
 

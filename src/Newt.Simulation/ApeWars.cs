@@ -8,6 +8,8 @@ public sealed partial class SimulationWorld
         public int Attacker = attacker, Defender = defender;
         public int[] Distances = distances;
         public bool BloodWar = bloodWar;
+        public bool BarbarianRaid;
+        public int OriginalAttackingArmySize;
         public bool CivilWar;
         public bool WolfDen;
         public int? LichId;
@@ -164,13 +166,12 @@ public sealed partial class SimulationWorld
                 (attackerPosition, defenderPosition) = (defenderPosition, attackerPosition);
             }
             return new ActiveApeWar(war.Id, attacker, defender,
-                war.CivilWar ? "Civil War" : war.BloodWar ? "Blood War" : "War", GetApeWarStatus(war))
+                war.CivilWar ? "Civil War" : war.BarbarianRaid ? "Raid" : war.BloodWar ? "Blood War" : "War", GetApeWarStatus(war))
                 { AttackerPosition = attackerPosition, DefenderPosition = defenderPosition };
         }).ToArray();
 
     private string WarSettlementName(int tile) =>
-        _barbarianVillageTiles.Contains(tile) ? $"Camp #{GetApeVillageId(GetPosition(tile))}" :
-            GetApeSettlementName(GetPosition(tile));
+        GetApeSettlementName(GetPosition(tile));
 
     private ApeWarStatus GetApeWarStatus(ApeWar war)
     {
@@ -336,6 +337,8 @@ public sealed partial class SimulationWorld
         _apeWars[attacker] = _apeWars[defender] = war;
         RecruitApeCultureBombers(war, attacker);
         RecruitApeCultureBombers(war, defender);
+        war.BarbarianRaid = bloodWar && _barbarianVillageTiles.Contains(attacker);
+        war.OriginalAttackingArmySize = war.AttackingWarriors.Count;
         if (bloodWar) war.Distances = BuildWarDistances(GetBloodWarTargets(war));
         war.StartingTargetPopulation = bloodWar ? GetBloodWarTargets(war).Count() : 0;
         return true;
@@ -436,7 +439,7 @@ public sealed partial class SimulationWorld
                 AdvanceLichWar(war);
                 continue;
             }
-            if (TrySurrenderBloodWarDefender(war)) continue;
+            if (TrySurrenderWarDefender(war)) continue;
             if (!war.CivilWar && Tick >= war.NextLevyTick)
             {
                 war.NextLevyTick = Tick + TicksPerSecond;
@@ -481,7 +484,9 @@ public sealed partial class SimulationWorld
             var mergeWinner = war.MergeOnVictory && attackerLost != defenderLost ?
                 attackerLost ? war.Defender : war.Attacker : -1;
             var mergeLoser = mergeWinner < 0 ? -1 : mergeWinner == war.Attacker ? war.Defender : war.Attacker;
+            var retaliate = war.BarbarianRaid && attackerLost && !defenderLost;
             EndApeWar(war);
+            if (retaliate) TryStartRaidRetaliation(war.Defender, war.Attacker, war.OriginalAttackingArmySize);
             if (mergeWinner >= 0 && IsWarVillage(mergeWinner) && IsWarVillage(mergeLoser))
             {
                 RemoveApeCulture(mergeLoser);

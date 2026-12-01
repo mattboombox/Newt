@@ -26,25 +26,29 @@ tile
 Elevation is not a third axis in the biome matrix. It has two narrower jobs:
 
 - It contributes cooling and a modest drying effect to the climate fields.
-- It classifies physical landform as plains, hills, or mountains.
+- It classifies physical landform as plains, hills, highlands, or mountains.
 
 The biome classifier primarily uses temperature and moisture. This avoids
 counting elevation twice and permits combinations such as grassland hills, tundra
-hills, or arid hills. Swamp is the sole landform-constrained biome: it can occur
-on Plains and lower terrain, while a Swamp climate on Hills or Mountains falls
-back to Forest, the nearest option in the climate matrix. At extreme cold, the
+hills, or arid highlands. Grassland and Forest are allowed on Highlands; colder
+conditions naturally produce Tundra or Taiga. Wetland climates retain their upland
+fallbacks: Swamp becomes Forest and Bog becomes Taiga on Hills, Highlands, and
+Mountains. At extreme cold, the
 Arctic biome changes the rendering to snow cover without replacing the underlying landform.
 
 The current elevation stages are:
 
 | Elevation | Landform |
 | --- | --- |
-| `<= 0.00` | Submerged |
+| `< -0.45` | Trench (or water if ocean-connected) |
+| `-0.45 to < -0.20` | Canyon (or water if ocean-connected) |
+| `-0.20 to 0.00` | Lowlands (or water if ocean-connected) |
 | `0.00-0.34` | Plains |
-| `0.34-0.58` | Hills |
-| `> 0.58` | Mountains |
+| `> 0.34 to 0.495` | Hills |
+| `> 0.495 to 0.65` | Highlands |
+| `> 0.65` | Mountains |
 
-Because climate uses the continuous elevation value, hills are naturally a little
+Because climate uses the continuous elevation value, hills and highlands are naturally
 colder and drier than nearby plains. There is no additional hidden "hill biome"
 modifier.
 
@@ -192,7 +196,7 @@ has three broad bands. Biomes are deliberately few and visually legible:
 | Hot | Normal | Arid |
 | Hot | Wet | Jungle |
 
-Arctic land remains Plains, Hills, or Mountain and is rendered with snow cover.
+Arctic land retains its landform, including Plains, Hills, Highlands, or Mountain, and is rendered with snow cover.
 Its moisture value is retained even though Arctic is the readable biome at
 freezing temperatures. Saltwater can still become physical sea ice. Beaches
 remain saltwater coastal terrain. Freshwater shores inherit the surrounding

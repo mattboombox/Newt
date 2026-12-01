@@ -1497,7 +1497,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 break;
             case WorldTool.River when primaryActivated:
                 var riverSourceTerrain = _world.GetTerrain(position.Value);
-                if (riverSourceTerrain is not (Terrain.Mountain or Terrain.Hills or
+                if (riverSourceTerrain is not (Terrain.Mountain or Terrain.Hills or Terrain.Highlands or
                     Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.MegaWall))
                 {
                     _world.SetTerrain(position.Value, Terrain.Hills);
@@ -3887,7 +3887,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     }
 
     private static bool IsBiomeLandTerrain(Terrain terrain) => terrain is
-        Terrain.Plains or Terrain.Lowlands or Terrain.Canyon or Terrain.Trench or Terrain.Hills;
+        Terrain.Plains or Terrain.Lowlands or Terrain.Canyon or Terrain.Trench or Terrain.Hills or Terrain.Highlands;
 
     private Color BlendLandBiomeColor(GridPosition tile, Color center, bool mountain = false)
     {
@@ -3906,7 +3906,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 continue;
 
             var neighborTerrain = _world.GetTerrain(neighbor);
-            if (mountain ? neighborTerrain is not (Terrain.Hills or Terrain.Plains) : !IsBiomeLandTerrain(neighborTerrain))
+            if (mountain ? neighborTerrain is not (Terrain.Hills or Terrain.Highlands or Terrain.Plains) : !IsBiomeLandTerrain(neighborTerrain))
                 continue;
 
             var neighborBiome = _world.GetBiome(neighbor);

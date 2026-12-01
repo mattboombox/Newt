@@ -5,6 +5,20 @@ namespace Newt.Simulation.Tests;
 public sealed class NexusTests
 {
     [Fact]
+    public void TenPetalsDistributeTemperatureBandsWithCoolerRemaindersAndHotCenter()
+    {
+        var world = new SimulationWorld(384, 384, Terrain.Plains) { Body = WorldBody.Nexus };
+        ClimateSystem.RebuildTemperature(world);
+        var bands = Enumerable.Range(0, NexusLayout.ArmCount)
+            .Select(arm => world.GetTemperatureBand(NexusLayout.ArmPosition(world, arm))).ToArray();
+        Assert.Equal(3, bands.Count(band => band == TemperatureBand.Freezing));
+        Assert.Equal(3, bands.Count(band => band == TemperatureBand.Cold));
+        Assert.Equal(2, bands.Count(band => band == TemperatureBand.Temperate));
+        Assert.Equal(2, bands.Count(band => band == TemperatureBand.Hot));
+        Assert.Equal(TemperatureBand.Hot, world.GetTemperatureBand(NexusLayout.Center(world)));
+    }
+
+    [Fact]
     public void InnerNexusIsHotAndNaturallyDryWithoutEngineeredMoistureBands()
     {
         var nexus = new SimulationWorld(96, 96, Terrain.Plains, seed: 731) { Body = WorldBody.Nexus };
@@ -136,7 +150,7 @@ public sealed class NexusTests
             return new(center.X + (int)MathF.Round(MathF.Cos(angle) * radius),
                 center.Y + (int)MathF.Round(MathF.Sin(angle) * radius));
         }
-        Assert.InRange(NexusLayout.Temperature(world, Boundary(18)), 0.12f, 0.20f);
+        Assert.InRange(NexusLayout.Temperature(world, Boundary(90)), 0.12f, 0.20f);
         Assert.InRange(NexusLayout.Temperature(world, Boundary(342)), 0.30f, 0.60f);
         Assert.Equal(0.06f, NexusLayout.Temperature(world, NexusLayout.ArmPosition(world, 0)), 4);
         Assert.Equal(0.84f, NexusLayout.Temperature(world, NexusLayout.ArmPosition(world, 9)), 4);
@@ -173,9 +187,9 @@ public sealed class NexusTests
         var center = NexusLayout.Center(world);
         Assert.False(NexusLayout.Contains(world, center));
         Assert.False(world.HasTeleporter(NexusLayout.ArmPosition(world, 0, 0.25f)));
-        var expected = new[] { TemperatureBand.Freezing, TemperatureBand.Cold, TemperatureBand.Cold, TemperatureBand.Cold,
-            TemperatureBand.Temperate, TemperatureBand.Temperate, TemperatureBand.Temperate,
-            TemperatureBand.Hot, TemperatureBand.Hot, TemperatureBand.Hot };
+        var expected = new[] { TemperatureBand.Freezing, TemperatureBand.Freezing, TemperatureBand.Freezing,
+            TemperatureBand.Cold, TemperatureBand.Cold, TemperatureBand.Cold,
+            TemperatureBand.Temperate, TemperatureBand.Temperate, TemperatureBand.Hot, TemperatureBand.Hot };
         for (var arm = 0; arm < NexusLayout.ArmCount; arm++)
         {
             var position = NexusLayout.ArmPosition(world, arm);

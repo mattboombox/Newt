@@ -35,7 +35,7 @@ public sealed class LightningTests
     }
 
     [Fact]
-    public void OnlyASmallSubsetOfGrayCloudsCanStrikeAndIntervalsAreRare()
+    public void AboutOneInTenRainCloudSourcesCanStrikeAtFrequentIntervals()
     {
         var eligible = 0;
         for (uint seed = 0; seed < 1200; seed++)
@@ -43,9 +43,9 @@ public sealed class LightningTests
             Assert.False(LightningVisuals.CanStrike(CloudKind.White, seed));
             Assert.False(LightningVisuals.CanStrike(CloudKind.None, seed));
             if (LightningVisuals.CanStrike(CloudKind.Moist, seed)) eligible++;
-            Assert.InRange(LightningVisuals.NextDelay(seed), 45, 120);
+            Assert.InRange(LightningVisuals.NextDelay(seed), 5, 12);
         }
-        Assert.InRange(eligible, 50, 160);
+        Assert.InRange(eligible, 80, 160);
     }
 
     [Fact]

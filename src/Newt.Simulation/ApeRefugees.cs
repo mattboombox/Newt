@@ -77,17 +77,17 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    private bool TrySurrenderBloodWarDefender(ApeWar war)
+    private bool TrySurrenderWarDefender(ApeWar war)
     {
-        if (!war.BloodWar || war.CivilWar || !IsWarVillage(war.Attacker) || !IsWarVillage(war.Defender)) return false;
+        if (war.CivilWar || !IsWarVillage(war.Attacker) || !IsWarVillage(war.Defender)) return false;
         var attackers = war.AttackingWarriors.Count(IsSurvivingWarrior);
-        if (attackers * 10 <= war.AttackingWarriors.Count) return false;
+        if (attackers == 0) return false;
         var residents = _apeVillageHomes.Where(pair => pair.Value == war.Defender &&
             _critterIndicesById.ContainsKey(pair.Key)).Select(pair => _critterIndicesById[pair.Key]).ToArray();
         if (residents.Any(index => IsApeMilitary(_species[index]))) return false;
         var population = residents.Count(index => IsLivingApe(_species[index]) ||
             _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor);
-        if (population == 0 || attackers < 2L * population) return false;
+        if (population == 0 || attackers <= population) return false;
         EndApeWar(war);
         return RemoveApeStructureWithRefugees(GetPosition(war.Defender), war.Attacker);
     }

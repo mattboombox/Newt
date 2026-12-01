@@ -6,7 +6,7 @@ public static class NexusLayout
     public const int ArmCount = 10;
     private static readonly float[] Temperatures =
     [
-        0.06f, 0.26f, 0.26f, 0.26f, 0.52f, 0.52f, 0.52f, 0.84f, 0.84f, 0.84f,
+        0.06f, 0.06f, 0.06f, 0.26f, 0.26f, 0.26f, 0.52f, 0.52f, 0.84f, 0.84f,
     ];
 
     public static GridPosition Center(SimulationWorld world) => new(world.Width / 2, world.Height / 2);

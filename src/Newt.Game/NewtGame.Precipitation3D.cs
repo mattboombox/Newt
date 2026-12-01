@@ -9,6 +9,9 @@ public sealed partial class NewtGame
     private readonly List<(Vector3 Source, uint Seed)> _precipitationEmitters3D = [];
     private readonly List<VertexPositionColor> _precipitationVertices3D = [];
     private VertexPositionColor[] _precipitationBuffer3D = [];
+    private DepthStencilState? _precipitationTerrainMask3D;
+    private DepthStencilState? _precipitationCloudOverlay3D;
+    private BlendState? _precipitationDepthOnlyBlend3D;
     private sealed class WeatherStream3D
     {
         public double LastSeen;
@@ -117,8 +120,14 @@ public sealed partial class NewtGame
         }
     }
 
-    private void DrawPrecipitation3D(double seconds, float cloudHeight, float daylight, Matrix view, Matrix projection)
+    private void DrawPrecipitation3D(double seconds, float cloudHeight, float daylight, Matrix view, Matrix projection,
+        bool depthMaskOnly = false)
     {
+        if (!depthMaskOnly)
+        {
+            DrawPrecipitationVertices3D(daylight, view, projection, depthMaskOnly: false);
+            return;
+        }
         _precipitationVertices3D.Clear();
         var camera = Matrix.Invert(view);
         var viewProjection = view * projection;
@@ -268,10 +277,49 @@ public sealed partial class NewtGame
                     Quad(center - right - up, center + right - up, center + right + up, center - right + up, color);
                 }
         }
+        DrawPrecipitationVertices3D(daylight, view, projection, depthMaskOnly: true);
+
+        void Pixel(Vector3 center, Vector3 right, Vector3 up, int x, int y, Color color)
+        {
+            center += right * x + up * y;
+            right *= 0.5f;
+            up *= 0.5f;
+            Quad(center - right - up, center + right - up, center + right + up, center - right + up, color);
+        }
+        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
+        {
+            _precipitationVertices3D.Add(new(a, color));
+            _precipitationVertices3D.Add(new(b, color));
+            _precipitationVertices3D.Add(new(c, color));
+            _precipitationVertices3D.Add(new(a, color));
+            _precipitationVertices3D.Add(new(c, color));
+            _precipitationVertices3D.Add(new(d, color));
+        }
+    }
+
+    private void DrawPrecipitationVertices3D(float daylight, Matrix view, Matrix projection, bool depthMaskOnly)
+    {
         if (_precipitationVertices3D.Count == 0) return;
+        // Test weather against the scene before clouds overwrite depth, recording
+        // only visible pixels in stencil bit 4 (clouds use 1; rifle tracers use 2).
+        _precipitationTerrainMask3D ??= new DepthStencilState
+        {
+            DepthBufferEnable = true, DepthBufferWriteEnable = false,
+            StencilEnable = true, StencilMask = 4, StencilWriteMask = 4,
+            ReferenceStencil = 4, StencilFunction = CompareFunction.Always,
+            StencilPass = StencilOperation.Replace
+        };
+        _precipitationCloudOverlay3D ??= new DepthStencilState
+        {
+            DepthBufferEnable = false, DepthBufferWriteEnable = false,
+            StencilEnable = true, StencilMask = 4, StencilWriteMask = 0,
+            ReferenceStencil = 4, StencilFunction = CompareFunction.Equal,
+            StencilPass = StencilOperation.Keep
+        };
+        _precipitationDepthOnlyBlend3D ??= new BlendState { ColorWriteChannels = ColorWriteChannels.None };
         GraphicsDevice.SetVertexBuffer(null);
-        GraphicsDevice.BlendState = BlendState.NonPremultiplied;
-        GraphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+        GraphicsDevice.BlendState = depthMaskOnly ? _precipitationDepthOnlyBlend3D : BlendState.NonPremultiplied;
+        GraphicsDevice.DepthStencilState = depthMaskOnly ? _precipitationTerrainMask3D : _precipitationCloudOverlay3D;
         GraphicsDevice.RasterizerState = RasterizerState.CullNone;
         var effect = TerrainSceneEffect3D;
         SetTerrainWorld3D(effect, Matrix.Identity);
@@ -291,7 +339,7 @@ public sealed partial class NewtGame
         }
         if (_precipitationBuffer3D.Length < _precipitationVertices3D.Count)
             Array.Resize(ref _precipitationBuffer3D, Math.Max(_precipitationVertices3D.Count, _precipitationBuffer3D.Length * 2));
-        _precipitationVertices3D.CopyTo(_precipitationBuffer3D);
+        if (depthMaskOnly) _precipitationVertices3D.CopyTo(_precipitationBuffer3D);
         foreach (var pass in effect.CurrentTechnique.Passes)
         {
             pass.Apply();
@@ -301,22 +349,6 @@ public sealed partial class NewtGame
         GraphicsDevice.BlendState = BlendState.Opaque;
         GraphicsDevice.DepthStencilState = DepthStencilState.Default;
 
-        void Pixel(Vector3 center, Vector3 right, Vector3 up, int x, int y, Color color)
-        {
-            center += right * x + up * y;
-            right *= 0.5f;
-            up *= 0.5f;
-            Quad(center - right - up, center + right - up, center + right + up, center - right + up, color);
-        }
-        void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
-        {
-            _precipitationVertices3D.Add(new(a, color));
-            _precipitationVertices3D.Add(new(b, color));
-            _precipitationVertices3D.Add(new(c, color));
-            _precipitationVertices3D.Add(new(a, color));
-            _precipitationVertices3D.Add(new(c, color));
-            _precipitationVertices3D.Add(new(d, color));
-        }
     }
 
     private Vector3 PastWeatherSource3D(Vector3 source, double age)

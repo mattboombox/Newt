@@ -446,7 +446,7 @@ public static partial class WorldGenerator
         bool TryStart(GridPosition candidate)
         {
             if (!IsNaturalSpringCandidate(world, candidate)) return false;
-            if (world.GetTerrain(candidate) is not (Terrain.Hills or Terrain.Mountain))
+            if (world.GetTerrain(candidate) is not (Terrain.Hills or Terrain.Highlands or Terrain.Mountain))
             {
                 // Islands can be completely flat. Match the River tool by
                 // creating a small source hill before starting the river.
