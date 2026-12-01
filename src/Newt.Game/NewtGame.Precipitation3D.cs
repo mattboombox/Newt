@@ -9,9 +9,6 @@ public sealed partial class NewtGame
     private readonly List<(Vector3 Source, uint Seed)> _precipitationEmitters3D = [];
     private readonly List<VertexPositionColor> _precipitationVertices3D = [];
     private VertexPositionColor[] _precipitationBuffer3D = [];
-    private DepthStencilState? _precipitationTerrainMask3D;
-    private DepthStencilState? _precipitationCloudOverlay3D;
-    private BlendState? _precipitationDepthOnlyBlend3D;
     private sealed class WeatherStream3D
     {
         public double LastSeen;
@@ -120,14 +117,8 @@ public sealed partial class NewtGame
         }
     }
 
-    private void DrawPrecipitation3D(double seconds, float cloudHeight, float daylight, Matrix view, Matrix projection,
-        bool depthMaskOnly = false)
+    private void DrawPrecipitation3D(double seconds, float cloudHeight, float daylight, Matrix view, Matrix projection)
     {
-        if (!depthMaskOnly)
-        {
-            DrawPrecipitationVertices3D(daylight, view, projection, depthMaskOnly: false);
-            return;
-        }
         _precipitationVertices3D.Clear();
         var camera = Matrix.Invert(view);
         var viewProjection = view * projection;
@@ -277,7 +268,7 @@ public sealed partial class NewtGame
                     Quad(center - right - up, center + right - up, center + right + up, center - right + up, color);
                 }
         }
-        DrawPrecipitationVertices3D(daylight, view, projection, depthMaskOnly: true);
+        DrawPrecipitationVertices3D(daylight, view, projection);
 
         void Pixel(Vector3 center, Vector3 right, Vector3 up, int x, int y, Color color)
         {
@@ -297,29 +288,12 @@ public sealed partial class NewtGame
         }
     }
 
-    private void DrawPrecipitationVertices3D(float daylight, Matrix view, Matrix projection, bool depthMaskOnly)
+    private void DrawPrecipitationVertices3D(float daylight, Matrix view, Matrix projection)
     {
         if (_precipitationVertices3D.Count == 0) return;
-        // Test weather against the scene before clouds overwrite depth, recording
-        // only visible pixels in stencil bit 4 (clouds use 1; rifle tracers use 2).
-        _precipitationTerrainMask3D ??= new DepthStencilState
-        {
-            DepthBufferEnable = true, DepthBufferWriteEnable = false,
-            StencilEnable = true, StencilMask = 4, StencilWriteMask = 4,
-            ReferenceStencil = 4, StencilFunction = CompareFunction.Always,
-            StencilPass = StencilOperation.Replace
-        };
-        _precipitationCloudOverlay3D ??= new DepthStencilState
-        {
-            DepthBufferEnable = false, DepthBufferWriteEnable = false,
-            StencilEnable = true, StencilMask = 4, StencilWriteMask = 0,
-            ReferenceStencil = 4, StencilFunction = CompareFunction.Equal,
-            StencilPass = StencilOperation.Keep
-        };
-        _precipitationDepthOnlyBlend3D ??= new BlendState { ColorWriteChannels = ColorWriteChannels.None };
         GraphicsDevice.SetVertexBuffer(null);
-        GraphicsDevice.BlendState = depthMaskOnly ? _precipitationDepthOnlyBlend3D : BlendState.NonPremultiplied;
-        GraphicsDevice.DepthStencilState = depthMaskOnly ? _precipitationTerrainMask3D : _precipitationCloudOverlay3D;
+        GraphicsDevice.BlendState = BlendState.NonPremultiplied;
+        GraphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
         GraphicsDevice.RasterizerState = RasterizerState.CullNone;
         var effect = TerrainSceneEffect3D;
         SetTerrainWorld3D(effect, Matrix.Identity);
@@ -339,7 +313,7 @@ public sealed partial class NewtGame
         }
         if (_precipitationBuffer3D.Length < _precipitationVertices3D.Count)
             Array.Resize(ref _precipitationBuffer3D, Math.Max(_precipitationVertices3D.Count, _precipitationBuffer3D.Length * 2));
-        if (depthMaskOnly) _precipitationVertices3D.CopyTo(_precipitationBuffer3D);
+        _precipitationVertices3D.CopyTo(_precipitationBuffer3D);
         foreach (var pass in effect.CurrentTechnique.Passes)
         {
             pass.Apply();

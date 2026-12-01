@@ -270,16 +270,12 @@ internal static class ThreeDGeometry
             fullRange += NexusMaximumPetalLift(NexusLayout.Radius(world));
         if (world.Body == WorldBody.Planetoid)
             fullRange = 2 * (PlanetoidGeometry.Radius(world.Width) + 32f) + cameraDistance;
-        return RenderDistance(Math.Max(minimumRange, fullRange), level, cameraDistance);
+        return RenderDistance(Math.Max(minimumRange, fullRange), level);
     }
 
-    internal static float RenderDistance(float maximum, int level, float cameraDistance = 0)
+    internal static float RenderDistance(float maximum, int level)
     {
-        var fraction = (RenderDistanceLevels - Math.Clamp(level, 0, RenderDistanceLevels - 1)) /
-            (float)RenderDistanceLevels;
-        // Keep the focus and its terrain in view even at minimum distance in the free camera.
-        var minimum = Math.Min(maximum, cameraDistance + 16f);
-        return Math.Max(minimum, maximum * fraction);
+        return maximum / (1 << Math.Clamp(level, 0, RenderDistanceLevels - 1));
     }
 
     internal static System.Numerics.Vector3 LookDirection(float yaw, float pitch) => new(

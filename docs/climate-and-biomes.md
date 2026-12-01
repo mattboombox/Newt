@@ -151,6 +151,11 @@ visible because they describe more than land elevation.
 
 Initial moisture is determined by:
 
+Ring Worlds, O'Neill cylinders, and the Nexus use the ordinary moisture calculation
+without artificial moisture bands. Their special temperature patterns are independent
+of moisture; water sources, elevation, seeded variation, and global moisture controls
+determine wet and dry areas.
+
 ```text
 moisture = baseline
          + ocean-distance influence

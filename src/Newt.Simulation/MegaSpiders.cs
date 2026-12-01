@@ -215,10 +215,8 @@ public sealed partial class SimulationWorld
         int spiderIndex,
         IReadOnlySet<GridPosition>? reservedPrey)
     {
-        if (TryFeedMegaSpiderFromWeb(spiderIndex, CritterNutritions.Get(CritterSpecies.MegaSpider)))
-            return null;
-        if (!CritterNutritions.Get(CritterSpecies.MegaSpider).IsHungryAt(_energy[spiderIndex]))
-            return TryMoveHunter(spiderIndex, MegaSpiderPerceptionRadius, reservedPrey);
+        // Collect a catch for storage even when already fed. Web maintenance
+        // takes priority over eating stored food or searching for other prey.
         var spiderId = _critterIds[spiderIndex].Value;
         if (_megaSpiderWebHomes.TryGetValue(spiderId, out var webTile) &&
             _megaSpiderWebFood.ContainsKey(webTile))
@@ -236,8 +234,15 @@ public sealed partial class SimulationWorld
             }
         }
 
+        if (TryFeedMegaSpiderFromWeb(spiderIndex, CritterNutritions.Get(CritterSpecies.MegaSpider)))
+            return null;
         return TryMoveHunter(spiderIndex, MegaSpiderPerceptionRadius, reservedPrey);
     }
+
+    private bool IsMegaSpiderWebCatch(int spiderIndex, int preyIndex) =>
+        _species[spiderIndex] is CritterSpecies.MegaSpider &&
+        _megaSpiderWebHomes.TryGetValue(_critterIds[spiderIndex].Value, out var webTile) &&
+        webTile == GetIndex(_positions[preyIndex]) && IsCaughtInMegaSpiderWeb(preyIndex);
 
     private bool TryStoreCaughtPrey(int spiderIndex, int preyIndex)
     {

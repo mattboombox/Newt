@@ -63,8 +63,6 @@ public static class ClimateSystem
 
         for (var y = 0; y < world.Height; y++)
         {
-            var cylinderMoisture = world.Body is WorldBody.ONeillCylinder
-                ? GetRingMoistureNormal(world, y) : 0f;
             for (var x = 0; x < world.Width; x++)
             {
                 var position = new GridPosition(x, y);
@@ -80,14 +78,8 @@ public static class ClimateSystem
                     LakeMoistureReach);
                 var elevationPenalty = Math.Max(0, world.GetElevation(position)) * 0.18f;
                 var variation = (FractalNoise(world, x, y, world.Seed ^ 0xE7037ED1A0B428DBUL) - 0.5f) * 0.28f;
-                var engineeredZone = world.Body switch
-                {
-                    WorldBody.RingWorld => GetRingMoistureNormal(world, x),
-                    WorldBody.ONeillCylinder => cylinderMoisture,
-                    _ => 0f,
-                };
                 var moisture = 0.08f + oceanInfluence + riverInfluence + lakeInfluence + variation - elevationPenalty +
-                    engineeredZone + world.GlobalMoistureOffset;
+                    world.GlobalMoistureOffset;
                 world.SetMoisture(position, moisture);
 
                 var terrain = world.GetTerrain(position);
@@ -360,16 +352,6 @@ public static class ClimateSystem
         var coldZone = Math.Max(0f, -MathF.Sin(phase + seedPhase));
         return 0.49f + MathF.Sin(phase + seedPhase) * 0.30f +
             MathF.Sin(phase * 2 - seedPhase * 0.5f) * 0.08f - coldZone * coldZone * 0.25f;
-    }
-
-    internal static float GetRingMoistureNormal(SimulationWorld world, int coordinate)
-    {
-        // Cylinder moisture bands wrap around the circumference and advance along its axis.
-        var length = world.Body is WorldBody.ONeillCylinder ? world.Height : world.Width;
-        var phase = GetEngineeredClimatePhase(coordinate, length);
-        var seedPhase = (world.Seed % 8_192) / 8_192f * MathF.Tau;
-        return MathF.Sin(phase + seedPhase) * 0.24f +
-            MathF.Sin(phase * 2 - seedPhase) * 0.07f;
     }
 
     private static bool IsSubmerged(Terrain terrain) => terrain is

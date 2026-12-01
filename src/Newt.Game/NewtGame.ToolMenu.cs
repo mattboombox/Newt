@@ -122,7 +122,7 @@ public sealed partial class NewtGame
         var down = mouse.LeftButton == ButtonState.Pressed || mouse.RightButton == ButtonState.Pressed || mouse.MiddleButton == ButtonState.Pressed;
         var overHud = !_hudHidden && mouse.Y >= MapViewportHeight;
         var wasOpen = _toolMenuOpen;
-        if (_populationWindowMode != 0 && _populationUiBounds.Contains(mouse.Position))
+        if (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position))
         {
             var coveredByControls = _controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position);
             var coveredByToolMenu = _toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) ||
@@ -138,7 +138,7 @@ public sealed partial class NewtGame
             }
         }
         if ((_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) ||
-            (_populationWindowMode != 0 && _populationUiBounds.Contains(mouse.Position) && !IsPointerOverToolMenu(mouse)))
+            (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position) && !IsPointerOverToolMenu(mouse)))
         {
             if (down) _uiMouseCaptured = true;
             else _uiMouseCaptured = false;
@@ -181,7 +181,7 @@ public sealed partial class NewtGame
             else if (clicked) _toolMenuOpen = false;
         }
         var overUi = overHud || wasOpen || _toolMenuOpen || IsPointerOverWarCharts(mouse) || IsPointerOverMapViewChart(mouse) ||
-            (_populationWindowMode != 0 && _populationUiBounds.Contains(mouse.Position)) ||
+            (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position)) ||
             (_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position));
         if (overUi && down) _uiMouseCaptured = true;
         var blocked = overUi || _uiMouseCaptured;

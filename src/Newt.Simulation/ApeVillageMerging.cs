@@ -2,16 +2,22 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
-    /// <summary>Temporary peaceful consolidation rule; disable when diplomacy and war are introduced.</summary>
+    /// <summary>Enables consolidation or culture conflicts when settlement buildings touch.</summary>
     public bool ApeVillageMergingEnabled { get; set; } = true;
 
     private bool _apeVillageMergeCheckNeeded = true;
+    private long _nextApeVillageMergeCheckTick;
+    private const int ApeVillageMergeRecheckTicks = 5 * TicksPerSecond;
 
     internal void MergeAdjacentApeVillages()
     {
-        if (!ApeVillageMergingEnabled || !_apeVillageMergeCheckNeeded)
+        if (!ApeVillageMergingEnabled ||
+            (!_apeVillageMergeCheckNeeded && Tick < _nextApeVillageMergeCheckTick))
             return;
         _apeVillageMergeCheckNeeded = false;
+        // Event invalidation handles ordinary expansion immediately. A bounded
+        // fallback also revisits previously skipped or stale contacts at peace.
+        _nextApeVillageMergeCheckTick = Tick + ApeVillageMergeRecheckTicks;
 
         var parents = _apeStructures.Where(pair => pair.Value is ApeStructureKind.Village &&
                 !_barbarianVillageTiles.Contains(pair.Key))

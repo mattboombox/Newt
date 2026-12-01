@@ -23,7 +23,7 @@ public sealed partial class NewtGame
 
     private void HandleWarChartClick(MouseState mouse)
     {
-        if (IsWalkingCamera) return;
+        if (_hudHidden || IsWalkingCamera) return;
         foreach (var link in _warChartLinks)
             if (link.Bounds.Contains(mouse.Position))
             {
@@ -45,11 +45,11 @@ public sealed partial class NewtGame
     }
 
     private int VisibleWarChartCount => Math.Max(1,
-        (MapViewportHeight - 42 - (MapViewActive && !_hudHidden ? WarChartHeight + 12 : 0)) / (WarChartHeight + WarChartGap));
+        (MapViewportHeight - 42 - (MapViewActive ? WarChartHeight + 12 : 0)) / (WarChartHeight + WarChartGap));
     private int WarChartWidth => Math.Max(1, Math.Min(380, GraphicsDevice.Viewport.Width - 24));
     private int WarChartX => GraphicsDevice.Viewport.Width - WarChartWidth - 12;
 
-    private bool IsPointerOverWarCharts(MouseState mouse) => _activeWars.Count > 0 &&
+    private bool IsPointerOverWarCharts(MouseState mouse) => !_hudHidden && _activeWars.Count > 0 &&
         new Rectangle(WarChartX, 12, WarChartWidth,
             Math.Min(_activeWars.Count, VisibleWarChartCount) * (WarChartHeight + WarChartGap) + 18)
             .Contains(mouse.X, mouse.Y);
@@ -100,7 +100,7 @@ public sealed partial class NewtGame
     private void DrawWarCharts()
     {
         _warChartLinks.Clear();
-        if (_spriteBatch is null || _pixel is null || _hudFont is null) return;
+        if (_hudHidden || _spriteBatch is null || _pixel is null || _hudFont is null) return;
         var shown = Math.Min(_activeWars.Count - _warChartScroll, VisibleWarChartCount);
         for (var row = 0; row < shown; row++)
         {

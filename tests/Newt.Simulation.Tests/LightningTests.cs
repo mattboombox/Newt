@@ -6,6 +6,49 @@ namespace Newt.Simulation.Tests;
 
 public sealed class LightningTests
 {
+    [Theory]
+    [InlineData(CritterSpecies.Deer)]
+    [InlineData(CritterSpecies.Ape)]
+    [InlineData(CritterSpecies.Wolf)]
+    public void LightningKillsTheStruckCritterWithoutHarmingAdjacentCritters(CritterSpecies species)
+    {
+        var world = new SimulationWorld(20, 20, Terrain.Plains);
+        GridPosition target = new(10, 10), next = new(11, 10);
+        world.SetBiome(target, Biome.Grassland);
+        world.SetBiome(next, Biome.Grassland);
+        var struck = world.AddCritter(species, target);
+        var neighbor = world.AddCritter(CritterSpecies.Deer, next);
+        var elevation = world.GetElevation(target);
+        Assert.True(Volcanism.CreateLightningStrike(world, target));
+        Assert.False(world.TryGetCritter(struck, out _));
+        Assert.True(world.TryGetCritter(neighbor, out _));
+        Assert.Equal(elevation, world.GetElevation(target));
+    }
+
+    [Theory]
+    [InlineData(ApeStructureKind.Village)]
+    [InlineData(ApeStructureKind.Farm)]
+    public void LightningLavaDestroysTheStruckBuilding(ApeStructureKind building)
+    {
+        var world = new SimulationWorld(24, 24, Terrain.Plains);
+        for (var y = 0; y < world.Height; y++)
+        for (var x = 0; x < world.Width; x++) world.SetBiome(new(x, y), Biome.Grassland);
+        GridPosition village = new(10, 10);
+        Assert.True(world.TrySpawnTestApeVillage(village));
+        var target = village;
+        if (building is ApeStructureKind.Farm)
+        {
+            target = new(11, 10);
+            world.RemoveCritterAt(target);
+            Assert.True(world.TryPlaceApeBuilding(target, building));
+        }
+        var elevation = world.GetElevation(target);
+        Assert.True(Volcanism.CreateLightningStrike(world, target));
+        Assert.Null(world.GetApeStructure(target));
+        Assert.Equal(SurfaceCover.Lava, world.GetSurfaceCover(target));
+        Assert.Equal(elevation, world.GetElevation(target));
+    }
+
     [Fact]
     public void ManualLightningSourceStaysAboveMaximumTerrain()
     {
@@ -20,7 +63,6 @@ public sealed class LightningTests
     [Theory]
     [InlineData(Terrain.Plains)]
     [InlineData(Terrain.Mountain)]
-    [InlineData(Terrain.Ocean)]
     public void ManualLightningCanLeaveLavaOnOccupiedAndHighTiles(Terrain terrain)
     {
         var world = new SimulationWorld(12, 12, terrain);
@@ -28,10 +70,34 @@ public sealed class LightningTests
         if (terrain is Terrain.Mountain) world.SetElevation(target, SimulationWorld.MaximumGroundElevation);
         var critter = world.AddCritter(CritterSpecies.Custodian, target);
         var elevation = world.GetElevation(target);
-        Assert.True(Volcanism.CreateLightningStrike(world, target, allowOccupied: true));
+        Assert.True(Volcanism.CreateLightningStrike(world, target));
         Assert.Equal(SurfaceCover.Lava, world.GetSurfaceCover(target));
         Assert.Equal(elevation, world.GetElevation(target));
-        Assert.True(world.TryGetCritter(critter, out _));
+        Assert.False(world.TryGetCritter(critter, out _));
+    }
+
+    [Theory]
+    [InlineData(Terrain.Ocean, SurfaceWaterKind.None, false)]
+    [InlineData(Terrain.DeepOcean, SurfaceWaterKind.None, false)]
+    [InlineData(Terrain.Shallows, SurfaceWaterKind.None, false)]
+    [InlineData(Terrain.Ice, SurfaceWaterKind.None, true)]
+    [InlineData(Terrain.Plains, SurfaceWaterKind.River, false)]
+    [InlineData(Terrain.Plains, SurfaceWaterKind.FreshwaterLake, false)]
+    [InlineData(Terrain.Plains, SurfaceWaterKind.FreshwaterLake, true)]
+    public void WaterAndIceStrikesStillKillWithoutSpawningLava(Terrain terrain, SurfaceWaterKind water, bool frozen)
+    {
+        var world = new SimulationWorld(12, 12, terrain);
+        GridPosition target = new(6, 6);
+        world.SetTemperature(target, frozen ? 0.1f : 0.5f);
+        world.SetSurfaceWater(target, water);
+        var critter = world.AddCritter(CritterSpecies.Custodian, target);
+        var elevation = world.GetElevation(target);
+        Assert.True(Volcanism.CreateLightningStrike(world, target));
+        Assert.Equal(SurfaceCover.None, world.GetSurfaceCover(target));
+        Assert.Equal(terrain, world.GetTerrain(target));
+        Assert.Equal(water, world.GetSurfaceWater(target));
+        Assert.Equal(elevation, world.GetElevation(target));
+        Assert.False(world.TryGetCritter(critter, out _));
     }
 
     [Fact]

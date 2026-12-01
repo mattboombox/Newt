@@ -1144,6 +1144,7 @@ public sealed partial class SimulationWorld
 
     private void AdvanceWolfDens()
     {
+        SplitOvercrowdedWolfDens();
         foreach (var denTile in _wolfDenCharges.Keys.ToArray())
         {
             if (!_wolfDenNextDecayTicks.TryGetValue(denTile, out var nextDecayTick))
@@ -1803,6 +1804,7 @@ public sealed partial class SimulationWorld
             int ApeVillage)>? births = null;
         HashSet<GridPosition>? reservedBirthTiles = null;
         Dictionary<int, int>? reservedApeVillageBirths = null;
+        Dictionary<GridPosition, int>? wolfBirthDens = null;
 
         // Births and deaths are committed after every existing critter has had
         // one lifecycle turn. A newborn therefore never acts on its birth tick.
@@ -1934,6 +1936,7 @@ public sealed partial class SimulationWorld
                     reservedBirthTiles);
                 if (wolfBirthPosition is not null)
                 {
+                    (wolfBirthDens ??= [])[wolfBirthPosition.Value] = _wolfDenHomes[_critterIds[index].Value];
                     reservedBirthTiles.Add(wolfBirthPosition.Value);
                     (births ??= []).Add((
                         CritterSpecies.Wolf,
@@ -2030,6 +2033,9 @@ public sealed partial class SimulationWorld
                 }
                 if (added && birth.Species is CritterSpecies.Vampire)
                     _vampireHomes[_critterIds[_occupants[GetIndex(birth.Position)]].Value] = birth.ApeVillage;
+                if (added && birth.Species is CritterSpecies.Wolf &&
+                    wolfBirthDens?.TryGetValue(birth.Position, out var parentDen) is true)
+                    AssignWolfToDenOrFoundNew(_occupants[birthTile], parentDen);
             }
         }
 
@@ -2061,7 +2067,7 @@ public sealed partial class SimulationWorld
     {
         var wolfId = _critterIds[wolfIndex].Value;
         if (!_wolfDenHomes.TryGetValue(wolfId, out var denTile) ||
-            !_wolfDenCharges.ContainsKey(denTile))
+            !_wolfDenCharges.ContainsKey(denTile) || !WolfDenHasSpace(denTile, wolfId))
         {
             if (_wolfDenHomes.Remove(wolfId, out var formerHome))
             {
@@ -2075,6 +2081,7 @@ public sealed partial class SimulationWorld
                     RemoveWolfDenIfEmptyAndUnassociated(formerTarget);
                 }
                 denTile = FindWolfDenSite(wolfIndex);
+                if (denTile < 0) return null;
                 _wolfDenTargets[wolfId] = denTile;
             }
         }
@@ -3757,10 +3764,11 @@ public sealed partial class SimulationWorld
     internal static bool CanSpeciesReproduce(CritterSpecies species) =>
         CritterNutritions.Get(species).CanReproduce;
 
-    private int FindWolfDenSite(int wolfIndex)
+    private int FindWolfDenSite(int wolfIndex, bool allowExisting = true)
     {
         var current = _positions[wolfIndex];
-        var fallback = GetIndex(current);
+        var fallback = -1;
+        var fallbackDistance = int.MaxValue;
         var bestHill = -1;
         var bestHillDistance = int.MaxValue;
         var hillTies = 0;
@@ -3779,9 +3787,8 @@ public sealed partial class SimulationWorld
             {
                 var candidate = OffsetTile(current, new(offsetX, offsetY));
                 var tileIndex = GetIndex(candidate);
-                var occupant = _occupants[tileIndex];
-                if ((occupant >= 0 && occupant != wolfIndex) ||
-                    !CanLiveOn(CritterSpecies.Wolf, tileIndex))
+                if (!IsValidWolfDenSite(wolfIndex, tileIndex) ||
+                    (!allowExisting && _wolfDenCharges.ContainsKey(tileIndex)))
                 {
                     continue;
                 }
@@ -3800,6 +3807,12 @@ public sealed partial class SimulationWorld
                         bestExistingDen = tileIndex;
                     }
                     continue;
+                }
+
+                if (distance < fallbackDistance)
+                {
+                    fallback = tileIndex;
+                    fallbackDistance = distance;
                 }
 
                 if (_terrain[tileIndex] is Terrain.Hills or Terrain.Highlands && distance < bestHillDistance)
@@ -3821,6 +3834,9 @@ public sealed partial class SimulationWorld
     private bool IsValidWolfDenSite(int wolfIndex, int tileIndex) =>
         tileIndex >= 0 && tileIndex < _terrain.Length &&
         _terrain[tileIndex] is not Terrain.Shallows &&
+        !_apeStructures.ContainsKey(tileIndex) && !_necropolisOwners.ContainsKey(tileIndex) &&
+        !_megaSpiderWebFood.ContainsKey(tileIndex) && !_teleporters.Contains(tileIndex) &&
+        WolfDenHasSpace(tileIndex, _critterIds[wolfIndex].Value) &&
         (_occupants[tileIndex] < 0 || _occupants[tileIndex] == wolfIndex) &&
         CanLiveOn(CritterSpecies.Wolf, tileIndex);
 
@@ -6634,7 +6650,8 @@ public sealed partial class SimulationWorld
     private bool CanPursuePrey(int predatorIndex, int preyIndex)
     {
         if (UsesEnergyHuntingRule(_species[predatorIndex]) &&
-            !CritterNutritions.Get(_species[predatorIndex]).WantsToHuntAt(_energy[predatorIndex]))
+            !CritterNutritions.Get(_species[predatorIndex]).WantsToHuntAt(_energy[predatorIndex]) &&
+            !IsMegaSpiderWebCatch(predatorIndex, preyIndex))
             return false;
         if (!CanEatInCurrentContext(predatorIndex, preyIndex))
         {
@@ -7678,7 +7695,8 @@ public sealed partial class SimulationWorld
             }
             var denPosition = OffsetTile(center, direction);
             var denTile = GetIndex(denPosition);
-            if (!_wolfDenCharges.TryGetValue(denTile, out var charges) || charges <= 0)
+            if (!_wolfDenCharges.TryGetValue(denTile, out var charges) || charges <= 0 ||
+                GetWolfDenAssociatedWolfCount(denPosition) >= MaximumWolfDenPopulation)
             {
                 continue;
             }

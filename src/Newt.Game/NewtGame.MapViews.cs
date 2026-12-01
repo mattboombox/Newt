@@ -110,11 +110,11 @@ public sealed partial class NewtGame
         Math.Max(0, MapViewportHeight - WarChartHeight - 12), WarChartWidth, WarChartHeight);
 
     private bool IsPointerOverMapViewChart(MouseState mouse) => MapViewActive &&
-        !_hudHidden && MapViewChartBounds.Contains(mouse.Position);
+        MapViewChartBounds.Contains(mouse.Position);
 
     private void DrawMapViewChart()
     {
-        if (!MapViewActive || _hudHidden || _spriteBatch is null || _pixel is null || _hudFont is null) return;
+        if (!MapViewActive || _spriteBatch is null || _pixel is null || _hudFont is null) return;
         var bounds = MapViewChartBounds;
         _spriteBatch.Draw(_pixel, bounds, new Color(76, 91, 102));
         _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4),
@@ -184,7 +184,7 @@ public sealed partial class NewtGame
         var overUi = mouse.Y >= MapViewportHeight || IsPointerOverMapViewChart(mouse) ||
             IsPointerOverWarCharts(mouse) ||
             (_toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position))) ||
-            (_populationWindowMode != 0 && _populationUiBounds.Contains(mouse.Position)) ||
+            (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position)) ||
             (_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) || _setupMenuOpen;
         if (!overUi && ScreenToWorld(mouse.X, mouse.Y) is { } tile)
         {

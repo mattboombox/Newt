@@ -439,7 +439,6 @@ public sealed partial class NewtGame
             rotation = Matrix.CreateTranslation(-axis) * Matrix.CreateRotationZ(angle) * Matrix.CreateTranslation(axis);
         }
         CollectPrecipitationEmitters3D(height - CloudThickness3D, rotation, drift, view);
-        DrawPrecipitation3D(elapsedSeconds, height - CloudThickness3D, daylight, view, projection, depthMaskOnly: true);
 
         // First find the nearest cloud surface without writing color. The color pass
         // then blends that surface exactly once, independent of patch or face order.

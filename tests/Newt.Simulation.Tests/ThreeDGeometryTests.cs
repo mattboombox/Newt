@@ -222,21 +222,20 @@ public sealed class ThreeDGeometryTests
     }
 
     [Theory]
-    [InlineData(96, 0)] // Walking camera.
-    [InlineData(396, 28)] // Free camera.
-    [InlineData(1320, 600)] // Zoomed-out free camera.
-    [InlineData(1800, 28)] // Large ring world.
-    public void RenderDistancePresetsReduceRangeWithoutClippingCameraFocus(float maximum, float orbitDistance)
+    [InlineData(96)] // Walking camera.
+    [InlineData(396)] // Free camera.
+    [InlineData(1320)] // Zoomed-out free camera.
+    [InlineData(1800)] // Large ring world.
+    public void RenderDistancePresetsHalveAtEveryLevel(float maximum)
     {
-        var max = ThreeDGeometry.RenderDistance(maximum, 0, orbitDistance);
-        var threeQuarters = ThreeDGeometry.RenderDistance(maximum, 1, orbitDistance);
-        var half = ThreeDGeometry.RenderDistance(maximum, 2, orbitDistance);
-        var quarter = ThreeDGeometry.RenderDistance(maximum, 3, orbitDistance);
+        var max = ThreeDGeometry.RenderDistance(maximum, 0);
+        var half = ThreeDGeometry.RenderDistance(maximum, 1);
+        var quarter = ThreeDGeometry.RenderDistance(maximum, 2);
+        var eighth = ThreeDGeometry.RenderDistance(maximum, 3);
         Assert.Equal(maximum, max);
-        Assert.Equal(maximum * 0.75f, threeQuarters);
         Assert.Equal(maximum * 0.5f, half);
-        Assert.Equal(Math.Max(maximum * 0.25f, orbitDistance + 16), quarter);
-        Assert.True(quarter > orbitDistance + 14); // Includes terrain's full height range at the focus.
+        Assert.Equal(maximum * 0.25f, quarter);
+        Assert.Equal(maximum * 0.125f, eighth);
     }
 
     [Fact]
@@ -262,7 +261,7 @@ public sealed class ThreeDGeometryTests
 
         Assert.True(nearView > MathF.Sqrt(2) * size.Width + closeZoom);
         Assert.True(farView > MathF.Sqrt(2) * size.Width + distantZoom);
-        Assert.Equal(nearView, ThreeDGeometry.RenderDistance(nearView, 0, closeZoom));
+        Assert.Equal(nearView, ThreeDGeometry.RenderDistance(nearView, 0));
     }
 
     [Theory]
@@ -281,7 +280,7 @@ public sealed class ThreeDGeometryTests
             var crossSpan = world.IsRingHabitat ? width / MathF.PI : width;
             Assert.True(full > MathF.Sqrt((float)height * height + crossSpan * crossSpan) + cameraDistance);
             for (var level = 1; level < 4; level++)
-                Assert.Equal(full * (4 - level) / 4, ThreeDGeometry.WorldRenderDistance(world, minimumRange, level, cameraDistance));
+                Assert.Equal(full / (1 << level), ThreeDGeometry.WorldRenderDistance(world, minimumRange, level, cameraDistance));
         }
     }
 

@@ -999,6 +999,7 @@ public sealed partial class NewtGame
 
         DrawShockwaveLighting3D(view, projection);
 
+        DrawLightning3D(view, projection, depthMaskOnly: true);
         DrawClouds3D(elapsedSeconds, frustum, bounds, terrainBrightness, view, projection);
         DrawLightning3D(view, projection);
         DrawRifleShots3D(view, projection);
@@ -1385,9 +1386,9 @@ public sealed partial class NewtGame
         ReleaseCloudPatches3D();
         _cloudDepthStencil3D?.Dispose();
         _cloudDepthOnlyBlend3D?.Dispose();
-        _precipitationTerrainMask3D?.Dispose();
-        _precipitationCloudOverlay3D?.Dispose();
-        _precipitationDepthOnlyBlend3D?.Dispose();
+        _lightningTerrainMask3D?.Dispose();
+        _lightningCloudOverlay3D?.Dispose();
+        _lightningDepthOnlyBlend3D?.Dispose();
         base.UnloadContent();
     }
 }

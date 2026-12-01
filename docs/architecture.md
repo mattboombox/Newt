@@ -713,6 +713,13 @@ every forward step, war units search up to four steps for an
 open route that moves sideways before making forward progress. The search avoids
 occupied, combat-reserved, and impassable tiles, never retreats, and holds position
 when no short detour exists. Direct movement and adjacent combat retain priority.
+Attacking settlement armies prefer a road network connecting their village to
+the enemy village, including its bridge spans and mountain tunnels. One shared
+road-biased route field refreshes when the transport network changes; disconnected
+roads do not attract the army. Nearby interception uses shared terrain-aware
+local routes so mountain barriers cannot trap attackers chasing a straight-line
+distance. Among forward steps, attackers favor less crowded friendly lanes to
+fan out. Defender interception and village patrol behavior are unchanged.
 
 Assigned farmers stay on their exact farm tile rather than wandering, hunting,
 and can travel through ocean, deep ocean, and freshwater lakes without water

@@ -63,7 +63,7 @@ public sealed partial class NewtGame
         if (!_world.Contains(tile)) return;
         var height = Math.Max(TileHeight3D(tile), ThreeDGeometry.ColumnHeight(WaterElevation3D(tile) ?? _world.GetElevation(tile))) + 0.035f;
         var seed = WeatherVisuals.Hash(++_lightningSequence);
-        Volcanism.CreateLightningStrike(_world, tile, allowOccupied: true);
+        Volcanism.CreateLightningStrike(_world, tile);
         if (_view3D)
         {
             var x = tile.X + 0.5f;
@@ -112,7 +112,11 @@ public sealed partial class NewtGame
         }
     }
 
-    private void DrawLightning3D(Matrix view, Matrix projection)
+    private DepthStencilState? _lightningTerrainMask3D;
+    private DepthStencilState? _lightningCloudOverlay3D;
+    private BlendState? _lightningDepthOnlyBlend3D;
+
+    private void DrawLightning3D(Matrix view, Matrix projection, bool depthMaskOnly = false)
     {
         if (_lightningBolts3D.Count == 0) return;
         _projectileEffect3D ??= new BasicEffect(GraphicsDevice) { VertexColorEnabled = true };
@@ -140,10 +144,26 @@ public sealed partial class NewtGame
                 AddRibbon(a, b, side * pixel * 0.5f, Color.White * strength);
             }
         }
-        GraphicsDevice.BlendState = BlendState.Additive;
-        // Clouds write their nearest surface into the depth buffer. Draw the
-        // brief bolt and its glow as an overlay so that surface cannot hide it.
-        GraphicsDevice.DepthStencilState = DepthStencilState.None;
+        // Record only pixels visible against terrain before clouds replace depth.
+        // The overlay then ignores cloud depth while retaining terrain occlusion.
+        // Bit 4 is separate from clouds (1) and rifle tracers (2).
+        _lightningTerrainMask3D ??= new DepthStencilState
+        {
+            DepthBufferEnable = true, DepthBufferWriteEnable = false,
+            StencilEnable = true, StencilMask = 4, StencilWriteMask = 4,
+            ReferenceStencil = 4, StencilFunction = CompareFunction.Always,
+            StencilPass = StencilOperation.Replace
+        };
+        _lightningCloudOverlay3D ??= new DepthStencilState
+        {
+            DepthBufferEnable = false, DepthBufferWriteEnable = false,
+            StencilEnable = true, StencilMask = 4, StencilWriteMask = 0,
+            ReferenceStencil = 4, StencilFunction = CompareFunction.Equal,
+            StencilPass = StencilOperation.Keep
+        };
+        _lightningDepthOnlyBlend3D ??= new BlendState { ColorWriteChannels = ColorWriteChannels.None };
+        GraphicsDevice.BlendState = depthMaskOnly ? _lightningDepthOnlyBlend3D : BlendState.Additive;
+        GraphicsDevice.DepthStencilState = depthMaskOnly ? _lightningTerrainMask3D : _lightningCloudOverlay3D;
         GraphicsDevice.RasterizerState = RasterizerState.CullNone;
         DrawUnbufferedSurface3D(_lightningGlowVertices, _projectileEffect3D);
         GraphicsDevice.BlendState = BlendState.Opaque;

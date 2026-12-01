@@ -53,16 +53,29 @@ public static class Volcanism
         return true;
     }
 
-    /// <summary>Leaves a normal cooling lava deposit without uplifting the struck tile.</summary>
-    public static bool CreateLightningStrike(SimulationWorld world, GridPosition position, bool allowOccupied = false)
+    /// <summary>Damages the struck tile, leaving cooling lava only on dry land without uplifting it.</summary>
+    public static bool CreateLightningStrike(SimulationWorld world, GridPosition position)
     {
         ArgumentNullException.ThrowIfNull(world);
-        if (!world.Contains(position) || world.GetTerrain(position) is Terrain.MegaWall ||
-            !allowOccupied && world.IsOccupied(position) && !world.TryGetSandwormSegment(position, out _)) return false;
+        if (!world.Contains(position) || world.GetTerrain(position) is Terrain.MegaWall) return false;
+        // Both natural and tool strikes melt occupied ground. Remove its
+        // occupant immediately, rather than leaving it alive to walk out.
+        world.KillSandwormAt(position);
+        world.RemoveCritterAt(position);
+        if (world.GetTerrain(position) is Terrain.Ocean or Terrain.DeepOcean or Terrain.Shallows or Terrain.Ice ||
+            world.GetSurfaceWater(position) is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake)
+        {
+            // Water and ice absorb the heat, but the strike still destroys
+            // structures on the tile, including buildings spanning rivers.
+            world.RemoveWolfDenAt(position);
+            world.RemoveMegaSpiderWebAt(position);
+            world.RemoveTeleporterAt(position);
+            world.RemoveApeStructureAt(position);
+            return true;
+        }
         // Lightning melts the existing surface; it deposits no material and
         // performs no elevation, landform, or drainage rebuild.
-        world.SetSurfaceCover(position, SurfaceCover.Lava, world.Tick +
-            (IsOcean(world.GetTerrain(position)) ? SubmergedLavaLifetimeTicks : LandLavaLifetimeTicks));
+        world.SetSurfaceCover(position, SurfaceCover.Lava, world.Tick + LandLavaLifetimeTicks);
         return true;
     }
 

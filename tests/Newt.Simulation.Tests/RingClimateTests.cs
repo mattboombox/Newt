@@ -16,7 +16,6 @@ public sealed class RingClimateTests
         ClimateSystem.RebuildMoistureAndBiomes(world);
 
         var temperatureByRing = new float[world.Height];
-        var moistureByRing = new float[world.Height];
         for (var y = 0; y < world.Height; y++)
         {
             var ring = Enumerable.Range(0, world.Width).Select(x => new GridPosition(x, y)).ToArray();
@@ -25,11 +24,9 @@ public sealed class RingClimateTests
             Assert.InRange(temperatures.Max() - temperatures.Min(), 0f, 0.18f);
             Assert.InRange(moisture.Max() - moisture.Min(), 0f, 0.28f);
             temperatureByRing[y] = temperatures.Average();
-            moistureByRing[y] = moisture.Average();
         }
 
         Assert.True(temperatureByRing.Max() - temperatureByRing.Min() > 0.55f);
-        Assert.True(moistureByRing.Max() - moistureByRing.Min() > 0.25f);
         Assert.True(temperatureByRing[0] < ClimateSystem.SeaIceThreshold);
         Assert.True(temperatureByRing[^1] < ClimateSystem.SeaIceThreshold);
         Assert.True(temperatureByRing[world.Height / 2] > ClimateSystem.HotThreshold);
@@ -83,8 +80,34 @@ public sealed class RingClimateTests
         for (var x = 0; x < width - setWidth; x++)
         {
             Assert.InRange(Math.Abs(temperatures[x] - temperatures[x + setWidth]), 0, 0.00001f);
-            Assert.InRange(Math.Abs(ClimateSystem.GetRingMoistureNormal(world, x) -
-                ClimateSystem.GetRingMoistureNormal(world, x + setWidth)), 0, 0.00001f);
         }
+    }
+
+    [Theory]
+    [InlineData(WorldBody.RingWorld)]
+    [InlineData(WorldBody.ONeillCylinder)]
+    public void HabitatMoistureUsesOrdinaryWaterElevationAndNoiseWithoutArtificialBands(WorldBody body)
+    {
+        var ring = new SimulationWorld(128, 24, Terrain.Plains, seed: 9) { Body = body };
+        var ordinary = new SimulationWorld(128, 24, Terrain.Plains, seed: 9);
+        foreach (var world in new[] { ring, ordinary })
+        {
+            world.GlobalMoistureOffset = 0.1f;
+            for (var y = 0; y < world.Height; y++)
+            for (var x = 0; x < world.Width; x++)
+            {
+                var tile = new GridPosition(x, y);
+                world.SetElevation(tile, x / 128f * 0.5f);
+                world.SetTemperature(tile, 0.5f);
+                if (x == 0) world.SetTerrain(tile, Terrain.Ocean);
+                if (x == 40) world.SetSurfaceWater(tile, SurfaceWaterKind.River);
+                if (x == 80 && y > 8 && y < 16) world.SetSurfaceWater(tile, SurfaceWaterKind.FreshwaterLake);
+            }
+            ClimateSystem.RebuildMoistureAndBiomes(world);
+        }
+        for (var y = 0; y < ring.Height; y++)
+        for (var x = 0; x < ring.Width; x++)
+            Assert.Equal(ordinary.GetMoisture(new(x, y)), ring.GetMoisture(new(x, y)));
+        Assert.True(ring.GetMoisture(new(40, 12)) > ring.GetMoisture(new(60, 12)));
     }
 }

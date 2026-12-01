@@ -4,6 +4,45 @@ namespace Newt.Simulation.Tests;
 
 public sealed class ApeVillageMergingTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void KingdomAbsorbsCulturelessVillageWithEdgeTouchingBuildings(bool kingdomIsOlder, bool staleCheck = false)
+    {
+        var world = CreateWorld();
+        GridPosition older = new(15, 15), newer = new(30, 15);
+        Assert.True(world.TrySpawnTestApeVillage(older));
+        Assert.True(world.TrySpawnTestApeVillage(newer));
+        world.MergeAdjacentApeVillages(); // Cache the initial, separate settlements.
+        var kingdom = kingdomIsOlder ? older : newer;
+        var village = kingdomIsOlder ? newer : older;
+        Assert.True(world.TryAssignApeCulture(kingdom, ApeCulture.Monarchy, ignorePopulationRequirement: true));
+        // Establish direct contact without relying on random expansion direction.
+        for (var x = 16; x < 30; x++)
+        {
+            GridPosition site = new(x, 15);
+            if (world.GetApeStructure(site) is not null) continue;
+            world.RemoveCritterAt(site);
+            Assert.True(world.TryPlaceApeBuilding(site, ApeStructureKind.ResidentialDistrict));
+        }
+        Assert.False(world.IsApeVillageAtWar(kingdom));
+        Assert.False(world.IsApeVillageAtWar(village));
+        if (staleCheck)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(SimulationWorld).GetField("_apeVillageMergeCheckNeeded", flags)!.SetValue(world, false);
+            world.MergeAdjacentApeVillages();
+            Assert.Equal(2, world.ApeVillageCount);
+            typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, 5L * SimulationWorld.TicksPerSecond);
+        }
+        world.MergeAdjacentApeVillages();
+        Assert.Equal(1, world.ApeVillageCount);
+        Assert.Equal(kingdom, world.GetApeStructureVillage(village));
+        Assert.Equal(ApeCulture.Monarchy, world.GetApeVillageCulture(kingdom));
+    }
+
     [Fact]
     public void TouchingVillagesCombineResidentsDogsResearchAndUniqueBuildings()
     {

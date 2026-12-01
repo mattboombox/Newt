@@ -94,7 +94,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         "C  1st <-> 3rd (random ghost on 3rd)",
         "F  cycle map views",
         "Other: Normal / Temperature / Elevation / Moisture / Nutrient View",
-        "L  3D render distance: Full / 3/4 / 1/2 / 1/4",
+        "L  3D render distance: 100% / 50% / 25% / 12.5%",
         "1st/3rd: WASD walk; Left Shift move faster",
         "1st/3rd: mouse or arrows look around",
         "Arrows: Left/Right turn; Up/Down look",
@@ -202,6 +202,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private int _menuMapShapeIndex;
     private CritterId _inspectedCritterId;
     private int _populationWindowMode;
+    private bool PopulationChartVisible => !_hudHidden && _populationWindowMode != 0;
     private readonly List<int> _combinedApeHistory = [];
     private bool _controlsWindowOpen;
     private readonly Dictionary<CritterSpecies, List<int>> _populationHistory =
@@ -614,7 +615,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             DrawHud();
         }
-        if (_populationWindowMode != 0)
+        if (PopulationChartVisible)
         {
             DrawPopulationWindow();
         }

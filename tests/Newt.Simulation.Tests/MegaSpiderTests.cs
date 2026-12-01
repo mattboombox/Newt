@@ -4,6 +4,49 @@ namespace Newt.Simulation.Tests;
 
 public sealed class MegaSpiderTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void FedSpiderReturnsToCollectWebCatchWithoutWaitingForHunger(int missingEnergy)
+    {
+        var world = new SimulationWorld(25, 1, Terrain.Plains, seed: 205) { SeasonsEnabled = false };
+        for (var x = 0; x < world.Width; x++) world.SetBiome(new(x, 0), Biome.Forest);
+        var spider = world.AddCritter(CritterSpecies.MegaSpider, new(0, 0));
+        GridPosition web = new(10, 0);
+        Assert.True(world.TryCreateMegaSpiderWeb(spider, web));
+        var prey = world.AddCritter(CritterSpecies.Deer, web);
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_megaSpiderWebFood", flags)!.GetValue(world)!;
+        food[web.X] = 3;
+        var move = typeof(SimulationWorld).GetMethod("AdvanceCritterMovements", flags)!;
+        var clock = typeof(SimulationWorld).GetProperty(nameof(world.Tick))!;
+        var nutrition = CritterNutritions.Get(CritterSpecies.MegaSpider);
+        for (var attempt = 1; attempt <= 20 && world.TryGetCritter(prey, out _); attempt++)
+        {
+            SetEnergy(world, 0, nutrition.MaximumEnergy - missingEnergy);
+            clock.SetValue(world, (long)attempt * SimulationWorld.GetMovementIntervalTicks(CritterSpecies.MegaSpider));
+            move.Invoke(world, null);
+        }
+        Assert.False(world.TryGetCritter(prey, out _));
+        Assert.Equal(3 + CritterNutritions.Get(CritterSpecies.Deer).FoodEnergy, world.GetMegaSpiderWebFood(web));
+        Assert.True(world.TryGetCritter(spider, out var owner));
+        Assert.Equal(web, owner.Position);
+        Assert.Equal(nutrition.MaximumEnergy - missingEnergy, owner.Energy);
+    }
+
+    [Fact]
+    public void FullSpiderDoesNotHuntUntrappedPrey()
+    {
+        var world = new SimulationWorld(5, 1, Terrain.Plains);
+        for (var x = 0; x < world.Width; x++) world.SetBiome(new(x, 0), Biome.Forest);
+        world.AddCritter(CritterSpecies.MegaSpider, new(0, 0));
+        var deer = world.AddCritter(CritterSpecies.Deer, new(1, 0));
+        SetEnergy(world, 0, CritterNutritions.Get(CritterSpecies.MegaSpider).MaximumEnergy);
+        world.CommitEncounter(new(0, 0), new(1, 0));
+        Assert.True(world.TryGetCritter(deer, out _));
+        Assert.Null(world.FindHunterPrey(0, CritterSpecies.MegaSpider, 6, null));
+    }
+
     [Fact]
     public void WebPlacementAllowsAllOtherTerrainAndStoneAndRemovesWebWhenTerrainBecomesInvalid()
     {

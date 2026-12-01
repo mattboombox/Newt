@@ -24,6 +24,10 @@ public sealed partial class SimulationWorld
         public Dictionary<int, CritterSpecies> OriginalRoles = [];
         public HashSet<int> AttackingWarriors = [], DefendingWarriors = [], Levies = [];
         public HashSet<int> WolfDefenders = [];
+        public long AttackRoadRevision = -1;
+        public int[]? AttackRoadDistances;
+        public long AttackInterceptPeriod = -1, AttackInterceptRevision = -1;
+        public Dictionary<int, Dictionary<int, int>> AttackInterceptDistances = [];
     }
     private readonly Dictionary<int, ApeWar> _apeWars = [];
     private long _nextApeWarId = 1;
@@ -675,6 +679,7 @@ public sealed partial class SimulationWorld
                 { target = tile; nearest = distance; }
             }
         var defending = !war.CivilWar && _apeVillageHomes[_critterIds[index].Value] == war.Defender;
+        var attacking = !war.CivilWar && _apeVillageHomes[_critterIds[index].Value] == war.Attacker;
         var distances = war.CivilWar && war.DefendingWarriors.Contains(_critterIds[index].Value)
             ? war.BlueDistances : war.Distances;
         if (target < 0 && defending)
@@ -683,19 +688,32 @@ public sealed partial class SimulationWorld
             return null;
         }
         // Flat atlas distances jump at cube seams; intercept along surface routes.
-        var targetDistances = target >= 0 && Body == WorldBody.Planetoid
+        var interceptDistances = attacking && target >= 0 ? GetAttackingInterceptDistances(war, target, current) : null;
+        var targetDistances = !attacking && target >= 0 && Body == WorldBody.Planetoid
             ? BuildWarDistances([target], 16) : null;
-        int Distance(int tile) => targetDistances is not null
+        var followingRoad = false;
+        if (attacking && interceptDistances is null && GetAttackingRoadDistances(war) is { } roadDistances &&
+            roadDistances[current] > 8)
+        {
+            distances = roadDistances;
+            followingRoad = true;
+        }
+        int Distance(int tile) => interceptDistances is not null ? interceptDistances.GetValueOrDefault(tile, int.MaxValue) :
+            targetDistances is not null
             ? targetDistances[tile] < 0 ? int.MaxValue : targetDistances[tile]
-            : target >= 0 ? WrappedManhattanDistance(GetPosition(tile), GetPosition(target)) :
+            : target >= 0 && !attacking ? WrappedManhattanDistance(GetPosition(tile), GetPosition(target)) :
             distances[tile] < 0 ? int.MaxValue : distances[tile];
+        long StepScore(int tile) => (long)Distance(tile) * 4 +
+            (followingRoad ? (_roadLinks.TryGetValue(current, out var links) && links.Contains(tile) ? 1 : 8) * 4 : 0) +
+            (attacking ? AttackingArmyCrowding(index, tile) * 5 : 0);
         var best = neighbors.Where(tile => CanCritterLiveOn(index, tile) && _occupants[tile] < 0 &&
                 reserved?.Contains(GetPosition(tile)) is not true && Distance(tile) < Distance(current))
-            .OrderBy(Distance).ThenBy(_ => NextInt(8)).DefaultIfEmpty(-1).First();
+            .OrderBy(StepScore)
+            .ThenBy(_ => NextInt(8)).DefaultIfEmpty(-1).First();
         if (best < 0 && IsApeMilitary(_species[index]))
             foreach (var tile in neighbors.Where(tile => CanCritterLiveOn(index, tile) &&
                          reserved?.Contains(GetPosition(tile)) is not true && Distance(tile) < Distance(current))
-                         .OrderBy(Distance).ThenBy(tile => tile))
+                         .OrderBy(StepScore).ThenBy(tile => tile))
             {
                 var blocker = _occupants[tile];
                 if (blocker < 0 || AreWarEnemies(index, blocker)) continue;
