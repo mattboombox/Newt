@@ -91,7 +91,8 @@ public sealed partial class SimulationWorld
         if (distances[village] < 0 || GetApeVillageResidentCountByTile(village) == 0)
             return false;
         var war = new ApeWar(village, -lich, distances, true)
-            { Id = _nextApeWarId++, LichId = lich, LichAttacking = lichAttacking };
+            { Id = _nextApeWarId++, LichId = lich, LichAttacking = lichAttacking,
+                BarbarianRaid = !lichAttacking && _barbarianVillageTiles.Contains(village) };
         if (!_barbarianVillageTiles.Contains(village))
         {
             var unemployed = _apeVillageHomes.Where(pair => pair.Value == village &&
@@ -104,7 +105,8 @@ public sealed partial class SimulationWorld
             }
         }
         war.AttackingWarriors.UnionWith(_apeVillageHomes.Where(pair => pair.Value == village &&
-            _critterIndicesById.TryGetValue(pair.Key, out var index) && _species[index] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard)
+            _critterIndicesById.TryGetValue(pair.Key, out var index) &&
+            (IsBarbarianWarFighter(index) || _species[index] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard))
             .Select(pair => pair.Key));
         _apeWars[village] = _lichWars[lich] = war;
         MobilizeNecropolis(lich);

@@ -7,6 +7,7 @@ public sealed partial class SimulationWorld
     private readonly HashSet<int> _roadVillages = [];
     private readonly Dictionary<int, RiverConnection> _roadConnections = [];
     private readonly Dictionary<int, int> _roadPopulationChecks = [];
+    private readonly Dictionary<int, long> _roadConnectionRetryTicks = [];
     private bool _villageRoadValidationNeeded = true;
     private long _transportRevision;
     internal long VillageRoadValidationCount { get; private set; }
@@ -25,6 +26,7 @@ public sealed partial class SimulationWorld
         _roadConnections.GetValueOrDefault(GetIndex(position));
 
     public bool HasRoadBridge(GridPosition position) =>
+        _apeStructures.GetValueOrDefault(GetIndex(position)) is not ApeStructureKind.NavalDistrict &&
         GetRoadConnections(position) != RiverConnection.None && IsBridgeWater(GetIndex(position));
 
     private bool IsRoadVillage(int tile) =>
@@ -33,9 +35,17 @@ public sealed partial class SimulationWorld
 
     private void CheckVillageRoadPopulation(int village, int population)
     {
+        if (population < ApeTradePopulationThreshold) return;
+        if (population >= ApeTradePopulationThreshold && EnsureVillageMarket(village) < 0) return;
         var milestone = population / 50;
         if (milestone <= _roadPopulationChecks.GetValueOrDefault(village))
-            return;
+        {
+            if (Tick < _roadConnectionRetryTicks.GetValueOrDefault(village)) return;
+            _roadConnectionRetryTicks[village] = Tick + 30 * TicksPerSecond;
+            var anchor = VillageRoadAnchor(village);
+            if (anchor >= 0 && GetRoadComponent(anchor).Any(tile => tile != anchor && IsRoadNetworkTerminal(tile))) return;
+        }
+        _roadConnectionRetryTicks[village] = Tick + 30 * TicksPerSecond;
         _roadPopulationChecks[village] = milestone;
         TryPlaceVillageRoad(GetPosition(village), force: false);
     }
@@ -77,6 +87,7 @@ public sealed partial class SimulationWorld
     }
 
     private bool IsBridgeWater(int tile) =>
+        _apeStructures.GetValueOrDefault(tile) is not ApeStructureKind.NavalDistrict &&
         _surfaceCovers[tile] is not SurfaceCover.Lava &&
         _terrain[tile] is not (Terrain.Ice or Terrain.Ocean or Terrain.DeepOcean or Terrain.MegaWall or Terrain.Mountain) &&
         (_terrain[tile] is Terrain.Shallows ||
@@ -143,31 +154,41 @@ public sealed partial class SimulationWorld
         var start = GetIndex(village);
         if (!IsRoadVillage(start) || (!force && GetApeVillageResidentCountByTile(start) < 50))
             return false;
-        if (_roadLinks.ContainsKey(start))
+        RefreshSettlementTransportRoads();
+        var anchor = EnsureVillageMarket(start, force);
+        if (anchor < 0) return false;
+        var ownNetwork = GetRoadComponent(anchor);
+        if (ownNetwork.Any(tile => tile != anchor && IsRoadNetworkTerminal(tile)))
         {
             // A village founded on a through-road is already connected.
             if (_roadVillages.Add(start))
                 RebuildRoadConnections();
             return false;
         }
-        if (!IsRoadTerrain(start))
+        if (!IsRoadTerrain(anchor))
             return false;
 
-        var targets = _roadLinks.Keys.Where(IsRoadLandTerrain).ToHashSet();
-        foreach (var tile in _apeStructures.Keys)
+        var targets = _roadVillages.Where(tile => tile != start).Select(VillageRoadAnchor).Where(tile => tile >= 0).SelectMany(GetRoadComponent)
+            .Where(tile => !ownNetwork.Contains(tile) && IsRoadLandTerrain(tile)).ToHashSet();
+        foreach (var tile in _apeStructures.Keys.ToArray())
             if (tile != start && IsRoadVillage(tile) && IsRoadTerrain(tile) &&
                 (force || GetApeVillageResidentCountByTile(tile) >= 50))
-                targets.Add(tile);
+            {
+                var target = EnsureVillageMarket(tile, force);
+                if (target >= 0) targets.Add(target);
+            }
         if (targets.Count == 0)
             return false;
 
-        var path = FindRoadPath([start], targets);
+        targets.ExceptWith(ownNetwork);
+        if (targets.Count == 0) return false;
+        var path = FindRoadPath([anchor], targets);
         if (path is null)
             return false;
 
         _roadVillages.Add(start);
-        if (IsRoadVillage(path[^1]))
-            _roadVillages.Add(path[^1]);
+        if (GetApeStructureVillage(GetPosition(path[^1])) is { } destinationVillage)
+            _roadVillages.Add(GetIndex(destinationVillage));
         AddRoadPath(path);
         RebuildRoadConnections();
         return true;
@@ -185,9 +206,17 @@ public sealed partial class SimulationWorld
         var destination = GetIndex(secondVillage);
         if (start == destination || !IsRoadVillage(start) || !IsRoadVillage(destination)) return false;
 
+        RefreshSettlementTransportRoads();
+        var startAnchor = EnsureVillageMarket(start, force: true);
+        var destinationAnchor = EnsureVillageMarket(destination, force: true);
+        if (startAnchor < 0 || destinationAnchor < 0)
+        {
+            status = "Both villages need a suitable market site";
+            return false;
+        }
         ValidateVillageRoads();
-        var origins = _roadLinks.ContainsKey(start) ? GetRoadComponent(start) : [start];
-        if (origins.Contains(destination))
+        var origins = GetRoadComponent(startAnchor);
+        if (origins.Contains(destinationAnchor))
         {
             if (_roadVillages.Add(start) | _roadVillages.Add(destination)) RebuildRoadConnections();
             status = "These villages already share a road network";
@@ -195,7 +224,7 @@ public sealed partial class SimulationWorld
         }
         // Charge the discounted cost of traveling existing roads rather than
         // treating every tile in the selected networks as a free start/finish.
-        var path = FindRoadPath([start], [destination]);
+        var path = FindRoadPath([startAnchor], [destinationAnchor]);
         if (path is null)
         {
             status = "No valid road route between the selected villages";
@@ -268,7 +297,9 @@ public sealed partial class SimulationWorld
                         {
                             var cost = RoadTileCost(nextTile) + RoadConstructionRules.SlopeCost * RoadSlope(tile, nextTile);
                             cost += reused ? RoadConstructionRules.RoadCost * span.Count : mountain
-                                ? RoadConstructionRules.TunnelEntry + RoadConstructionRules.TunnelTile * span.Count
+                                // A tunnel is one route transition, regardless of its buried
+                                // length. Keep the expensive entry and tile tuning intact.
+                                ? RoadConstructionRules.TunnelEntry + RoadConstructionRules.TunnelTile
                                 : RoadConstructionRules.BridgeStart + span.Sum(RoadWaterCost);
                             yield return (nextTile, crossing, cost);
                         }
@@ -388,7 +419,7 @@ public sealed partial class SimulationWorld
         return path;
     }
 
-    private void AddRoadPath(IReadOnlyList<int> path)
+    private void AddRoadPath(IReadOnlyList<int> path, bool local = false)
     {
         for (var i = 1; i < path.Count; i++)
         {
@@ -406,6 +437,7 @@ public sealed partial class SimulationWorld
             if (!_roadLinks.TryGetValue(to, out var secondLinks)) _roadLinks[to] = secondLinks = [];
             firstLinks.Add(to);
             secondLinks.Add(from);
+            if (!local) _interVillageRoadEdges.Add(TunnelKey(from, to));
         }
     }
     public bool RemoveVillageRoadAt(GridPosition position)
@@ -483,6 +515,7 @@ public sealed partial class SimulationWorld
         }
         foreach (var edge in invalidEdges)
         {
+            _interVillageRoadEdges.Remove(TunnelKey(edge.First, edge.Second));
             _roadLinks[edge.First].Remove(edge.Second);
             _roadLinks[edge.Second].Remove(edge.First);
             if (_mountainTunnels.TryGetValue(TunnelKey(edge.First, edge.Second), out var tunnel)) RemoveMountainTunnel(tunnel);
@@ -516,7 +549,7 @@ public sealed partial class SimulationWorld
             var fragment = GetRoadComponent(remaining.Min());
             remaining.ExceptWith(fragment);
             // Detached stretches with no surviving village are no longer needed.
-            if (fragment.Any(_roadVillages.Contains))
+            if (fragment.Any(tile => IsRoadNetworkTerminal(tile) || IsLocalTradeRoadTerminal(tile)))
                 fragments.Add(fragment);
             else
                 foreach (var tile in fragment)
@@ -546,8 +579,12 @@ public sealed partial class SimulationWorld
         foreach (var tunnel in _mountainTunnels.Values.Where(tunnel => tunnel.First == tile || tunnel.Second == tile).ToArray())
             RemoveMountainTunnel(tunnel);
         foreach (var neighbor in neighbors)
+        {
             _roadLinks[neighbor].Remove(tile);
-        _roadVillages.Remove(tile);
+            _interVillageRoadEdges.Remove(TunnelKey(tile, neighbor));
+        }
+        if (_apeStructures.GetValueOrDefault(tile) is ApeStructureKind.Market &&
+            _apeAuxiliaryVillages.TryGetValue(tile, out var village)) _roadVillages.Remove(village);
         return true;
     }
 
@@ -557,7 +594,7 @@ public sealed partial class SimulationWorld
         while (pending.TryDequeue(out var tile))
         {
             if (!_roadLinks.TryGetValue(tile, out var neighbors) || neighbors.Count > 1 ||
-                (neighbors.Count == 1 && _roadVillages.Contains(tile)))
+                (neighbors.Count == 1 && (IsRoadNetworkTerminal(tile) || IsLocalTradeRoadTerminal(tile))))
                 continue;
             foreach (var neighbor in neighbors)
                 pending.Enqueue(neighbor);
@@ -590,6 +627,7 @@ public sealed partial class SimulationWorld
         }
 
         var visited = new HashSet<int>();
+        AddHarborRoadConnections();
         VillageRoadCount = 0;
         foreach (var tile in _roadLinks.Keys)
         {
@@ -600,7 +638,7 @@ public sealed partial class SimulationWorld
             var villages = 0;
             while (pending.TryDequeue(out var current))
             {
-                if (_roadVillages.Contains(current))
+                if (IsRoadNetworkTerminal(current))
                     villages++;
                 foreach (var neighbor in _roadLinks[current])
                     if (visited.Add(neighbor))

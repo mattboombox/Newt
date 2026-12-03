@@ -3,6 +3,11 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     public const int MaximumWolfDenPopulation = 5;
+    public const int WolfDenMinimumSpacing = 5;
+
+    private bool HasWolfDenSpacing(int tile) =>
+        _wolfDenCharges.Keys.Concat(_wolfDenTargets.Values).Distinct().All(other => other == tile ||
+            WrappedManhattanDistance(GetPosition(tile), GetPosition(other)) >= WolfDenMinimumSpacing);
 
     private bool WolfDenHasSpace(int tile, int wolfId) =>
         GetWolfDenAssociatedWolfCount(GetPosition(tile)) -

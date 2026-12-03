@@ -249,6 +249,14 @@ five-second action and wait within feeding range while nutrition remains.
 Outside feeding range they scan only an eight-tile Manhattan neighborhood and
 take one greedy step toward a tile that still has nutrition available.
 
+Predators have lifetime birth limits derived deterministically from stable critter IDs:
+living apes receive 1–3 successful births and other predators receive 2–5. Non-predators
+remain unlimited. Successful births consume the budget; blocked births and preparatory
+structures do not. Changing an ape's profession does not reset its lifetime count.
+Exhausted parents no longer prioritize breeding or receive growth-only meals.
+The critter hover HUD shows Fertility remaining/limit between energy and damage;
+unlimited breeders omit this field and non-reproducing species show zero.
+
 All reproducing species retain at least two energy after paying their birth
 cost. Plankton, Worms, and Trilobites therefore wait for one additional stored
 energy before reproducing instead of dropping to one energy immediately after
@@ -294,6 +302,10 @@ four energy damage.
 Wolf reproduction is structure-mediated. On first reaching reproduction energy,
 a Wolf reserves the nearest suitable Hill within eight tiles, falling back to its
 current tile when no Hill is available, and travels there before spending energy.
+New Wolf Dens must be at least five surface-distance tiles from existing dens and
+reserved new den sites, including across wrapped map edges. Joining an existing den
+still uses its normal capacity rules. This spacing applies to manual placement and
+pack overflow as well as reproduction site searches.
 The resulting passable Wolf Den stores one charge per reproduction, capped at
 five charges. If a Wolf reproduces at a den already holding five charges, it
 produces an adjacent Wolf offspring instead and leaves all five charges intact.
@@ -309,6 +321,16 @@ category. Player-placed Wolf Dens begin with one charge and use the same simulat
 rendering, inspection, triggering, and destruction rules as wolf-built dens. A Wolf
 spawned from a den remains associated with it; once a den has zero charges and its
 last associated or inbound Wolf is gone, the empty den is removed automatically.
+The Other category's Pick Up tool takes a critter off the map on the first click
+and places that same critter on a suitable empty tile on the next click. Held
+critters remain alive with unchanged energy and fertility; movement, reproduction,
+hunger, and plague drain are suspended. Invalid drops keep the critter held.
+The cursor draws the normal critter sprite hanging from a short damped spring and
+pendulum, reacting to horizontal and vertical mouse movement even while paused.
+Sandworms can be picked up by any body segment and require space for their body
+when placed. Placement resets movement/metabolism delays so holding creates no
+catch-up damage. Turning off life safely clears held critters as well.
+
 The Other category includes a global Jump Start action that enables life and fills
 every empty Ocean tile with one Plankton without replacing existing critters.
 The `[` key toggles a live population overlay built from the world's per-species counters.
@@ -397,6 +419,8 @@ Every naturally born critter records its parent's species for a deterministic
 thirty-second reproduction truce. During that window neither the offspring nor
 members of its parent's species can prey upon the other. This applies equally to
 same-species births and mutants while leaving unrelated predators unaffected.
+Declared war enemies bypass reproduction truces, so newborn protection cannot prevent
+army combat while movement repeatedly selects the protected enemy as its target.
 Mega Toad cannibalism remains enabled after that truce, but only on adjacent
 encounters rather than through active pursuit. They also hunt Fish
 where their habitats overlap, including Rivers and unfrozen Freshwater Lakes.
@@ -499,6 +523,8 @@ including biome-compatible Beaches. If a normal village has at least two residen
 no Lumber Camp, and less than two wood, it can rebuild one emergency camp without
 the food cost or normal five-resident threshold. Normal construction-site rules
 and lumberjack recruitment still apply; existing camps prevent extra free camps.
+Assigned lumberjacks return to their exact Lumber Camp tile and remain there like
+farmers on food districts, depositing any carried food instead of leaving to hunt.
 It produces one wood every ten, fourteen, eighteen,
 twenty-four, thirty-six, or thirty-six seconds respectively, making Grassland and Arid camps the
 equally lowest-yield options.
@@ -553,13 +579,28 @@ invalid or blocked destination is retried instead of replaced. Automatic colonis
 retain emergency settlement and site replacement behavior.
 Colonies from regular villages become regular villages 75% of the time and barbarian
 camps 25% of the time. Colonies from barbarian camps have a 50/50 split.
-At camp population capacity, an otherwise valid reproduction creates an overflow
-colonist using exactly 25 stored food as provisions, instead of requiring full
-50-food stores. The parent pays its normal birth energy cost only after a successful
-launch. Each launch requires its own 25 food, so surplus can fund another ready parent's
-colonist while insufficient remainders stay in storage.
-Failed destination or spawn searches leave both food and parent energy unchanged.
-The separate timed camp event uses the same 25-food requirement and cost.
+Camp reproduction uses the normal birth energy cost and lifetime fertility budget.
+Camps admit at most 15 resident apes: the camp provides five places and each of at most
+two free Shanties provides five more. Village Shanties still provide three places.
+Shanties shelter residents without raising the displayed population cap; permanent
+housing replaces Shanties with lumberjack construction sites. Destroyed or surplus Shanties leave ruins; cancelled upgrades also leave ruins.
+At 15 residents, an additional birth is an independent Ape. If 25 food and a valid
+settler destination are available, that newborn becomes a funded settler and the
+camp spends exactly 25 food. Otherwise it scatters away for 30 simulation seconds;
+the full camp also attempts a raid, respecting existing war and peace cooldowns.
+Overflow apes can never rejoin their founding settlement, even after vacancies open,
+and no newcomer can join a full camp. Other villages and non-full camps may admit them.
+The origin camp does not attack its own independent overflow offspring. Existing
+oversized camps release excess residents through the same rules on their next update.
+When a village birth would require another Shanty, it uses the same newborn
+colonist funding rule as camp overflow: 25 food and a valid destination make the
+newborn a colonist. Otherwise the newborn joins its village and gets Shanty
+housing normally. Existing housing is filled before this extra colonist trigger.
+This rule is independent of the ordinary timed village settler event.
+Camps at peace also attempt ordinary settler launches whenever at least 25 stored
+food is available, without a population threshold, random roll, or launch cooldown.
+Failed destination or spawn searches leave stores unchanged. Regular villages retain
+their existing population threshold and minute-based settler roll.
 Inspection shows the destination X and Y coordinates while the Ape remains a colonist.
 On founding, the settler retains up to 12 energy and deposits any excess as village
 food. This founding deposit may overflow capacity; later deliveries cannot add
@@ -708,18 +749,32 @@ cannot use this preferred exchange; traders retain their special passing rules.
 Warriors can otherwise shove civilian apes (including workers, scholars, sailors and traders),
 but not other warriors or chiefs. If no sidestep is free, they can exchange tiles
 with a non-trader blocker when terrain and combat reservations allow it. Enemies
-remain combat targets rather than being pushed through. When allies still block
-every forward step, war units search up to four steps for an
-open route that moves sideways before making forward progress. The search avoids
-occupied, combat-reserved, and impassable tiles, never retreats, and holds position
-when no short detour exists. Direct movement and adjacent combat retain priority.
-Attacking settlement armies prefer a road network connecting their village to
-the enemy village, including its bridge spans and mountain tunnels. One shared
-road-biased route field refreshes when the transport network changes; disconnected
-roads do not attract the army. Nearby interception uses shared terrain-aware
-local routes so mountain barriers cannot trap attackers chasing a straight-line
-distance. Among forward steps, attackers favor less crowded friendly lanes to
-fan out. Defender interception and village patrol behavior are unchanged.
+remain combat targets rather than being pushed through. When traffic still blocks
+forward movement, settlement war units search at most 512 local tiles and twelve
+steps for an open route that makes forward progress. A detour may temporarily
+move up to four distance units away from the goal; its remaining steps are retained
+to prevent retreat/advance oscillation. Each step rechecks occupancy, terrain,
+and combat reservations. Adjacent enemies interrupt the detour immediately, and
+war termination clears its cached routes. No shared movement budget can starve
+later participants of these local searches.
+Attacking settlement armies use roads as broad corridors, including two tiles of
+passable land on either side. Actual bridges and mountain tunnels keep their road
+edges. The road advantage is modest rather than an eightfold discount plus a second
+per-step penalty, so crowding can spread troops across several parallel lanes.
+Stable four-ape march groups share two global route options: two groups favor the
+road corridor and the next group favors navigable water. Both options consider
+all passable routes and remain cached until transport topology changes. Distinct
+squads therefore need no independent full-map search.
+One radius-16 multi-source combat-front field per attacking army replaces per-critter
+13x13 enemy scans and per-enemy radius-64 interception searches. It refreshes once per
+simulation second or transport revision and uses surface neighbors across cube seams.
+Nearby combat overrides marching routes. Regular village defenders patrol their
+village perimeter in a rotating ring, redistribute surviving fighters after casualties,
+and engage adjacent enemies instead of building a map-wide chase
+field. Their patrol squad assignments are cached for the war. Barbarian defenders
+retain their shared advance field toward the attacking army and their existing
+hunting and detour behavior. Marching armies prefer less crowded forward tiles.
+Detours retain their paths until invalidated, interrupted, or completed.
 
 Assigned farmers stay on their exact farm tile rather than wandering, hunting,
 and can travel through ocean, deep ocean, and freshwater lakes without water
@@ -755,7 +810,10 @@ attacker selection. Manual peace transfers no stores and uses normal demobilizat
 including allowing units at sea to land before returning levies to ordinary apes.
 Normal wars target opposing warriors and chiefs. Blood War attackers instead target
 every resident of the defending village, including employed workers and sailors;
-defenders still target the invading military. If no defending military remains
+defenders still target the invading military. Camp residents, including ordinary
+apes, chiefs, sailors, workers, and dogs, count as fighters in their existing roles;
+surviving camp fighters prevent civilian surrender even when heavily outnumbered.
+Camp dogs also appear in the war participant list. In regular villages, if no defending military remains
 and the surviving attacking army outnumbers the remaining defending ape population
 by any amount, the village surrenders (also in ordinary settlement wars). Its population becomes villageless
 apes and scatters for 30 simulation seconds without feeding, founding settlements,
@@ -868,14 +926,16 @@ count toward these thresholds. Inter-village wars require a reachable opponent;
 diplomacy is ignored. Every war ending, including manual peace, grants both villages
 five simulation minutes of protection from natural wars. Manual tools remain
 available regardless of these natural-event thresholds and cooldowns.
-Random village outbreaks never target barbarian camps or wolf dens. Barbarian camps
-can launch organized Blood War raids against reachable camps or villages within
-60 tiles when a full camp dispatches an overflow settler or passes its periodic
-dispatch roll. A raid sends the entire camp population and respects both sides' war
-cooldowns. The war chart labels these attacks Raid and names camps Barbarian Camp.
+Random village outbreaks may target barbarian camps with at least five resident apes;
+wolf dens remain excluded. Camps with at least five apes use the same natural-event
+timing, 1% minute roll, initial grace period, and postwar cooldown as villages. A successful
+camp roll attempts a raid against a reachable village, camp, kingdom, sanctum, or necropolis within
+60 tiles. Raids are independent of reproduction and settler launches. A raid sends the
+entire camp population and respects both sides' war cooldowns. The war chart labels
+these attacks Raid and names camps Barbarian Camp.
 A surviving village gets one 20% chance to launch a retaliatory Blood War if its
 recruitable unemployed apes number at least twice the raid's original army size.
-This response bypasses the fresh peace cooldown. Ordinary villages still require provocation to attack camps. A wolf or barbarian attack
+This response bypasses the fresh peace cooldown. A wolf or barbarian attack
 on a village ape has a 1% chance to trigger retaliation against the attacker's
 den or camp. Both sides must be out of war and past their war cooldowns; wolf
 dens must also be within the existing reachable 16-step expedition range.
@@ -910,15 +970,15 @@ cross below half, but never spends more food than is stored. No partial meals ar
 given. Assigned dogs participate only below their settlement's dog cap; sick,
 combat-feeding-blocked, stranded, and departing-colonist residents are excluded.
 All roles retain ordinary low-energy maintenance feeding, without the former
-barbarian growth-feeding exceptions. Hunting, foliage, birth costs, housing limits,
-birth-site checks, and barbarian overflow colonists retain their distinct roles.
+barbarian growth-feeding exceptions. Hunting, foliage, birth costs, and birth-site
+checks retain their distinct roles; housing shortages create Shanties rather than blocking births.
 All living ape roles,
 including traders and village-less apes, have a 25% dog recruitment chance after
 a wolf kill; village dog caps still apply to assigned apes. Roads use A* with the
 costs in `road-pathfinding.md`, centralized in `RoadConstructionRules`. Eight-way
 walking multiplies biome difficulty by elevation, adds slope cost, and forbids
 elevation jumps of two levels or diagonal mountain/water corner cuts. Orthogonal
-bridges span one or two river/lake/shallows tiles; tunnels span one to five mountains.
+bridges span one or two river/lake/shallows tiles; tunnels span one to seven mountains.
 Both require land endpoints within one elevation level. Ice sheets, lava, and
 open ocean are impassable. Stone uses its climate-derived underlying biome.
 Existing roads cost 3; reusing an exact bridge or tunnel span also omits its entry

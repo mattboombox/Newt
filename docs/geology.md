@@ -94,10 +94,16 @@ and do not add stone or trigger another teleport.
 8x, 16x, and 32x. `P` pauses or resumes simulation time without disabling tools or
 camera controls. The current rate and pause state appear beside the world tick.
 
-The game starts at 1x. Press `G` to toggle auto speed. While enabled, auto speed
-selects 32x below the population limits and caps speed at 1x once the world has
-at least 10,000 weighted critters or 250 non-barbarian apes. Plankton and jellyfish
-each count as half a critter for this threshold; all other species count as one.
+The game starts at 1x. Press `G` to toggle auto speed. Auto speed measures actual
+simulation tick cost and sustained frame slowdown, rather than population. It
+starts at 1x to calibrate, then selects among 0.25x through 32x, leaving time for
+rendering and controls. It samples over one-second windows, allows about 30 FPS
+at the default 60 FPS target, and budgets up to 70% CPU time for simulation.
+One isolated work-budget overrun does not lower speed; three within a sampling
+window trigger a reduction. It raises speed one step after two seconds of
+sustained headroom. A bounded simulation work budget
+prevents catch-up ticks from monopolizing a frame. Manual speed controls disable
+auto speed; paused and inactive time is excluded from performance learning.
 
 Temperature and Moisture are global climate tools. Left click adds 0.05 and right
 click subtracts 0.05 from the corresponding world-wide climate offset. Each

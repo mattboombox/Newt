@@ -1,136 +1,167 @@
 using Newt.Game;
-using Newt.Simulation;
 
 namespace Newt.Simulation.Tests;
 
 public sealed class SimulationSpeedGuardTests
 {
-    [Theory]
-    [InlineData(19_999, 19_999, 0, 32)]
-    [InlineData(20_000, 20_000, 0, 1)]
-    [InlineData(19_999, 0, 19_999, 32)]
-    [InlineData(20_000, 0, 20_000, 1)]
-    [InlineData(15_000, 5_001, 5_000, 32)]
-    [InlineData(15_000, 5_000, 5_000, 1)]
-    public void PlanktonAndJellyfishCountAsHalfTowardSlowdown(int total, int plankton, int jellyfish, double expected)
-    {
-        var guard = new SimulationSpeedGuard();
-        Assert.Equal(expected, guard.GetRate(32, total, 0, plankton, jellyfish));
-        Assert.Equal(1, guard.GetRate(32, total, 250, plankton, jellyfish));
-    }
+    private const double Step = 1d / 20, Frame = 1d / 60;
 
-    [Fact]
-    public void AutoSpeedIsEnabledByDefault() => Assert.True(new SimulationSpeedGuard().Enabled);
-
-    [Theory]
-    [InlineData(10_000, 0)]
-    [InlineData(100, 250)]
-    [InlineData(10_000, 250)]
-    public void EitherPopulationLimitImmediatelyEngagesSlowdown(int critters, int apes)
+    private static void Run(SimulationSpeedGuard guard, double tickCost, double seconds,
+        double frame = Frame, bool runningSlowly = false)
     {
-        var guard = new SimulationSpeedGuard();
-        Assert.Equal(1, guard.GetRate(32, critters, apes));
-        Assert.True(guard.AutomaticallyReduced);
-        Assert.Equal(1, guard.GetRate(1, critters, apes));
-    }
-
-    [Theory]
-    [InlineData(2)]
-    [InlineData(4)]
-    [InlineData(8)]
-    [InlineData(16)]
-    [InlineData(32)]
-    public void MaximumSpeedReturnsOnlyWhenBothPopulationsDropBelowLimits(double rate)
-    {
-        var guard = new SimulationSpeedGuard();
-        Assert.Equal(1, guard.GetRate(rate, 10_000, 250));
-        Assert.Equal(1, guard.GetRate(1, 9_999, 250));
-        Assert.Equal(1, guard.GetRate(1, 10_000, 249));
-        Assert.Equal(32, guard.GetRate(1, 9_999, 249));
-        Assert.False(guard.AutomaticallyReduced);
-        Assert.Equal(32, guard.GetRate(32, 9_999, 249));
-    }
-
-    [Theory]
-    [InlineData(1)]
-    public void AutoSpeedSelectsNormalSpeedAboveLimitEvenFromLowerManualRate(double rate)
-    {
-        var guard = new SimulationSpeedGuard();
-        Assert.Equal(1, guard.GetRate(rate, 10_000, 500));
-        Assert.True(guard.AutomaticallyReduced);
-    }
-
-    [Theory]
-    [InlineData(0.125)]
-    [InlineData(0.25)]
-    [InlineData(0.5)]
-    public void PopulationSlowdownNeverIncreasesAnAlreadySlowRate(double rate)
-    {
-        var guard = new SimulationSpeedGuard();
-        Assert.Equal(rate, guard.GetRate(rate, 10_000, 0));
-        Assert.Equal(rate, guard.GetRate(rate, 0, 250));
-        Assert.False(guard.AutomaticallyReduced);
-        Assert.Equal(32, guard.GetRate(rate, 9_999, 249));
-        guard.Enabled = false;
-        Assert.Equal(32, guard.GetRate(32, 9_999, 249));
-    }
-
-    [Fact]
-    public void DisablingGuardKeepsCurrentRate()
-    {
-        var guard = new SimulationSpeedGuard();
-        Assert.Equal(1, guard.GetRate(32, 10_000, 0));
-        guard.Enabled = false;
-        Assert.Equal(1, guard.GetRate(1, 10_000, 0));
-        Assert.False(guard.AutomaticallyReduced);
-    }
-
-    [Fact]
-    public void ManualSpeedResetClearsSlowdownIndicator()
-    {
-        var guard = new SimulationSpeedGuard();
-        Assert.Equal(1, guard.GetRate(32, 10_000, 0));
-        guard.Reset();
-        Assert.False(guard.AutomaticallyReduced);
-        Assert.Equal(1, guard.GetRate(8, 10_000, 0));
-        Assert.Equal(32, guard.GetRate(1, 9_999, 0));
-    }
-
-    [Theory]
-    [InlineData(0.25)]
-    [InlineData(1)]
-    [InlineData(8)]
-    public void EnablingAutoSpeedImmediatelyMaxesSpeedBelowLimits(double rate)
-    {
-        var guard = new SimulationSpeedGuard();
-        Assert.Equal(32, guard.GetRate(rate, 9_999, 249));
-        Assert.False(guard.AutomaticallyReduced);
-        guard.Enabled = false;
-        Assert.Equal(32, guard.GetRate(32, 9_999, 249));
-        Assert.Equal(rate, guard.GetRate(rate, 9_999, 249));
-    }
-
-    [Fact]
-    public void ApeCountIncludesRolesAndTradersButExcludesBarbariansAndOtherAnimals()
-    {
-        var world = new SimulationWorld(30, 20, Terrain.Plains, seed: 17);
-        for (var y = 0; y < world.Height; y++)
-        for (var x = 0; x < world.Width; x++)
-            world.SetBiome(new(x, y), Biome.Grassland);
-        Assert.True(world.TrySpawnBarbarianApeVillage(new(15, 10)));
-        Assert.Equal(0, world.NonBarbarianApeCount);
-        var species = new[] { CritterSpecies.Ape, CritterSpecies.ApeFarmer, CritterSpecies.ApeLumberjack,
-            CritterSpecies.ApeWarrior, CritterSpecies.ApeChieftain, CritterSpecies.ApeScholar,
-            CritterSpecies.ApeSailor, CritterSpecies.ApeTrader, CritterSpecies.ApeTraderSailor };
-        for (var i = 0; i < species.Length; i++)
+        var pending = 0d;
+        for (var elapsed = 0d; elapsed < seconds; elapsed += frame)
         {
-            var position = new GridPosition(i, 0);
-            world.SetTerrain(position, Terrain.Shallows);
-            world.AddCritter(species[i], position);
+            pending += guard.GetRate(1) * frame / Step;
+            var ticks = (int)pending;
+            pending -= ticks;
+            guard.ObserveFrame(frame, ticks * tickCost, ticks, Step, runningSlowly: runningSlowly);
         }
-        world.AddCritter(CritterSpecies.Deer, new(0, 1));
-        Assert.Equal(species.Length, world.NonBarbarianApeCount);
-        world.RemoveCritterAt(new(0, 0));
-        Assert.Equal(species.Length - 1, world.NonBarbarianApeCount);
     }
+
+    [Fact]
+    public void EnablingStartsAtNormalSpeedToMeasureBeforeAccelerating()
+    {
+        var guard = new SimulationSpeedGuard { Enabled = false };
+        Assert.Equal(32, guard.GetRate(32));
+        guard.Enabled = true;
+        Assert.Equal(1, guard.GetRate(32));
+    }
+
+    [Theory]
+    [InlineData(0.0001, 32)]
+    [InlineData(0.001, 32)]
+    [InlineData(0.01, 2)]
+    [InlineData(0.02, 1)]
+    [InlineData(0.1, 0.25)]
+    public void SelectsSustainableRateFromMeasuredTickCost(double tickCost, double expected)
+    {
+        var guard = new SimulationSpeedGuard();
+        Run(guard, tickCost, 15);
+        Assert.Equal(expected, guard.GetRate(1));
+    }
+
+    [Fact]
+    public void IncreasedCostReducesSpeedAndRecoveryRequiresSustainedHeadroom()
+    {
+        var guard = new SimulationSpeedGuard();
+        Run(guard, 0.001, 12);
+        Assert.Equal(32, guard.GetRate(1));
+        Run(guard, 0.02, 4);
+        Assert.Equal(1, guard.GetRate(1));
+        Run(guard, 0.001, 1);
+        Assert.Equal(1, guard.GetRate(1));
+        Run(guard, 0.001, 18);
+        Assert.Equal(32, guard.GetRate(1));
+    }
+
+    [Fact]
+    public void RepeatedBudgetOverrunsCutSpeedButAnIsolatedOverrunDoesNot()
+    {
+        var guard = new SimulationSpeedGuard();
+        Run(guard, 0.0001, 12);
+        Assert.Equal(32, guard.GetRate(1));
+        guard.ObserveFrame(Frame, 0.012, 8, Step, budgetLimited: true);
+        Assert.Equal(32, guard.GetRate(1));
+        guard.ObserveFrame(Frame, 0.012, 8, Step, budgetLimited: true);
+        Assert.Equal(32, guard.GetRate(1));
+        guard.ObserveFrame(Frame, 0.012, 8, Step, budgetLimited: true);
+        Assert.Equal(16, guard.GetRate(1));
+        Run(guard, 0.0001, 1.5);
+        Assert.True(guard.GetRate(1) <= 16);
+        Run(guard, 0.0001, 3);
+        Assert.Equal(32, guard.GetRate(1));
+    }
+
+    [Fact]
+    public void SustainedSlowFramesWithSimulationLoadReduceSpeed()
+    {
+        var guard = new SimulationSpeedGuard();
+        Run(guard, 0.0001, 12);
+        Run(guard, 0.001, 2, frame: 1d / 20, runningSlowly: true);
+        Assert.True(guard.GetRate(1) < 32);
+    }
+
+    [Fact]
+    public void RenderingPressureAloneDoesNotKeepHalvingSimulationSpeed()
+    {
+        var guard = new SimulationSpeedGuard();
+        Run(guard, 0.0001, 12);
+        for (var frame = 0; frame < 120; frame++)
+            guard.ObserveFrame(1d / 30, 0, 0, Step, runningSlowly: true);
+        Assert.Equal(32, guard.GetRate(1));
+    }
+
+    [Fact]
+    public void OneSlowFrameDoesNotCollapseSpeed()
+    {
+        var guard = new SimulationSpeedGuard();
+        Run(guard, 0.001, 12);
+        guard.ObserveFrame(0.05, 0.03, 5, Step, runningSlowly: true);
+        Run(guard, 0.001, 1);
+        Assert.Equal(32, guard.GetRate(1));
+    }
+
+    [Fact]
+    public void ModerateFrameSlowdownIsAllowedEvenWhenFrameworkReportsRunningSlowly()
+    {
+        var guard = new SimulationSpeedGuard();
+        Run(guard, 0.001, 15);
+        Assert.Equal(32, guard.GetRate(1));
+        Run(guard, 0.001, 5, frame: 1d / 40, runningSlowly: true);
+        Assert.Equal(32, guard.GetRate(1));
+    }
+
+    [Fact]
+    public void UpdateBudgetAllowsAFullTargetFrameOfSimulationWork()
+    {
+        Assert.InRange(SimulationSpeedGuard.UpdateBudgetSeconds(Frame), 0.016, 0.017);
+        Assert.Equal(0.025, SimulationSpeedGuard.UpdateBudgetSeconds(1d / 30));
+    }
+
+    [Theory]
+    [InlineData(0.25)]
+    [InlineData(1)]
+    [InlineData(32)]
+    public void DisabledAutoSpeedHonorsManualSelectionAndIgnoresMeasurements(double rate)
+    {
+        var guard = new SimulationSpeedGuard { Enabled = false };
+        guard.ObserveFrame(0.1, 1, 1, Step, budgetLimited: true, runningSlowly: true);
+        Assert.Equal(rate, guard.GetRate(rate));
+        Assert.False(guard.AutomaticallyReduced);
+    }
+
+    [Fact]
+    public void NoSimulationTicksAndLongSuspensionsDoNotCauseAcceleration()
+    {
+        var guard = new SimulationSpeedGuard();
+        for (var frame = 0; frame < 600; frame++) guard.ObserveFrame(Frame, 0, 0, Step);
+        guard.ObserveFrame(10, 10, 1, Step, runningSlowly: true);
+        Assert.Equal(1, guard.GetRate(1));
+    }
+
+    [Fact]
+    public void ResetDiscardsMeasurementsForNewWorld()
+    {
+        var guard = new SimulationSpeedGuard();
+        Run(guard, 0.1, 2);
+        Assert.Equal(0.25, guard.GetRate(1));
+        guard.Reset();
+        Assert.Equal(1, guard.GetRate(1));
+        Run(guard, 0.0001, 12);
+        Assert.Equal(32, guard.GetRate(1));
+        Assert.False(guard.AutomaticallyReduced);
+    }
+
+    [Fact]
+    public void InvalidTimingSamplesAreIgnored()
+    {
+        var guard = new SimulationSpeedGuard();
+        guard.ObserveFrame(double.NaN, 1, 1, Step);
+        guard.ObserveFrame(Frame, double.NaN, 1, Step);
+        guard.ObserveFrame(-1, 1, 1, Step);
+        guard.ObserveFrame(Frame, 1, -1, Step);
+        Assert.Equal(1, guard.GetRate(1));
+    }
+
 }

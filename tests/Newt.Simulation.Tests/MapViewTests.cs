@@ -169,15 +169,31 @@ public sealed class MapViewTests
     }
 
     [Fact]
-    public void ViewsCycleThroughNormalAndAllFourFieldsInBothDirections()
+    public void ViewsCycleThroughNormalAllFieldsAndInfrastructureInBothDirections()
     {
         Assert.Equal(MapView.Temperature, MapViewScale.Next(MapView.Normal));
         Assert.Equal(MapView.Elevation, MapViewScale.Next(MapView.Temperature));
         Assert.Equal(MapView.Moisture, MapViewScale.Next(MapView.Elevation));
         Assert.Equal(MapView.Nutrient, MapViewScale.Next(MapView.Moisture));
-        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Nutrient));
+        Assert.Equal(MapView.Infrastructure, MapViewScale.Next(MapView.Nutrient));
+        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Infrastructure));
         foreach (var view in Enum.GetValues<MapView>())
             Assert.Equal(view, MapViewScale.Next(MapViewScale.Next(view), -1));
+    }
+
+    [Fact]
+    public void InfrastructureWaterIsDarkAndDistinctFromMutedLand()
+    {
+        var world = new SimulationWorld(4, 4, Terrain.Plains);
+        GridPosition tile = new(1, 1);
+        var land = MapViewScale.TileColor(MapView.Infrastructure, world, tile);
+        world.SetSurfaceWater(tile, SurfaceWaterKind.FreshwaterLake);
+        var lake = MapViewScale.TileColor(MapView.Infrastructure, world, tile);
+        Assert.True(lake.R + lake.G + lake.B < land.R + land.G + land.B);
+        Assert.True(lake.B > lake.R);
+        world.SetSurfaceWater(tile, SurfaceWaterKind.None);
+        world.SetTerrain(tile, Terrain.Ocean);
+        Assert.Equal(lake, MapViewScale.TileColor(MapView.Infrastructure, world, tile));
     }
 
     [Fact]

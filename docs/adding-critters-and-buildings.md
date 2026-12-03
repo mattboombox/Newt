@@ -326,32 +326,49 @@ you want friends to receive the new feature.
 
 ## Markets and route traders
 
-Villages can build one Market once another village is reachable by roads or by
-harbor crossings. Construction costs 5 food and 6 wood. Autonomous villages
-consider a market every 30 simulated seconds; player placement follows the usual
-building tool affordability bypass, but still requires a route and respects the
-one-market limit. Markets remain standing if their routes disappear.
+Autonomous construction reserves one project per village and charges its materials
+once. Available village lumberjacks travel to separate work positions at the site,
+then contribute toward five worker-seconds of construction. Water sites can be
+built from an adjacent habitable tile. Timber scaffolding marks pending sites;
+inspection shows the intended building, crew count, and progress. Builders pause
+lumber production and return to their camps afterward. Invalid projects release
+their crew and refund materials; replacement workers can take over unfinished work.
+Shanties are immediate. Food districts without lumberjacks and the first lumber
+camp are bootstrap exceptions. Manual building tools still place buildings directly.
+Automatic cultural choices build their castle or temple through this same process;
+the culture activates only after construction finishes.
+Lumberjacks prefer safe swaps with same-village civilians, traders, soldiers,
+leaders, and dogs so crowded districts do not stop construction travel. Swaps
+respect combat reservations, hostile factions, webs, and the displaced critter's
+habitat; traders must be able to recover their route after yielding.
+
+Villages receive one free Market when they reach 50 residents, without needing
+food, wood, another settlement, or an existing trade route. Manual building and
+road tools can establish markets earlier. Markets remain standing if population
+or trade connections decline. Merged villages keep one market, converting extras
+to housing. Markets are road nodes; village centers have no terminal role.
 
 Each market supports one active trader across both land and sailing forms. It
 checks recruitment every 30 simulated seconds, spending 3 village food to create
 a trader with 3 starting provisions. It recruits only when a destination is
-reachable and the market tile is free. Destinations do not need a market.
+reachable and the market tile is free. Destinations must be markets.
 
-Traders choose randomly among reachable villages, avoiding the village they just
-left when another destination exists. They use roads between settlements and
-connected building tiles inside settlements. The same critter boards and
+Traders choose randomly among reachable markets in other villages, avoiding the
+village they just left when another destination exists. They use roads between
+markets and one stable local road between each harbor approach and its market.
+Expanding districts do not append alternative access paths. The same critter boards and
 changes to the trader-sailor sprite at a harbor, then changes back on land;
 identity, market ownership, provisions and metabolism timing are preserved.
-Open sea and lakes are navigable; road river crossings remain on foot. At least
-two distinct harbor villages are required for sailing.
+Open sea, rivers, and lakes are navigable; road bridges remain on foot. At least
+two distinct harbor villages with 50 residents each are required for sailing.
 
 Traders can shove civilians and critters, but not warriors or chiefs. When all
 sidesteps are occupied, they can exchange tiles with a non-trader blocker if
 both can inhabit their new tiles and neither tile is reserved for combat.
 Trader-to-trader passing retains its route-aware exchange. They
 carry no trade goods and do not reproduce. Their food capacity is 48 energy;
-they consume one every 70 simulated seconds and refill from the village whose
-center, harbor or market they visit, limited by its stored food. Route validity
+they consume one every 70 simulated seconds and exchange provisions and cargo at
+the market they visit, limited by village stores. Route validity
 is checked once per simulated second. Removed markets or invalid routes retire
 the affected traders; eligible markets can recruit replacements on their next
 recruitment check. Inspection shows market ownership and destination.
@@ -363,8 +380,7 @@ retries every 10 simulated seconds. Ordinary movement remains available during
 that wait. Returning to the same step after a shove does not reset the stall
 timer; genuine forward progress and starting a new journey leg do.
 Recovery validates route edges and respects combat reservations and web traps.
-It may bypass an occupied harbor along the existing route, switching to the
-land or sailor form appropriate for the landing tile. Normal movement still
-boards and disembarks at harbors. Recovery preserves
+It must stop for an occupied harbor and cannot skip boarding or disembarkation.
+Both normal movement and recovery respect harbor transitions. Recovery preserves
 identity, energy, market, and destination and does not activate teleporters.
 Trader inspection shows individual and cumulative world recovery counts.

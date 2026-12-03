@@ -112,7 +112,7 @@ public sealed class PopulationCountsTests
         ColonistTestFood.Fund(world, Camp);
         Assert.True(world.TrySendApeColonist(Camp));
         typeof(SimulationWorld).GetProperty(nameof(world.Tick))!
-            .SetValue(world, (long)SimulationWorld.BarbarianSettlerCooldownTicks);
+            .SetValue(world, (long)(60 * SimulationWorld.TicksPerSecond));
         ColonistTestFood.Fund(world, Camp);
         Assert.True(world.TrySendApeColonist(Camp));
         var barbarians = world.GetBarbarianPopulationBySpecies();
@@ -301,5 +301,28 @@ public sealed class PopulationCountsTests
         Assert.Equal(2, PopulationCounts.BarbarianApeTotal(barbarians));
         Assert.Equal(1, PopulationCounts.BarbarianApeTotal(barbarians) - barbarians[(int)CritterSpecies.ApeChieftain]);
         Assert.Equal(8, PopulationCounts.DetailedSpeciesTotal(world, CritterSpecies.Dog, barbarians));
+    }
+
+    [Fact]
+    public void ApeCountIncludesRolesAndTradersButExcludesBarbariansAndOtherAnimals()
+    {
+        var world = new SimulationWorld(30, 20, Terrain.Plains, seed: 17);
+        for (var y = 0; y < world.Height; y++)
+        for (var x = 0; x < world.Width; x++) world.SetBiome(new(x, y), Biome.Grassland);
+        Assert.True(world.TrySpawnBarbarianApeVillage(new(15, 10)));
+        Assert.Equal(0, world.NonBarbarianApeCount);
+        var species = new[] { CritterSpecies.Ape, CritterSpecies.ApeFarmer, CritterSpecies.ApeLumberjack,
+            CritterSpecies.ApeWarrior, CritterSpecies.ApeChieftain, CritterSpecies.ApeScholar,
+            CritterSpecies.ApeSailor, CritterSpecies.ApeTrader, CritterSpecies.ApeTraderSailor };
+        for (var i = 0; i < species.Length; i++)
+        {
+            var position = new GridPosition(i, 0);
+            world.SetTerrain(position, Terrain.Shallows);
+            world.AddCritter(species[i], position);
+        }
+        world.AddCritter(CritterSpecies.Deer, new(0, 1));
+        Assert.Equal(species.Length, world.NonBarbarianApeCount);
+        world.RemoveCritterAt(new(0, 0));
+        Assert.Equal(species.Length - 1, world.NonBarbarianApeCount);
     }
 }

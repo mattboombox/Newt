@@ -10,10 +10,27 @@ public sealed partial class SimulationWorld
         _apeSettlerTargets.ContainsKey(_critterIds[index].Value) ||
         _vampireColonists.ContainsKey(_critterIds[index].Value);
 
+    private bool HasLumberjackTrafficPriority(int mover, int blocker) =>
+        _species[mover] is CritterSpecies.ApeLumberjack &&
+        (IsLivingApe(_species[blocker]) || _species[blocker] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or CritterSpecies.Dog) &&
+        _apeVillageHomes.TryGetValue(_critterIds[mover].Value, out var home) &&
+        _apeVillageHomes.GetValueOrDefault(_critterIds[blocker].Value, -1) == home &&
+        !AreWarEnemies(mover, blocker) && !AreRivalApeFactions(mover, blocker);
+
     private bool CanMoverDisplace(int mover, int blocker) =>
+        HasConstructionSiteTrafficPriority(mover, blocker) ||
+        HasWorkerWarriorTrafficPriority(mover, blocker) ||
+        HasLumberjackTrafficPriority(mover, blocker) ||
         (_species[mover] is (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) && IsTraderWarrior(_critterIds[blocker])) ||
         (IsTravelingSettler(mover) && _species[blocker] is not CritterSpecies.Sandworm) ||
         CanDisplace(_species[mover], _species[blocker]) || AreFriendlyMilitary(mover, blocker);
+
+    private bool HasWorkerWarriorTrafficPriority(int mover, int blocker) =>
+        _species[mover] is (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or CritterSpecies.ApeLumberjack) &&
+        _species[blocker] is (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard) &&
+        _apeVillageHomes.ContainsKey(_critterIds[mover].Value) &&
+        _apeVillageHomes.ContainsKey(_critterIds[blocker].Value) &&
+        !AreWarEnemies(mover, blocker) && !AreRivalApeFactions(mover, blocker);
 
     private bool CanBeShovedOnto(int blocker, int tile) =>
         CanOccupyMegaWall(_species[blocker], tile) &&
@@ -35,11 +52,13 @@ public sealed partial class SimulationWorld
     {
         var blocker = _occupants[destination];
         return blocker >= 0 &&
-            _species[blocker] is (CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or
-                CritterSpecies.ApeScholar or CritterSpecies.ApeSailor or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop) &&
+            (_species[blocker] is (CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or
+                CritterSpecies.ApeScholar or CritterSpecies.ApeSailor or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop) ||
+                HasLumberjackTrafficPriority(mover, blocker) || HasWorkerWarriorTrafficPriority(mover, blocker)) &&
+            (HasWorkerWarriorTrafficPriority(mover, blocker) ||
             _apeVillageHomes.TryGetValue(_critterIds[mover].Value, out var home) &&
             _apeVillageHomes.TryGetValue(_critterIds[blocker].Value, out var otherHome) && home == otherHome &&
-            !AreWarEnemies(mover, blocker) && !AreRivalApeFactions(mover, blocker) &&
+            !AreWarEnemies(mover, blocker) && !AreRivalApeFactions(mover, blocker)) &&
             CanCritterRemainOnTile(blocker, GetIndex(_positions[mover])) &&
             CanSwapPastMovementBlocker(mover, destination, reserved);
     }
@@ -75,14 +94,17 @@ public sealed partial class SimulationWorld
         var origin = fromTile ?? GetIndex(_positions[mover]);
         if ((!IsTravelingSettler(mover) &&
                 _species[mover] is not (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or
-                    CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor)) ||
+                    CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or CritterSpecies.ApeLumberjack)) ||
             blocker < 0 || blocker == mover ||
             (fromTile is null && !ArePathNeighbors(origin, destination)) ||
-            (!IsTravelingSettler(mover) && _species[blocker] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) ||
+            (!IsTravelingSettler(mover) && !HasLumberjackTrafficPriority(mover, blocker) &&
+                _species[blocker] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) ||
             !CanMoverDisplace(mover, blocker) ||
             IsCaughtInMegaSpiderWeb(mover) || IsCaughtInMegaSpiderWeb(blocker) ||
             reserved?.Contains(_positions[mover]) is true || reserved?.Contains(_positions[blocker]) is true ||
             !CanCritterRemainOnTile(mover, destination) || !CanBeShovedOnto(blocker, origin) ||
+            (_species[mover] is CritterSpecies.ApeLumberjack &&
+                (!CanCritterRemainOnTile(blocker, origin) || !CanTraderRecoverFromShove(blocker, origin))) ||
             (IsApeMilitary(_species[mover]) && AreWarEnemies(mover, blocker)))
             return false;
 

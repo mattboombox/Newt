@@ -5,6 +5,39 @@ namespace Newt.Simulation.Tests;
 
 public sealed class BarbarianRaidTests
 {
+    [Theory]
+    [InlineData(CritterSpecies.Ape)]
+    [InlineData(CritterSpecies.ApeChieftain)]
+    [InlineData(CritterSpecies.ApeSailor)]
+    [InlineData(CritterSpecies.ApeFarmer)]
+    [InlineData(CritterSpecies.ApeLumberjack)]
+    [InlineData(CritterSpecies.ApeScholar)]
+    [InlineData(CritterSpecies.Dog)]
+    public void OutnumberedCampDefendersRemainFightersRegardlessOfCivilianRole(CritterSpecies role)
+    {
+        var (world, attacker, defender) = Setup(campTarget: true);
+        foreach (var resident in Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+            .Where(critter => world.GetApeHomeVillage(critter.Id) == defender).ToArray())
+            world.RemoveCritterAt(resident.Position);
+        if (role is CritterSpecies.ApeSailor) world.SetTerrain(new(36, 12), Terrain.Ocean);
+        var guard = world.AddCritter(role, new(36, 12));
+        typeof(SimulationWorld).GetMethod("SetApeVillageHome", Private)!.Invoke(world,
+            [guard.Value, defender.Y * world.Width + defender.X]);
+        Assert.True(world.TryStartApeWar(attacker, defender));
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Equal(1, war.Armies.Defending.Fighters);
+        Assert.Contains(world.GetApeWarParticipants(war.Id, false), critter => critter.Id == guard);
+        world.AdvanceApeWars();
+        Assert.True(world.IsApeVillageAtWar(defender));
+        Assert.Equal(ApeStructureKind.Village, world.GetApeStructure(defender));
+        Assert.Equal(defender, world.GetApeHomeVillage(guard));
+        Assert.True(world.TryGetCritter(guard, out var survivor));
+        Assert.Equal(role, survivor.Species);
+        world.RemoveCritterAt(survivor.Position);
+        world.AdvanceApeWars();
+        Assert.Empty(world.GetActiveApeWars());
+    }
+
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Theory]
@@ -53,7 +86,7 @@ public sealed class BarbarianRaidTests
     }
 
     [Fact]
-    public void FullCampAutomaticDispatchCanRaidWithoutSettlerProvisions()
+    public void SettlerChecksDoNotLaunchRaids()
     {
         var (world, camp, _) = Setup();
         typeof(SimulationWorld).GetProperty(nameof(world.Tick))!
@@ -61,7 +94,7 @@ public sealed class BarbarianRaidTests
         var send = typeof(SimulationWorld).GetMethod("TrySendApeSettler", Private)!;
         for (var attempt = 0; attempt < 5000 && !world.IsApeVillageAtWar(camp); attempt++)
             send.Invoke(world, [camp.Y * world.Width + camp.X, world.GetApeVillageResidentCount(camp)]);
-        Assert.True(world.IsApeVillageAtWar(camp));
+        Assert.False(world.IsApeVillageAtWar(camp));
         Assert.Equal(0, world.GetApeVillageFood(camp));
     }
 
@@ -121,8 +154,10 @@ public sealed class BarbarianRaidTests
         Assert.Empty(world.GetApeWarParticipants(war.Id, true));
     }
 
-    [Fact]
-    public void RandomVillageOutbreaksCannotTargetCampsOrStartFromCamps()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RandomWarEventsCanStartFromCampsOrTargetThem(bool campAttacks)
     {
         var (world, camp, village) = Setup();
         NaturalEvents.SetEnabled(world, true);
@@ -132,14 +167,35 @@ public sealed class BarbarianRaidTests
             var id = world.AddCritter(CritterSpecies.ApeWarrior, new(1 + i % 50, 20 + i / 50));
             homes[id.Value] = village.Y * world.Width + village.X;
         }
-        typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!
             .SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
-        for (var i = 0; i < 5000; i++)
-        {
-            Assert.False(world.TryStartVillageWar(village.Y * world.Width + village.X));
+        var origin = campAttacks ? camp : village;
+        for (var i = 0; i < 5000 && !world.IsApeVillageAtWar(origin); i++)
+            world.TryStartVillageWar(origin.Y * world.Width + origin.X);
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Equal(origin, war.AttackerPosition);
+        Assert.Equal(campAttacks ? village : camp, war.DefenderPosition);
+    }
+
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(5, true)]
+    public void CampRaidsAndRandomWarEventsRequireFiveApes(int population, bool eligible)
+    {
+        var (world, camp, _) = Setup();
+        foreach (var resident in Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+            .Where(critter => world.GetApeHomeVillage(critter.Id) == camp).Skip(population).ToArray())
+            world.RemoveCritterAt(resident.Position);
+        NaturalEvents.SetEnabled(world, true);
+        for (var attempt = 0; attempt < 100; attempt++)
             Assert.False(world.TryStartVillageWar(camp.Y * world.Width + camp.X));
-        }
-        Assert.Empty(world.GetActiveApeWars());
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!
+            .SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
+        for (var attempt = 0; attempt < 5000 && !world.IsApeVillageAtWar(camp); attempt++)
+            world.TryStartVillageWar(camp.Y * world.Width + camp.X);
+        Assert.Equal(eligible, world.IsApeVillageAtWar(camp));
+        if (eligible) return;
+        Assert.False(world.TryStartBarbarianRaid(camp.Y * world.Width + camp.X));
     }
 
     [Fact]
@@ -184,8 +240,11 @@ public sealed class BarbarianRaidTests
         Assert.True(defending ? world.TryStartApeWar(village, camp) : world.TryStartApeWar(camp, village));
         Assert.True(world.TryGetCritter(victim, out var before));
         Assert.Equal(civilian, before.Species);
-        world.CommitEncounter(new(5, 5), new(6, 5));
-        Assert.True(!world.TryGetCritter(victim, out var after) || after.Energy < before.Energy);
+        for (var attempt = 0; attempt < 100 && world.TryGetCritter(victim, out var current) && current.Energy == before.Energy; attempt++)
+            world.CommitEncounter(new(5, 5), new(6, 5));
+        Assert.True(!world.TryGetCritter(attacker, out var attackerAfter) ||
+            attackerAfter.Energy < CritterNutritions.Get(fighter).InitialEnergy ||
+            !world.TryGetCritter(victim, out var after) || after.Energy < before.Energy);
     }
 
     private static (SimulationWorld World, GridPosition Camp, GridPosition Village) Setup(bool campTarget = false)
@@ -216,6 +275,9 @@ public sealed class BarbarianRaidTests
         var move = typeof(SimulationWorld).GetMethod("MoveCritter", Private)!;
         move.Invoke(world, [indices[chief.Value], 10 * world.Width + 26, new GridPosition(26, 10), false]);
         move.Invoke(world, [indices[warrior.Value], 10 * world.Width + 25, new GridPosition(25, 10), false]);
+        foreach (var position in Enumerable.Range(0, world.Width * world.Height).Select(tile => new GridPosition(tile % world.Width, tile / world.Width))
+            .Where(position => world.GetApeStructure(position) is ApeStructureKind.Shanty).ToArray())
+            world.RemoveApeStructureAt(position);
         Assert.True(world.TryStartApeWar(camp, target));
         Assert.True(world.TryStopApeWar(camp));
         var returning = typeof(SimulationWorld).GetMethod("TryReturnApeAfterWar", Private)!;

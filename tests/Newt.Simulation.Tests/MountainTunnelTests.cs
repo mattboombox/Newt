@@ -5,6 +5,31 @@ namespace Newt.Simulation.Tests;
 
 public sealed class MountainTunnelTests
 {
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(10, 1)]
+    public void TunnelShortcutBeatsLargeLandDetourButNotSmallOne(int mountainHalfHeight, int expectedTunnels)
+    {
+        var world = new SimulationWorld(80, 30, Terrain.Plains, seed: 17)
+            { SeasonsEnabled = false, ApeVillageMergingEnabled = false };
+        NaturalEvents.SetEnabled(world, false);
+        for (var y = 0; y < world.Height; y++)
+        for (var x = 0; x < world.Width; x++)
+        {
+            world.SetTemperature(new(x, y), 0.5f);
+            world.SetMoisture(new(x, y), 0.1f);
+            world.SetBiome(new(x, y), Biome.Grassland);
+        }
+        GridPosition first = new(10, 14), second = new(30, 14);
+        for (var x = 18; x <= 22; x++)
+        for (var y = 14 - mountainHalfHeight; y <= 14 + mountainHalfHeight; y++)
+            world.SetTerrain(new(x, y), Terrain.Mountain);
+        Assert.True(world.TrySpawnTestApeVillage(first));
+        Assert.True(world.TrySpawnTestApeVillage(second));
+        Assert.True(world.TryConnectVillageRoad(first, second, out _));
+        Assert.Equal(expectedTunnels, world.RoadTunnelCount);
+    }
+
     public static IEnumerable<object[]> FreshwaterTravelers()
     {
         foreach (var species in new[] { CritterSpecies.Fish, CritterSpecies.ApeSailor,
@@ -58,7 +83,9 @@ public sealed class MountainTunnelTests
     [InlineData(3)]
     [InlineData(4)]
     [InlineData(5)]
-    public void RoadsTunnelThroughAtMostFiveMountainsWithoutRoadsOnTheirTops(int length)
+    [InlineData(6)]
+    [InlineData(7)]
+    public void RoadsTunnelThroughAtMostSevenMountainsWithoutRoadsOnTheirTops(int length)
     {
         var (world, first, second) = Corridor(length);
         Assert.True(world.TryConnectVillageRoad(first, second, out _));
@@ -70,18 +97,31 @@ public sealed class MountainTunnelTests
         for (var x = 5; x < 5 + length; x++) Assert.Equal(RiverConnection.None, world.GetRoadConnections(new(x, 3)));
         Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(mouth.Road));
         Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(mouth.Exit));
+        var infrastructure = world.GetInfrastructureConnections();
+        for (var x = 4; x <= 5 + length; x++)
+        {
+            var directions = infrastructure[new(x, 3)].Tunnel;
+            if (x > 4) Assert.True(directions.HasFlag(RiverConnection.West));
+            if (x < 5 + length) Assert.True(directions.HasFlag(RiverConnection.East));
+        }
     }
 
     [Fact]
-    public void SixMountainsCannotBeTunneled()
+    public void EightMountainsCannotBeTunneled()
     {
-        var (world, first, second) = Corridor(6);
+        var (world, first, second) = Corridor(8);
         Assert.False(world.TryConnectVillageRoad(first, second, out _));
         Assert.Equal(0, world.RoadTunnelCount);
     }
 
     [Theory]
     [InlineData(CritterSpecies.Deer)]
+    [InlineData(CritterSpecies.Wolf)]
+    [InlineData(CritterSpecies.Monkey)]
+    [InlineData(CritterSpecies.MegaSpider)]
+    [InlineData(CritterSpecies.UndeadApe)]
+    [InlineData(CritterSpecies.Lich)]
+    [InlineData(CritterSpecies.Custodian)]
     [InlineData(CritterSpecies.Ape)]
     [InlineData(CritterSpecies.ApeTrader)]
     public void TunnelMovesDirectlyToOtherRoadAndDoesNotOverwriteBlockedExit(CritterSpecies species)
@@ -109,6 +149,28 @@ public sealed class MountainTunnelTests
     }
 
     [Fact]
+    public void RoamingCritterUsesTunnelEvenWhenMountainAboveEntranceIsOccupied()
+    {
+        var (world, first, second) = Corridor(5);
+        Assert.True(world.TryConnectVillageRoad(first, second, out _));
+        GridPosition start = new(4, 3), exit = new(10, 3);
+        world.RemoveCritterAt(start);
+        world.RemoveCritterAt(exit);
+        world.RemoveCritterAt(new(3, 3));
+        world.AddCritter(CritterSpecies.Custodian, new(3, 3));
+        world.AddCritter(CritterSpecies.Custodian, new(5, 3));
+        var traveler = world.AddCritter(CritterSpecies.ApeTrader, start);
+        var index = Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == traveler);
+        var move = typeof(SimulationWorld).GetMethod("TryMove", Private)!;
+        move.Invoke(world, [index, new HashSet<GridPosition> { exit, new(3, 3) }, false]);
+        Assert.True(world.TryGetCritter(traveler, out var reserved));
+        Assert.Equal(start, reserved.Position);
+        move.Invoke(world, [index, new HashSet<GridPosition> { new(3, 3) }, false]);
+        Assert.True(world.TryGetCritter(traveler, out var moved));
+        Assert.Equal(exit, moved.Position);
+    }
+
+    [Fact]
     public void TunnelContinuesStraightAcrossRotatedPlanetoidEdge()
     {
         const int size = 16;
@@ -131,14 +193,16 @@ public sealed class MountainTunnelTests
             current = next;
         }
         var second = current;
-        Assert.True(world.TrySpawnTestApeVillage(first));
-        Assert.True(world.TrySpawnTestApeVillage(second));
+        GridPosition firstCenter = new(first.X, first.Y + 1), secondCenter = new(second.X, second.Y + 1);
+        TransportTestSetup.SpawnMarketVillage(world, first, firstCenter);
+        TransportTestSetup.SpawnMarketVillage(world, second, secondCenter);
         world.Body = WorldBody.Planetoid;
         for (var y = 0; y < world.Height; y++)
         for (var x = 0; x < world.Width; x++)
         {
             var tile = new GridPosition(x, y);
-            if (tile != first && tile != second) world.SetTerrain(tile, mountains.Contains(tile) ? Terrain.Mountain : Terrain.Ocean);
+            if (tile != first && tile != second && tile != firstCenter && tile != secondCenter)
+                world.SetTerrain(tile, mountains.Contains(tile) ? Terrain.Mountain : Terrain.Ocean);
         }
         Assert.True(world.TryConnectVillageRoad(first, second, out _));
         Assert.Equal(1, world.RoadTunnelCount);

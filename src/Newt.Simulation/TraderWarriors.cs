@@ -8,6 +8,23 @@ public sealed partial class SimulationWorld
     private readonly HashSet<int> _tradersPreviouslyGuarded = [];
 
     public bool IsTraderWarrior(CritterId warrior) => _warriorTraders.ContainsKey(warrior.Value);
+
+    /// <summary>Living threats remembered by escorts or currently pursuing a trader or escort.</summary>
+    public IReadOnlySet<CritterId> GetTraderAttackers()
+    {
+        var attackers = _traderWarriorThreats.Where(pair => _critterIndicesById.ContainsKey(pair.Key) &&
+                _critterIndicesById.ContainsKey(pair.Value)).Select(pair => new CritterId(pair.Value)).ToHashSet();
+        for (var index = 0; index < CritterCount; index++)
+        {
+            var target = _preyTargets[index];
+            if (target < 0 || target >= _occupants.Length || _occupants[target] < 0) continue;
+            var victim = _occupants[target];
+            if (_species[victim] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor ||
+                _warriorTraders.ContainsKey(_critterIds[victim].Value))
+                attackers.Add(_critterIds[index]);
+        }
+        return attackers;
+    }
     public CritterId? GetTraderWarrior(CritterId trader) => _traderWarriors.TryGetValue(trader.Value, out var warrior)
         && _critterIndicesById.ContainsKey(warrior) ? new CritterId(warrior) : null;
     public CritterId? GetWarriorTrader(CritterId warrior) => _warriorTraders.TryGetValue(warrior.Value, out var trader)
@@ -58,7 +75,7 @@ public sealed partial class SimulationWorld
     private bool CanTraderWarriorFollow(int trader, int destination)
     {
         if (!_traderWarriors.TryGetValue(_critterIds[trader].Value, out var warriorId) ||
-            !_critterIndicesById.TryGetValue(warriorId, out var warrior)) return true;
+            IsCritterHeld(new CritterId(warriorId)) || !_critterIndicesById.TryGetValue(warriorId, out var warrior)) return true;
         var follow = TraderWarriorFollowTile(trader, destination, GetIndex(_positions[trader]));
         return (_occupants[follow] < 0 || _occupants[follow] == trader || _occupants[follow] == warrior) &&
             CanCritterOccupyTile(warrior, follow);
@@ -67,7 +84,7 @@ public sealed partial class SimulationWorld
     private void MoveTraderWarriorWithTrader(int trader, int previous)
     {
         if (!_traderWarriors.TryGetValue(_critterIds[trader].Value, out var id) ||
-            !_critterIndicesById.TryGetValue(id, out var warrior)) return;
+            IsCritterHeld(new CritterId(id)) || !_critterIndicesById.TryGetValue(id, out var warrior)) return;
         var destination = TraderWarriorFollowTile(trader, GetIndex(_positions[trader]), previous);
         if (_occupants[destination] >= 0 && _occupants[destination] != warrior || !CanCritterOccupyTile(warrior, destination)) return;
         var old = GetIndex(_positions[warrior]);
@@ -118,7 +135,7 @@ public sealed partial class SimulationWorld
         if (GetApeStructureVillage(_positions[trader]) is not { } village ||
             !_traderWarriors.TryGetValue(_critterIds[trader].Value, out var id) ||
             !_critterIndicesById.TryGetValue(id, out var warrior) || IsApeFeedingBlocked(warrior) ||
-            _plagues.ContainsKey(id) || _energy[warrior] >= CritterNutritions.Get(CritterSpecies.ApeWarrior).MaximumEnergy) return;
+            IsCritterHeld(new CritterId(id)) || _plagues.ContainsKey(id) || _energy[warrior] >= CritterNutritions.Get(CritterSpecies.ApeWarrior).MaximumEnergy) return;
         var tile = GetIndex(village);
         if (_apeVillageFood.GetValueOrDefault(tile) <= 0) return;
         _apeVillageFood[tile]--;

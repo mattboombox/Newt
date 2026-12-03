@@ -5,6 +5,38 @@ namespace Newt.Simulation.Tests;
 
 public sealed class VillageFeedingTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AboveHalfGrowthFeedingOnlyFeedsApesWithBirthsRemaining(bool camp)
+    {
+        var world = Create(camp);
+        Energy(world, 6);
+        var counts = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterBirthCounts", Private)!.GetValue(world)!;
+        var fertile = world.GetCritter(0).Id;
+        for (var index = 1; index < world.CritterCount; index++)
+        {
+            var ape = world.GetCritter(index);
+            counts[ape.Id.Value] = SimulationWorld.GetCritterBirthLimit(ape.Id, ape.Species);
+        }
+        var food = world.GetApeVillageFoodCapacity(Village);
+        world.StoreApeVillageFood(Village, food);
+        Feed(world);
+        Assert.True(world.TryGetCritter(fertile, out var fed));
+        Assert.Equal(12, fed.Energy);
+        Assert.Equal(food - 6, world.GetApeVillageFood(Village));
+        foreach (var ape in Enumerable.Range(0, world.CritterCount).Select(world.GetCritter).Where(ape => ape.Id != fertile))
+        {
+            Assert.Equal(6, ape.Energy);
+            Assert.Equal(0, ape.BirthsRemaining);
+        }
+        counts[fertile.Value] = SimulationWorld.GetCritterBirthLimit(fertile, fed.Species);
+        Energy(world, 6);
+        Feed(world);
+        Assert.Equal(food - 6, world.GetApeVillageFood(Village));
+        Assert.All(Enumerable.Range(0, world.CritterCount).Select(world.GetCritter), ape => Assert.Equal(6, ape.Energy));
+    }
+
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly GridPosition Village = new(10, 10);
     private static SimulationWorld Create(bool camp)

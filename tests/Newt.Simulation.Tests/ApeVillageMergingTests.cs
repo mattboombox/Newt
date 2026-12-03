@@ -7,6 +7,41 @@ public sealed class ApeVillageMergingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void WartimeContactAndMergeCallsPreserveArmySides(bool blood)
+    {
+        var world = CreateWorld();
+        GridPosition first = new(15, 15), second = new(30, 15);
+        Assert.True(world.TrySpawnTestApeVillage(first));
+        Assert.True(world.TrySpawnTestApeVillage(second));
+        AddResident(world, first, CritterSpecies.ApeWarrior);
+        AddResident(world, second, CritterSpecies.ApeWarrior);
+        Assert.True(world.TryStartApeWar(first, second, blood));
+        var soldiers = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+            .Where(critter => critter.Species is CritterSpecies.ApeWarrior)
+            .Select(critter => (critter.Id, Home: world.GetApeHomeVillage(critter.Id))).ToArray();
+        GrowUntilTouching(world, first, second);
+        world.MergeAdjacentApeVillages();
+        // Also protect direct merge callers, which do not go through the adjacency guard.
+        typeof(SimulationWorld).GetMethod("MergeApeVillageInto",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(world, [Tile(world, first), Tile(world, second)]);
+        Assert.Equal(2, world.ApeVillageCount);
+        Assert.Single(world.GetActiveApeWars());
+        foreach (var soldier in soldiers)
+        {
+            Assert.Equal(soldier.Home, world.GetApeHomeVillage(soldier.Id));
+            Assert.True(world.TryGetApeWarSide(soldier.Id, out var attacking));
+            Assert.Equal(soldier.Home == first, attacking);
+        }
+        Assert.True(world.TryStopApeWar(first));
+        world.MergeAdjacentApeVillages();
+        Assert.Equal(1, world.ApeVillageCount);
+        Assert.Empty(world.GetActiveApeWars());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [InlineData(false, true)]
     [InlineData(true, true)]
     public void KingdomAbsorbsCulturelessVillageWithEdgeTouchingBuildings(bool kingdomIsOlder, bool staleCheck = false)

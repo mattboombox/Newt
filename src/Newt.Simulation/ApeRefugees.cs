@@ -84,7 +84,9 @@ public sealed partial class SimulationWorld
         if (attackers == 0) return false;
         var residents = _apeVillageHomes.Where(pair => pair.Value == war.Defender &&
             _critterIndicesById.ContainsKey(pair.Key)).Select(pair => _critterIndicesById[pair.Key]).ToArray();
-        if (residents.Any(index => IsApeMilitary(_species[index]))) return false;
+        // Camp residents fight in their existing roles, including newborn apes,
+        // chiefs, sailors, and dogs. Use the same classification as the army roster.
+        if (residents.Any(index => IsApeMilitary(_species[index]) || IsBarbarianWarFighter(index))) return false;
         var population = residents.Count(index => IsLivingApe(_species[index]) ||
             _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor);
         if (population == 0 || attackers <= population) return false;

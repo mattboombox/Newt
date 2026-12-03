@@ -29,6 +29,7 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<int, HashSet<int>> _traderSettlementLinks = [];
     private long _nextMarketConstructionTick;
     private bool _traderSeaTravelEnabled;
+    private readonly HashSet<int> _navalTradeVillages = [];
     private long _traderSettlementRevision = -1;
     internal long TraderSettlementBuildCount { get; private set; }
     internal long TraderPathSearchCount { get; private set; }
@@ -64,9 +65,10 @@ public sealed partial class SimulationWorld
              step < journey.Tiles.Count && step <= journey.Step + ApeTraderRecoverySteps; step++)
         {
             var tile = journey.Tiles[step];
-            // Follow valid route edges, but allow a stalled trader to bypass an
-            // occupied harbor and change travel mode at the recovery destination.
-            if (!CanTraverseTraderEdge(journey.Tiles[step - 1], tile))
+            // Recovery can skip road or water congestion, but must visit the
+            // harbor before crossing between travel modes.
+            if (!CanTraverseTraderEdge(journey.Tiles[step - 1], tile) ||
+                step > journey.Step + 1 && IsTraderWater(journey.Tiles[step - 1]) != IsTraderWater(tile))
                 break;
             var position = GetPosition(tile);
             var form = IsTraderWater(tile) ? CritterSpecies.ApeTraderSailor : CritterSpecies.ApeTrader;
@@ -83,43 +85,47 @@ public sealed partial class SimulationWorld
                 ApeTraderRecoveryCount++;
                 return true;
             }
+            if (IsTraderHarbor(tile)) break;
         }
         return false;
     }
 
     private bool IsTraderWater(int tile) => IsFishTile(tile) && !IsRoadTerrain(tile);
     private bool IsTraderHarbor(int tile) =>
-        _apeStructures.GetValueOrDefault(tile) is ApeStructureKind.NavalDistrict && IsTraderWater(tile);
+        _apeStructures.GetValueOrDefault(tile) is ApeStructureKind.NavalDistrict && IsTraderWater(tile) &&
+        _apeAuxiliaryVillages.TryGetValue(tile, out var village) && _navalTradeVillages.Contains(village);
 
     // Roads connect settlements. Within a settlement traders can walk between its
     // center, market and harbor; only a harbor permits changing between land and sea.
     private void RebuildTraderSettlementLinks()
     {
+        var eligible = _apeAuxiliaryVillages.Where(pair =>
+                _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.NavalDistrict &&
+                IsTraderWater(pair.Key) && IsRoadVillage(pair.Value) &&
+                GetApeVillageResidentCountByTile(pair.Value) >= 50)
+            .Select(pair => pair.Value).ToHashSet();
+        if (!_navalTradeVillages.SetEquals(eligible))
+        {
+            _navalTradeVillages.Clear();
+            _navalTradeVillages.UnionWith(eligible);
+            InvalidateTransportNetwork();
+        }
         if (_traderSettlementRevision == _transportRevision)
             return;
+        RefreshSettlementTransportRoads();
         _traderSettlementRevision = _transportRevision;
         TraderSettlementBuildCount++;
         _traderSettlementLinks.Clear();
         _traderSeaTravelEnabled = _apeAuxiliaryVillages
             .Where(pair => IsTraderHarbor(pair.Key) && IsRoadVillage(pair.Value))
             .Select(pair => pair.Value).Distinct().Take(2).Count() == 2;
-        foreach (var village in _apeStructures.Keys.Where(IsRoadVillage))
+        foreach (var (harbor, shore) in _harborRoadAccess)
         {
-            var tiles = GetPlayerConnectedVillageTiles(village);
-            foreach (var tile in tiles)
-            {
-                if (!IsRoadTerrain(tile) && !IsTraderHarbor(tile))
-                    continue;
-                foreach (var next in RoadNeighbors(tile))
-                {
-                    if (!tiles.Contains(next) || (!IsRoadTerrain(next) && !IsTraderHarbor(next)) ||
-                        !ArePlayerBuildingsAdjacent(tile, next, _apeStructures[next]))
-                        continue;
-                    if (!_traderSettlementLinks.TryGetValue(tile, out var links))
-                        _traderSettlementLinks[tile] = links = [];
-                    links.Add(next);
-                }
-            }
+            if (!IsTraderHarbor(harbor) || !IsRoadTerrain(shore)) continue;
+            if (!_traderSettlementLinks.TryGetValue(harbor, out var waterLinks)) _traderSettlementLinks[harbor] = waterLinks = [];
+            if (!_traderSettlementLinks.TryGetValue(shore, out var landLinks)) _traderSettlementLinks[shore] = landLinks = [];
+            waterLinks.Add(shore);
+            landLinks.Add(harbor);
         }
     }
 
@@ -164,9 +170,12 @@ public sealed partial class SimulationWorld
             {
                 if (priority.Cost > costs[current])
                     continue;
-                if (current != currentVillage && IsRoadVillage(current))
+                var destinationVillage = _apeAuxiliaryVillages.GetValueOrDefault(current, -1);
+                if (_apeStructures.GetValueOrDefault(current) is ApeStructureKind.Market &&
+                    destinationVillage != currentVillage && IsRoadVillage(destinationVillage))
                 {
-                    destinations.Add(current);
+                    var destination = destinationVillage;
+                    if (!destinations.Contains(destination)) destinations.Add(destination);
                     if (!random)
                         break;
                 }
@@ -183,11 +192,9 @@ public sealed partial class SimulationWorld
             var paths = new Dictionary<int, List<int>>();
             foreach (var village in destinations)
             {
-                var endTile = random
-                    ? _apeAuxiliaryVillages.Where(pair => pair.Value == village &&
+                var endTile = _apeAuxiliaryVillages.Where(pair => pair.Value == village &&
                         _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.Market &&
-                        costs.ContainsKey(pair.Key)).Select(pair => pair.Key).DefaultIfEmpty(village).Min()
-                    : village;
+                        costs.ContainsKey(pair.Key)).Select(pair => pair.Key).Min();
                 var route = new List<int>();
                 for (var tile = endTile; tile >= 0; tile = previous[tile])
                     route.Add(tile);
@@ -209,7 +216,7 @@ public sealed partial class SimulationWorld
             candidates.Remove(previousVillage);
         var end = candidates[random ? NextInt(candidates.Count) : 0];
         // Journeys own their lists; movement must never mutate cached routes.
-        return new List<int>(search.Paths[end]);
+        return CanonicalizeTraderSeaLegs(search.Paths[end]);
     }
 
     private int TraderDestinationVillage(List<int> path) =>
@@ -230,10 +237,10 @@ public sealed partial class SimulationWorld
     public bool CanBuildApeMarket(GridPosition village)
     {
         var tile = GetIndex(village);
-        if (!IsRoadVillage(tile) || HasApeStructure(tile, ApeStructureKind.Market))
-            return false;
-        RebuildTraderSettlementLinks();
-        return FindTraderPath(tile, tile, random: false) is not null;
+        return IsRoadVillage(tile) && !HasApeStructure(tile, ApeStructureKind.Market) &&
+            (GetApeVillageResidentCountByTile(tile) >= ApeTradePopulationThreshold ||
+             _apeBuildingRebuilds.TryGetValue((tile, ApeStructureKind.Market), out var pending) &&
+                pending.VillageId == _apeVillageIds.GetValueOrDefault(tile));
     }
 
     public int GetApeMarketTraderCount(GridPosition market) =>
@@ -244,15 +251,20 @@ public sealed partial class SimulationWorld
         _traderJourneys.TryGetValue(trader.Value, out var journey) ? GetPosition(journey.Market) : null;
 
     public GridPosition? GetApeTraderDestination(CritterId trader) =>
-        _traderJourneys.TryGetValue(trader.Value, out var journey) ? GetPosition(journey.Destination) : null;
+        _traderJourneys.TryGetValue(trader.Value, out var journey) ? GetPosition(journey.Tiles[^1]) : null;
 
     internal void AdvanceApeTraders()
     {
         if (!LifeEnabled)
             return;
+        foreach (var village in _apeStructures.Keys.Where(IsRoadVillage).Where(village =>
+            !HasApeStructure(village, ApeStructureKind.Market) &&
+            GetApeVillageResidentCountByTile(village) >= ApeTradePopulationThreshold).ToArray())
+            EnsureVillageMarket(village);
         RebuildTraderSettlementLinks();
         foreach (var (id, journey) in _traderJourneys.ToArray())
         {
+            if (IsCritterHeld(new CritterId(id))) continue;
             if (!_critterIndicesById.TryGetValue(id, out var index))
             {
                 _traderJourneys.Remove(id);
@@ -260,6 +272,8 @@ public sealed partial class SimulationWorld
             }
             if (_apeStructures.GetValueOrDefault(journey.Market) is not ApeStructureKind.Market ||
                 !IsRoadVillage(journey.Destination) ||
+                _apeStructures.GetValueOrDefault(journey.Tiles[^1]) is not ApeStructureKind.Market ||
+                _apeAuxiliaryVillages.GetValueOrDefault(journey.Tiles[^1], -1) != journey.Destination ||
                 (journey.ValidatedRevision != _transportRevision &&
                  !IsTraderJourneyValid(journey)))
                 RemoveCritterAtIndex(index);
@@ -275,9 +289,7 @@ public sealed partial class SimulationWorld
         {
             _nextMarketConstructionTick = Tick + ApeMarketRecruitmentIntervalTicks;
             foreach (var village in _apeStructures.Keys.Where(IsRoadVillage).ToArray())
-                if (GetApeVillageResidentCountByTile(village) > 0 &&
-                    !HasApeStructure(village, ApeStructureKind.Market))
-                    TryPurchaseApeStructure(village, ApeStructureKind.Market);
+                EnsureVillageMarket(village);
             RebuildTraderSettlementLinks();
         }
         foreach (var market in _apeStructures.Where(p => p.Value is ApeStructureKind.Market).Select(p => p.Key).ToArray())
@@ -302,19 +314,24 @@ public sealed partial class SimulationWorld
     {
         if (!LifeEnabled || _apeStructures.GetValueOrDefault(market) is not ApeStructureKind.Market ||
             !_apeAuxiliaryVillages.TryGetValue(market, out var village) || !IsRoadVillage(village) ||
-            GetApeMarketTraderCount(GetPosition(market)) >= 1 || _occupants[market] >= 0 ||
+            GetApeMarketTraderCount(GetPosition(market)) >= 1 ||
             _apeVillageFood.GetValueOrDefault(village) < ApeTraderRecruitmentFoodCost)
             return false;
         RebuildTraderSettlementLinks();
         var path = FindTraderPath(market, village);
         if (path is null)
             return false;
-        var id = AddCritter(CritterSpecies.ApeTrader, GetPosition(market));
+        var spawnStep = _occupants[market] < 0 ? 0 :
+            path.Count > 1 && _occupants[path[1]] < 0 && !IsTraderWater(path[1]) ? 1 : -1;
+        if (spawnStep < 0) return false;
+        var id = AddCritter(CritterSpecies.ApeTrader, GetPosition(path[spawnStep]));
         var index = _critterIndicesById[id.Value];
         _energy[index] = ApeTraderRecruitmentFoodCost;
         _apeVillageFood[village] -= ApeTraderRecruitmentFoodCost;
         _traderJourneys[id.Value] = new(market, village, TraderDestinationVillage(path), path)
         {
+            Step = spawnStep,
+            FurthestStep = spawnStep,
             LastProgressTick = Tick,
             NextRecoveryTick = Tick + ApeTraderStallTicks,
         };
@@ -325,8 +342,9 @@ public sealed partial class SimulationWorld
 
     private void RefillApeTraderProvisions(int index, bool loading = false)
     {
-        var position = _positions[index];
-        if (GetApeStructure(position) is not (ApeStructureKind.Village or ApeStructureKind.NavalDistrict or ApeStructureKind.Market) ||
+        var position = loading && _traderJourneys.TryGetValue(_critterIds[index].Value, out var loadingJourney)
+            ? GetPosition(loadingJourney.Market) : _positions[index];
+        if (GetApeStructure(position) is not ApeStructureKind.Market ||
             GetApeStructureVillage(position) is not { } village || !IsRoadVillage(GetIndex(village)) ||
             _plagues.ContainsKey(_critterIds[index].Value) ||
             !_traderJourneys.TryGetValue(_critterIds[index].Value, out var journey))
@@ -491,6 +509,7 @@ public sealed partial class SimulationWorld
     }
     private GridPosition? TryMoveApeTrader(int index, IReadOnlySet<GridPosition>? reservedPrey)
     {
+        if (IsCritterHeld(_critterIds[index])) return null;
         if (!_traderJourneys.TryGetValue(_critterIds[index].Value, out var journey))
             return null;
         TryMoveApeTraderNormally(index, reservedPrey);

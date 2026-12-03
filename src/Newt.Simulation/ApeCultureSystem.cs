@@ -39,6 +39,9 @@ public sealed partial class SimulationWorld
     private bool ApeCultureBlocksTechnology(int village) => GetApeCultureDefinition(village)?.BlocksTechnology is true;
 
     public bool TryAssignApeCulture(GridPosition position, ApeCulture culture, bool ignorePopulationRequirement = false)
+        => TryAssignApeCultureAt(position, culture, ignorePopulationRequirement, null);
+
+    private bool TryAssignApeCultureAt(GridPosition position, ApeCulture culture, bool ignorePopulationRequirement, int? constructionSite)
     {
         if (!LifeEnabled || !Contains(position) || GetApeStructureVillage(position) is not { } center)
             return false;
@@ -49,8 +52,8 @@ public sealed partial class SimulationWorld
         var definition = ApeCultures.Get(culture);
         var libraries = _apeAuxiliaryVillages.Where(pair => pair.Value == village &&
             _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.Library).Select(pair => pair.Key).ToArray();
-        var site = definition.BlocksTechnology && libraries.Length > 0 ? libraries[0] :
-            FindApeConstructionSite(village, definition.Building);
+        var site = constructionSite ?? (definition.BlocksTechnology && libraries.Length > 0 ? libraries[0] :
+            FindApeConstructionSite(village, definition.Building));
         if (site < 0 || !IsValidApeAuxiliaryTile(site, definition.Building))
             return false;
         // Cultural roles recruit existing residents, so only the building needs an empty tile.
@@ -96,8 +99,15 @@ public sealed partial class SimulationWorld
         // Keep the same choice if construction must wait for an available site.
         if (!_apeVillageCultures.TryGetValue(village, out var currentCulture) || currentCulture != choice)
         {
+            if (_apeConstructionJobs.ContainsKey(village) || !HasVillageLumberjack(village)) return false;
+            var definition = ApeCultures.Get(choice);
+            var library = definition.BlocksTechnology ? _apeAuxiliaryVillages.Where(pair => pair.Value == village &&
+                _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.Library).Select(pair => pair.Key).Order().FirstOrDefault(-1) : -1;
+            var site = library >= 0 ? library : FindApeConstructionSite(village, definition.Building);
+            if (site < 0) return false;
             RemoveApeCulture(village);
-            if (!TryAssignApeCulture(GetPosition(village), choice)) return false;
+            TryStartApeConstruction(village, site, definition.Building, choice);
+            return false;
         }
         _apeVillageCultureChoicesCompleted.Add(village);
         if (NextInt(100) < 50) TryStartApeCivilWar(GetPosition(village));

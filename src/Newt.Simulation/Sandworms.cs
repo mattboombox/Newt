@@ -141,7 +141,7 @@ public sealed partial class SimulationWorld
         if (_sandworms.Count == 0) return;
         foreach (var id in _sandworms.Keys.ToArray())
         {
-            if (!_critterIndicesById.TryGetValue(id, out var index))
+            if (IsCritterHeld(new CritterId(id)) || !_critterIndicesById.TryGetValue(id, out var index))
                 continue;
             var worm = _sandworms[id];
             if (worm.Tiles.Exists(tile => !IsSandwormHabitat(GetPosition(tile))))

@@ -35,7 +35,7 @@ public sealed partial class SimulationWorld
         var id = _critterIds[index].Value;
         if (!_apeWorkerSearches.TryGetValue(id, out var search) ||
             (search.Start != start && (!settler || !search.Steps.ContainsKey(start))) || search.Target != target ||
-            search.Species != _species[index] || (!settler && search.Revision != _transportRevision) ||
+            search.Species != _species[index] ||
             search.Settler != settler || search.Adjacent != stopAdjacent)
         {
             _apeWorkerSearches[id] = search = new(start, target, _species[index], _transportRevision, settler, stopAdjacent);
@@ -49,7 +49,7 @@ public sealed partial class SimulationWorld
         var expanded = 0;
         // Reserve a share for every potential caller, rather than letting the
         // first four difficult searches monopolize each movement turn.
-        var callers = Math.Max(1, _apeSettlerTargets.Count + _apeWorkerSearches.Count);
+        var callers = Math.Max(1, _apeWorkerSearches.Count);
         var allowance = Math.Max(1, Math.Min(ApeWorkerPathSearchBudget, ApeMovementPathBudgetPerTick / callers));
         // Settlers finish their terrain route in this call. Their work neither
         // consumes nor waits for the ordinary workers' shared allowance.
@@ -61,6 +61,18 @@ public sealed partial class SimulationWorld
             {
                 var route = BuildWorkerSearchRoute(search, start, node.Tile);
                 _apeWorkerSearches.Remove(id);
+                if (!settler && search.Revision != _transportRevision)
+                {
+                    // Changes elsewhere in the world must not restart every
+                    // unfinished worker search. Validate this route locally.
+                    var previous = start;
+                    foreach (var step in route)
+                    {
+                        if (!ArePathNeighbors(previous, step) || !CanCritterOccupyTile(index, step))
+                            return null; // Remain pending; start a fresh search next turn.
+                        previous = step;
+                    }
+                }
                 pending = false;
                 return route;
             }

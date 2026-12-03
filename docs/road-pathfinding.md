@@ -22,10 +22,12 @@ slope cost. Water costs are respectively 40, 50, 55, and 60. Ocean and deep ocea
 are never bridgeable. Frozen freshwater lakes are bridgeable; ocean ice sheets
 are not.
 
-Tunnels run straight in cardinal directions through one to five mountain tiles,
-including snowy mountains. Cost: 120 entry + 25 per mountain + exit cost + endpoint
+Tunnels run straight in cardinal directions through one to seven mountain tiles,
+including snowy mountains. Cost: 120 entry + 25 once per tunnel + exit cost + endpoint
 slope cost. Reusing an exact bridge or tunnel omits entry cost and charges 3 per
-span tile. Crossing types cannot mix or join midway through a span.
+span tile. The unchanged entry and tile values are applied once to each new tunnel
+route transition, so a substantial shortcut can outweigh its still-high cost.
+Crossing types cannot mix or join midway through a span.
 
 A* uses wrapped octile distance to the nearest target times 3 as its lower bound.
 On the unfolded planetoid cube, it conservatively uses zero because map-space
@@ -33,3 +35,24 @@ octile distance is invalid across face seams. Existing roads are available at
 their discounted cost; manual connections search between the selected villages.
 Terrain repairs use the same passability rules as construction, without changing
 the separate movement rules used by critters.
+
+Markets are the road endpoints, with no fallback to village centers. Villages
+receive a free market at 50 residents without requiring another settlement or
+stored food or wood. Manual road connections can establish missing markets.
+Each village's single harbor approach connects directly to its market through
+the connected district footprint. Its path remains fixed while usable; replacing
+a blocked path removes old local edges while retaining edges shared by inter-village
+roads. The final shore-to-harbor edge is dock access, not a bridge. Markets and
+harbor approaches survive branch pruning; centers have no terminal status.
+Legacy center-based networks are rebuilt once around their markets, preserving
+settlement connectivity while discarding accumulated local loops. Duplicate
+markets after village merges become housing.
+Traders select other settlements' markets as their stops and exchange cargo there.
+Naval boarding and landing follow the designated dock access edge, including
+during congestion recovery.
+
+Naval legs share one cached water-only path per unordered harbor pair, reversed
+for the return trip. The infrastructure overlay draws that path once and never
+colors shore access edges blue. Unrelated transport revisions retain usable sea
+paths; a blocked path or invalid harbor removes the complete leg until another
+valid route is found. Collecting the overlay does not start new route searches.

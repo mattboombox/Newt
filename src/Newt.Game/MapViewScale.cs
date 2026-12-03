@@ -2,7 +2,7 @@ using Newt.Simulation;
 
 namespace Newt.Game;
 
-internal enum MapView { Normal, Temperature, Elevation, Moisture, Nutrient }
+internal enum MapView { Normal, Temperature, Elevation, Moisture, Nutrient, Infrastructure }
 
 internal static class MapViewScale
 {
@@ -46,6 +46,14 @@ internal static class MapViewScale
 
     internal static (byte R, byte G, byte B) TileColor(MapView view, SimulationWorld world, GridPosition tile)
     {
+        if (view is MapView.Infrastructure)
+        {
+            if (world.GetSurfaceWater(tile) is SurfaceWaterKind.FreshwaterLake ||
+                world.HasOceans && world.GetTerrain(tile) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice)
+                return (19, 43, 62);
+            var shade = (byte)(100 + 35 * Normalize(MapView.Elevation, world.GetElevation(tile)));
+            return (shade, (byte)(shade + 8), shade);
+        }
         var value = Value(view, world, tile);
         return Color(view, Normalize(view, value));
     }

@@ -222,25 +222,19 @@ public sealed class ApeWarTests
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
-    public void IdleDefendersPatrolNearHomeRespectReservationsAndStillAttackInvaders(bool blood, bool camp)
+    public void DefendersPatrolRespectReservationsAndStillAttackInvaders(bool blood, bool camp)
     {
         var world = camp ? CreateCampWarWorld(false) : CreateWorld();
         Assert.True(world.TryStartApeWar(First, Second, blood));
         var defender = Residents(world, Second).First(c => c.Species == CritterSpecies.ApeWarrior).Id;
         var mover = typeof(SimulationWorld).GetMethod("TryMoveWarApe", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var visited = new HashSet<GridPosition>();
-        for (var step = 0; step < 100; step++)
-        {
+        Assert.True(world.TryGetCritter(defender, out var starting));
+        for (var step = 0; step < 5; step++)
             Assert.Null(mover.Invoke(world, [IndexOf(defender), null]));
-            Assert.True(world.TryGetCritter(defender, out var snapshot));
-            var nearestBuilding = Enumerable.Range(0, world.Width * world.Height)
-                .Select(tile => new GridPosition(tile % world.Width, tile / world.Width))
-                .Where(p => world.GetApeStructureVillage(p) == Second)
-                .Min(p => Math.Abs(snapshot.Position.X - p.X) + Math.Abs(snapshot.Position.Y - p.Y));
-            Assert.InRange(nearestBuilding, 0, 4);
-            visited.Add(snapshot.Position);
-        }
-        Assert.True(visited.Count > 1);
+        Assert.True(world.TryGetCritter(defender, out var advanced));
+        Assert.NotEqual(starting.Position, advanced.Position);
+        Assert.InRange(Math.Abs(advanced.Position.X - Second.X), 0, 8);
+        Assert.InRange(Math.Abs(advanced.Position.Y - Second.Y), 0, 8);
         Assert.True(world.TryGetCritter(defender, out var before));
         var reserved = new HashSet<GridPosition>();
         for (var dy = -1; dy <= 1; dy++)
@@ -491,15 +485,18 @@ public sealed class ApeWarTests
         foreach (var resident in Residents(world, Second).Where(c => c.Species != CritterSpecies.ApeChieftain))
             world.RemoveCritterAt(resident.Position);
         world.AdvanceApeWars();
+        Assert.True(world.IsApeVillageAtWar(First));
+        Assert.True(world.TryGetCritter(chief, out var lastDefender));
+        Assert.Equal(CritterSpecies.ApeChieftain, lastDefender.Species);
+        Assert.Equal(Second, world.GetApeHomeVillage(chief));
+        world.RemoveCritterAt(lastDefender.Position);
+        world.AdvanceApeWars();
         Assert.False(world.IsApeVillageAtWar(First));
         Assert.False(world.IsApeVillageAtWar(Second));
-        Assert.True(world.TryGetCritter(chief, out var refugee));
-        Assert.Equal(CritterSpecies.Ape, refugee.Species);
-        Assert.Null(world.GetApeHomeVillage(chief));
     }
 
     [Fact]
-    public void NaturalRegularWarRollCannotTargetSmallCamp()
+    public void NaturalWarRollCanTargetCampAboveFiveApes()
     {
         var world = CreateCampWarWorld(false);
         var tile = First.Y * world.Width + First.X;
@@ -512,8 +509,9 @@ public sealed class ApeWarTests
         }
         typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
             .SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
-        for (var attempt = 0; attempt < 10000; attempt++) Assert.False(world.TryStartVillageWar(tile));
-        Assert.Empty(world.GetActiveApeWars());
+        for (var attempt = 0; attempt < 10000 && !world.IsApeVillageAtWar(First); attempt++) world.TryStartVillageWar(tile);
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Equal(Second, war.DefenderPosition);
     }
     [Theory]
     [InlineData(false, false, false)]
@@ -798,6 +796,7 @@ public sealed class ApeWarTests
         var fought = false;
         for (var step = 0; step < 300 && world.IsApeVillageAtWar(First); step++)
         {
+            typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, (long)step * 3 * SimulationWorld.TicksPerSecond);
             var ids = Enumerable.Range(0, world.CritterCount).Select(i => world.GetCritter(i).Id).ToArray();
             foreach (var id in ids)
             {

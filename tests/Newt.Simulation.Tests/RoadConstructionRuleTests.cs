@@ -142,7 +142,7 @@ public sealed class RoadConstructionRuleTests
         world.SetTerrain(exit, Terrain.Trench);
         Assert.DoesNotContain(Steps(world, bank), s => s.Tile == Tile(world, exit));
         world.SetTerrain(exit, Terrain.Plains);
-        Assert.Equal(tunnel ? 180 : 170,
+        Assert.Equal(tunnel ? 155 : 170,
             Assert.Single(Steps(world, bank), s => s.Tile == Tile(world, exit)).Cost);
         Assert.True(world.TrySpawnTestApeVillage(first));
         Assert.True(world.TrySpawnTestApeVillage(last));
@@ -152,6 +152,24 @@ public sealed class RoadConstructionRuleTests
         else Assert.True(world.HasRoadBridge(new(11, 4)));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(7)]
+    public void NewTunnelPaysExpensiveEntryAndOneTileRegardlessOfBuriedLength(int length)
+    {
+        var world = World(Terrain.Ocean);
+        var entrance = new GridPosition(10, 4);
+        var exit = new GridPosition(11 + length, 4);
+        world.SetTerrain(entrance, Terrain.Plains);
+        world.SetTerrain(exit, Terrain.Plains);
+        for (var x = entrance.X + 1; x < exit.X; x++) world.SetTerrain(new(x, 4), Terrain.Mountain);
+        var tunnel = Assert.Single(Steps(world, entrance));
+        Assert.Equal(length, tunnel.Span.Length);
+        Assert.Equal(155, tunnel.Cost); // 120 entry + 25 once + 10 exit, still expensive.
+    }
+
     [Fact]
     public void TerrainChangesRepairRoadsWithoutRetainingIllegalCliffEdges()
     {
@@ -159,6 +177,8 @@ public sealed class RoadConstructionRuleTests
         GridPosition first = new(3, 4), second = new(18, 4), cliff = new(11, 4);
         Assert.True(world.TrySpawnTestApeVillage(first));
         Assert.True(world.TrySpawnTestApeVillage(second));
+        TransportTestSetup.PlaceMarket(world, first, new(4, 4));
+        TransportTestSetup.PlaceMarket(world, second, new(17, 4));
         Assert.True(world.TryConnectVillageRoad(first, second, out _));
         Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(cliff));
         world.SetTerrain(cliff, Terrain.Trench);

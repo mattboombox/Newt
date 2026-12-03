@@ -50,10 +50,13 @@ public sealed partial class SimulationWorld
 
     private void SetApeVillageHome(int id, int home)
     {
+        _constructionRosterTick = -1;
+        if (!CanJoinApeVillage(id, home)) return;
         var previousHome = _apeVillageHomes.GetValueOrDefault(id, -1);
         if (_apePopulationHomeCount != _apeVillageHomes.Count) _apePopulationCountsTick = -1;
         _apeVillageHomes[id] = home;
         RefreshApePopulationMember(id);
+        EnsureApeShantyHousing(home);
         if (previousHome >= 0 && previousHome != home &&
             (_apeVillageCultureChoicesCompleted.Contains(previousHome) || _apeVillageCultureChoices.ContainsKey(previousHome)) &&
             GetApeVillageResidentCountByTile(previousHome) < ApeCulturePopulationThreshold)
@@ -65,6 +68,7 @@ public sealed partial class SimulationWorld
 
     private bool RemoveApeVillageHome(int id, out int home)
     {
+        _constructionRosterTick = -1;
         if (_apePopulationHomeCount != _apeVillageHomes.Count) _apePopulationCountsTick = -1;
         if (!_apeVillageHomes.Remove(id, out home)) return false;
         RefreshApePopulationMember(id);

@@ -62,7 +62,9 @@ public sealed partial class NewtGame
         var x = bounds.X;
         var y = bounds.Y;
         var size = Math.Min(bounds.Width, bounds.Height);
-        if (_world.GetRoadTunnelEntrances(position).Count > 0)
+        if (_world.GetApeConstructionSite(position) is { } construction)
+            DrawConstructionSprite(x, y, size, construction.Progress);
+        else if (_world.GetRoadTunnelEntrances(position).Count > 0)
             DrawTunnelArchSprite(bounds);
         else if (_world.GetWhaleFallNutrition(position) > 0)
             DrawRemainsInspectionIcon(_whaleFallSprite, bounds);

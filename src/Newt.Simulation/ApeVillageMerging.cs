@@ -89,7 +89,11 @@ public sealed partial class SimulationWorld
 
     private void MergeApeVillageInto(int source, int destination)
     {
+        // Keep war identities and army homes intact, including for callers
+        // outside the adjacency scan. Victory merges happen after EndApeWar.
+        if (_apeWars.ContainsKey(source) || _apeWars.ContainsKey(destination)) return;
         InvalidateApeBuildingCounts();
+        CancelApeConstruction(source, reschedule: false);
         RemoveRoadsForVillage(source);
         var food = _apeVillageFood.GetValueOrDefault(source) + _apeVillageFood.GetValueOrDefault(destination);
         var wood = _apeVillageWood.GetValueOrDefault(source) + _apeVillageWood.GetValueOrDefault(destination);
@@ -167,6 +171,9 @@ public sealed partial class SimulationWorld
         _loneApeSailorSinceTicks.Remove(destination);
         InvalidateApeBuildingCounts();
         _apeVillageManagementTicks.Remove(source);
+        EnforceSingleVillageHarbor(destination);
+        EnforceSingleVillageMarket(destination);
+        RefreshSettlementTransportRoads();
         _apeVillageFood[destination] = Math.Min(food, GetApeVillageFoodCapacityByTile(destination));
         _apeVillageWood[destination] = Math.Min(wood, GetApeVillageWoodCapacityByTile(destination));
         RecruitApeCultureUnits(destination);

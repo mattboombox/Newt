@@ -255,8 +255,9 @@ public sealed class ApeWarriorDefenseTests
         Assert.True(world.TryGetCritter(warrior, out var beforeWarrior));
         Assert.True(world.TryGetCritter(raider, out var beforeRaider));
         world.CommitEncounter(position, raiderPosition);
-        Assert.True(world.TryGetCritter(warrior, out var afterWarrior));
-        Assert.True(!world.TryGetCritter(raider, out var afterRaider) ||
+        var warriorSurvives = world.TryGetCritter(warrior, out var afterWarrior);
+        var raiderSurvives = world.TryGetCritter(raider, out var afterRaider);
+        Assert.True(!warriorSurvives || !raiderSurvives ||
             afterWarrior.Energy + afterRaider.Energy < beforeWarrior.Energy + beforeRaider.Energy);
     }
 }

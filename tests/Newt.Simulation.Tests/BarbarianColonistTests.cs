@@ -9,17 +9,17 @@ public sealed class BarbarianColonistTests
     private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Theory]
-    [InlineData(15, 1, 50, 1)]
-    [InlineData(14, 1, 50, 0)]
-    [InlineData(14, 2, 50, 1)]
-    [InlineData(15, 2, 50, 1)]
-    [InlineData(15, 1, 49, 1)]
-    [InlineData(15, 1, 1, 0)]
-    [InlineData(15, 2, 23, 0)]
-    [InlineData(15, 1, 24, 0)]
-    [InlineData(15, 1, 25, 1)]
-    [InlineData(15, 1, 0, 0)]
-    public void ReproductionAtCampCapacityLaunchesOverflowAsColonists(int residents, int parents, int food, int expectedColonists)
+    [InlineData(15, 1, 50)]
+    [InlineData(14, 1, 50)]
+    [InlineData(14, 2, 50)]
+    [InlineData(15, 2, 50)]
+    [InlineData(15, 1, 49)]
+    [InlineData(15, 1, 1)]
+    [InlineData(15, 2, 23)]
+    [InlineData(15, 1, 24)]
+    [InlineData(15, 1, 25)]
+    [InlineData(15, 1, 0)]
+    public void ReproductionCapsCampResidentsAndUsesFoodForOverflowSettlers(int residents, int parents, int food)
     {
         var world = CreateWorld();
         while (world.CritterCount > 0)
@@ -50,29 +50,24 @@ public sealed class BarbarianColonistTests
         Array.Fill(metabolism, long.MaxValue);
         typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!.SetValue(world, 1L);
         typeof(SimulationWorld).GetMethod("AdvanceCritterLifecycles", PrivateInstance)!.Invoke(world, null);
-        var colonists = Residents(world).Where(critter => critter.IsColonist).ToArray();
-        Assert.Equal(expectedColonists, colonists.Length);
-        Assert.Equal(15, world.GetApeVillageResidentCount(Camp));
-        Assert.All(colonists, colonist =>
-        {
-            Assert.Equal(CritterSpecies.Ape, colonist.Species);
-            Assert.NotNull(colonist.ColonistDestination);
-            Assert.Null(world.GetApeHomeVillage(colonist.Id));
-            Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy + 25, colonist.Energy);
-        });
-        var successfulBirths = Math.Min(parents, 15 - residents) + expectedColonists;
-        var parentNumber = 0;
+        var residentBirths = Math.Min(parents, SimulationWorld.BarbarianCampPopulationLimit - residents);
+        var overflow = parents - residentBirths;
+        var settlers = Math.Min(overflow, food / 25);
+        Assert.Equal(settlers, Residents(world).Count(critter => critter.IsColonist));
+        Assert.Equal(residents + residentBirths, world.GetApeVillageResidentCount(Camp));
+        Assert.True(world.GetApeVillageHousingCapacity(Camp) <= 15);
+        Assert.Equal(overflow, Residents(world).Count(critter => world.GetApeHomeVillage(critter.Id) is null));
         foreach (var parentId in parentIds)
         {
             Assert.True(world.TryGetCritter(parentId, out var parent));
             var nutrition = CritterNutritions.Get(parent.Species);
-            Assert.Equal(nutrition.ReproductionThreshold - (parentNumber++ < successfulBirths ? nutrition.ReproductionCost : 0), parent.Energy);
+            Assert.Equal(nutrition.ReproductionThreshold - nutrition.ReproductionCost, parent.Energy);
         }
-        Assert.Equal(food - expectedColonists * 25, world.GetApeVillageFood(Camp));
+        Assert.Equal(food - settlers * 25, world.GetApeVillageFood(Camp));
     }
 
     [Fact]
-    public void OverflowAfterGrowthFeedingWaitsForTwentyFiveFood()
+    public void GrowthFeedingAtFullCampProducesFleeingApeWithoutSettlerProvisions()
     {
         var world = CreateWorld();
         FillCamp(world);
@@ -102,11 +97,11 @@ public sealed class BarbarianColonistTests
         typeof(SimulationWorld).GetMethod("AdvanceCritterLifecycles", PrivateInstance)!.Invoke(world, null);
         Assert.DoesNotContain(Residents(world), critter => critter.IsColonist);
         Assert.Equal(provisions, world.GetApeVillageFood(Camp));
-        world.StoreApeVillageFood(Camp, 25 - provisions);
-        typeof(SimulationWorld).GetMethod("AdvanceCritterLifecycles", PrivateInstance)!.Invoke(world, null);
-        var colonist = Assert.Single(Residents(world), critter => critter.IsColonist);
-        Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy + 25, colonist.Energy);
-        Assert.Equal(0, world.GetApeVillageFood(Camp));
+        Assert.Contains(Residents(world), critter => critter.Species == CritterSpecies.Ape &&
+            !critter.IsColonist && world.GetApeHomeVillage(critter.Id) is null);
+        Assert.True(world.TryGetCritter(ready.Id, out var afterBirth));
+        Assert.Equal(CritterNutritions.Get(ready.Species).ReproductionThreshold -
+            CritterNutritions.Get(ready.Species).ReproductionCost, afterBirth.Energy);
         Assert.Equal(15, world.GetApeVillageResidentCount(Camp));
     }
 
@@ -133,13 +128,11 @@ public sealed class BarbarianColonistTests
     [InlineData(23)]
     [InlineData(25)]
     [InlineData(50)]
-    public void NaturalCampEventCostsTwentyFiveFood(int food)
+    public void NaturalCampSettlersDependOnFoodWithoutPopulationOrTimeGate(int food)
     {
         var world = CreateWorld();
-        FillCamp(world);
         world.StoreApeVillageFood(Camp, food);
-        typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!.SetValue(world,
-            (long)(60 * SimulationWorld.TicksPerSecond));
+        typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!.SetValue(world, 1L);
         var advance = typeof(SimulationWorld).GetMethod("AdvanceApeVillages", PrivateInstance)!;
         for (var roll = 0; roll < 5000 && !Residents(world).Any(critter => critter.IsColonist); roll++)
             advance.Invoke(world, null);
@@ -187,6 +180,7 @@ public sealed class BarbarianColonistTests
         foreach (var tile in new[] { new GridPosition(11, 10), new GridPosition(12, 10), new GridPosition(13, 10) })
         {
             world.RemoveCritterAt(tile);
+            world.RemoveApeStructureAt(tile);
             Assert.True(world.TryPlaceApeBuilding(tile, ApeStructureKind.Farm));
         }
         world.StoreApeVillageFood(Camp, 24);
@@ -271,6 +265,7 @@ public sealed class BarbarianColonistTests
         // Even player-directed settlers must settle before starving.
         var index = Index(world, colonist.Id);
         var position = new GridPosition(12, 10);
+        world.RemoveApeStructureAt(position);
         world.SetTerrain(position, terrain);
         typeof(SimulationWorld).GetMethod("MoveCritter", PrivateInstance)!
             .Invoke(world, [index, position.Y * world.Width + position.X, position, false]);
@@ -424,21 +419,15 @@ public sealed class BarbarianColonistTests
     }
 
     [Fact]
-    public void CampSettlerLaunchesShareCooldownWithoutChargingFailedLaunches()
+    public void CampSettlersCanLaunchWheneverProvisionsAreAvailable()
     {
         var world = CreateWorld();
         world.StoreApeVillageFood(Camp, 50);
         Assert.True(world.TrySendApeColonist(Camp));
         Assert.Equal(25, world.GetApeVillageFood(Camp));
-        Assert.False(world.TrySendApeColonist(Camp));
-        Assert.Equal(25, world.GetApeVillageFood(Camp));
-        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world,
-            (long)SimulationWorld.BarbarianSettlerCooldownTicks - 1);
-        Assert.False(world.TrySendApeColonist(Camp));
-        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world,
-            (long)SimulationWorld.BarbarianSettlerCooldownTicks);
         Assert.True(world.TrySendApeColonist(Camp));
         Assert.Equal(0, world.GetApeVillageFood(Camp));
+        Assert.False(world.TrySendApeColonist(Camp));
         Assert.Equal(2, Residents(world).Count(critter => critter.IsColonist));
     }
 

@@ -26,8 +26,16 @@ public sealed partial class SimulationWorld
         public HashSet<int> WolfDefenders = [];
         public long AttackRoadRevision = -1;
         public int[]? AttackRoadDistances;
-        public long AttackInterceptPeriod = -1, AttackInterceptRevision = -1;
-        public Dictionary<int, Dictionary<int, int>> AttackInterceptDistances = [];
+        public int[]? AttackNavalDistances;
+        public bool AttackNavalBuilt;
+        public Dictionary<int, bool> AttackMarchNavalGroups = [];
+        public long AttackFrontPeriod = -1, AttackFrontRevision = -1;
+        public Dictionary<int, int> AttackFrontDistances = [];
+        public long DefenderAdvancePeriod = -1, DefenderAdvanceRevision = -1;
+        public int[]? DefenderAdvanceDistances;
+        public Dictionary<int, int> DefenderPatrolSquads = [];
+        public long DefenderRingPeriod = -1;
+        public Dictionary<int, int> DefenderRingRanks = [];
     }
     private readonly Dictionary<int, ApeWar> _apeWars = [];
     private long _nextApeWarId = 1;
@@ -36,6 +44,7 @@ public sealed partial class SimulationWorld
     public const int VillageWarCheckIntervalTicks = 60 * TicksPerSecond;
     public const int VillageWarCooldownTicks = 5 * 60 * TicksPerSecond;
     public const int VillageWarPopulationThreshold = 50;
+    public const int BarbarianWarPopulationThreshold = 5;
     public const int VillageSevereWarPopulationThreshold = 100;
     public const int VillageWarChancePercent = 1;
     private readonly Dictionary<int, long> _villageWarCooldowns = [];
@@ -54,13 +63,15 @@ public sealed partial class SimulationWorld
 
     internal bool TryStartVillageWar(int village)
     {
-        bool Eligible(int tile, int minimum) => IsRoadVillage(tile) && !_barbarianVillageTiles.Contains(tile) && !_apeWars.ContainsKey(tile) &&
+        bool Eligible(int tile, int minimum) => IsWarVillage(tile) && !_apeWars.ContainsKey(tile) &&
             Tick >= _villageWarCooldowns.GetValueOrDefault(tile) &&
             _apeVillageHomes.Count(pair => pair.Value == tile &&
-                _critterIndicesById.TryGetValue(pair.Key, out var index) && IsLivingApe(_species[index])) >= minimum;
+                _critterIndicesById.TryGetValue(pair.Key, out var index) && IsLivingApe(_species[index])) >=
+                (_barbarianVillageTiles.Contains(tile) ? BarbarianWarPopulationThreshold : minimum);
         if (!LifeEnabled || !NaturalEventsEnabled || Tick < VillageWarCooldownTicks ||
             !Eligible(village, VillageWarPopulationThreshold) || NextInt(100) >= VillageWarChancePercent)
             return false;
+        if (_barbarianVillageTiles.Contains(village)) return TryStartBarbarianRaid(village);
         // Share the rare event roll between wars, civil war, and anarchy.
         var variant = NextInt(4);
         var minimum = variant == 0 ? VillageWarPopulationThreshold : VillageSevereWarPopulationThreshold;
@@ -145,7 +156,8 @@ public sealed partial class SimulationWorld
             return WolfDenWarMembers(selectedWar).Select(id => GetCritter(_critterIndicesById[id])).ToArray();
         var participants = new List<CritterSnapshot>();
         for (var index = 0; index < _count; index++)
-            if (IsLivingApe(_species[index]) && TryGetApeWar(index, out var war) && war.Id == warId &&
+            if ((IsLivingApe(_species[index]) || IsBarbarianWarFighter(index)) &&
+                TryGetApeWar(index, out var war) && war.Id == warId &&
                 TryGetApeWarSide(_critterIds[index], out var side) && side == attacking &&
                 (war.LichId is not null || !attacking && war.BloodWar ||
                     (attacking ? war.AttackingWarriors : war.DefendingWarriors).Contains(_critterIds[index].Value) ||
@@ -544,6 +556,8 @@ public sealed partial class SimulationWorld
 
     private void EndApeWar(ApeWar war)
     {
+        foreach (var id in _warArmyDetours.Where(pair => pair.Value.War == war.Id).Select(pair => pair.Key).ToArray())
+            _warArmyDetours.Remove(id);
         _apeVillageMergeCheckNeeded = true;
         foreach (var id in war.Bombers)
             if (_critterIndicesById.TryGetValue(id, out var index) && _species[index] is CritterSpecies.ApeBomber)
@@ -650,8 +664,6 @@ public sealed partial class SimulationWorld
     {
         if (!TryGetApeWar(index, out var war))
             return null;
-        if (IsBarbarianApe(index) && _apeVillageHomes[_critterIds[index].Value] == war.Defender)
-            return TryMoveHunter(index, ApeDefenderPerceptionRadius, reserved);
         if (TryFollowMonarchDuringWar(index, reserved, out var escortPrey))
             return escortPrey;
         if (war.LichId is not null)
@@ -662,50 +674,46 @@ public sealed partial class SimulationWorld
         foreach (var tile in neighbors)
             if (_occupants[tile] is var enemy && enemy >= 0 && CanTargetWarApe(index, enemy) &&
                 CanCritterLiveOn(index, tile) && reserved?.Contains(GetPosition(tile)) is not true)
-                return GetPosition(tile);
-        // Defenders intercept nearby invaders; otherwise patrol around their village.
-        var target = -1;
-        var nearest = 7;
-        var position = _positions[index];
-        for (var dy = -6; dy <= 6; dy++)
-            for (var dx = -6; dx <= 6; dx++)
             {
-                var candidate = OffsetTile(position, new(dx, dy));
-                if (!Contains(candidate)) continue;
-                var tile = GetIndex(candidate);
-                var enemy = _occupants[tile];
-                var distance = Math.Max(Math.Abs(dx), Math.Abs(dy));
-                if (enemy >= 0 && distance < nearest && CanTargetWarApe(index, enemy))
-                { target = tile; nearest = distance; }
+                _warArmyDetours.Remove(_critterIds[index].Value);
+                return GetPosition(tile);
             }
+        if (!war.CivilWar && _apeVillageHomes.GetValueOrDefault(_critterIds[index].Value, -1) == war.Defender &&
+            !IsBarbarianApe(index))
+        {
+            _warArmyDetours.Remove(_critterIds[index].Value);
+            TryPatrolWarVillage(index, war, reserved);
+            return null;
+        }
+        if (TryFollowWarArmyDetour(index, war, reserved)) return null;
+        if (IsBarbarianApe(index) && _energy[index] <= CritterNutritions.Get(_species[index]).HungryThreshold &&
+            FindHunterPrey(index, _species[index], ApeDefenderPerceptionRadius, reserved) is { } food)
+            return TryMoveHunter(index, ApeDefenderPerceptionRadius, reserved, preferredTarget: food);
         var defending = !war.CivilWar && _apeVillageHomes[_critterIds[index].Value] == war.Defender;
         var attacking = !war.CivilWar && _apeVillageHomes[_critterIds[index].Value] == war.Attacker;
         var distances = war.CivilWar && war.DefendingWarriors.Contains(_critterIds[index].Value)
             ? war.BlueDistances : war.Distances;
-        if (target < 0 && defending)
+        Dictionary<int, int>? front = null;
+        if (attacking && !war.WolfDen)
         {
-            TryPatrolWarVillage(index, war.Defender, reserved);
-            return null;
+            var sharedFront = GetAttackingFrontDistances(war);
+            if (sharedFront.ContainsKey(current)) front = sharedFront;
+            else distances = GetAttackingMarchDistances(index, war) ?? distances;
         }
-        // Flat atlas distances jump at cube seams; intercept along surface routes.
-        var interceptDistances = attacking && target >= 0 ? GetAttackingInterceptDistances(war, target, current) : null;
-        var targetDistances = !attacking && target >= 0 && Body == WorldBody.Planetoid
-            ? BuildWarDistances([target], 16) : null;
-        var followingRoad = false;
-        if (attacking && interceptDistances is null && GetAttackingRoadDistances(war) is { } roadDistances &&
-            roadDistances[current] > 8)
+        if (defending)
         {
-            distances = roadDistances;
-            followingRoad = true;
+            var advance = GetBarbarianDefendingArmyAdvanceDistances(war);
+            if (advance is null || advance[current] < 0)
+            {
+                TryPatrolWarVillage(index, war, reserved);
+                return null;
+            }
+            distances = advance;
         }
-        int Distance(int tile) => interceptDistances is not null ? interceptDistances.GetValueOrDefault(tile, int.MaxValue) :
-            targetDistances is not null
-            ? targetDistances[tile] < 0 ? int.MaxValue : targetDistances[tile]
-            : target >= 0 && !attacking ? WrappedManhattanDistance(GetPosition(tile), GetPosition(target)) :
+        int Distance(int tile) => front is not null ? front.GetValueOrDefault(tile, int.MaxValue) :
             distances[tile] < 0 ? int.MaxValue : distances[tile];
         long StepScore(int tile) => (long)Distance(tile) * 4 +
-            (followingRoad ? (_roadLinks.TryGetValue(current, out var links) && links.Contains(tile) ? 1 : 8) * 4 : 0) +
-            (attacking ? AttackingArmyCrowding(index, tile) * 5 : 0);
+            (attacking || defending ? WarArmyCrowding(index, tile) * 5 : 0);
         var best = neighbors.Where(tile => CanCritterLiveOn(index, tile) && _occupants[tile] < 0 &&
                 reserved?.Contains(GetPosition(tile)) is not true && Distance(tile) < Distance(current))
             .OrderBy(StepScore)
@@ -725,19 +733,51 @@ public sealed partial class SimulationWorld
                 }
                 if (TrySwapPastMovementBlocker(index, tile, reserved)) return null;
             }
-        if (best < 0 && neighbors.Any(tile => Distance(tile) < Distance(current) &&
-                CanCritterLiveOn(index, tile) && _occupants[tile] is var blocker && blocker >= 0 &&
-                _apeVillageHomes.TryGetValue(_critterIds[blocker].Value, out var home) &&
-                home == _apeVillageHomes[_critterIds[index].Value] && !AreWarEnemies(index, blocker)))
-            best = FindWarSidestep(index, current, Distance, reserved);
+        if (best < 0 && TryStartWarArmyDetour(index, war, Distance, reserved)) return null;
         if (best >= 0)
             MoveCritter(index, best, GetPosition(best), activateTeleporter: false);
         return null;
     }
 
-    private void TryPatrolWarVillage(int index, int village, IReadOnlySet<GridPosition>? reserved)
+    private void TryPatrolWarVillage(int index, ApeWar war, IReadOnlySet<GridPosition>? reserved)
     {
-        MoveVillagePerimeterPatrol(index, village, GetApeWarriorSquadNumber(_critterIds[index]) ?? 1, reserved);
+        if (!IsBarbarianApe(index))
+        {
+            var perimeter = GetVillagePerimeter(war.Defender);
+            if (perimeter.Length == 0) return;
+            var period = Tick / TicksPerSecond;
+            if (war.DefenderRingPeriod != period)
+            {
+                war.DefenderRingPeriod = period;
+                var escorts = GetChieftainEscort(GetPosition(war.Defender)).Select(id => id.Value).ToHashSet();
+                var survivors = war.DefendingWarriors.Where(id =>
+                    _critterIndicesById.TryGetValue(id, out var warrior) && IsSurvivingWarrior(id) &&
+                    _apeVillageHomes.GetValueOrDefault(id, -1) == war.Defender && !escorts.Contains(id))
+                    .OrderBy(id => war.DefenderRingRanks.TryGetValue(id, out var rank) ? rank :
+                        perimeter.Length + Array.IndexOf(perimeter, perimeter.MinBy(tile =>
+                            WrappedManhattanDistance(_positions[_critterIndicesById[id]], GetPosition(tile)))))
+                    .ThenBy(id => id).ToArray();
+                war.DefenderRingRanks.Clear();
+                for (var rank = 0; rank < survivors.Length; rank++) war.DefenderRingRanks[survivors[rank]] = rank;
+            }
+            if (war.DefenderRingRanks.TryGetValue(_critterIds[index].Value, out var slot))
+            {
+                var waypoint = (int)((slot * (long)perimeter.Length / war.DefenderRingRanks.Count +
+                    Tick / (3 * TicksPerSecond)) % perimeter.Length);
+                MoveVillagePerimeterPatrol(index, war.Defender, 1, reserved, waypoint);
+                return;
+            }
+        }
+        var squad = 1;
+        var id = _critterIds[index].Value;
+        if (!IsBarbarianApe(index) && _species[index] is CritterSpecies.ApeWarrior &&
+            !war.DefenderPatrolSquads.TryGetValue(id, out squad))
+        {
+            foreach (var (warrior, group) in CreateVillageSquadRoster(war.Defender, includeWar: true))
+                war.DefenderPatrolSquads[warrior] = group.Number;
+            if (!war.DefenderPatrolSquads.TryGetValue(id, out squad)) war.DefenderPatrolSquads[id] = squad = 1;
+        }
+        MoveVillagePerimeterPatrol(index, war.Defender, squad, reserved);
     }
 
     private int FindWarSidestep(int index, int current, Func<int, int> distance,

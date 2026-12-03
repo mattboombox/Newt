@@ -109,6 +109,52 @@ public sealed class ApeSearchBudgetTests
         typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, world.Tick + 1);
 
     [Fact]
+    public void ContinuingWorkerSearchRejectsRouteBlockedByTerrainChange()
+    {
+        var world = new SimulationWorld(2400, 20, Terrain.Plains, seed: 17);
+        world.AddCritter(CritterSpecies.ApeLumberjack, new(100, 10));
+        var search = typeof(SimulationWorld).GetMethod("FindBudgetedApeWorkerPath", Private)!;
+        var start = 10 * world.Width + 100;
+        var target = 10 * world.Width + 1300;
+        object?[] initial = [0, start, target, null, false, false, false];
+        Assert.Null(search.Invoke(world, initial));
+        Assert.True((bool)initial[4]!);
+        for (var y = 0; y < world.Height - 1; y++) world.SetTerrain(new(500, y), Terrain.Mountain);
+        Queue<int>? route = null;
+        for (var turn = 0; turn < 100 && route is null; turn++)
+        {
+            AdvanceTick(world);
+            object?[] args = [0, start, target, null, false, false, false];
+            route = (Queue<int>?)search.Invoke(world, args);
+            if (route is null) Assert.True((bool)args[4]!);
+        }
+        Assert.NotNull(route);
+        Assert.Equal(target, route.Last());
+        Assert.All(route, tile => Assert.NotEqual(Terrain.Mountain,
+            world.GetTerrain(new(tile % world.Width, tile / world.Width))));
+    }
+
+    [Fact]
+    public void WorkerFinishesIncrementalSearchDespiteContinuousDistantBuildingChanges()
+    {
+        var world = new SimulationWorld(2400, 20, Terrain.Plains, seed: 17);
+        world.AddCritter(CritterSpecies.ApeLumberjack, new(100, 10));
+        var search = typeof(SimulationWorld).GetMethod("FindBudgetedApeWorkerPath", Private)!;
+        var revision = typeof(SimulationWorld).GetField("_transportRevision", Private)!;
+        Queue<int>? route = null;
+        for (var turn = 0; turn < 100 && route is null; turn++)
+        {
+            AdvanceTick(world);
+            revision.SetValue(world, (long)revision.GetValue(world)! + 1);
+            object?[] args = [0, 10 * world.Width + 100, 10 * world.Width + 1300, null, false, false, false];
+            route = (Queue<int>?)search.Invoke(world, args);
+            if (route is null) Assert.True((bool)args[4]!);
+        }
+        Assert.NotNull(route);
+        Assert.Equal(10 * world.Width + 1300, route.Last());
+    }
+
+    [Fact]
     public void OrdinaryWorkerRoutesShareOneTickBudget()
     {
         var world = new SimulationWorld(2400, 20, Terrain.Plains, seed: 17);

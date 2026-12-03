@@ -12,7 +12,7 @@ public sealed partial class NewtGame
     private (MapView View, long ClimateRevision) _chunkMapViewSettings;
 
     private static bool IsMapViewTool(WorldTool tool) => tool is WorldTool.NormalView or
-        WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView;
+        WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.InfrastructureView;
 
     private void ActivateMapViewTool()
     {
@@ -23,6 +23,7 @@ public sealed partial class NewtGame
             WorldTool.ElevationView => MapView.Elevation,
             WorldTool.MoistureView => MapView.Moisture,
             WorldTool.NutrientView => MapView.Nutrient,
+            WorldTool.InfrastructureView => MapView.Infrastructure,
             _ => MapView.Normal,
         };
     }
@@ -123,6 +124,15 @@ public sealed partial class NewtGame
         DrawText(title, bounds.X + 12, bounds.Y + 8, new Color(126, 190, 213));
         var hint = "F: cycle";
         DrawText(hint, bounds.Right - 12 - _hudFont.MeasureString(hint).X, bounds.Y + 8, new Color(190, 198, 204));
+        if (_mapView is MapView.Infrastructure)
+        {
+            DrawText("Roads / bridges", bounds.X + 12, bounds.Y + 34, InfrastructureRoadColor);
+            DrawText("Sea trade routes", bounds.X + 190, bounds.Y + 34, InfrastructureSeaColor);
+            DrawText("Tunnels", bounds.X + 12, bounds.Y + 57, InfrastructureTunnelColor);
+            DrawText("Rivers / shores", bounds.X + 190, bounds.Y + 57, new Color(170, 193, 208));
+            DrawText("Traders + escorts; attackers shown in gray", bounds.X + 12, bounds.Bottom - 20, Color.White);
+            return;
+        }
         var graph = new Rectangle(bounds.X + 12, bounds.Y + 36, bounds.Width - 24,
             _mapView is MapView.Nutrient ? Math.Max(1, (bounds.Width - 24) / (MapViewScale.NutrientScaleMaximum + 1)) : 22);
         if (_mapView is MapView.Nutrient)

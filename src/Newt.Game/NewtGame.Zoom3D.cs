@@ -6,6 +6,7 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private int _viewZoomStep3D;
+    private float ViewMouseSensitivityScale3D => 1f / (1 << _viewZoomStep3D);
     private SoundEffect? _zoomInSound;
     private SoundEffect? _zoomOutSound;
 

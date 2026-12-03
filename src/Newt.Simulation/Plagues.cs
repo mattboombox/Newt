@@ -82,7 +82,7 @@ public sealed partial class SimulationWorld
             CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or CritterSpecies.ApeBomber;
 
     private bool CanRecruitApe(int index) =>
-        IsLivingApe(_species[index]) && !_plagues.ContainsKey(_critterIds[index].Value) &&
+        !IsCritterHeld(_critterIds[index]) && IsLivingApe(_species[index]) && !_plagues.ContainsKey(_critterIds[index].Value) &&
         !_apeSettlerTargets.ContainsKey(_critterIds[index].Value);
 
     internal void AdvanceVillagePlagueOutbreaks()
@@ -186,6 +186,7 @@ public sealed partial class SimulationWorld
         }
         for (var index = 0; index < _count; index++)
         {
+            if (IsCritterHeld(_critterIds[index])) continue;
             var kind = GetPlague(index);
             if (kind is PlagueKind.None or PlagueKind.Vampire ||
                 (_plagues.TryGetValue(_critterIds[index].Value, out var infection) &&

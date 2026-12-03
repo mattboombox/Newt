@@ -94,6 +94,7 @@ public sealed partial class NewtGame
             _firstPersonMouseReady = false;
             return;
         }
+        allowMouseInput &= PickUpUsesCrosshair || (CurrentTool is not WorldTool.PickUp && !_heldCritterId.IsValid);
         IsMouseVisible = !allowMouseInput;
         seconds = Math.Clamp(seconds, 0, 0.1f);
         _ringCameraTurnRemaining = Math.Max(0, _ringCameraTurnRemaining - seconds);
@@ -101,8 +102,8 @@ public sealed partial class NewtGame
         var centerY = MapViewportHeight / 2;
         if (allowMouseInput && _firstPersonMouseReady)
         {
-            _yaw3D -= (mouse.X - centerX) * 0.003f;
-            _pitch3D += (mouse.Y - centerY) * 0.003f;
+            _yaw3D -= (mouse.X - centerX) * 0.003f * ViewMouseSensitivityScale3D;
+            _pitch3D += (mouse.Y - centerY) * 0.003f * ViewMouseSensitivityScale3D;
         }
         var rotation = seconds * 1.5f;
         if (keyboard.IsKeyDown(Keys.Left)) _yaw3D += rotation;

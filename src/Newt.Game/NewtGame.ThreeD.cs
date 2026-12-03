@@ -482,8 +482,8 @@ public sealed partial class NewtGame
         // Middle-drag rotation stays available while browsing the tool menu.
         if (mouse.MiddleButton == ButtonState.Pressed && _previousMouse.MiddleButton == ButtonState.Pressed)
         {
-            _yaw3D -= (mouse.X - _previousMouse.X) * 0.006f;
-            _pitch3D += (mouse.Y - _previousMouse.Y) * 0.006f;
+            _yaw3D -= (mouse.X - _previousMouse.X) * 0.006f * ViewMouseSensitivityScale3D;
+            _pitch3D += (mouse.Y - _previousMouse.Y) * 0.006f * ViewMouseSensitivityScale3D;
         }
         _pitch3D = Math.Clamp(_pitch3D, -MathHelper.Pi / 3, MathHelper.PiOver2);
         _yaw3D = MathHelper.WrapAngle(_yaw3D);
@@ -733,10 +733,11 @@ public sealed partial class NewtGame
         PrepareTerrainChunks3D(frustum, bounds);
         foreach (var chunk in _visibleChunks3D)
             CollectTerrainDetails3D(chunk.Tiles, frustum, hovered, elapsedSeconds);
-        for (var i = 0; (!MapViewActive || _mapView is MapView.Nutrient) && i < _world.CritterCount; i++)
+        for (var i = 0; (!MapViewActive || _mapView is MapView.Nutrient or MapView.Infrastructure) && i < _world.CritterCount; i++)
         {
             var critter = _world.GetCritter(i);
-            if (critter.Species is CritterSpecies.Sandworm) continue;
+            if (critter.IsHeld || critter.Species is CritterSpecies.Sandworm) continue;
+            if (_mapView is MapView.Infrastructure && !IsInfrastructureCritter(critter)) continue;
             var tile = critter.Position;
             var inAirspace = _world.Body == WorldBody.Nexus && critter.Species == CritterSpecies.Custodian &&
                 NexusLayout.ContainsAirspace(_world, tile);
@@ -885,7 +886,7 @@ public sealed partial class NewtGame
             // Data colors belong to the terrain; water/ice surfaces are invisible.
             // Nutrient View also draws its translucent grayscale critters below.
             DrawWaterSurfaces3D();
-            if (_mapView is not MapView.Nutrient)
+            if (_mapView is not (MapView.Nutrient or MapView.Infrastructure))
             {
                 GraphicsDevice.Viewport = originalViewport;
                 return;
@@ -950,6 +951,8 @@ public sealed partial class NewtGame
                 }
                 var tint = item.Critter >= 0 || _mapView is MapView.Nutrient ? Color.White : UsePlanetoidDaylight3D
                     ? new Color(new Vector3(PlanetoidTileBrightness3D(item.Tile, sunDirection))) : spriteTint;
+                var fadedInfrastructure = _mapView is MapView.Infrastructure && critter is null && !IsInfrastructureBuilding(item.Tile);
+                if (_mapView is MapView.Infrastructure) tint = Color.White * (fadedInfrastructure ? 0.18f : 1f);
                 var a = new VertexPositionColorTexture(center - spriteRight + spriteUp, tint, new Vector2(u, v));
                 var b = new VertexPositionColorTexture(center + spriteRight + spriteUp, tint, new Vector2(u + step, v));
                 var c = new VertexPositionColorTexture(center + spriteRight - spriteUp, tint, new Vector2(u + step, v + step));
@@ -970,7 +973,7 @@ public sealed partial class NewtGame
                     c.Position = WorldPoint3D(p + new Vector3(halfSize, 0, halfSize), item.Tile);
                     d.Position = WorldPoint3D(p + new Vector3(-halfSize, 0, halfSize), item.Tile);
                 }
-                var target = _mapView is MapView.Nutrient ? translucentQuads ??= []
+                var target = _mapView is MapView.Nutrient || fadedInfrastructure ? translucentQuads ??= []
                     : item.Critter == WaterSurfaceArtCutout3D ? surfaceQuads ??= []
                     : critter is { Species: CritterSpecies.Jellyfish, IsDamageFlashing: false }
                         ? translucentQuads ??= [] : quads;
@@ -982,7 +985,7 @@ public sealed partial class NewtGame
                 translucentCritters.Add((page, translucentQuads));
             DrawCutoutPage(page, quads);
         }
-        if (_mapView is MapView.Nutrient)
+        if (_mapView is MapView.Nutrient or MapView.Infrastructure)
         {
             DrawBlendedCutouts(translucentCritters);
             GraphicsDevice.Viewport = originalViewport;
@@ -1050,7 +1053,7 @@ public sealed partial class NewtGame
                 var whaleFall = _world.GetWhaleFallNutrition(tile) > 0;
                 var shipwreck = _world.GetShipwreck(tile) is not null;
                 var hasGroundArt = river || roads != RiverConnection.None || hasImpactWave;
-                var hasStructure = _world.GetApeStructure(tile) is not null || _world.HasVampireLair(tile) ||
+                var hasStructure = _world.GetApeStructure(tile) is not null || _world.GetApeConstructionSite(tile) is not null || _world.HasVampireLair(tile) ||
                     _world.HasNecropolis(tile) ||
                     _world.GetWolfDenCharges(tile) is not null || _world.GetMegaSpiderWebFood(tile) is not null ||
                     _world.HasTeleporter(tile) || _world.IsCustodianFabricator(tile) ||
@@ -1060,8 +1063,10 @@ public sealed partial class NewtGame
                     (GetRiverMouths(tile) != RiverConnection.None || BeachwardDirection(tile) != Vector2.Zero);
                 var hasSandworm = _world.TryGetSandwormSegment(tile, out _);
                 var hasTunnel = _world.GetRoadTunnelEntrances(tile).Count > 0;
+                var infrastructure = _mapView is MapView.Infrastructure ? InfrastructureAt(tile) : default;
                 if (!drawColumn && hovered != tile && !whaleFall && !hasGroundArt && !hasStructure &&
-                    !hasWaterSurfaceArt && !hasSandworm && !shipwreck && !hasTunnel)
+                    !hasWaterSurfaceArt && !hasSandworm && !shipwreck && !hasTunnel &&
+                    infrastructure == default)
                     continue;
 
                 var height = TileHeight3D(tile);
@@ -1094,6 +1099,12 @@ public sealed partial class NewtGame
 
                 if (MapViewActive)
                 {
+                    if (_mapView is MapView.Infrastructure)
+                    {
+                        AddInfrastructure3D(tile, x, y, top);
+                        if (hasStructure)
+                            _cutouts3D.Add((new Vector3(x + 0.5f, top + StructureTileLift3D, y + 0.5f), tile, -1, false));
+                    }
                     if (_mapView is MapView.Nutrient && hasSandworm)
                         _cutouts3D.Add((new Vector3(x + 0.5f, top + 0.06f, y + 0.5f), tile, SandwormCutout3D, true));
                     continue;
@@ -1185,7 +1196,7 @@ public sealed partial class NewtGame
         List<VertexPositionColor> vertices, List<VertexPositionColor> iceVertices)
     {
         // Keep data on the bed instead of duplicating it on a raised water sheet.
-        if (MapViewActive) return;
+        if (MapViewActive && _mapView is not MapView.Infrastructure) return;
         // Lakes use their own spill elevation, including on worlds without oceans.
         // Pick one surface per tile so lakes below sea level do not get two sheets.
         var surface = WaterElevation3D(tile);

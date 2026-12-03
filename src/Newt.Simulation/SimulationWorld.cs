@@ -39,12 +39,9 @@ public sealed partial class SimulationWorld
     private const int ApeSettlerCheckIntervalTicks = 60 * TicksPerSecond;
     private const int ApeSettlerChancePercent = 1;
     private const int ApeSettlerMinimumDistance = 40;
-    internal const int BarbarianSettlerCooldownTicks = 60 * TicksPerSecond;
-    private readonly Dictionary<int, long> _barbarianNextSettlerTicks = [];
     internal const int LoneApeSailorColonistDelayTicks = 60 * TicksPerSecond;
     internal const int ApeReproductionStallTicks = 30 * TicksPerSecond;
     private const int ApeVillageBasePopulationCapacity = 5;
-    private const int BarbarianVillagePopulationCapacity = 15;
     private const int ApeResidentialPopulationCapacity = 3;
     internal const int ApeResidentialUnderuseTicks = 2 * 60 * TicksPerSecond;
     internal const long ApeRuinDecayTicks = 2L * SeasonSystem.TicksPerYear;
@@ -450,9 +447,13 @@ public sealed partial class SimulationWorld
         var tileIndex = GetIndex(position);
         return _apeStructures.TryGetValue(tileIndex, out var structure) &&
             structure is ApeStructureKind.Village
-                ? GetApeVillagePopulationCapacityByTile(tileIndex)
+                ? GetApeVillageDisplayedPopulationCapacityByTile(tileIndex)
                 : 0;
     }
+
+    /// <summary>All housing, including temporary shanties; population displays use permanent capacity or the camp limit.</summary>
+    public int GetApeVillageHousingCapacity(GridPosition position) =>
+        GetApeStructure(position) is ApeStructureKind.Village ? GetApeVillagePopulationCapacityByTile(GetIndex(position)) : 0;
 
     public int GetApeVillageFood(GridPosition position) =>
         _apeVillageFood.TryGetValue(GetIndex(position), out var food) ? food : 0;
@@ -562,9 +563,7 @@ public sealed partial class SimulationWorld
         if (!_critterIndicesById.TryGetValue(apeId.Value, out var apeIndex) ||
             _species[apeIndex] is not (CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen) ||
             !_apeStructures.TryGetValue(villageTile, out var structure) ||
-            structure is not ApeStructureKind.Village ||
-            GetApeVillageResidentCountByTile(villageTile) >=
-                GetApeVillagePopulationCapacityByTile(villageTile))
+            structure is not ApeStructureKind.Village || !CanJoinApeVillage(apeId.Value, villageTile))
         {
             return false;
         }
@@ -626,7 +625,7 @@ public sealed partial class SimulationWorld
             return false;
         }
         var tileIndex = GetIndex(position);
-        if (_necropolisOwners.ContainsKey(tileIndex) || _wolfDenCharges.ContainsKey(tileIndex) || _megaSpiderWebFood.ContainsKey(tileIndex) ||
+        if (!HasWolfDenSpacing(tileIndex) || _necropolisOwners.ContainsKey(tileIndex) || _wolfDenCharges.ContainsKey(tileIndex) || _megaSpiderWebFood.ContainsKey(tileIndex) ||
             _teleporters.Contains(tileIndex) ||
             _apeStructures.ContainsKey(tileIndex) ||
             _terrain[tileIndex] is Terrain.Shallows ||
@@ -1234,7 +1233,6 @@ public sealed partial class SimulationWorld
         InvalidateTransportNetwork();
         _apeResidentialUnderusedSinceTicks.Remove(tileIndex);
         _apeSettlementScanOffsets.Remove(tileIndex);
-        _barbarianNextSettlerTicks.Remove(tileIndex);
         RemoveApeFarmStaff(tileIndex);
         RemoveApeLumberStaff(tileIndex);
         _apeRuinDecayTicks.Remove(tileIndex);
@@ -1257,9 +1255,11 @@ public sealed partial class SimulationWorld
                     _apeVillageWood[villageTile] = Math.Min(wood, GetApeVillageWoodCapacityByTile(villageTile));
                 }
             }
+            if (structure is ApeStructureKind.Shanty) AddApeRuin(tileIndex);
             return true;
         }
 
+        CancelApeConstruction(tileIndex, refund: false);
         if (_apeWars.TryGetValue(tileIndex, out var destroyedVillageWar))
             EndApeWar(destroyedVillageWar);
         RemoveApeCulture(tileIndex);
@@ -1295,11 +1295,13 @@ public sealed partial class SimulationWorld
             _apeAuxiliaryVillages.Remove(auxiliaryTile);
             RemoveApeFarmStaff(auxiliaryTile);
             RemoveApeLumberStaff(auxiliaryTile);
+            var removedStructure = _apeStructures.GetValueOrDefault(auxiliaryTile);
             _apeStructures.Remove(auxiliaryTile);
             _apeStructureNextActionTicks.Remove(auxiliaryTile);
             _apeFoodDistrictInactiveSinceTicks.Remove(auxiliaryTile);
             _apeResidentialUnderusedSinceTicks.Remove(auxiliaryTile);
             _apeRuinDecayTicks.Remove(auxiliaryTile);
+            if (removedStructure is ApeStructureKind.Shanty) AddApeRuin(auxiliaryTile);
         }
         foreach (var id in displacedApes)
         {
@@ -1366,7 +1368,7 @@ public sealed partial class SimulationWorld
             ApeStructureKind.LumberCamp => IsValidApeAuxiliaryTile(tileIndex, structure),
             ApeStructureKind.NavalDistrict => IsValidApeAuxiliaryTile(tileIndex, structure),
             ApeStructureKind.Market or ApeStructureKind.Library or ApeStructureKind.MilitaryDistrict or ApeStructureKind.LudditeTemple or ApeStructureKind.Castle => IsValidApeAuxiliaryTile(tileIndex, structure),
-            ApeStructureKind.ResidentialDistrict =>
+            ApeStructureKind.ResidentialDistrict or ApeStructureKind.Shanty =>
                 IsValidApeAuxiliaryTile(tileIndex, structure),
             ApeStructureKind.Ruin or ApeStructureKind.BlightedFarm => true,
             _ => false,
@@ -1384,6 +1386,8 @@ public sealed partial class SimulationWorld
             RemoveInvalidApeStructureAt(
                 new GridPosition(tileIndex % Width, tileIndex / Width));
         }
+        foreach (var village in _apeStructures.Keys.Where(IsRoadVillage).ToArray()) EnforceSingleVillageHarbor(village);
+        RefreshSettlementTransportRoads();
     }
 
     public CritterId AddCritter(CritterSpecies species, GridPosition position)
@@ -1577,10 +1581,10 @@ public sealed partial class SimulationWorld
             _critterIds[index],
             _species[index],
             _positions[index],
-            _energy[index],
+            _heldCritters.TryGetValue(_critterIds[index].Value, out var heldCritter) ? heldCritter.Energy : _energy[index],
             isColonist && _species[index] is CritterSpecies.Vampire ? ApeSettlerInitialEnergy : nutrition.MaximumEnergy,
             nutrition.IsHungryAt(_energy[index]),
-            !isColonist && CanSpeciesReproduce(_species[index]) &&
+            !IsCritterHeld(_critterIds[index]) && !isColonist && CanSpeciesReproduce(_species[index]) && HasCritterBirthsRemaining(index) &&
                 (_species[index] is not CritterSpecies.Vampire || HasVampireBirthSlot(index)) &&
                 _energy[index] >= nutrition.ReproductionThreshold,
             Tick < _damageFlashUntilTicks[index],
@@ -1591,7 +1595,13 @@ public sealed partial class SimulationWorld
             _warriorCombatKills.GetValueOrDefault(_critterIds[index].Value),
             IsAncientCustodian(index),
             IsCritterHunting(index),
-            Tick < _damageFlashUntilTicks[index] && _sicknessDamageFlashes[index]);
+            Tick < _damageFlashUntilTicks[index] && _sicknessDamageFlashes[index])
+        {
+            IsHeld = IsCritterHeld(_critterIds[index]),
+            BirthsRemaining = GetCritterBirthsRemaining(index),
+            BirthLimit = !CanSpeciesReproduce(_species[index]) ? 0 : IsPredator(_species[index])
+                ? GetCritterBirthLimit(_critterIds[index], _species[index]) : null,
+        };
     }
 
     public bool TryGetCritter(CritterId id, out CritterSnapshot critter)
@@ -1658,6 +1668,7 @@ public sealed partial class SimulationWorld
             }
         }
         AdvanceCritterMovements();
+        RestoreHeldCritterEnergy();
     }
 
     private void AdvanceCritterMovements()
@@ -1668,7 +1679,7 @@ public sealed partial class SimulationWorld
         HashSet<GridPosition>? reservedPrey = null;
         for (var index = 0; index < _count; index++)
         {
-            if (_species[index] is CritterSpecies.Sandworm)
+            if (IsCritterHeld(_critterIds[index]) || _species[index] is CritterSpecies.Sandworm)
                 continue;
             if (_lethallyDisplacedCritterIds.Contains(_critterIds[index].Value))
             {
@@ -1701,6 +1712,8 @@ public sealed partial class SimulationWorld
             var prey = IsTraderWarrior(_critterIds[index]) ? TryMoveTraderWarrior(index, reservedPrey)
                 : isStranded
                 ? TryMoveStranded(index)
+                : _species[index] is CritterSpecies.ApeLumberjack && TryMoveApeConstructionWorker(index, reservedPrey)
+                    ? null
                 : _returningWarSailors.ContainsKey(_critterIds[index].Value) && !TryGetApeWar(index, out _)
                     ? TryReturnWarSailor(index, reservedPrey)
                 : TryReturnApeAfterWar(index, reservedPrey) ? null
@@ -1796,20 +1809,21 @@ public sealed partial class SimulationWorld
     private void AdvanceCritterLifecycles()
     {
         List<CritterId>? deaths = null;
-        List<(CritterId Parent, int Village, int EnergyCost)>? campColonists = null;
         List<(
             CritterSpecies Species,
             GridPosition Position,
             CritterSpecies ParentSpecies,
-            int ApeVillage)>? births = null;
+            int ApeVillage,
+            CritterId Parent)>? births = null;
         HashSet<GridPosition>? reservedBirthTiles = null;
-        Dictionary<int, int>? reservedApeVillageBirths = null;
         Dictionary<GridPosition, int>? wolfBirthDens = null;
+        HashSet<int>? overflowRaidCamps = null;
 
         // Births and deaths are committed after every existing critter has had
         // one lifecycle turn. A newborn therefore never acts on its birth tick.
         for (var index = 0; index < _count; index++)
         {
+            if (IsCritterHeld(_critterIds[index])) continue;
             var species = _species[index];
             CheckApeVillageReachability(index);
             if (species is CritterSpecies.SquidEgg &&
@@ -1884,7 +1898,7 @@ public sealed partial class SimulationWorld
                 TryFeedFromTerrain(index);
             }
 
-            if (!CanSpeciesReproduce(species) ||
+            if (!CanSpeciesReproduce(species) || !HasCritterBirthsRemaining(index) ||
                 _energy[index] < nutrition.ReproductionThreshold)
             {
                 _apeReproductionStalls.Remove(_critterIds[index].Value);
@@ -1905,7 +1919,7 @@ public sealed partial class SimulationWorld
                     >= VampireLairCapacity)
                     continue;
                 reservedBirthTiles.Add(child.Value);
-                (births ??= []).Add((species, child.Value, species, lair));
+                (births ??= []).Add((species, child.Value, species, lair, _critterIds[index]));
                 _energy[index] -= nutrition.ReproductionCost;
                 continue;
             }
@@ -1921,7 +1935,7 @@ public sealed partial class SimulationWorld
                 if (puppyPosition is { } puppy)
                 {
                     reservedBirthTiles.Add(puppy);
-                    (births ??= []).Add((CritterSpecies.Dog, puppy, CritterSpecies.Dog, dogVillage));
+                    (births ??= []).Add((CritterSpecies.Dog, puppy, CritterSpecies.Dog, dogVillage, _critterIds[index]));
                     _energy[index] -= nutrition.ReproductionCost;
                 }
                 continue;
@@ -1942,7 +1956,8 @@ public sealed partial class SimulationWorld
                         CritterSpecies.Wolf,
                         wolfBirthPosition.Value,
                         CritterSpecies.Wolf,
-                        -1));
+                        -1,
+                        _critterIds[index]));
                 }
                 continue;
             }
@@ -1976,16 +1991,6 @@ public sealed partial class SimulationWorld
             if (IsLivingApe(species))
             {
                 _apeVillageHomes.TryGetValue(_critterIds[index].Value, out apeVillage);
-                reservedApeVillageBirths ??= [];
-                reservedApeVillageBirths.TryGetValue(apeVillage, out var reservedVillageBirths);
-                if (GetApeVillageResidentCountByTile(apeVillage) + reservedVillageBirths >=
-                    GetApeVillagePopulationCapacityByTile(apeVillage))
-                {
-                    if (_barbarianVillageTiles.Contains(apeVillage))
-                        (campColonists ??= []).Add((_critterIds[index], apeVillage, nutrition.ReproductionCost));
-                    continue;
-                }
-                reservedApeVillageBirths[apeVillage] = reservedVillageBirths + 1;
             }
 
             reservedBirthTiles.Add(birthPosition.Value);
@@ -1993,7 +1998,8 @@ public sealed partial class SimulationWorld
                 offspringSpecies,
                 birthPosition.Value,
                 species,
-                apeVillage));
+                apeVillage,
+                _critterIds[index]));
             _energy[index] -= nutrition.ReproductionCost;
             _apeReproductionStalls.Remove(_critterIds[index].Value);
         }
@@ -2017,6 +2023,7 @@ public sealed partial class SimulationWorld
                     AddCritterUnchecked(birth.Species, birth.Position, birthTile);
                 if (added)
                 {
+                    RecordCritterBirth(birth.Parent, birth.ParentSpecies);
                     var offspringIndex = _occupants[GetIndex(birth.Position)];
                     var offspringId = _critterIds[offspringIndex].Value;
                     _reproductionTruces[offspringId] = (
@@ -2028,7 +2035,20 @@ public sealed partial class SimulationWorld
                     var offspringIndex = _occupants[GetIndex(birth.Position)];
                     if (offspringIndex >= 0 && _species[offspringIndex] is CritterSpecies.Ape or CritterSpecies.Dog)
                     {
-                        SetApeVillageHome(_critterIds[offspringIndex].Value, birth.ApeVillage);
+                        if (_species[offspringIndex] is CritterSpecies.Ape && _barbarianVillageTiles.Contains(birth.ApeVillage) &&
+                            GetApeVillageResidentCountByTile(birth.ApeVillage) >= BarbarianCampPopulationLimit)
+                        {
+                            overflowRaidCamps ??= [];
+                            HandleBarbarianCampOverflow(offspringIndex, birth.ApeVillage, overflowRaidCamps.Add(birth.ApeVillage));
+                        }
+                        else
+                        {
+                            var needsNewShanty = _species[offspringIndex] is CritterSpecies.Ape &&
+                                !_barbarianVillageTiles.Contains(birth.ApeVillage) &&
+                                GetApeVillageResidentCountByTile(birth.ApeVillage) >= GetApeVillagePopulationCapacityByTile(birth.ApeVillage);
+                            if (!needsNewShanty || !TryFundNewbornApeSettler(offspringIndex, birth.ApeVillage))
+                                SetApeVillageHome(_critterIds[offspringIndex].Value, birth.ApeVillage);
+                        }
                     }
                 }
                 if (added && birth.Species is CritterSpecies.Vampire)
@@ -2039,25 +2059,6 @@ public sealed partial class SimulationWorld
             }
         }
 
-        // Dispatch after ordinary births so newborn colonists never receive a
-        // lifecycle turn immediately and cannot claim another reserved birth tile.
-        if (campColonists is not null)
-        {
-            var decidedCamps = new HashSet<int>();
-            foreach (var colonist in campColonists)
-            {
-                if (_apeWars.ContainsKey(colonist.Village) || !decidedCamps.Add(colonist.Village)) continue;
-                if (NextInt(2) == 0 && TryStartBarbarianRaid(colonist.Village)) continue;
-                if (_critterIndicesById.TryGetValue(colonist.Parent.Value, out var parentIndex) &&
-                    _apeVillageFood.GetValueOrDefault(colonist.Village) >= 25 &&
-                    TryCreateApeSettler(colonist.Village, _apeVillageFood.GetValueOrDefault(colonist.Village),
-                        allowInsufficientFood: false))
-                {
-                    _energy[parentIndex] -= colonist.EnergyCost;
-                    _apeReproductionStalls.Remove(colonist.Parent.Value);
-                }
-            }
-        }
     }
 
     private GridPosition? TryReproduceWolfAtDen(
@@ -2201,12 +2202,10 @@ public sealed partial class SimulationWorld
     internal bool CanApeReproduceAtCurrentPosition(CritterId apeId, int villageTile, bool ignorePopulationCapacity = false)
     {
         if (!_critterIndicesById.TryGetValue(apeId.Value, out var index) ||
-            !IsLivingApe(_species[index]) ||
+            !IsLivingApe(_species[index]) || !HasCritterBirthsRemaining(index) ||
             !_apeVillageHomes.TryGetValue(apeId.Value, out var home) || home != villageTile ||
             _apeSettlerTargets.ContainsKey(apeId.Value) ||
-            _energy[index] < CritterNutritions.Get(_species[index]).ReproductionThreshold ||
-            !ignorePopulationCapacity && GetApeVillageResidentCountByTile(villageTile) >=
-                GetApeVillagePopulationCapacityByTile(villageTile))
+            _energy[index] < CritterNutritions.Get(_species[index]).ReproductionThreshold)
         {
             _apeReproductionStalls.Remove(apeId.Value);
             return false;
@@ -2253,9 +2252,7 @@ public sealed partial class SimulationWorld
         var bestDistance = int.MaxValue;
         foreach (var pair in _apeStructures)
         {
-            if (pair.Value is not ApeStructureKind.Village ||
-                GetApeVillageResidentCountByTile(pair.Key) >=
-                    GetApeVillagePopulationCapacityByTile(pair.Key))
+            if (pair.Value is not ApeStructureKind.Village || !CanJoinApeVillage(_critterIds[apeIndex].Value, pair.Key))
             {
                 continue;
             }
@@ -2420,7 +2417,7 @@ public sealed partial class SimulationWorld
             ApeStructureKind.Market or ApeStructureKind.Library or ApeStructureKind.MilitaryDistrict or ApeStructureKind.LudditeTemple or ApeStructureKind.Castle =>
                 CanLiveOn(CritterSpecies.Ape, tileIndex) &&
                 _terrain[tileIndex] is not Terrain.Shallows,
-            ApeStructureKind.ResidentialDistrict =>
+            ApeStructureKind.ResidentialDistrict or ApeStructureKind.Shanty =>
                 CanLiveOn(CritterSpecies.Ape, tileIndex) &&
                 _terrain[tileIndex] is not Terrain.Shallows,
             _ => false,
@@ -2448,7 +2445,7 @@ public sealed partial class SimulationWorld
             _surfaceWater[tileIndex] is not SurfaceWaterKind.River);
 
     private bool IsApeHarborTile(int tileIndex) =>
-        _surfaceWater[tileIndex] is SurfaceWaterKind.FreshwaterLake ||
+        _surfaceWater[tileIndex] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake ||
         (_terrain[tileIndex] is Terrain.Shallows &&
             _surfaceWater[tileIndex] is SurfaceWaterKind.None);
 
@@ -2515,11 +2512,13 @@ public sealed partial class SimulationWorld
     private int GetApeVillageSustainingPopulation(int villageTile) =>
         GetCachedApePopulation(villageTile).Sustaining;
 
+    private int GetApeVillagePermanentPopulationCapacityByTile(int villageTile) =>
+        ApeVillageBasePopulationCapacity + ApeResidentialPopulationCapacity *
+            GetApeStructureCount(villageTile, ApeStructureKind.ResidentialDistrict);
+
     private int GetApeVillagePopulationCapacityByTile(int villageTile) =>
-        _barbarianVillageTiles.Contains(villageTile)
-            ? _anarchyCampTiles.Contains(villageTile) ? AnarchyCampSize : BarbarianVillagePopulationCapacity
-            : ApeVillageBasePopulationCapacity +
-                ApeResidentialPopulationCapacity * GetApeStructureCount(villageTile, ApeStructureKind.ResidentialDistrict);
+        GetApeVillagePermanentPopulationCapacityByTile(villageTile) +
+            GetApeShantyCapacity(villageTile) * GetApeStructureCount(villageTile, ApeStructureKind.Shanty);
 
     private int GetApeVillageFoodCapacityByTile(int villageTile) =>
         _barbarianVillageTiles.Contains(villageTile)
@@ -2570,6 +2569,7 @@ public sealed partial class SimulationWorld
     private void AdvanceApeVillages()
     {
         MergeAdjacentApeVillages();
+        AdvanceApeConstructionJobs();
         foreach (var villageTile in _apeStructures
             .Where(pair => pair.Value is ApeStructureKind.Village)
             .Select(pair => pair.Key)
@@ -2577,6 +2577,9 @@ public sealed partial class SimulationWorld
         {
             if (_barbarianVillageTiles.Contains(villageTile))
             {
+                EnforceBarbarianCampPopulation(villageTile);
+                EnsureApeShantyHousing(villageTile);
+                RemoveUnneededApeShanties(villageTile, GetApeVillageResidentCountByTile(villageTile));
                 if (GetApeVillageSustainingPopulation(villageTile) == 0)
                 {
                     RemoveAbandonedApeVillage(villageTile);
@@ -2594,6 +2597,7 @@ public sealed partial class SimulationWorld
                 continue;
             }
             var population = GetApeVillageResidentCountByTile(villageTile);
+            RemoveUnneededApeShanties(villageTile, population);
             var sustainingPopulation = GetApeVillageSustainingPopulation(villageTile);
             if (sustainingPopulation == 0)
             {
@@ -2606,6 +2610,7 @@ public sealed partial class SimulationWorld
             TrySendApeSettler(villageTile, population);
             if (!IsVillageManagementDue(villageTile, population)) continue;
 
+            TryUpgradeApeShanty(villageTile);
             TryRecoverMissingApeLumberCamp(villageTile, population);
             AdvanceApeBuildingReplacements(villageTile);
 
@@ -2640,8 +2645,6 @@ public sealed partial class SimulationWorld
                 TryPurchaseApeStructure(villageTile, ApeStructureKind.Library);
             }
 
-            var infrastructureLimit = GetApeInfrastructureLimitForPopulation(population);
-
             // A village that cannot establish a food district can fall back to a harbor.
             if (population >= 2 &&
                 !HasApeFoodDistrict(villageTile) &&
@@ -2667,7 +2670,7 @@ public sealed partial class SimulationWorld
             // A settlement that began inland can add one harbor later when its
             // connected district network finally reaches an open harbor tile.
             if (population >= ApeFoodDistrictPopulationThreshold &&
-                GetApeStructureCount(villageTile, ApeStructureKind.NavalDistrict) < infrastructureLimit)
+                !HasApeStructure(villageTile, ApeStructureKind.NavalDistrict))
             {
                 TryPurchaseApeStructure(villageTile, ApeStructureKind.NavalDistrict);
             }
@@ -2736,21 +2739,11 @@ public sealed partial class SimulationWorld
 
     private void TrySendApeSettler(int villageTile, int population)
     {
-        var barbarian = _barbarianVillageTiles.Contains(villageTile);
-        if (population < (barbarian ? GetApeVillagePopulationCapacityByTile(villageTile) : ApeSettlerPopulationThreshold) ||
-            Tick == 0 || Tick % ApeSettlerCheckIntervalTicks != 0 ||
-            NextInt(100) >= ApeSettlerChancePercent ||
-            _apeWars.ContainsKey(villageTile))
-        {
-            return;
-        }
-        if (barbarian && NextInt(2) == 0 && TryStartBarbarianRaid(villageTile)) return;
-        if (!_apeVillageFood.TryGetValue(villageTile, out var food) ||
-            food < ApeSettlerFoodCost)
-        {
-            return;
-        }
-
+        if (_apeWars.ContainsKey(villageTile)) return;
+        if (!_barbarianVillageTiles.Contains(villageTile) &&
+            (population < ApeSettlerPopulationThreshold || Tick == 0 ||
+                Tick % ApeSettlerCheckIntervalTicks != 0 || NextInt(100) >= ApeSettlerChancePercent)) return;
+        if (!_apeVillageFood.TryGetValue(villageTile, out var food) || food < ApeSettlerFoodCost) return;
         TryCreateApeSettler(villageTile, food);
     }
 
@@ -2774,12 +2767,6 @@ public sealed partial class SimulationWorld
         if (food < ApeSettlerFoodCost)
         {
             status = $"Needs {ApeSettlerFoodCost} stored food; village has {food} (capacity {GetApeVillageFoodCapacityByTile(villageTile)})";
-            return false;
-        }
-        if (_barbarianVillageTiles.Contains(villageTile) &&
-            Tick < _barbarianNextSettlerTicks.GetValueOrDefault(villageTile))
-        {
-            status = "Camp settler is on cooldown";
             return false;
         }
         var target = owner is not null ? FindManualApeSettlerDestination(villageTile) : clickedTile;
@@ -2988,8 +2975,6 @@ public sealed partial class SimulationWorld
         bool allowInsufficientFood = false,
         int requestedTargetVillageTile = -1, bool keepDestination = false)
     {
-        if (_barbarianVillageTiles.Contains(villageTile) &&
-            Tick < _barbarianNextSettlerTicks.GetValueOrDefault(villageTile)) return false;
         var foodCost = ApeSettlerFoodCost;
         if (!allowInsufficientFood && food < foodCost)
         {
@@ -3014,8 +2999,6 @@ public sealed partial class SimulationWorld
         if (keepDestination)
             _apeFixedSettlerDestinations.Add(settler.Value);
         _apeVillageFood[villageTile] = food - provisions;
-        if (_barbarianVillageTiles.Contains(villageTile))
-            _barbarianNextSettlerTicks[villageTile] = Tick + BarbarianSettlerCooldownTicks;
         return true;
     }
 
@@ -3118,7 +3101,7 @@ public sealed partial class SimulationWorld
     internal static int GetApeStructureFoodCost(ApeStructureKind kind) => kind switch
     {
         ApeStructureKind.LumberCamp => ApeLumberCampFoodCost,
-        ApeStructureKind.Market or ApeStructureKind.Library => 5,
+        ApeStructureKind.Library => 5,
         ApeStructureKind.ResidentialDistrict => ApeResidentialFoodCost,
         _ => 0,
     };
@@ -3129,7 +3112,7 @@ public sealed partial class SimulationWorld
             ApeStructureKind.Aquaculture =>
             ApeFoodDistrictWoodCost,
         ApeStructureKind.ResidentialDistrict => ApeResidentialWoodCost,
-        ApeStructureKind.Market or ApeStructureKind.NavalDistrict => ApeHarborWoodCost,
+        ApeStructureKind.NavalDistrict => ApeHarborWoodCost,
         ApeStructureKind.Library or ApeStructureKind.MilitaryDistrict => ApeMilitaryDistrictWoodCost,
         _ => 0,
     };
@@ -3170,23 +3153,31 @@ public sealed partial class SimulationWorld
 
     internal bool TryPurchaseApeStructure(int villageTile, ApeStructureKind kind)
     {
+        var alreadyBuilding = _apeConstructionJobs.ContainsKey(villageTile);
+        if (alreadyBuilding && kind is not ApeStructureKind.Shanty) return false;
         _apeVillageFood.TryGetValue(villageTile, out var food);
         _apeVillageWood.TryGetValue(villageTile, out var wood);
         var foodCost = GetApeStructureFoodCost(kind);
         var woodCost = GetApeStructureWoodCost(kind);
         if (food < foodCost || wood < woodCost ||
-            !TryBuildApeStructure(villageTile, kind))
+            !TryBuildApeStructure(villageTile, kind, useBuilder: true))
         {
             return false;
         }
 
         _apeVillageFood[villageTile] = food - foodCost;
         _apeVillageWood[villageTile] = wood - woodCost;
+        if (!alreadyBuilding && _apeConstructionJobs.TryGetValue(villageTile, out var job))
+        {
+            job.Food = foodCost;
+            job.Wood = woodCost;
+        }
         return true;
     }
 
-    internal bool TryBuildApeStructure(int villageTile, ApeStructureKind kind)
+    internal bool TryBuildApeStructure(int villageTile, ApeStructureKind kind, bool useBuilder = false)
     {
+        if (kind is ApeStructureKind.NavalDistrict && HasApeStructure(villageTile, kind)) return false;
         var replacing = _apeBuildingRebuilds.TryGetValue((villageTile, kind), out var pending);
         if (replacing && Tick < pending.Due) return false;
         if ((kind is ApeStructureKind.Market && !CanBuildApeMarket(GetPosition(villageTile))) ||
@@ -3201,12 +3192,15 @@ public sealed partial class SimulationWorld
         {
             return false;
         }
+        if (useBuilder && ConstructionNeedsLumberjack(villageTile, kind) && !HasVillageLumberjack(villageTile)) return false;
         var constructionTile = FindApeConstructionSite(villageTile, kind);
         if (constructionTile < 0)
         {
             return false;
         }
 
+        if (useBuilder && ConstructionNeedsLumberjack(villageTile, kind))
+            return TryStartApeConstruction(villageTile, constructionTile, kind);
         BuildApeStructureAt(villageTile, constructionTile, kind);
         return true;
     }
@@ -3215,6 +3209,10 @@ public sealed partial class SimulationWorld
     {
         SetApeStructure(constructionTile, kind);
         _apeAuxiliaryVillages[constructionTile] = villageTile;
+        if (IsRoadVillage(villageTile) &&
+            (kind is ApeStructureKind.Market or ApeStructureKind.NavalDistrict ||
+             HasApeStructure(villageTile, ApeStructureKind.Market) || HasApeStructure(villageTile, ApeStructureKind.NavalDistrict)) &&
+            EnsureVillageTransportRoads(villageTile)) RebuildRoadConnections();
         if (IsApeFoodDistrict(kind))
         {
             // Let recruitment and the first harvest finish before assessing another shortage.
@@ -3245,8 +3243,21 @@ public sealed partial class SimulationWorld
 
     private int FindApeConstructionSite(int villageTile, ApeStructureKind kind)
     {
+        if (kind is ApeStructureKind.ResidentialDistrict)
+        {
+            var shanty = _apeAuxiliaryVillages.Where(pair => pair.Value == villageTile &&
+                _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.Shanty)
+                .Select(pair => pair.Key).OrderBy(tile => tile).FirstOrDefault(-1);
+            if (shanty >= 0 && !_apeConstructionSites.ContainsKey(shanty)) return shanty;
+        }
         var candidates = GetApeConstructionCandidates(villageTile, kind);
         if (candidates.Count == 0) return -1;
+        if (kind is ApeStructureKind.NavalDistrict && candidates.Any(tile =>
+            _terrain[tile] is Terrain.Shallows && _surfaceWater[tile] is SurfaceWaterKind.None))
+        {
+            candidates.RemoveWhere(tile => _terrain[tile] is not Terrain.Shallows ||
+                _surfaceWater[tile] is not SurfaceWaterKind.None);
+        }
         if (kind is ApeStructureKind.LumberCamp)
         {
             var fastestInterval = candidates.Min(tile => GetApeLumberProductionIntervalTicks(_biomes[tile]));
@@ -3281,7 +3292,7 @@ public sealed partial class SimulationWorld
                 var candidateTile = GetIndex(candidate);
                 if (!TryGetPathNeighbor(structurePosition, direction, out var reachableTile) || reachableTile != candidateTile)
                     continue;
-                if (_occupants[candidateTile] < 0 && !HasBlockingApeStructure(candidateTile) &&
+                if (_occupants[candidateTile] < 0 && !_apeConstructionSites.ContainsKey(candidateTile) && !HasBlockingApeStructure(candidateTile) &&
                     !_teleporters.Contains(candidateTile) &&
                     !_wolfDenCharges.ContainsKey(candidateTile) &&
                     !_megaSpiderWebFood.ContainsKey(candidateTile) &&
@@ -3351,8 +3362,6 @@ public sealed partial class SimulationWorld
         {
             return false;
         }
-        if (_barbarianVillageTiles.Contains(villageTile) &&
-            Tick < _barbarianNextSettlerTicks.GetValueOrDefault(villageTile)) return false;
 
         var targetVillageTile = FindDistantApeVillageSite(villageTile);
         if (targetVillageTile < 0)
@@ -3366,8 +3375,6 @@ public sealed partial class SimulationWorld
         ChangeCritterSpecies(sailorIndex, CritterSpecies.Ape, preserveEnergy: false);
         _energy[sailorIndex] = CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy;
         _apeSettlerTargets[sailorId] = (villageTile, targetVillageTile);
-        if (_barbarianVillageTiles.Contains(villageTile))
-            _barbarianNextSettlerTicks[villageTile] = Tick + BarbarianSettlerCooldownTicks;
         _loneApeSailorSinceTicks.Remove(villageTile);
         return true;
     }
@@ -3505,6 +3512,11 @@ public sealed partial class SimulationWorld
         var interval = GetApeLumberProductionIntervalTicks(_biomes[lumberCampTile]);
         AdvanceApeLumberjackRecruitment(villageTile, lumberCampTile);
         if (!HasApeLumberjack(lumberCampTile))
+        {
+            _apeStructureNextActionTicks[lumberCampTile] = Tick + interval;
+            return;
+        }
+        if (_apeConstructionWorkers.ContainsKey(_apeLumberjacks[lumberCampTile]))
         {
             _apeStructureNextActionTicks[lumberCampTile] = Tick + interval;
             return;
@@ -3836,6 +3848,7 @@ public sealed partial class SimulationWorld
         _terrain[tileIndex] is not Terrain.Shallows &&
         !_apeStructures.ContainsKey(tileIndex) && !_necropolisOwners.ContainsKey(tileIndex) &&
         !_megaSpiderWebFood.ContainsKey(tileIndex) && !_teleporters.Contains(tileIndex) &&
+        (_wolfDenCharges.ContainsKey(tileIndex) || HasWolfDenSpacing(tileIndex)) &&
         WolfDenHasSpace(tileIndex, _critterIds[wolfIndex].Value) &&
         (_occupants[tileIndex] < 0 || _occupants[tileIndex] == wolfIndex) &&
         CanLiveOn(CritterSpecies.Wolf, tileIndex);
@@ -3906,6 +3919,7 @@ public sealed partial class SimulationWorld
         bool preserveEnergy,
         bool preserveApeVillage = false)
     {
+        if (IsCritterHeld(_critterIds[critterIndex])) return;
         var currentSpecies = _species[critterIndex];
         // Recruitment and war-role restoration must never employ infected apes
         // or turn an undead resident back into a living specialist.
@@ -4058,14 +4072,9 @@ public sealed partial class SimulationWorld
         for (var offset = 0; offset < MovementDirections.Length; offset++)
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
-            var candidate = OffsetTile(current, direction);
-            if (!IsMovementDiagonalClear(current, direction)) continue;
-            if (candidate.Y < 0 || candidate.Y >= Height)
-            {
-                continue;
-            }
-
-            var destinationIndex = GetIndex(candidate);
+            if (!TryGetPathNeighbor(current, direction, out var destinationIndex)) continue;
+            var candidate = GetPosition(destinationIndex);
+            if (reservedPrey?.Contains(candidate) is true) continue;
             if (_occupants[destinationIndex] >= 0)
             {
                 var preyIndex = _occupants[destinationIndex];
@@ -4404,14 +4413,9 @@ public sealed partial class SimulationWorld
         for (var offset = 0; offset < MovementDirections.Length; offset++)
         {
             var direction = MovementDirections[(startDirection + offset) % MovementDirections.Length];
-            var candidate = OffsetTile(current, direction);
-            if (!IsMovementDiagonalClear(current, direction)) continue;
-            if (candidate.Y < 0 || candidate.Y >= Height)
-            {
-                continue;
-            }
-
-            var destinationIndex = GetIndex(candidate);
+            if (!TryGetPathNeighbor(current, direction, out var destinationIndex)) continue;
+            var candidate = GetPosition(destinationIndex);
+            if (reservedPrey?.Contains(candidate) is true) continue;
             if (_occupants[destinationIndex] >= 0)
             {
                 var preyIndex = _occupants[destinationIndex];
@@ -4727,7 +4731,7 @@ public sealed partial class SimulationWorld
         IReadOnlySet<GridPosition>? reservedPrey)
     {
         var nutrition = CritterNutritions.Get(CritterSpecies.Wolf);
-        if (_energy[critterIndex] >= nutrition.ReproductionThreshold)
+        if (_energy[critterIndex] >= nutrition.ReproductionThreshold && HasCritterBirthsRemaining(critterIndex))
         {
             var wolfId = _critterIds[critterIndex].Value;
             if ((_wolfDenHomes.TryGetValue(wolfId, out var denTile) ||
@@ -4747,8 +4751,10 @@ public sealed partial class SimulationWorld
     {
         if (TryScatterApeRefugee(critterIndex, reservedPrey)) return null;
         var workerId = _critterIds[critterIndex].Value;
+        if (_species[critterIndex] is CritterSpecies.ApeLumberjack &&
+            TryMoveApeConstructionWorker(critterIndex, reservedPrey)) return null;
         var workplace = GetApeWorkplace(workerId, _species[critterIndex]);
-        if (_species[critterIndex] is CritterSpecies.ApeFarmer && workplace >= 0)
+        if (_species[critterIndex] is (CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack) && workplace >= 0)
         {
             _preyTargets[critterIndex] = -1;
             if (GetIndex(_positions[critterIndex]) != workplace)
@@ -4901,7 +4907,7 @@ public sealed partial class SimulationWorld
             GetApeStructureVillage(_positions[index]) is not { } center)
             return false;
         var village = GetIndex(center);
-        if (village == journey.OriginVillageTile) return false;
+        if (village == journey.OriginVillageTile || !CanJoinApeVillage(id, village)) return false;
 
         var nutrition = CritterNutritions.Get(CritterSpecies.Ape);
         _apeVillageFood[village] = _apeVillageFood.GetValueOrDefault(village) +
@@ -4980,13 +4986,10 @@ public sealed partial class SimulationWorld
         SetApeVillageHome(founderId, villageTile);
         _apeVillageSeparationSinceTicks.Remove(founderId);
 
-        // One founder plus the village's initial capacity prevents a cluster of
-        // marooned apes from immediately creating one village per ape.
-        var capacity = GetApeVillagePopulationCapacityByTile(villageTile);
-        var joined = 1;
+        // Nearby marooned apes can join together, using shanties as needed.
         foreach (var (id, home) in _apeVillageHomes.ToArray())
         {
-            if (joined >= capacity || id == founderId || home == villageTile ||
+            if (id == founderId || home == villageTile ||
                 !_apeVillageSeparationSinceTicks.ContainsKey(id) ||
                 !_critterIndicesById.TryGetValue(id, out var index) ||
                 !IsUnemployedResidentApe(index) ||
@@ -4996,7 +4999,7 @@ public sealed partial class SimulationWorld
             }
             SetApeVillageHome(id, villageTile);
             _apeVillageSeparationSinceTicks.Remove(id);
-            joined++;
+
         }
         TryFoundBarbarianCamp(villageTile);
     }
@@ -5029,7 +5032,8 @@ public sealed partial class SimulationWorld
         var nextTile = route.Tiles.Peek();
         if (reservedPrey?.Contains(GetPosition(nextTile)) is true)
             return null;
-        if (_occupants[nextTile] >= 0 && !TryShoveMovementBlocker(apeIndex, nextTile, reservedPrey))
+        if (_occupants[nextTile] >= 0 && !TryShoveMovementBlocker(apeIndex, nextTile, reservedPrey) &&
+            !TrySwapPastMovementBlocker(apeIndex, nextTile, reservedPrey))
         {
             _apeWorkerPaths.Remove(apeId);
             _apeWorkerPathFailures[apeId] = (currentTile, targetTile, _species[apeIndex], _transportRevision,
@@ -5318,12 +5322,10 @@ public sealed partial class SimulationWorld
         IReadOnlySet<GridPosition>? reservedPrey)
     {
         var id = _critterIds[critterIndex].Value;
-        if (!CanSpeciesReproduce(_species[critterIndex]) ||
+        if (!CanSpeciesReproduce(_species[critterIndex]) || !HasCritterBirthsRemaining(critterIndex) ||
             _energy[critterIndex] < CritterNutritions.Get(_species[critterIndex]).ReproductionThreshold ||
             _apeSettlerTargets.ContainsKey(id) ||
-            !_apeVillageHomes.TryGetValue(id, out var villageTile) ||
-            GetApeVillageResidentCountByTile(villageTile) >=
-                GetApeVillagePopulationCapacityByTile(villageTile))
+            !_apeVillageHomes.TryGetValue(id, out var villageTile))
         {
             return false;
         }
@@ -6356,6 +6358,7 @@ public sealed partial class SimulationWorld
 
     private bool CanEatInCurrentContext(int predatorIndex, int preyIndex)
     {
+        if (IsProtectedCampOverflow(predatorIndex, preyIndex) || IsProtectedCampOverflow(preyIndex, predatorIndex)) return false;
         // Colonists travel independently of village armies and do not fight apes.
         if (_apeSettlerTargets.ContainsKey(_critterIds[predatorIndex].Value) &&
             (IsLivingApe(_species[preyIndex]) || _species[preyIndex] is CritterSpecies.Dog)) return false;
@@ -6668,8 +6671,10 @@ public sealed partial class SimulationWorld
             return false;
         }
 
-        if (HasActiveReproductionTruceWith(predatorIndex, _species[preyIndex]) ||
-            HasActiveReproductionTruceWith(preyIndex, _species[predatorIndex]))
+        if (!AreWarEnemies(predatorIndex, preyIndex) && !AreWolfDenWarEnemies(predatorIndex, preyIndex) &&
+            !AreWolfDenWarEnemies(preyIndex, predatorIndex) && !AreLichWarEnemies(predatorIndex, preyIndex) &&
+            (HasActiveReproductionTruceWith(predatorIndex, _species[preyIndex]) ||
+                HasActiveReproductionTruceWith(preyIndex, _species[predatorIndex])))
         {
             return false;
         }
@@ -7140,6 +7145,12 @@ public sealed partial class SimulationWorld
         int destinationIndex,
         IReadOnlySet<GridPosition>? reservedPrey = null)
     {
+        if (_species[moverIndex] is CritterSpecies.ApeLumberjack && reservedPrey?.Contains(_positions[moverIndex]) is true) return false;
+        if (_occupants[destinationIndex] is var siteBlocker && siteBlocker >= 0 &&
+            HasConstructionSiteTrafficPriority(moverIndex, siteBlocker))
+            return reservedPrey?.Contains(_positions[siteBlocker]) is not true &&
+                (FindConstructionSiteShoveTile(moverIndex, siteBlocker, reservedPrey) >= 0 ||
+                 CanSwapPastMovementBlocker(moverIndex, destinationIndex, reservedPrey));
         if (CanPreferApeSwap(moverIndex, destinationIndex, reservedPrey)) return true;
         var blockerIndex = _occupants[destinationIndex];
         return blockerIndex >= 0 && !IsCaughtInMegaSpiderWeb(blockerIndex) &&
@@ -7153,6 +7164,17 @@ public sealed partial class SimulationWorld
         int destinationIndex,
         IReadOnlySet<GridPosition>? reservedPrey = null)
     {
+        if (_species[moverIndex] is CritterSpecies.ApeLumberjack && reservedPrey?.Contains(_positions[moverIndex]) is true) return false;
+        if (_occupants[destinationIndex] is var siteBlocker && siteBlocker >= 0 &&
+            HasConstructionSiteTrafficPriority(moverIndex, siteBlocker))
+        {
+            if (reservedPrey?.Contains(_positions[siteBlocker]) is true) return false;
+            var free = FindConstructionSiteShoveTile(moverIndex, siteBlocker, reservedPrey);
+            if (free < 0) return TrySwapPastMovementBlocker(moverIndex, destinationIndex, reservedPrey);
+            MoveCritter(siteBlocker, free, GetPosition(free), activateTeleporter: false);
+            DelayShovedApeMovement(siteBlocker);
+            return true;
+        }
         if (CanPreferApeSwap(moverIndex, destinationIndex, reservedPrey))
             return TrySwapPastMovementBlocker(moverIndex, destinationIndex, reservedPrey);
         var blockerIndex = _occupants[destinationIndex];
@@ -7532,6 +7554,7 @@ public sealed partial class SimulationWorld
         GridPosition destination,
         bool activateTeleporter = true)
     {
+        if (IsCritterHeld(_critterIds[critterIndex])) return;
         var origin = _positions[critterIndex];
         foreach (var direction in MovementDirections)
             if (OffsetTile(origin, direction) == destination && !IsMovementDiagonalClear(origin, direction)) return;
@@ -7762,7 +7785,7 @@ public sealed partial class SimulationWorld
                 critterIndex = -1;
                 for (var index = 0; index < _count; index++)
                 {
-                    if (_positions[index] == position)
+                    if (_positions[index] == position && !IsCritterHeld(_critterIds[index]))
                     {
                         critterIndex = index;
                         break;
@@ -7794,6 +7817,7 @@ public sealed partial class SimulationWorld
 
     private bool RemoveCritterAtIndex(int critterIndex)
     {
+        if (IsCritterHeld(_critterIds[critterIndex])) return false;
         NotifyCritterDeath(critterIndex);
         DetachTraderWarrior(_critterIds[critterIndex].Value);
         _postwarReturningApes.Remove(_critterIds[critterIndex].Value);
@@ -7828,6 +7852,9 @@ public sealed partial class SimulationWorld
         DetachMegaSpiderFromWeb(removedId.Value);
         DetachApeFromVillage(removedId.Value, countedAsResident: removedSpecies is not CritterSpecies.Dog);
         _reproductionTruces.Remove(removedId.Value);
+        _critterBirthCounts.Remove(removedId.Value);
+        _barbarianOverflowOrigins.Remove(removedId.Value);
+        _warArmyDetours.Remove(removedId.Value);
         _apeFeedingBlockedUntilTicks.Remove(removedId.Value);
         _speciesCounts[(int)removedSpecies]--;
         if (PlanktonRecoveryEnabled && removedSpecies is CritterSpecies.Plankton &&

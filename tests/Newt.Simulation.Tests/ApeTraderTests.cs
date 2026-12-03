@@ -63,13 +63,40 @@ public sealed class ApeTraderTests
         var attacker = world.AddCritter(CritterSpecies.ApeWarrior, new(30, 15));
         var indices = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterIndicesById",
             BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        Assert.DoesNotContain(attacker, world.GetTraderAttackers());
         typeof(SimulationWorld).GetMethod("ApplyCombatDamage", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(world, [indices[attacker.Value], indices[trader.Id.Value]]);
         var threats = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_traderWarriorThreats",
             BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         Assert.Equal(attacker.Value, threats[guard.Value]);
+        Assert.Contains(attacker, world.GetTraderAttackers());
         var damage = typeof(SimulationWorld).GetMethod("GetCombatDamage", BindingFlags.Instance | BindingFlags.NonPublic)!;
         Assert.Equal(damage.Invoke(world, [indices[attacker.Value]]), damage.Invoke(world, [indices[guard.Value]]));
+        world.RemoveCritterAt(new(30, 15));
+        Assert.DoesNotContain(attacker, world.GetTraderAttackers());
+    }
+
+    [Fact]
+    public void InfrastructureAttackersIncludePursuitOfTradersAndTheirEscortsOnly()
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var trader = Recruit(world, AddMarket(world, First));
+        var escort = world.GetTraderWarrior(trader.Id)!.Value;
+        Assert.True(world.TryGetCritter(escort, out var guard));
+        var attacker = world.AddCritter(CritterSpecies.Wolf, new(30, 15));
+        var civilian = world.AddCritter(CritterSpecies.Ape, new(31, 15));
+        var indices = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterIndicesById",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        var targets = (int[])typeof(SimulationWorld).GetField("_preyTargets",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        var index = indices[attacker.Value];
+        targets[index] = guard.Position.Y * world.Width + guard.Position.X;
+        Assert.Contains(attacker, world.GetTraderAttackers());
+        targets[index] = trader.Position.Y * world.Width + trader.Position.X;
+        Assert.Contains(attacker, world.GetTraderAttackers());
+        targets[index] = 15 * world.Width + 31;
+        Assert.DoesNotContain(attacker, world.GetTraderAttackers());
     }
 
     [Theory]
@@ -80,11 +107,14 @@ public sealed class ApeTraderTests
         var world = CreateWorld(sea);
         if (!sea)
             Assert.True(world.TryPlaceVillageRoad(First));
-        Assert.True(world.CanBuildApeMarket(First));
+        Assert.True(CanTrade(world, First));
         var searches = world.TraderPathSearchCount;
         var builds = world.TraderSettlementBuildCount;
+        var infrastructure = world.GetInfrastructureConnections();
+        Assert.Equal(sea, infrastructure.Values.Any(connection => connection.Sea != RiverConnection.None));
+        Assert.Equal(searches, world.TraderPathSearchCount);
         for (var query = 0; query < 1000; query++)
-            Assert.True(world.CanBuildApeMarket(First));
+            Assert.True(CanTrade(world, First));
         Assert.Equal(searches, world.TraderPathSearchCount);
         Assert.Equal(builds, world.TraderSettlementBuildCount);
 
@@ -92,7 +122,7 @@ public sealed class ApeTraderTests
             world.SetTerrain(new(20, 8), Terrain.Plains);
         else
             Assert.True(world.RemoveVillageRoadAt(new(20, 10)));
-        Assert.False(world.CanBuildApeMarket(First));
+        Assert.False(CanTrade(world, First));
         Assert.True(world.TraderPathSearchCount > searches);
         Assert.True(world.TraderSettlementBuildCount > builds);
 
@@ -100,7 +130,7 @@ public sealed class ApeTraderTests
             world.SetTerrain(new(20, 8), Terrain.Ocean);
         else
             Assert.True(world.TryPlaceVillageRoad(First));
-        Assert.True(world.CanBuildApeMarket(First));
+        Assert.True(CanTrade(world, First));
     }
 
     [Theory]
@@ -143,7 +173,7 @@ public sealed class ApeTraderTests
             world.SetTerrain(crossing, Terrain.Mountain);
             world.SetSurfaceWater(crossing, SurfaceWaterKind.River);
         }
-        Assert.True(world.CanBuildApeMarket(First));
+        Assert.True(CanTrade(world, First));
         switch (change)
         {
             case "cover": world.SetSurfaceCover(crossing, SurfaceCover.Lava, 1000); break;
@@ -151,20 +181,24 @@ public sealed class ApeTraderTests
             case "harbor": Assert.True(world.RemoveApeStructureAt(new(Second.X, Second.Y - 1))); break;
             case "village": Assert.True(world.RemoveApeStructureAt(Second)); break;
         }
-        Assert.False(world.CanBuildApeMarket(First));
+        Assert.False(CanTrade(world, First));
     }
 
     [Fact]
     public void CachedTraderRoutesAreIndependentOfEachJourney()
     {
         var world = CreateWorld(sea: true);
+        AddMarket(world, First);
+        AddMarket(world, Second);
         var find = typeof(SimulationWorld).GetMethod("FindTraderPath", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        var start = First.Y * world.Width + First.X;
-        var first = (List<int>)find.Invoke(world, [start, start, -1, true])!;
+        var home = AddMarket(world, First);
+        var start = home.Y * world.Width + home.X;
+        var village = First.Y * world.Width + First.X;
+        var first = (List<int>)find.Invoke(world, [start, village, -1, true])!;
         var expected = first.ToArray();
         first.Clear();
         var searches = world.TraderPathSearchCount;
-        var second = (List<int>)find.Invoke(world, [start, start, -1, true])!;
+        var second = (List<int>)find.Invoke(world, [start, village, -1, true])!;
         Assert.Equal(expected, second);
         Assert.Equal(searches, world.TraderPathSearchCount);
     }
@@ -209,7 +243,227 @@ public sealed class ApeTraderTests
     private static readonly GridPosition First = new(10, 10);
     private static readonly GridPosition Second = new(30, 10);
 
-    private static SimulationWorld CreateWorld(bool sea = false)
+    [Fact]
+    public void OccupiedMarketCanRecruitTraderOnFirstRoadStep()
+    {
+        var world = CreateWorld(sea: false);
+        var market = AddMarket(world, First);
+        AddMarket(world, Second);
+        Assert.True(world.TryPlaceVillageRoad(First));
+        for (var i = world.CritterCount - 1; i >= 0; i--) world.RemoveCritterAt(world.GetCritter(i).Position);
+        world.RemoveCritterAt(market);
+        var resident = world.AddCritter(CritterSpecies.Ape, market);
+        world.StoreApeVillageFood(First, 10);
+        Assert.True(world.TryRecruitApeMarketTrader(market.Y * world.Width + market.X));
+        Assert.Equal(1, world.GetApeMarketTraderCount(market));
+        Assert.True(world.TryGetCritter(resident, out var stillThere));
+        Assert.Equal(market, stillThere.Position);
+        var trader = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+            .Single(critter => critter.Species is CritterSpecies.ApeTrader);
+        Assert.NotEqual(market, trader.Position);
+        Assert.True(trader.Energy > SimulationWorld.ApeTraderRecruitmentFoodCost);
+        Assert.Equal(market, world.GetApeTraderMarket(trader.Id));
+    }
+
+    [Fact]
+    public void SeaOverlayAndBothTravelDirectionsShareOneHarborToHarborPath()
+    {
+        var world = CreateWorld(sea: true);
+        for (var x = First.X; x <= Second.X; x++) world.SetTerrain(new(x, 7), Terrain.Ocean);
+        var firstMarket = AddMarket(world, First);
+        var secondMarket = AddMarket(world, Second);
+        var find = typeof(SimulationWorld).GetMethod("FindTraderPath", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        List<int> Find(GridPosition village, GridPosition market) =>
+            (List<int>)find.Invoke(world, [market.Y * world.Width + market.X,
+                village.Y * world.Width + village.X, -1, true])!;
+        var first = Find(First, firstMarket);
+        var second = Find(Second, secondMarket);
+        var firstHarbor = 9 * world.Width + First.X;
+        var secondHarbor = 9 * world.Width + Second.X;
+        var outbound = first.Skip(first.IndexOf(firstHarbor)).Take(first.IndexOf(secondHarbor) - first.IndexOf(firstHarbor) + 1).ToArray();
+        var inbound = second.Skip(second.IndexOf(secondHarbor)).Take(second.IndexOf(firstHarbor) - second.IndexOf(secondHarbor) + 1).ToArray();
+        Assert.Equal(outbound, inbound.Reverse());
+        var original = world.GetInfrastructureConnections().Where(pair => pair.Value.Sea != RiverConnection.None)
+            .ToDictionary(pair => pair.Key, pair => pair.Value.Sea);
+
+        // Simulate a second cached search (or old saved journey) taking a valid
+        // parallel water lane between the same two docks.
+        var alternate = new List<int> { secondHarbor, 8 * world.Width + Second.X };
+        for (var x = Second.X; x >= First.X; x--) alternate.Add(7 * world.Width + x);
+        alternate.Add(8 * world.Width + First.X);
+        alternate.Add(firstHarbor);
+        var searches = (System.Collections.IDictionary)typeof(SimulationWorld)
+            .GetField("_traderPathSearches", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        foreach (System.Collections.DictionaryEntry entry in searches)
+        {
+            var key = ((int Start, int Village, bool NearestOnly))entry.Key;
+            if (key.Start != secondMarket.Y * world.Width + secondMarket.X) continue;
+            var paths = (Dictionary<int, List<int>>)entry.Value!.GetType().GetProperty("Paths")!.GetValue(entry.Value)!;
+            var path = paths[First.Y * world.Width + First.X];
+            paths[First.Y * world.Width + First.X] = path.Take(path.IndexOf(secondHarbor))
+                .Concat(alternate).Concat(path.Skip(path.IndexOf(firstHarbor) + 1)).ToList();
+        }
+        var overlay = world.GetInfrastructureConnections().Where(pair => pair.Value.Sea != RiverConnection.None)
+            .ToDictionary(pair => pair.Key, pair => pair.Value.Sea);
+        Assert.Equal(original.Count, overlay.Count);
+        foreach (var (tile, connections) in original) Assert.Equal(connections, overlay[tile]);
+        Assert.DoesNotContain(overlay.Keys, tile => tile.Y == 7);
+        Assert.DoesNotContain(firstMarket, overlay.Keys);
+        Assert.DoesNotContain(secondMarket, overlay.Keys);
+        Assert.All(overlay.Keys, tile => Assert.True(world.GetTerrain(tile) is Terrain.Shallows or Terrain.Ocean or Terrain.DeepOcean));
+        Assert.All(overlay, pair => Assert.Equal(world.GetApeStructure(pair.Key) is ApeStructureKind.NavalDistrict ? 1 : 2,
+            System.Numerics.BitOperations.PopCount((uint)pair.Value)));
+        var rerouted = Find(Second, secondMarket);
+        Assert.Equal(outbound.Reverse(), rerouted.Skip(rerouted.IndexOf(secondHarbor))
+            .Take(rerouted.IndexOf(firstHarbor) - rerouted.IndexOf(secondHarbor) + 1));
+    }
+
+    [Fact]
+    public void BrokenSeaLegDoesNotLeavePartialBlueRoutesAndCanBeReplaced()
+    {
+        var world = CreateWorld(sea: true);
+        for (var x = First.X; x <= Second.X; x++) world.SetTerrain(new(x, 7), Terrain.Ocean);
+        var trader = Recruit(world, AddMarket(world, First));
+        Assert.Contains(world.GetInfrastructureConnections().Values, connection => connection.Sea != RiverConnection.None);
+        world.SetTerrain(new(20, 8), Terrain.Plains);
+        // The old journey still exists, but its broken water leg must not be
+        // rendered as disconnected fragments on either side of the blockage.
+        Assert.True(world.TryGetCritter(trader.Id, out _));
+        Assert.DoesNotContain(world.GetInfrastructureConnections().Values, connection => connection.Sea != RiverConnection.None);
+        Assert.True(CanTrade(world, First));
+        var replacement = world.GetInfrastructureConnections();
+        Assert.Contains(replacement, pair => pair.Key.Y == 7 && pair.Value.Sea != RiverConnection.None);
+        Assert.Equal(RiverConnection.None, replacement.GetValueOrDefault(new(20, 8)).Sea);
+    }
+
+    private static bool CanTrade(SimulationWorld world, GridPosition village)
+    {
+        var market = Enumerable.Range(0, world.Width * world.Height).Select(tile => new GridPosition(tile % world.Width, tile / world.Width))
+            .Where(tile => world.GetApeStructure(tile) is ApeStructureKind.Market && world.GetApeStructureVillage(tile) == village)
+            .Select(tile => tile.Y * world.Width + tile.X).DefaultIfEmpty(-1).First();
+        return market >= 0 && typeof(SimulationWorld).GetMethod("FindTraderPath", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(world, [market, village.Y * world.Width + village.X, -1, true]) is not null;
+    }
+
+    [Fact]
+    public void VillageHasOneHarborAcrossPlayerPlacementAutomaticConstructionAndReplacement()
+    {
+        var world = CreateWorld(sea: true);
+        GridPosition candidate = new(First.X, First.Y + 1);
+        world.RemoveCritterAt(candidate);
+        world.RemoveApeStructureAt(candidate);
+        world.SetTerrain(candidate, Terrain.Shallows);
+        Assert.False(world.TryPlaceApeBuilding(candidate, ApeStructureKind.NavalDistrict));
+        Assert.False(world.TryBuildApeStructure(First.Y * world.Width + First.X, ApeStructureKind.NavalDistrict));
+        Assert.True(world.RemoveApeStructureAt(new(First.X, First.Y - 1)));
+        Assert.True(world.TryPlaceApeBuilding(candidate, ApeStructureKind.NavalDistrict));
+        Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(candidate));
+        Assert.False(world.HasRoadBridge(candidate));
+    }
+
+    [Fact]
+    public void VillageMergeKeepsOnlyOneHarbor()
+    {
+        var world = CreateWorld();
+        AddHarbor(world, First);
+        AddHarbor(world, Second);
+        for (var x = First.X + 1; x < Second.X; x++)
+        {
+            GridPosition tile = new(x, First.Y);
+            world.RemoveCritterAt(tile);
+            if (world.GetApeStructure(tile) is null)
+                Assert.True(world.TryPlaceApeBuilding(tile, ApeStructureKind.ResidentialDistrict));
+        }
+        world.ApeVillageMergingEnabled = true;
+        world.MergeAdjacentApeVillages();
+        Assert.Equal(1, world.ApeVillageCount);
+        Assert.Single(Enumerable.Range(0, world.Width * world.Height), tile =>
+            world.GetApeStructure(new(tile % world.Width, tile / world.Width)) is ApeStructureKind.NavalDistrict);
+    }
+
+    [Fact]
+    public void DistantHarborsHaveCityRoadsAndTradersVisitBothDocksBetweenMarkets()
+    {
+        var world = CreateWorld();
+        for (var x = First.X; x <= Second.X; x++) world.SetTerrain(new(x, 13), Terrain.Ocean);
+        foreach (var village in new[] { First, Second })
+        {
+            for (var y = 11; y <= 12; y++)
+            {
+                GridPosition tile = new(village.X, y);
+                world.RemoveCritterAt(tile);
+                world.RemoveApeStructureAt(tile);
+                Assert.True(world.TryPlaceApeBuilding(tile, ApeStructureKind.ResidentialDistrict));
+            }
+            GridPosition harbor = new(village.X, 13);
+            world.SetTerrain(harbor, Terrain.Shallows);
+            Assert.True(world.TryPlaceApeBuilding(harbor, ApeStructureKind.NavalDistrict));
+        }
+        PopulateSeaTradeVillages(world);
+        var home = AddMarket(world, First);
+        var destination = AddMarket(world, Second);
+        foreach (var village in new[] { First, Second })
+        for (var y = village.Y + 1; y <= 13; y++)
+            Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(new(village.X, y)));
+        Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(home));
+        Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(destination));
+        var trader = Recruit(world, home);
+        Assert.Equal(destination, world.GetApeTraderDestination(trader.Id));
+        var visited = new HashSet<GridPosition> { home };
+        var transitions = 0;
+        for (var step = 0; step < 100 && trader.Position != destination; step++)
+        {
+            var previous = trader;
+            trader = Move(world, trader);
+            visited.Add(trader.Position);
+            if (previous.Species == trader.Species) continue;
+            transitions++;
+            var dock = trader.Species is CritterSpecies.ApeTraderSailor ? trader.Position : previous.Position;
+            Assert.Equal(ApeStructureKind.NavalDistrict, world.GetApeStructure(dock));
+        }
+        Assert.Equal(destination, trader.Position);
+        Assert.Equal(2, transitions);
+        Assert.Contains(new GridPosition(First.X, 13), visited);
+        Assert.Contains(new GridPosition(Second.X, 13), visited);
+        Assert.NotNull(world.GetTraderWarrior(trader.Id));
+        trader = Move(world, trader);
+        Assert.Equal(home, world.GetApeTraderDestination(trader.Id));
+    }
+
+    [Fact]
+    public void NavalTradeRequiresFiftyResidentsAtBothHarborsAndRefreshesCachedRoutes()
+    {
+        var world = CreateWorld(sea: true);
+        GridPosition RemoveResident(GridPosition village)
+        {
+            var resident = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+                .First(critter => critter.Species is CritterSpecies.Ape && world.GetApeHomeVillage(critter.Id) == village);
+            world.RemoveCritterAt(resident.Position);
+            return resident.Position;
+        }
+        var firstVacancy = RemoveResident(First);
+        var secondVacancy = RemoveResident(Second);
+        Assert.Equal(49, world.GetApeVillageResidentCount(First));
+        Assert.Equal(49, world.GetApeVillageResidentCount(Second));
+        Assert.False(CanTrade(world, First));
+        Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.Ape, firstVacancy), First));
+        Assert.False(CanTrade(world, First));
+        Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.Ape, secondVacancy), Second));
+        Assert.True(CanTrade(world, First));
+        Assert.True(CanTrade(world, Second));
+        RemoveResident(Second);
+        Assert.False(CanTrade(world, First));
+        Assert.DoesNotContain(world.GetInfrastructureConnections().Values, connection => connection.Sea != RiverConnection.None);
+        PopulateSeaTradeVillages(world);
+        GridPosition third = new(45, 10);
+        Assert.True(world.TrySpawnTestApeVillage(third));
+        AddHarbor(world, third);
+        for (var x = Second.X; x <= third.X; x++) world.SetTerrain(new(x, 8), Terrain.Ocean);
+        Assert.True(CanTrade(world, First));
+        Assert.False(CanTrade(world, third));
+    }
+
+    private static SimulationWorld CreateWorld(bool sea = false, bool markets = true)
     {
         var world = new SimulationWorld(60, 50, Terrain.Plains, seed: 17);
         world.SeasonsEnabled = false;
@@ -220,12 +474,18 @@ public sealed class ApeTraderTests
                 world.SetBiome(new(x, y), Biome.Grassland);
         Assert.True(world.TrySpawnTestApeVillage(First));
         Assert.True(world.TrySpawnTestApeVillage(Second));
+        if (markets)
+        {
+            AddMarket(world, First);
+            AddMarket(world, Second);
+        }
         if (sea)
         {
             AddHarbor(world, First);
             AddHarbor(world, Second);
             for (var x = First.X; x <= Second.X; x++)
                 world.SetTerrain(new(x, 8), Terrain.Ocean);
+            PopulateSeaTradeVillages(world);
         }
         return world;
     }
@@ -239,9 +499,66 @@ public sealed class ApeTraderTests
         Assert.True(world.TryPlaceApeBuilding(harbor, ApeStructureKind.NavalDistrict));
     }
 
+    [Theory]
+    [InlineData(SurfaceWaterKind.River)]
+    [InlineData(SurfaceWaterKind.FreshwaterLake)]
+    public void NavalTradeUsesFreshwaterHarborsAndConnectedInlandWaterWithoutOceans(SurfaceWaterKind water)
+    {
+        var world = CreateWorld();
+        world.HasOceans = false;
+        foreach (var village in new[] { First, Second })
+        {
+            var harbor = new GridPosition(village.X, village.Y - 1);
+            world.RemoveCritterAt(harbor);
+            world.RemoveApeStructureAt(harbor);
+            world.SetSurfaceWater(harbor, water);
+            Assert.True(world.TryPlaceApeBuilding(harbor, ApeStructureKind.NavalDistrict));
+        }
+        for (var x = First.X; x <= Second.X; x++) world.SetSurfaceWater(new(x, 8), water);
+        PopulateSeaTradeVillages(world);
+        Assert.True(CanTrade(world, First));
+        var trader = Recruit(world, AddMarket(world, First));
+        var id = trader.Id;
+        var destination = world.GetApeTraderDestination(id)!.Value;
+        var sailed = false;
+        for (var step = 0; step < 60 && trader.Position != destination; step++)
+        {
+            trader = Move(world, trader);
+            if (trader.Species is CritterSpecies.ApeTraderSailor)
+            {
+                sailed = true;
+                Assert.Equal(water, world.GetSurfaceWater(trader.Position));
+            }
+        }
+        Assert.True(sailed);
+        Assert.Equal(id, trader.Id);
+        Assert.Equal(destination, trader.Position);
+        Assert.Equal(CritterSpecies.ApeTrader, trader.Species);
+        Assert.NotNull(world.GetTraderWarrior(id));
+        world.SetSurfaceWater(new(20, 8), SurfaceWaterKind.None);
+        Assert.False(CanTrade(world, First));
+    }
+
+    private static void PopulateSeaTradeVillages(SimulationWorld world)
+    {
+        foreach (var village in new[] { First, Second })
+            while (world.GetApeVillageResidentCount(village) < 50)
+            {
+                var tile = Enumerable.Range(40 * world.Width, 10 * world.Width)
+                    .Select(index => new GridPosition(index % world.Width, index / world.Width))
+                    .First(position => !world.IsOccupied(position) && world.GetApeStructure(position) is null);
+                Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.Ape, tile), village));
+            }
+    }
+
     private static GridPosition AddMarket(SimulationWorld world, GridPosition village)
     {
-        var market = new GridPosition(village.X - 1, village.Y);
+        var existing = Enumerable.Range(0, world.Width * world.Height)
+            .Select(tile => new GridPosition(tile % world.Width, tile / world.Width))
+            .Where(tile => world.GetApeStructure(tile) is ApeStructureKind.Market && world.GetApeStructureVillage(tile) == village)
+            .ToArray();
+        if (existing.Length > 0) return existing[0];
+        var market = new GridPosition(village.X + (village == First ? -1 : 1), village.Y);
         world.RemoveCritterAt(market);
         world.RemoveApeStructureAt(market);
         Assert.True(world.TryPlaceApeBuilding(market, ApeStructureKind.Market));
@@ -250,8 +567,13 @@ public sealed class ApeTraderTests
 
     private static CritterSnapshot Recruit(SimulationWorld world, GridPosition market)
     {
+        foreach (var settlement in world.GetVillagePopulations().Where(snapshot => !snapshot.Barbarian && !snapshot.IsNecropolis))
+            AddMarket(world, settlement.Position);
         for (var i = world.CritterCount - 1; i >= 0; i--)
             world.RemoveCritterAt(world.GetCritter(i).Position);
+        if (Enumerable.Range(0, world.Width * world.Height).Any(tile =>
+            world.GetApeStructure(new(tile % world.Width, tile / world.Width)) is ApeStructureKind.NavalDistrict))
+            PopulateSeaTradeVillages(world);
         var village = world.GetApeStructureVillage(market)!.Value;
         world.StoreApeVillageFood(village, SimulationWorld.ApeTraderRecruitmentFoodCost);
         Assert.True(world.TryRecruitApeMarketTrader(market.Y * world.Width + market.X));
@@ -330,7 +652,7 @@ public sealed class ApeTraderTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void StalledTraderBypassesOccupiedHarborAndChangesTravelForm(bool landing)
+    public void StalledTraderWaitsForHarborInsteadOfSkippingEmbarkationOrDisembarkation(bool landing)
     {
         var world = CreateWorld(sea: true);
         var trader = Recruit(world, AddMarket(world, First));
@@ -353,19 +675,26 @@ public sealed class ApeTraderTests
         Assert.Equal(0, world.ApeTraderRecoveryCount);
         SetTick(world, SimulationWorld.ApeTraderStallTicks);
         trader = Move(world, trader);
+        Assert.Equal(origin, trader.Position);
+        Assert.Equal(0, world.ApeTraderRecoveryCount);
+        Assert.True(world.RemoveCritterAt(harbor));
+        trader = Move(world, trader);
+        Assert.Equal(harbor, trader.Position);
+        Assert.Equal(CritterSpecies.ApeTraderSailor, trader.Species);
+        trader = Move(world, trader);
         var expected = tiles[harborStep + 1];
         Assert.Equal(new GridPosition(expected % world.Width, expected / world.Width), trader.Position);
-        Assert.Equal(1, world.ApeTraderRecoveryCount);
+        Assert.Equal(0, world.ApeTraderRecoveryCount);
         Assert.True(world.TryGetCritter(trader.Id, out var after));
         Assert.Equal(landing ? CritterSpecies.ApeTrader : CritterSpecies.ApeTraderSailor, after.Species);
         Assert.Equal(1, world.GetCritterCount(after.Species));
         Assert.Equal(0, world.GetCritterCount(landing ? CritterSpecies.ApeTraderSailor : CritterSpecies.ApeTrader));
-        Assert.Equal(energy, after.Energy);
+        Assert.Equal(landing && world.GetApeStructure(after.Position) is ApeStructureKind.Market
+            ? energy - energy / 2 : energy, after.Energy);
         Assert.Equal(market, world.GetApeTraderMarket(trader.Id));
         Assert.Equal(destination, world.GetApeTraderDestination(trader.Id));
         Assert.Equal(First, world.GetApeHomeVillage(trader.Id));
-        Assert.True(world.TryGetCritter(blocker, out var untouched));
-        Assert.Equal(harbor, untouched.Position);
+        Assert.False(world.TryGetCritter(blocker, out _));
     }
 
     private static void SetTick(SimulationWorld world, long tick) =>
@@ -418,22 +747,20 @@ public sealed class ApeTraderTests
     }
 
     [Fact]
-    public void EligibleVillageBuildsMarketAutomaticallyWhenItCanAffordIt()
+    public void EligibleVillageBuildsMarketAutomaticallyWithoutFoodWoodOrTradeConnection()
     {
-        var world = CreateWorld();
-        Assert.True(world.TryPlaceVillageRoad(First));
+        var world = CreateWorld(markets: false);
+        ConstructionTestSetup.EnsureLumberjack(world, First);
+        PopulateSeaTradeVillages(world);
         var wood = (Dictionary<int, int>)typeof(SimulationWorld)
             .GetField("_apeVillageWood", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
-        wood[First.Y * world.Width + First.X] = 6;
-        world.StoreApeVillageFood(First, 5);
+        wood[First.Y * world.Width + First.X] = 0;
         world.AdvanceApeTraders();
-        Assert.False(world.CanBuildApeMarket(First));
-        var markets = Enumerable.Range(0, world.Width * world.Height)
-            .Select(tile => new GridPosition(tile % world.Width, tile / world.Width))
-            .Where(position => world.GetApeStructure(position) is ApeStructureKind.Market).ToArray();
-        var market = Assert.Single(markets);
+        ConstructionTestSetup.Finish(world, First);
+        var market = Assert.Single(Enumerable.Range(0, world.Width * world.Height)
+            .Select(tile => new GridPosition(tile % world.Width, tile / world.Width)),
+            tile => world.GetApeStructure(tile) is ApeStructureKind.Market && world.GetApeStructureVillage(tile) == First);
         Assert.Equal(First, world.GetApeStructureVillage(market));
-        Assert.Equal(0, world.GetApeVillageFood(First));
         Assert.Equal(0, world.GetApeVillageWood(First));
         Assert.Equal(0, world.GetApeMarketTraderCount(market));
     }
@@ -639,13 +966,13 @@ public sealed class ApeTraderTests
     public void MarketRequiresReachableOtherVillageAndIsLimitedToOne(bool sea)
     {
         var world = CreateWorld(sea);
-        Assert.Equal(sea, world.CanBuildApeMarket(First));
+        Assert.Equal(sea, CanTrade(world, First));
         if (!sea)
         {
             Assert.False(world.TryBuildApeStructure(610, ApeStructureKind.Market));
             Assert.True(world.TryPlaceVillageRoad(First));
         }
-        Assert.True(world.CanBuildApeMarket(First));
+        Assert.True(CanTrade(world, First));
         AddMarket(world, First);
         Assert.False(world.CanBuildApeMarket(First));
         Assert.False(world.TryBuildApeStructure(610, ApeStructureKind.Market));
@@ -657,9 +984,9 @@ public sealed class ApeTraderTests
     {
         var world = CreateWorld();
         AddHarbor(world, First);
-        Assert.False(world.CanBuildApeMarket(First));
+        Assert.False(CanTrade(world, First));
         AddHarbor(world, Second);
-        Assert.False(world.CanBuildApeMarket(First));
+        Assert.False(CanTrade(world, First));
         world.AdvanceApeTraders();
         Assert.Equal(0, world.GetCritterCount(CritterSpecies.ApeTraderSailor));
     }
@@ -681,21 +1008,21 @@ public sealed class ApeTraderTests
     }
 
     [Fact]
-    public void MarketConstructionChargesNormalCostsAndFailedPurchaseChargesNothing()
+    public void MarketConstructionIsFreeAtFiftyResidentsWithoutAConnectedVillage()
     {
-        var world = CreateWorld();
+        var world = CreateWorld(markets: false);
+        ConstructionTestSetup.EnsureLumberjack(world, First);
+        PopulateSeaTradeVillages(world);
+        var tile = First.Y * world.Width + First.X;
         var wood = (Dictionary<int, int>)typeof(SimulationWorld)
             .GetField("_apeVillageWood", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
-        var tile = First.Y * world.Width + First.X;
-        wood[tile] = 6;
-        world.StoreApeVillageFood(First, 5);
-        Assert.False(world.TryPurchaseApeStructure(tile, ApeStructureKind.Market));
-        Assert.Equal(6, world.GetApeVillageWood(First));
-        Assert.Equal(5, world.GetApeVillageFood(First));
-        Assert.True(world.TryPlaceVillageRoad(First));
+        wood[tile] = 0;
+        var food = world.GetApeVillageFood(First);
         Assert.True(world.TryPurchaseApeStructure(tile, ApeStructureKind.Market));
         Assert.Equal(0, world.GetApeVillageWood(First));
-        Assert.Equal(0, world.GetApeVillageFood(First));
+        Assert.Equal(food, world.GetApeVillageFood(First));
+        Assert.False(world.TryPurchaseApeStructure(tile, ApeStructureKind.Market));
+        ConstructionTestSetup.Finish(world, First);
     }
 
     [Fact]
@@ -704,6 +1031,7 @@ public sealed class ApeTraderTests
         var world = CreateWorld();
         Assert.True(world.TryPlaceVillageRoad(First));
         var market = AddMarket(world, First);
+        AddMarket(world, Second);
         var tile = market.Y * world.Width + market.X;
         Assert.False(world.TryRecruitApeMarketTrader(tile));
         world.StoreApeVillageFood(First, 3);
@@ -730,14 +1058,20 @@ public sealed class ApeTraderTests
         if (!sea)
             Assert.True(world.TryPlaceVillageRoad(First));
         var homeMarket = AddMarket(world, First);
-        var stop = destinationHasMarket ? AddMarket(world, Second) : Second;
+        if (!destinationHasMarket)
+        {
+            Assert.True(world.RemoveApeStructureAt(AddMarket(world, Second)));
+            world.StoreApeVillageFood(First, SimulationWorld.ApeTraderRecruitmentFoodCost);
+            if (!sea) Assert.False(world.TryRecruitApeMarketTrader(homeMarket.Y * world.Width + homeMarket.X));
+        }
+        var stop = AddMarket(world, Second);
         var trader = Recruit(world, homeMarket);
-        Assert.Equal(Second, world.GetApeTraderDestination(trader.Id));
+        Assert.Equal(stop, world.GetApeTraderDestination(trader.Id));
         trader = Arrive(world, trader, stop);
         world.AdvanceApeTraders();
         Assert.True(world.TryGetCritter(trader.Id, out trader));
         trader = Move(world, trader);
-        Assert.Equal(First, world.GetApeTraderDestination(trader.Id));
+        Assert.Equal(homeMarket, world.GetApeTraderDestination(trader.Id));
         trader = Arrive(world, trader, homeMarket);
         Assert.Equal(homeMarket, trader.Position);
     }
@@ -750,12 +1084,13 @@ public sealed class ApeTraderTests
             for (var x = First.X; x <= Second.X; x++)
                 world.SetTerrain(new(x, y), Terrain.Ocean);
         var trader = Recruit(world, AddMarket(world, First));
-        for (var i = 0; i < 50 && trader.Position != Second; i++)
+        var destination = world.GetApeTraderDestination(trader.Id)!.Value;
+        for (var i = 0; i < 50 && trader.Position != destination; i++)
         {
             trader = Move(world, trader);
             Assert.True(trader.Position.Y >= 8, "Open-water crossing wandered away from the harbors.");
         }
-        Assert.Equal(Second, trader.Position);
+        Assert.Equal(destination, trader.Position);
     }
 
     [Theory]
@@ -770,35 +1105,37 @@ public sealed class ApeTraderTests
             for (var x = First.X; x <= Second.X; x++)
                 world.SetTerrain(new(x, 7), Terrain.Ocean);
         var trader = Recruit(world, AddMarket(world, First));
+        var destination = world.GetApeTraderDestination(trader.Id)!.Value;
         var crossedDeepOcean = false;
-        for (var i = 0; i < 50 && trader.Position != Second; i++)
+        for (var i = 0; i < 50 && trader.Position != destination; i++)
         {
             trader = Move(world, trader);
             crossedDeepOcean |= world.GetTerrain(trader.Position) is Terrain.DeepOcean;
         }
-        Assert.Equal(Second, trader.Position);
+        Assert.Equal(destination, trader.Position);
         Assert.Equal(!detour, crossedDeepOcean);
     }
 
     [Fact]
-    public void SameTraderBoardsAndDisembarksPreservingOwnershipAndTradingOnlyAtVillage()
+    public void SameTraderBoardsAndDisembarksPreservingOwnershipAndTradingOnlyAtMarket()
     {
         var world = CreateWorld(sea: true);
         var market = AddMarket(world, First);
         var trader = Recruit(world, market);
         var initialEnergy = trader.Energy;
+        var destination = world.GetApeTraderDestination(trader.Id)!.Value;
         var forms = new HashSet<CritterSpecies>();
-        for (var i = 0; i < 100 && trader.Position != Second; i++)
+        for (var i = 0; i < 100 && trader.Position != destination; i++)
         {
             trader = Move(world, trader);
             forms.Add(trader.Species);
-            Assert.Equal(world.GetApeStructureVillage(trader.Position) == Second
+            Assert.Equal(trader.Position == destination
                 ? initialEnergy - initialEnergy / 2 : initialEnergy, trader.Energy);
             Assert.Equal(market, world.GetApeTraderMarket(trader.Id));
             Assert.Equal(First, world.GetApeHomeVillage(trader.Id));
             Assert.Equal(1, world.GetCritterCount(CritterSpecies.ApeTrader) + world.GetCritterCount(CritterSpecies.ApeTraderSailor));
         }
-        Assert.Equal(Second, trader.Position);
+        Assert.Equal(destination, trader.Position);
         Assert.Equal(CritterSpecies.ApeTrader, trader.Species);
         Assert.Contains(CritterSpecies.ApeTraderSailor, forms);
         Assert.Contains(CritterSpecies.ApeTrader, forms);
@@ -819,8 +1156,8 @@ public sealed class ApeTraderTests
             visited.Add(trader.Position);
         }
         Assert.Contains(world.GetApeTraderMarket(trader.Id)!.Value, visited);
-        Assert.Contains(Second, visited);
-        Assert.Contains(third, visited);
+        Assert.Contains(AddMarket(world, Second), visited);
+        Assert.Contains(AddMarket(world, third), visited);
     }
 
     [Fact]
@@ -870,7 +1207,7 @@ public sealed class ApeTraderTests
             .GetField("_apeVillageFood", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         foods[Second.Y * world.Width + Second.X] = food;
         woods[Second.Y * world.Width + Second.X] = wood;
-        trader = Arrive(world, trader, Second);
+        trader = Arrive(world, trader, world.GetApeTraderDestination(trader.Id)!.Value);
         Assert.Equal(expectedEnergy, trader.Energy);
         Assert.Equal(expectedCargo, world.GetApeTraderWood(trader.Id));
         Assert.Equal(expectedFood, world.GetApeVillageFood(Second));

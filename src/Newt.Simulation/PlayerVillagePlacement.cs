@@ -26,7 +26,7 @@ public sealed partial class SimulationWorld
                 Biome.Forest => ApeStructureKind.Orchard,
                 _ => ApeStructureKind.Farm,
             };
-        if (_occupants[tile] >= 0 || HasBlockingApeStructure(tile) ||
+        if (_occupants[tile] >= 0 || _apeConstructionSites.ContainsKey(tile) || HasBlockingApeStructure(tile) ||
             _teleporters.Contains(tile) || _wolfDenCharges.ContainsKey(tile) || _necropolisOwners.ContainsKey(tile) ||
             _megaSpiderWebFood.ContainsKey(tile) || !IsValidApeAuxiliaryTile(tile, kind))
             return false;
@@ -36,11 +36,12 @@ public sealed partial class SimulationWorld
             .Select(pair => pair.Key).Order().ToArray())
         {
             if (kind is ApeStructureKind.Library && ApeCultureBlocksTechnology(village)) continue;
+            if (kind is ApeStructureKind.NavalDistrict && HasApeStructure(village, kind)) continue;
             if (kind is ApeStructureKind.LudditeTemple or ApeStructureKind.Castle) return false;
             if (!GetPlayerConnectedVillageTiles(village).Any(connected =>
                 ArePlayerBuildingsAdjacent(connected, tile, kind)))
                 continue;
-            if (kind is ApeStructureKind.Market && !CanBuildApeMarket(GetPosition(village)))
+            if (kind is ApeStructureKind.Market && HasApeStructure(village, kind))
                 continue;
             BuildApeStructureAt(village, tile, kind);
             _apeVillageFood[village] = Math.Max(0,

@@ -25,6 +25,7 @@ public static class LifeSystem
         world.LifeEnabled = false;
         world.ClearLifeRecovery();
         world.DisablePlanktonRecovery();
+        world.ClearHeldCrittersForLifeShutdown();
         while (world.CritterCount > 0)
         {
             world.RemoveCritterAt(world.GetCritter(world.CritterCount - 1).Position);

@@ -71,7 +71,8 @@ public sealed class ApeTests
         Assert.True(world.TrySpawnBarbarianApeVillage(camp));
 
         var population = world.GetBarbarianPopulationBySpecies();
-        Assert.Equal(15, world.GetApeVillagePopulationCapacity(camp));
+        Assert.Equal(5, world.GetApeVillagePopulationCapacity(camp));
+        Assert.Equal(10, world.GetApeVillageHousingCapacity(camp));
         Assert.Equal(1, population[(int)CritterSpecies.ApeChieftain]);
         Assert.Equal(9, population[(int)CritterSpecies.ApeWarrior]);
         Assert.Equal(0, population[(int)CritterSpecies.ApeSailor]);
@@ -1432,10 +1433,11 @@ public sealed class ApeTests
     [InlineData(Terrain.DeepOcean, SurfaceWaterKind.None, false)]
     [InlineData(Terrain.Beach, SurfaceWaterKind.None, false)]
     [InlineData(Terrain.Plains, SurfaceWaterKind.None, false)]
-    [InlineData(Terrain.Shallows, SurfaceWaterKind.River, false)]
+    [InlineData(Terrain.Shallows, SurfaceWaterKind.River, true)]
+    [InlineData(Terrain.Plains, SurfaceWaterKind.River, true)]
     [InlineData(Terrain.Shallows, SurfaceWaterKind.FreshwaterLake, true)]
     [InlineData(Terrain.Plains, SurfaceWaterKind.FreshwaterLake, true)]
-    public void HarborsAllowSaltwaterShallowsAndFreshwaterLakes(Terrain terrain, SurfaceWaterKind water, bool allowed)
+    public void HarborsAllowSaltwaterShallowsRiversAndFreshwaterLakes(Terrain terrain, SurfaceWaterKind water, bool allowed)
     {
         var world = CreateFedApeWorld(hasGrassland: true);
         AdvanceUntilVillage(world);
@@ -1498,7 +1500,7 @@ public sealed class ApeTests
 
     [Theory]
     [InlineData(SurfaceWaterKind.River)]
-    public void VillageDoesNotBuildHarborOnRiver(SurfaceWaterKind water)
+    public void VillageDoesNotBuildHarborOnRiverIsolatedByMountains(SurfaceWaterKind water)
     {
         var world = CreateFedApeWorld(hasGrassland: true);
         NaturalEvents.SetEnabled(world, false);
@@ -1886,20 +1888,11 @@ public sealed class ApeTests
             .First(position => world.GetApeStructure(position) is null &&
                 !world.IsOccupied(position));
         world.SetTerrain(beach, Terrain.Shallows);
-        world.StoreApeVillageFood(village, 8);
-
-        for (var tick = 0;
-            tick < 45 * SimulationWorld.TicksPerSecond &&
-                world.GetApeVillageSailorCount(village) == 0;
-            tick++)
-        {
-            world.AdvanceOneTick();
-        }
-        Assert.Equal(1, world.GetApeVillageSailorCount(village));
-
-        var sailor = Enumerable.Range(0, world.CritterCount)
-            .Select(world.GetCritter)
-            .Single(critter => critter.Species is CritterSpecies.ApeSailor);
+        // Create the role directly: nutrition-driven growth can spend these stores
+        // on births before automatic harbor recruitment takes place.
+        var sailorId = world.AddCritter(CritterSpecies.ApeSailor, beach);
+        Assert.True(world.TryAssignApeToVillage(sailorId, village));
+        Assert.True(world.TryGetCritter(sailorId, out var sailor));
         Assert.Equal(12, sailor.MaximumEnergy);
         Assert.True(sailor.Energy <= CritterNutritions.Get(CritterSpecies.Ape).MaximumEnergy);
         Assert.Equal(
@@ -1957,7 +1950,7 @@ public sealed class ApeTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ReadySailorPrioritizesReproductionUnlessHousingIsFull(bool housingFull)
+    public void ReadySailorPrioritizesReproductionRegardlessOfHousing(bool housingFull)
     {
         var world = CreateFedApeWorld(hasGrassland: true);
         AdvanceUntilVillage(world);
@@ -1982,30 +1975,14 @@ public sealed class ApeTests
             AddAssignedResidents(world, village, 4);
         }
 
-        const int meals = 6;
-        Assert.True(world.TryGetCritter(sailorId, out var startingSailor));
-        for (var meal = 0; meal < meals; meal++)
-        {
-            Assert.True(world.TryGetCritter(sailorId, out var beforeMeal));
-            var empty = sea.Single(position => !world.IsOccupied(position));
-            var fishId = world.AddCritter(CritterSpecies.Fish, empty);
-            AdvancePlagueTicks(world, 2 * SimulationWorld.TicksPerSecond);
-            if (!housingFull && beforeMeal.CanReproduce)
-            {
-                Assert.True(world.TryGetCritter(fishId, out _));
-                Assert.True(world.TryGetCritter(sailorId, out var ready));
-                Assert.Equal(beforeMeal.Energy, ready.Energy);
-                return;
-            }
-            Assert.False(world.TryGetCritter(fishId, out _));
-        }
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var energies = (int[])typeof(SimulationWorld).GetField("_energy", flags)!.GetValue(world)!;
+        var index = Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == sailorId);
+        energies[index] = CritterNutritions.Get(CritterSpecies.ApeSailor).ReproductionThreshold;
+        var prioritizes = (bool)typeof(SimulationWorld).GetMethod("TryPrioritizeApeReproduction", flags)!
+            .Invoke(world, [index, null])!;
+        Assert.True(prioritizes);
 
-        Assert.True(housingFull, "A ready sailor continued hunting despite spare housing.");
-        Assert.True(world.TryGetCritter(sailorId, out var sailor));
-        Assert.Equal(12, sailor.Energy);
-        Assert.Equal(startingSailor.Energy + meals * CritterNutritions.Get(CritterSpecies.Fish).FoodEnergy -
-            sailor.Energy, world.GetApeCarriedFood(sailorId));
-        Assert.True(sailor.CanReproduce);
     }
 
     [Fact]

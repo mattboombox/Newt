@@ -19,6 +19,12 @@ public readonly record struct CritterSnapshot(
     bool IsHunting = false,
     bool IsSicknessDamageFlashing = false)
 {
+    /// <summary>Successful offspring remaining; null means reproduction is unlimited.</summary>
+    public int? BirthsRemaining { get; init; }
+    /// <summary>Lifetime offspring limit; null means reproduction is unlimited.</summary>
+    public int? BirthLimit { get; init; }
+    public bool IsHeld { get; init; }
+
     /// <summary>Species immunity to ape plagues.</summary>
     public bool IsPlagueImmune => Species is CritterSpecies.ApeSailor or CritterSpecies.Vampire;
 }

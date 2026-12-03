@@ -80,6 +80,45 @@ Returning to 2D centers on the terrain under the 3D screen center and selects
 the nearest supported zoom based on projected tile size, including tilted views.
 The simulation retains its world's original topology when changing views.
 
+Press **F** to cycle map charts, including **Infrastructure**.
+Gold lines show roads and bridges,
+cyan lines show known sea trade routes, and orange lines trace tunnels across
+their mountain tiles. Water remains dark blue and rivers and shorelines retain
+their chart markings. Settlements, markets, harbors, and teleporters stay visible;
+other buildings fade. Traders and their escorts remain in color, while critters
+pursuing them or remembered as threats by escorts appear in gray; other critters
+are hidden. Bridges use a darker gold than roads. Sea routes reflect discovered trade
+paths and current journeys rather than every possible crossing.
+Each harbor pair shares one sea path in both directions. Blue lines run only
+from harbor to harbor; dock-to-shore access remains part of the road layer.
+Naval trade requires at least 50 residents in each harbor settlement; routes are
+rechecked when a settlement crosses that threshold.
+Harbors can be built on rivers and lakes as well as coastal shallows. Naval trade
+can follow connected inland freshwater, including on worlds without oceans.
+Automatic harbor placement prefers available coastal shallows, falling back to
+lakes and rivers when no valid coastal site is available.
+Each village has at most one harbor and receives a free market at 50 residents,
+without needing stored resources or an existing trade connection. Markets are
+the road nodes; harbors connect directly to their market. Village centers are
+not road terminals. A harbor keeps one access path until it becomes blocked,
+so district expansion does not add overlapping alternatives. Older center-based
+networks are normalized to market connections. Traders stop and exchange cargo
+at markets, then choose their next
+market destination. Both endpoints need a market before traders can depart.
+Boarding and landing use the harbor, and a blocked harbor must clear before a
+trader can pass through it.
+
+Autonomous village construction uses lumberjacks: a crew walks to a reserved
+site, shown as timber scaffolding, and contributes five worker-seconds of work.
+Multiple lumberjacks build faster and pause their lumber production while working.
+Castles and Luddite temples follow the same construction flow, activating their
+culture on completion. Shanties remain immediate; food districts and the first
+lumber camp can be built without lumberjacks to bootstrap early villages.
+Manual building tools retain direct placement.
+Lumberjacks have high traffic priority within their own village, preferring safe
+position swaps with friendly apes and dogs, including traders and military roles.
+Combat reservations and blocked terrain still prevent unsafe swaps.
+
 Ring worlds form a closed, inward-facing ring in 3D. The camera follows the
 circumference on a rail, with movement and rotation relative to the local surface.
 Terrain, water, ice, roads, buildings, critters, and tile picking follow the curve.
@@ -92,6 +131,13 @@ Left-click with the tool to enable it again. The setting defaults to on and
 persists across world regeneration. Other evolution continues normally;
 existing apes and manually placed apes are unaffected. The Evolve tool also
 respects this setting when evolving monkeys.
+
+Press **G** for automatic simulation speed. It measures tick cost and sustained
+frame slowdown, selecting a sustainable rate from 0.25x to 32x instead of using
+population limits. It slows down promptly and increases speed gradually when
+performance recovers. Manual speed controls turn auto speed off.
+Auto speed tolerates moderate frame slowdown (roughly 30 FPS at the default
+60 FPS target) and ignores isolated budget overruns before reducing speed.
 
 ## Publishing for Windows
 

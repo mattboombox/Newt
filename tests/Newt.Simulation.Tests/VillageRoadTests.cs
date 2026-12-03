@@ -315,6 +315,7 @@ public sealed class VillageRoadTests
         foreach (var village in new[] { First, Second })
         {
             Assert.True(world.TrySpawnTestApeVillage(village));
+            TransportTestSetup.PlaceMarket(world, village, new(village.X + (village == First ? -1 : 1), village.Y));
             var y = village.Y + 1;
             while (world.GetApeVillagePopulationCapacity(village) < 50)
             {
@@ -360,21 +361,23 @@ public sealed class VillageRoadTests
         var second = new GridPosition(20, 20);
         Assert.True(world.TrySpawnTestApeVillage(first));
         Assert.True(world.TrySpawnTestApeVillage(second));
+        TransportTestSetup.PlaceMarket(world, first, new(9, 9));
+        TransportTestSetup.PlaceMarket(world, second, new(21, 21));
         Assert.True(world.TryPlaceVillageRoad(first));
-        Assert.Equal(RiverConnection.SouthEast, world.GetRoadConnections(first));
-        Assert.Equal(RiverConnection.NorthWest, world.GetRoadConnections(second));
+        Assert.Equal(RiverConnection.NorthWest | RiverConnection.SouthEast, world.GetRoadConnections(first));
+        Assert.Equal(RiverConnection.NorthWest | RiverConnection.SouthEast, world.GetRoadConnections(second));
         Assert.Equal(RiverConnection.NorthWest | RiverConnection.SouthEast,
             world.GetRoadConnections(new(15, 15)));
     }
 
     [Fact]
-    public void DistrictClickConnectsCentersAndRoadCanBeRemoved()
+    public void DistrictClickConnectsMarketsAndRoadCanBeRemoved()
     {
         var world = CreateWorld();
         Assert.True(world.TryPlaceVillageRoad(new GridPosition(10, 11)));
         Assert.Equal(1, world.VillageRoadCount);
-        Assert.Equal(RiverConnection.East, world.GetRoadConnections(First));
-        Assert.Equal(RiverConnection.West, world.GetRoadConnections(Second));
+        Assert.Equal(RiverConnection.East, world.GetRoadConnections(new(9, 10)));
+        Assert.Equal(RiverConnection.West, world.GetRoadConnections(new(31, 10)));
         Assert.Equal(RiverConnection.None, world.GetRoadConnections(new GridPosition(10, 11)));
         Assert.False(world.TryPlaceVillageRoad(Second));
         Assert.True(world.RemoveVillageRoadAt(new GridPosition(20, 10)));
@@ -434,6 +437,7 @@ public sealed class VillageRoadTests
         var world = CreateWorld();
         var third = new GridPosition(75, 10);
         Assert.True(world.TrySpawnTestApeVillage(third));
+        TransportTestSetup.PlaceMarket(world, third, new(76, 10));
         var y = 11;
         while (world.GetApeVillagePopulationCapacity(third) < 50)
         {
@@ -447,8 +451,8 @@ public sealed class VillageRoadTests
             Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.Ape, empty), third));
         }
         Assert.True(world.TryPlaceVillageRoad(First));
-        Assert.Equal(RiverConnection.West, world.GetRoadConnections(First));
-        Assert.Equal(RiverConnection.East, world.GetRoadConnections(third));
+        Assert.Equal(RiverConnection.West, world.GetRoadConnections(new(9, 10)));
+        Assert.Equal(RiverConnection.East, world.GetRoadConnections(new(76, 10)));
         Assert.Equal(RiverConnection.East | RiverConnection.West, world.GetRoadConnections(new GridPosition(0, 10)));
         Assert.Equal(RiverConnection.None, world.GetRoadConnections(Second));
     }
@@ -462,8 +466,8 @@ public sealed class VillageRoadTests
             world.SetBiome(tile, Biome.Grassland);
         var first = new GridPosition(21, 0);
         var second = new GridPosition(31, 26);
-        Assert.True(world.TrySpawnTestApeVillage(first));
-        Assert.True(world.TrySpawnTestApeVillage(second));
+        TransportTestSetup.SpawnMarketVillage(world, first, new(21, 1));
+        TransportTestSetup.SpawnMarketVillage(world, second, new(30, 26));
 
         world.Body = WorldBody.Planetoid;
         Assert.True(world.TryPlaceVillageRoad(first));
@@ -483,11 +487,12 @@ public sealed class VillageRoadTests
         var firstWater = new GridPosition(21, 0);
         var secondWater = new GridPosition(31, 26);
         var second = new GridPosition(30, 26);
-        Assert.True(world.TrySpawnTestApeVillage(first));
-        Assert.True(world.TrySpawnTestApeVillage(second));
+        GridPosition firstCenter = new(21, 2), secondCenter = new(29, 26);
+        TransportTestSetup.SpawnMarketVillage(world, first, firstCenter);
+        TransportTestSetup.SpawnMarketVillage(world, second, secondCenter);
         world.Body = WorldBody.Planetoid;
         // Isolate the banks so this tests the rotated span rather than a land detour.
-        foreach (var tile in Positions(world).Where(tile => tile != first && tile != second))
+        foreach (var tile in Positions(world).Where(tile => tile != first && tile != second && tile != firstCenter && tile != secondCenter))
             world.SetTerrain(tile, Terrain.Ocean);
         world.SetTerrain(firstWater, Terrain.Shallows);
         world.SetTerrain(secondWater, Terrain.Shallows);

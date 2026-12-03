@@ -6,7 +6,7 @@ internal static class RoadConstructionRules
     internal const double RoadCost = 3, SlopeCost = 8, Diagonal = 1.414;
     internal const double BridgeStart = 80, River = 40, Lake = 50, FreezingLake = 55, Shallows = 60;
     internal const double TunnelEntry = 120, TunnelTile = 25;
-    internal const int MaxBridgeLength = 2, MaxTunnelLength = 5;
+    internal const int MaxBridgeLength = 2, MaxTunnelLength = 7;
 
     internal static int Level(Terrain terrain) => terrain switch
     {

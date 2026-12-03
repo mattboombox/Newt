@@ -27,7 +27,7 @@ public sealed partial class SimulationWorld
         var dogsCanGrow = GetVillageDogCount(village) < GetVillageDogLimit(village);
         var candidates = residents.Where(id => _critterIndicesById.TryGetValue(id, out var index) &&
                 (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.Dog && dogsCanGrow) &&
-                CanSpeciesReproduce(_species[index]) && !_plagues.ContainsKey(id) &&
+                !IsCritterHeld(_critterIds[index]) && CanSpeciesReproduce(_species[index]) && HasCritterBirthsRemaining(index) && !_plagues.ContainsKey(id) &&
                 !_apeSettlerTargets.ContainsKey(id) && !IsApeFeedingBlocked(index) &&
                 CanCritterRemainOnTile(index, GetIndex(_positions[index])))
             .Select(id => _critterIndicesById[id])

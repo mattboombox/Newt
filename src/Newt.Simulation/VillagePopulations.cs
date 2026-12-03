@@ -45,7 +45,7 @@ public sealed partial class SimulationWorld
                 army[_species[index]] = army.GetValueOrDefault(_species[index]) + 1;
         return counts.Select(pair => new VillagePopulationSnapshot(_apeVillageIds[pair.Key],
             GetPosition(pair.Key), _barbarianVillageTiles.Contains(pair.Key),
-            GetApeVillageCulture(GetPosition(pair.Key)), GetApeVillagePopulationCapacityByTile(pair.Key), pair.Value)
+            GetApeVillageCulture(GetPosition(pair.Key)), GetApeVillageDisplayedPopulationCapacityByTile(pair.Key), pair.Value)
                 { FoundedTick = _apeVillageFoundedTicks.GetValueOrDefault(pair.Key) })
             .Concat(_necropolisOwners.Select(pair => new VillagePopulationSnapshot(-pair.Value,
                 GetPosition(pair.Key), false, null, 0, undead[pair.Value], new CritterId(pair.Value))

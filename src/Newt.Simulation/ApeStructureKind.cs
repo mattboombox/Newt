@@ -18,4 +18,5 @@ public enum ApeStructureKind : byte
     LudditeTemple,
     Castle,
     BlightedFarm,
+    Shanty,
 }

@@ -5,6 +5,17 @@ namespace Newt.Simulation.Tests;
 
 public sealed class WolfDenCapacityTests
 {
+    [Fact]
+    public void NewDensRespectMinimumSpacingIncludingAcrossWrappedSeam()
+    {
+        var world = World();
+        Assert.False(world.TryPlaceWolfDen(new(14, 5)));
+        Assert.True(world.TryPlaceWolfDen(new(15, 5)));
+        Assert.True(world.TryPlaceWolfDen(new(0, 5)));
+        Assert.False(world.TryPlaceWolfDen(new(38, 5)));
+        Assert.True(world.TryPlaceWolfDen(new(35, 5)));
+    }
+
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly GridPosition Den = new(10, 5);
     private static SimulationWorld World()

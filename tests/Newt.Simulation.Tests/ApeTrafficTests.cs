@@ -13,6 +13,7 @@ public sealed class ApeTrafficTests
     [InlineData(CritterSpecies.ApeKing)]
     [InlineData(CritterSpecies.ApeQueen)]
     [InlineData(CritterSpecies.ApeTrader)]
+    [InlineData(CritterSpecies.ApeLumberjack)]
     public void FriendlyApeTrafficSwapsWithFarmerEvenWhenShoveSpaceIsAvailable(CritterSpecies moverSpecies)
     {
         var world = new SimulationWorld(10, 10, Terrain.Plains);
@@ -74,6 +75,72 @@ public sealed class ApeTrafficTests
             BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         homes[mover.Value] = 11;
         homes[civilian.Value] = sameVillage ? 11 : 22;
+    }
+
+    [Theory]
+    [InlineData(CritterSpecies.Ape)]
+    [InlineData(CritterSpecies.ApeFarmer)]
+    [InlineData(CritterSpecies.ApeLumberjack)]
+    [InlineData(CritterSpecies.ApeScholar)]
+    [InlineData(CritterSpecies.ApeWarrior)]
+    [InlineData(CritterSpecies.ApeTrader)]
+    [InlineData(CritterSpecies.ApeChieftain)]
+    [InlineData(CritterSpecies.ApeKing)]
+    [InlineData(CritterSpecies.Dog)]
+    public void LumberjackHasPrioritySwapThroughFullyOccupiedFriendlyVillage(CritterSpecies blockerSpecies)
+    {
+        var world = new SimulationWorld(3, 1, Terrain.Plains);
+        var mover = world.AddCritter(CritterSpecies.ApeLumberjack, new(0, 0));
+        var blocker = world.AddCritter(blockerSpecies, new(1, 0));
+        world.AddCritter(CritterSpecies.Ape, new(2, 0));
+        SetHomes(world, mover, blocker, sameVillage: true);
+        Assert.True((bool)typeof(SimulationWorld).GetMethod("TryShoveMovementBlocker",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(world, [0, 1, null])!);
+        Assert.True(world.TryGetCritterAt(new(1, 0), out var advanced));
+        Assert.Equal(mover, advanced.Id);
+        Assert.True(world.TryGetCritterAt(new(0, 0), out var yielded));
+        Assert.Equal(blocker, yielded.Id);
+        Assert.Equal(3, world.CritterCount);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public void LumberjackPriorityRespectsVillageCombatReservationsAndSafeTerrain(bool sameVillage, bool reserved, bool unsafeOrigin)
+    {
+        var world = new SimulationWorld(10, 10, Terrain.Plains);
+        var worker = world.AddCritter(CritterSpecies.ApeLumberjack, new(4, 5));
+        var soldier = world.AddCritter(CritterSpecies.ApeWarrior, new(5, 5));
+        SetHomes(world, worker, soldier, sameVillage);
+        if (unsafeOrigin)
+            ((Terrain[])typeof(SimulationWorld).GetField("_terrain",
+                BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!)[54] = Terrain.MegaWall;
+        IReadOnlySet<GridPosition>? reservations = reserved ? new HashSet<GridPosition> { new(5, 5) } : null;
+        Assert.Equal(!reserved && !unsafeOrigin, (bool)typeof(SimulationWorld).GetMethod("CanPreferApeSwap",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(world, [0, 55, reservations])!);
+        Assert.Equal(new GridPosition(4, 5), world.GetCritter(0).Position);
+        Assert.Equal(new GridPosition(5, 5), world.GetCritter(1).Position);
+    }
+
+    [Theory]
+    [InlineData(CritterSpecies.ApeTrader, true)]
+    [InlineData(CritterSpecies.ApeTrader, false)]
+    [InlineData(CritterSpecies.ApeTraderSailor, true)]
+    [InlineData(CritterSpecies.ApeTraderSailor, false)]
+    [InlineData(CritterSpecies.ApeLumberjack, true)]
+    [InlineData(CritterSpecies.ApeLumberjack, false)]
+    public void WorkersSwapWithFriendlyWarriorsEvenWhenOtherTilesAreFull(CritterSpecies species, bool sameVillage)
+    {
+        var world = new SimulationWorld(3, 1, species is CritterSpecies.ApeTraderSailor ? Terrain.Shallows : Terrain.Plains);
+        var worker = world.AddCritter(species, new(0, 0));
+        var warrior = world.AddCritter(CritterSpecies.ApeWarrior, new(1, 0));
+        world.AddCritter(CritterSpecies.ApeWarrior, new(2, 0));
+        SetHomes(world, worker, warrior, sameVillage);
+        var shove = typeof(SimulationWorld).GetMethod("TryShoveMovementBlocker", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        Assert.True((bool)shove.Invoke(world, [0, 1, null])!);
+        Assert.Equal(new GridPosition(1, 0), world.GetCritter(0).Position);
+        Assert.Equal(new GridPosition(0, 0), world.GetCritter(1).Position);
     }
 
     [Theory]

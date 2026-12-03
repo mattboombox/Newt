@@ -52,10 +52,14 @@ public sealed class ApeBuildingRecoveryTests
         var world = World();
         Assert.True(world.TrySpawnTestApeVillage(Other));
         Assert.True(world.TryConnectVillageRoad(Home, Other, out _));
-        var site = new GridPosition(10, 11);
-        world.RemoveCritterAt(site);
-        Assert.True(world.TryPlaceApeBuilding(site, kind));
+        var site = kind is ApeStructureKind.Market ? Assert.Single(Buildings(world, kind)) : new GridPosition(10, 11);
+        if (kind is not ApeStructureKind.Market)
+        {
+            world.RemoveCritterAt(site);
+            Assert.True(world.TryPlaceApeBuilding(site, kind));
+        }
         Assert.True(world.RemoveApeStructureAt(site));
+        ConstructionTestSetup.EnsureLumberjack(world, Home);
         var tile = Home.Y * world.Width + Home.X;
         ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageFood", Private)!.GetValue(world)!)[tile] = 10;
         ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[tile] = 20;
@@ -63,6 +67,7 @@ public sealed class ApeBuildingRecoveryTests
         RebuildAt(world, SimulationWorld.ApeUniqueBuildingRebuildDelayTicks - 1);
         Assert.Empty(Buildings(world, kind));
         RebuildAt(world, SimulationWorld.ApeUniqueBuildingRebuildDelayTicks);
+        ConstructionTestSetup.Finish(world, Home);
         Assert.Single(Buildings(world, kind));
         RebuildAt(world, 2L * SimulationWorld.ApeUniqueBuildingRebuildDelayTicks);
         Assert.Single(Buildings(world, kind));

@@ -79,6 +79,7 @@ public sealed class ApeCultureTests
     public void CultureChoiceOccursAt250WithoutNaturalEventsOrMinuteBoundary()
     {
         var w = World();
+        ConstructionTestSetup.EnsureLumberjack(w, First);
         Add(w, First, CritterSpecies.Ape, 249 - Residents(w, First).Length);
         for (var i = 0; i < 10; i++) Assert.False(w.TryDevelopApeCulture(Tile(w, First)));
         var completed = (HashSet<int>)typeof(SimulationWorld).GetField("_apeVillageCultureChoicesCompleted", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(w)!;
@@ -86,6 +87,7 @@ public sealed class ApeCultureTests
         Add(w, First, CritterSpecies.Ape, 1);
         typeof(SimulationWorld).GetProperty(nameof(w.Tick))!.SetValue(w, 1L);
         w.TryDevelopApeCulture(Tile(w, First));
+        ConstructionTestSetup.Finish(w, First);
         Assert.Contains(Tile(w, First), completed);
         var culture = w.GetApeVillageCulture(First);
         for (var i = 0; i < 10; i++) Assert.False(w.TryDevelopApeCulture(Tile(w, First)));
@@ -100,9 +102,11 @@ public sealed class ApeCultureTests
         for (ulong seed = 1; seed <= 64; seed++)
         {
             var w = World(seed);
+            ConstructionTestSetup.EnsureLumberjack(w, First);
             Add(w, First, CritterSpecies.Ape, 250 - Residents(w, First).Length);
             var population = w.CritterCount;
             w.TryDevelopApeCulture(Tile(w, First));
+            ConstructionTestSetup.Finish(w, First);
             var culture = w.GetApeVillageCulture(First);
             observed.Add(culture);
             Assert.Equal(population, w.CritterCount);

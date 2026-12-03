@@ -38,7 +38,7 @@ public sealed partial class SimulationWorld
         _apeLumberjackRecruitmentTicks[campTile] = Tick + 30 * TicksPerSecond;
         var recruitId = _apeVillageHomes.Where(pair => pair.Value == villageTile &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
-                _species[index] is CritterSpecies.Ape && !_plagues.ContainsKey(pair.Key) &&
+                !IsCritterHeld(_critterIds[index]) && _species[index] is CritterSpecies.Ape && !_plagues.ContainsKey(pair.Key) &&
                 !_apeSettlerTargets.ContainsKey(pair.Key) && !_apeCarriedFood.ContainsKey(pair.Key))
             .OrderBy(pair => WrappedManhattanDistance(
                 _positions[_critterIndicesById[pair.Key]], GetPosition(campTile)))
@@ -48,6 +48,7 @@ public sealed partial class SimulationWorld
         ChangeCritterSpecies(_critterIndicesById[recruitId], CritterSpecies.ApeLumberjack,
             preserveEnergy: true, preserveApeVillage: true);
         _apeLumberjacks[campTile] = recruitId;
+        _constructionRosterTick = -1;
         _apeWorkplaces[recruitId] = campTile;
         _apeLumberjackRecruitmentTicks.Remove(campTile);
     }

@@ -77,13 +77,18 @@ public sealed partial class SimulationWorld
     }
 
     private void MoveVillagePerimeterPatrol(int index, int village, int squadNumber,
-        IReadOnlySet<GridPosition>? reserved)
+        IReadOnlySet<GridPosition>? reserved, int? assignedWaypoint = null)
     {
         var perimeter = GetVillagePerimeter(village);
         if (perimeter.Length == 0) return;
         var id = _critterIds[index].Value;
         var current = GetIndex(_positions[index]);
-        var waypoint = _warriorPatrolTargets.TryGetValue(id, out var target) ? Array.IndexOf(perimeter, target) : -1;
+        var waypoint = assignedWaypoint ?? (_warriorPatrolTargets.TryGetValue(id, out var target) ? Array.IndexOf(perimeter, target) : -1);
+        if (assignedWaypoint is not null)
+        {
+            _warriorPatrolTargets[id] = perimeter[waypoint];
+            if (perimeter[waypoint] == current) return;
+        }
         if (waypoint < 0)
         {
             // Start near the squad; alternating directions keep squads circulating.

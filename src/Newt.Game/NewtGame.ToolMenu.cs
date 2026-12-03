@@ -236,6 +236,19 @@ public sealed partial class NewtGame
         var size = Math.Min(bounds.Width, bounds.Height);
         var x = bounds.X;
         var y = bounds.Y;
+        if (tool == WorldTool.InfrastructureView)
+        {
+            var line = Math.Max(1, size / 8);
+            var node = Math.Max(2, size / 4);
+            _spriteBatch!.Draw(_pixel!, bounds, new Color(19, 43, 62));
+            _spriteBatch.Draw(_pixel!, new Rectangle(x + size / 4, y + size / 4, line, size / 2), InfrastructureRoadColor);
+            _spriteBatch.Draw(_pixel!, new Rectangle(x + size / 4, y + size / 4, size / 2, line), InfrastructureRoadColor);
+            _spriteBatch.Draw(_pixel!, new Rectangle(x + size / 4, y + 3 * size / 4, size / 2, line), InfrastructureSeaColor);
+            _spriteBatch.Draw(_pixel!, new Rectangle(x + 3 * size / 4, y + size / 4, line, size / 2), InfrastructureTunnelColor);
+            _spriteBatch.Draw(_pixel!, new Rectangle(x + size / 4 - node / 2, y + size / 4 - node / 2, node, node), Color.White);
+            _spriteBatch.Draw(_pixel!, new Rectangle(x + 3 * size / 4 - node / 2, y + 3 * size / 4 - node / 2, node, node), Color.White);
+            return;
+        }
         if (tool == WorldTool.WolfDen)
         {
             DrawWolfDenSprite(x, y, size, 1);
