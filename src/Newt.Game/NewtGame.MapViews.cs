@@ -12,7 +12,7 @@ public sealed partial class NewtGame
     private (MapView View, long ClimateRevision) _chunkMapViewSettings;
 
     private static bool IsMapViewTool(WorldTool tool) => tool is WorldTool.NormalView or
-        WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.InfrastructureView;
+        WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.SettlementView;
 
     private void ActivateMapViewTool()
     {
@@ -23,7 +23,7 @@ public sealed partial class NewtGame
             WorldTool.ElevationView => MapView.Elevation,
             WorldTool.MoistureView => MapView.Moisture,
             WorldTool.NutrientView => MapView.Nutrient,
-            WorldTool.InfrastructureView => MapView.Infrastructure,
+            WorldTool.SettlementView => MapView.Settlement,
             _ => MapView.Normal,
         };
     }
@@ -58,6 +58,7 @@ public sealed partial class NewtGame
         }
         var edges = MapViewScale.CoastlineOutline(_world, tile);
         edges |= MapViewScale.LakeOutline(_world, tile);
+        edges |= MapViewScale.IceOutline(_world, tile);
         var thickness = Math.Max(1, bounds.Width / 12);
         if ((edges & RiverConnection.North) != 0) Draw(bounds.X, bounds.Y, bounds.Width, thickness);
         if ((edges & RiverConnection.South) != 0) Draw(bounds.X, bounds.Bottom - thickness, bounds.Width, thickness);
@@ -68,12 +69,29 @@ public sealed partial class NewtGame
             _spriteBatch!.Draw(_pixel!, new Rectangle(x, y, width, height), Color.Black);
     }
 
+    private Color MapViewWaterSheetColor(GridPosition tile)
+    {
+        var (r, g, b, a) = MapViewScale.SurfaceOverlay(_mapView, IsIce3D(tile),
+            _world.GetSurfaceWater(tile) is SurfaceWaterKind.FreshwaterLake,
+            MapViewScale.TileColor(_mapView, _world, tile));
+        return new Color(r, g, b, a);
+    }
+
+    private void DrawMapViewWaterSheet2D(GridPosition tile, Rectangle bounds)
+    {
+        if (WaterElevation3D(tile) is not { } surface || _world.GetElevation(tile) >= surface) return;
+        var color = MapViewWaterSheetColor(tile);
+        if (color.A > 0)
+            _spriteBatch!.Draw(_pixel!, bounds, new Color(color.R, color.G, color.B) * (color.A / 255f));
+    }
+
     private void AddMapViewWaterMarks3D(GridPosition tile, int x, int y, float height,
         List<VertexPositionColor> vertices, bool terrain)
     {
         if (!MapViewActive) return;
         var edges = MapViewScale.CoastlineOutline(_world, tile);
         edges |= MapViewScale.LakeOutline(_world, tile);
+        edges |= MapViewScale.IceOutline(_world, tile);
         const float thickness = 0.08f;
         height += 0.004f;
         if (_world.GetSurfaceWater(tile) is SurfaceWaterKind.River && _world.GetSurfaceCover(tile) is not SurfaceCover.Lava)
@@ -90,14 +108,25 @@ public sealed partial class NewtGame
         if ((edges & RiverConnection.West) != 0) Quad(x, y, x + thickness, y + 1);
         if ((edges & RiverConnection.East) != 0) Quad(x + 1 - thickness, y, x + 1, y + 1);
 
-        void Quad(float left, float top, float right, float bottom)
+        if (_mapView is MapView.Settlement)
         {
+            var boundary = _world.GetSettlementTerritoryEdges(tile);
+            var color = SettlementBorderColor(tile);
+            if ((boundary & RiverConnection.North) != 0) Quad(x, y, x + 1, y + thickness, color);
+            if ((boundary & RiverConnection.South) != 0) Quad(x, y + 1 - thickness, x + 1, y + 1, color);
+            if ((boundary & RiverConnection.West) != 0) Quad(x, y, x + thickness, y + 1, color);
+            if ((boundary & RiverConnection.East) != 0) Quad(x + 1 - thickness, y, x + 1, y + 1, color);
+        }
+
+        void Quad(float left, float top, float right, float bottom, Color? tint = null)
+        {
+            var color = tint ?? Color.Black;
             var a = Point(left, top);
             var b = Point(right, top);
             var c = Point(right, bottom);
             var d = Point(left, bottom);
-            vertices.AddRange([new(a, Color.Black), new(b, Color.Black), new(c, Color.Black),
-                new(a, Color.Black), new(c, Color.Black), new(d, Color.Black)]);
+            vertices.AddRange([new(a, color), new(b, color), new(c, color),
+                new(a, color), new(c, color), new(d, color)]);
         }
 
         Vector3 Point(float px, float py)
@@ -124,13 +153,13 @@ public sealed partial class NewtGame
         DrawText(title, bounds.X + 12, bounds.Y + 8, new Color(126, 190, 213));
         var hint = "F: cycle";
         DrawText(hint, bounds.Right - 12 - _hudFont.MeasureString(hint).X, bounds.Y + 8, new Color(190, 198, 204));
-        if (_mapView is MapView.Infrastructure)
+        if (_mapView is MapView.Settlement)
         {
             DrawText("Roads / bridges", bounds.X + 12, bounds.Y + 34, InfrastructureRoadColor);
             DrawText("Sea trade routes", bounds.X + 190, bounds.Y + 34, InfrastructureSeaColor);
             DrawText("Tunnels", bounds.X + 12, bounds.Y + 57, InfrastructureTunnelColor);
             DrawText("Rivers / shores", bounds.X + 190, bounds.Y + 57, new Color(170, 193, 208));
-            DrawText("Traders + escorts; attackers shown in gray", bounds.X + 12, bounds.Bottom - 20, Color.White);
+            DrawText("Traders + escorts; unaffiliated attackers in gray", bounds.X + 12, bounds.Bottom - 20, Color.White);
             return;
         }
         var graph = new Rectangle(bounds.X + 12, bounds.Y + 36, bounds.Width - 24,

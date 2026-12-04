@@ -94,7 +94,7 @@ public sealed partial class SimulationWorld
         // One bounded multi-source field replaces a 13x13 scan per attacker and
         // a separate radius-64 search for every visible enemy each second.
         var targets = war.BloodWar ? GetBloodWarTargets(war) : war.DefendingWarriors
-            .Where(id => IsSurvivingWarrior(id) && _apeVillageHomes.GetValueOrDefault(id, -1) == war.Defender &&
+            .Where(id => IsSurvivingWarrior(id) && WarDefendingVillage(war, _apeVillageHomes.GetValueOrDefault(id, -1)) &&
                 !_apeSettlerTargets.ContainsKey(id))
             .Select(id => GetIndex(_positions[_critterIndicesById[id]]));
         var distances = war.AttackFrontDistances;
@@ -127,7 +127,7 @@ public sealed partial class SimulationWorld
             // attacker, rather than funneling every squad into one rally tile.
             var targets = war.AttackingWarriors.Where(id =>
                     _critterIndicesById.ContainsKey(id) && IsSurvivingWarrior(id) &&
-                    _apeVillageHomes.GetValueOrDefault(id, -1) == war.Attacker &&
+                    WarAttackingVillage(war, _apeVillageHomes.GetValueOrDefault(id, -1)) &&
                     !_apeSettlerTargets.ContainsKey(id))
                 .Select(id => GetIndex(_positions[_critterIndicesById[id]])).ToArray();
             war.DefenderAdvanceDistances = targets.Length == 0 ? null : BuildWarDistances(targets);

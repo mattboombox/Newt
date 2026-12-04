@@ -108,7 +108,10 @@ public sealed partial class NewtGame
             (_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) || IsPointerOverWarCharts(mouse) ||
             (_toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position)));
         var hoveredTile = overOverlay ? null : ScreenToWorld(mouse.X, mouse.Y);
-        var hoveredVillageId = hoveredTile is { } tile ? _world.GetPopulationSettlementId(tile) : null;
+        var hoveredVillageId = hoveredTile is { } tile
+            ? _mapView is MapView.Settlement && _world.GetSettlementHoverOwner(tile) is { } owner
+                ? _world.GetPopulationSettlementId(owner) : _world.GetPopulationSettlementId(tile)
+            : null;
         if (hoveredVillageId is { } villageId)
         {
             var heading = rows.FindIndex(row => row.Species is null && row.Village.Id == villageId);
@@ -141,7 +144,8 @@ public sealed partial class NewtGame
             var header = row.Species is null;
             var linkBounds = new Rectangle(x, y, bounds.Width - padding * 2, VillagePopulationRowHeight);
             _villagePopulationLinks.Add((linkBounds, row.Village.Id, row.Village.Position, row.Species));
-            if (!header && !IsPointerOverToolMenu(mouse) && linkBounds.Contains(mouse.Position))
+            if (!header && !IsPointerOverToolMenu(mouse) &&
+                (linkBounds.Contains(mouse.Position) || row.Village.Id == hoveredVillageId))
                 _spriteBatch.Draw(_pixel!, linkBounds, new Color(48, 83, 102));
             string label;
             var color = titleColor;
@@ -149,7 +153,9 @@ public sealed partial class NewtGame
             {
                 var hovered = !IsPointerOverToolMenu(mouse) && (linkBounds.Contains(mouse.Position) || row.Village.Id == hoveredVillageId);
                 _spriteBatch.Draw(_pixel!, linkBounds, hovered ? new Color(65, 105, 126) : new Color(48, 83, 102));
-                DrawBuildingMenuIcon(row.Village.IsNecropolis ? WorldTool.Necropolis :
+                if (row.Village.IsVampireLair)
+                    DrawCritterIcon(CritterSpecies.Vampire, new Rectangle(x + 3, y + 3, 18, 18));
+                else DrawBuildingMenuIcon(row.Village.IsNecropolis ? WorldTool.Necropolis :
                     row.Village.Barbarian ? WorldTool.BarbarianApeVillage : WorldTool.ApeVillage,
                     new Rectangle(x + 3, y + 3, 18, 18));
                 label = $"{row.Village.SettlementName}  {row.Village.Position}";
@@ -159,6 +165,8 @@ public sealed partial class NewtGame
                 var species = row.Species!.Value;
                 Texture2D? icon = null;
                 label = GetCritterDisplayName(species);
+                if (species is CritterSpecies.ApeChieftain && row.Village.Overlord is not null && row.Village.Culture is ApeCulture.Monarchy)
+                    label = "Baron";
                 if (row.Village.Barbarian)
                     (label, icon) = species switch
                     {

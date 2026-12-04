@@ -313,6 +313,29 @@ public sealed class LichTests
     }
 
     [Fact]
+    public void CombatKillOfLichStopsWhenArmyCollapseRemovesKiller()
+    {
+        var world = CreateWorld();
+        var lichPosition = new GridPosition(11, 10);
+        var lich = world.AddCritter(CritterSpecies.Lich, lichPosition);
+        var warrior = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+            .First(c => c.Species == CritterSpecies.UndeadWarrior);
+        // Force a remembered threat so this test exercises death cleanup even
+        // when the killer is a member of the defeated lich's own army.
+        var threats = (Dictionary<int, int>)typeof(SimulationWorld)
+            .GetField("_traderWarriorThreats", Private)!.GetValue(world)!;
+        threats[warrior.Id.Value] = lich.Value;
+        Energy(world)[Index(world, lich)] = 0;
+
+        typeof(SimulationWorld).GetMethod("CommitPredation", Private)!
+            .Invoke(world, [warrior.Position, lichPosition, true]);
+
+        Assert.False(world.TryGetCritter(lich, out _));
+        Assert.False(world.TryGetCritter(warrior.Id, out _));
+        Assert.Equal(0, world.CritterCount);
+    }
+
+    [Fact]
     public void WarriorGainsEnergyFromKillAndDoesNotConvertVictim()
     {
         var world = CreateWorld();

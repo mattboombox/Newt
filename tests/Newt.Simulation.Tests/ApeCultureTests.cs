@@ -368,12 +368,13 @@ public sealed class ApeCultureTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void TouchingCulturesFightAndWinnerAbsorbsVillage(bool attackerWins)
+    public void TouchingCulturesFightAndWinnerVassalizesVillage(bool attackerWins)
     {
         var w = World(); Assert.True(w.TrySpawnTestApeVillage(Second));
         Add(w, Second, CritterSpecies.Ape, 1);
         Add(w, First, CritterSpecies.ApeWarrior, 5); Add(w, Second, CritterSpecies.ApeWarrior, 5);
-        Convert(w, First); Convert(w, Second);
+        Convert(w, First);
+        Assert.True(w.TryAssignApeCulture(Second, ApeCulture.Monarchy, true));
         for (var i = 0; i < 1500; i++)
         {
             w.TryBuildApeStructure(Tile(w, First), ApeStructureKind.ResidentialDistrict);
@@ -389,10 +390,11 @@ public sealed class ApeCultureTests
         var loser = winner == First ? Second : First;
         foreach (var c in Residents(w, loser)) w.RemoveCritterAt(c.Position);
         w.AdvanceApeWars();
-        Assert.Equal(1, w.ApeVillageCount);
-        Assert.Equal(winner, w.GetApeStructureVillage(loser));
-        Assert.Equal(ApeCulture.Luddite, w.GetApeVillageCulture(winner));
-        Assert.Single(Positions(w), p => w.GetApeStructure(p) == ApeStructureKind.LudditeTemple);
-        Assert.Equal(3, Residents(w, winner).Count(c => c.Species == CritterSpecies.ApeLudditePriest));
+        Assert.Equal(2, w.ApeVillageCount);
+        Assert.Equal(loser, w.GetApeStructureVillage(loser));
+        Assert.Equal(winner, w.GetApeOverlord(loser));
+        Assert.Equal(w.GetApeVillageCulture(winner), w.GetApeVillageCulture(loser));
+        var building = ApeCultures.Get(w.GetApeVillageCulture(winner)!.Value).Building;
+        Assert.Single(Positions(w), p => w.GetApeStructure(p) == building);
     }
 }

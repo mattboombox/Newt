@@ -110,7 +110,7 @@ public static class CritterNutritions
         CritterSpecies.SquidEgg => SquidEgg,
         CritterSpecies.Therapsid => Therapsid,
         CritterSpecies.Monkey => Monkey,
-        CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor => Ape with { MaximumEnergy = 80, CanReproduce = false },
+        CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor => Ape with { CanReproduce = false },
         CritterSpecies.Ape => Ape,
         CritterSpecies.ApeSailor => Ape,
         CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard => Ape,

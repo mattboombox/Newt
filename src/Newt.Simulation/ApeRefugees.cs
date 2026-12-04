@@ -82,6 +82,7 @@ public sealed partial class SimulationWorld
         if (war.CivilWar || !IsWarVillage(war.Attacker) || !IsWarVillage(war.Defender)) return false;
         var attackers = war.AttackingWarriors.Count(IsSurvivingWarrior);
         if (attackers == 0) return false;
+        if (war.DefendingVassals.Count > 0 && war.DefendingWarriors.Any(IsSurvivingWarrior)) return false;
         var residents = _apeVillageHomes.Where(pair => pair.Value == war.Defender &&
             _critterIndicesById.ContainsKey(pair.Key)).Select(pair => _critterIndicesById[pair.Key]).ToArray();
         // Camp residents fight in their existing roles, including newborn apes,
@@ -91,6 +92,7 @@ public sealed partial class SimulationWorld
             _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor);
         if (population == 0 || attackers <= population) return false;
         EndApeWar(war);
+        if (!war.BarbarianRaid && TryEstablishVassalage(war.Attacker, war.Defender)) return true;
         return RemoveApeStructureWithRefugees(GetPosition(war.Defender), war.Attacker);
     }
 }

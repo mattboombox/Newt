@@ -8,6 +8,34 @@ public sealed class ShipwreckTests
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly GridPosition Tile = new(3, 3);
 
+    [Theory]
+    [InlineData(ApeCulture.Monarchy, SettlementFaction.Monarchy)]
+    [InlineData(ApeCulture.Luddite, SettlementFaction.Luddite)]
+    public void WreckKeepsOwnersSettlementAppearanceAfterSailorAndVillageAreRemoved(ApeCulture culture, SettlementFaction faction)
+    {
+        var world = new SimulationWorld(30, 20, Terrain.Plains);
+        var village = new GridPosition(15, 10);
+        for (var y = 0; y < world.Height; y++)
+        for (var x = 0; x < world.Width; x++) world.SetBiome(new(x, y), Biome.Grassland);
+        Assert.True(world.TrySpawnTestApeVillage(village));
+        Assert.True(world.TryAssignApeCulture(village, culture, true));
+        world.SetTerrain(Tile, Terrain.Ocean);
+        var id = world.AddCritter(CritterSpecies.ApeSailor, Tile);
+        Assert.True(world.TryAssignApeToVillage(id, village));
+        var settlementId = world.GetApeVillageId(village)!.Value;
+
+        Assert.True(world.RemoveCritterAt(Tile));
+        world.RemoveApeStructureAt(village);
+
+        var appearance = world.GetShipwreckSettlementAppearance(Tile);
+        Assert.Equal(faction, appearance.Faction);
+        Assert.Equal(settlementId, appearance.SettlementId);
+        Assert.False(appearance.KeepArtwork);
+        Assert.Equal(0, world.GetShipwreckSinkProgress(Tile));
+        typeof(SimulationWorld).GetProperty("Tick")!.SetValue(world, SimulationWorld.ApeRuinDecayTicks);
+        Assert.Equal(default, world.GetShipwreckSettlementAppearance(Tile));
+    }
+
     [Fact]
     public void WreckSinksSmoothlyFromSurfaceToBedAndNewWreckRestartsAnimation()
     {

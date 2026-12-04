@@ -16,6 +16,8 @@ public sealed partial class NewtGame
         public Vector2 Offset;
         public ItemDropMotion Motion;
         public float Angle, Age;
+        public Color SettlementTint;
+        public bool SettlementVisible;
         public float Flight => Motion.Flight(Age);
         public float Height => Motion.Arc(Age);
         public float Opacity => Motion.Opacity(Age);
@@ -35,6 +37,8 @@ public sealed partial class NewtGame
 
     private void DropCritterItems(CritterSnapshot critter, bool detonated)
     {
+        var settlementTint = SettlementCritterColor(critter);
+        var settlementVisible = IsSettlementCritter(critter);
         var species = critter.Species;
         var old = critter.IsVeteranWarrior ? "-old" : "";
         if (critter.IsColonist) { Drop("settler-bag"); return; }
@@ -95,6 +99,7 @@ public sealed partial class NewtGame
             var landing = MapTile3D((int)MathF.Floor(critter.Position.X + 0.5f + offset.X),
                 (int)MathF.Floor(critter.Position.Y + 0.5f + offset.Y));
             _itemDrops.Add(new ItemDrop { Sprite = sprite, Tile = critter.Position,
+                SettlementTint = settlementTint, SettlementVisible = settlementVisible,
                 Angle = Random.Shared.NextSingle() * MathHelper.TwoPi, Offset = offset,
                 Motion = new ItemDropMotion(0.5f + Random.Shared.NextSingle() * 0.35f,
                     0.55f + Random.Shared.NextSingle() * 0.55f,
@@ -114,6 +119,7 @@ public sealed partial class NewtGame
     {
         foreach (var item in _itemDrops)
         {
+            if (_mapView is MapView.Settlement && !item.SettlementVisible) continue;
             var tile = MapLocation2D(item.Tile);
             var x = tile.X - _cameraX + 0.5f;
             if (WrapsMapX) x = (x % MapWidth2D + MapWidth2D) % MapWidth2D;
@@ -126,8 +132,10 @@ public sealed partial class NewtGame
                 (int)MathF.Floor(item.Tile.Y + 0.5f + offset.Y));
             var underwater = WaterElevation3D(currentTile) is { } water &&
                 item.Motion.Height(item.Age) + 0.035f < ThreeDGeometry.ColumnHeight(water);
-            var tint = underwater ? new Color(135, 170, 195) : Color.White;
-            _spriteBatch!.Draw(item.Sprite, p, null, tint * item.Opacity, rotation,
+            var tint = _mapView is MapView.Settlement ? item.SettlementTint
+                : underwater ? new Color(135, 170, 195) : Color.White;
+            var sprite = _mapView is MapView.Settlement ? NutrientCritterSprite(item.Sprite) : item.Sprite;
+            _spriteBatch!.Draw(sprite, p, null, tint * item.Opacity, rotation,
                 new Vector2(item.Sprite.Width, item.Sprite.Height) * 0.5f,
                 new Vector2(TileSize * 0.8f / item.Sprite.Width, TileSize * 0.8f / item.Sprite.Height), SpriteEffects.None, 0);
         }
@@ -145,6 +153,7 @@ public sealed partial class NewtGame
         GraphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
         foreach (var item in _itemDrops)
         {
+            if (_mapView is MapView.Settlement && !item.SettlementVisible) continue;
             var offset = item.Offset * item.Flight;
             var x = item.Tile.X + 0.5f + offset.X;
             var z = item.Tile.Y + 0.5f + offset.Y;
@@ -156,15 +165,16 @@ public sealed partial class NewtGame
             var right = new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 0.4f;
             var up = new Vector2(-right.Y, right.X);
             // A quad in the local ground plane stays flat on planar, ring, and planetoid terrain.
-            var brightness = UsePlanetoidDaylight3D
+            var brightness = MapViewActive ? 1f : UsePlanetoidDaylight3D
                 ? PlanetoidTileBrightness3D(landing, sunDirection) : terrainBrightness;
-            var waterTint = submerged ? new Color(135, 170, 195) : Color.White;
-            var tint = WithSpriteBrightness(new Color(waterTint, (int)(255 * item.Opacity)), brightness);
+            var waterTint = _mapView is MapView.Settlement ? item.SettlementTint
+                : submerged ? new Color(135, 170, 195) : Color.White;
+            var tint = WithSpriteBrightness(new Color(waterTint, (int)(waterTint.A * item.Opacity)), brightness);
             VertexPositionColorTexture Vertex(Vector2 delta, float u, float v) => new(
                 WorldPoint3D(new Vector3(x + delta.X, height, z + delta.Y), landing), tint, new Vector2(u, v));
             var a = Vertex(-right - up, 0, 0); var b = Vertex(right - up, 1, 0);
             var c = Vertex(right + up, 1, 1); var d = Vertex(-right + up, 0, 1);
-            _itemEffect.Texture = item.Sprite;
+            _itemEffect.Texture = _mapView is MapView.Settlement ? NutrientCritterSprite(item.Sprite) : item.Sprite;
             foreach (var pass in _itemEffect.CurrentTechnique.Passes)
             {
                 pass.Apply();

@@ -131,7 +131,8 @@ public sealed partial class SimulationWorld
                 _apeAuxiliaryVillages.GetValueOrDefault(job.Site, -1) == job.Village)) return false;
         if (job.Culture is { } culture)
         {
-            if (_apeVillageCultures.ContainsKey(job.Village) || _apeWars.ContainsKey(job.Village) ||
+            if (_apeVillageCultures.ContainsKey(job.Village) || _apeOverlords.ContainsKey(job.Village) ||
+                !CultureAvailable(culture) || _apeWars.ContainsKey(job.Village) ||
                 GetApeVillageResidentCountByTile(job.Village) < ApeCulturePopulationThreshold ||
                 !_apeVillageCultureChoices.TryGetValue(job.Village, out var choice) || choice != culture) return false;
         }

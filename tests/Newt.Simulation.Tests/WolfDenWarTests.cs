@@ -58,6 +58,31 @@ public sealed class WolfDenWarTests
     }
 
     [Fact]
+    public void SettlementViewShowsWarringDenAndItsWolvesWithoutTerritoryAndHidesThemAfterPeace()
+    {
+        var (world, home, target, other) = Create();
+        Assert.True(world.IsWolfDenAtWar(Den));
+        Assert.Equal(SettlementFaction.Wolf, world.GetSettlementBuildingFaction(Den));
+        foreach (var id in new[] { home, target })
+        {
+            Assert.Equal(SettlementFaction.Wolf, world.GetSettlementMemberFaction(id));
+            Assert.Equal(Den, world.GetSettlementMemberHome(id));
+        }
+        Assert.Equal(Den, world.GetSettlementHoverOwner(Den));
+        Assert.Equal(SettlementFaction.None, world.GetSettlementMemberFaction(other));
+        Assert.Null(world.GetSettlementTerritoryOwner(Den));
+        Assert.Null(world.GetSettlementTerritoryOwner(new(Den.X + 1, Den.Y)));
+        Assert.True(world.TryStopApeWar(Village));
+        Assert.False(world.IsWolfDenAtWar(Den));
+        Assert.Equal(SettlementFaction.None, world.GetSettlementBuildingFaction(Den));
+        foreach (var id in new[] { home, target })
+        {
+            Assert.Equal(SettlementFaction.None, world.GetSettlementMemberFaction(id));
+            Assert.Null(world.GetSettlementMemberHome(id));
+        }
+    }
+
+    [Fact]
     public void WalkingOntoDenDoesNotWinAndArmyPursuesDistantSurvivingWolf()
     {
         var (world, home, target, _) = Create();

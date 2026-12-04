@@ -27,7 +27,7 @@ public sealed partial class SimulationWorld
         var tile = GetIndex(village);
         if (!TryGetVillageChieftain(tile, out _))
             return [];
-        if (GetApeCultureDefinition(tile)?.Culture == ApeCulture.Monarchy)
+        if (GetApeCultureDefinition(tile) is { Culture: ApeCulture.Monarchy, ReplacesChieftain: true })
             return _apeVillageHomes.Where(pair => pair.Value == tile &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 _species[index] is CritterSpecies.ApeRoyalGuard).OrderBy(pair => pair.Key)

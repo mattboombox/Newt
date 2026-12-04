@@ -11,10 +11,11 @@ public sealed partial class SimulationWorld
         public bool BarbarianRaid;
         public int OriginalAttackingArmySize;
         public bool CivilWar;
+        public HashSet<int> AttackingVassals = [], DefendingVassals = [];
+        public CultureSuccession? Succession;
         public bool WolfDen;
         public int? LichId;
         public bool LichAttacking;
-        public bool MergeOnVictory;
         public long NextLevyTick;
         public int StartingTargetPopulation;
         public int StartingLichArmy;
@@ -118,7 +119,7 @@ public sealed partial class SimulationWorld
         if (!_critterIndicesById.TryGetValue(id.Value, out var index) || !TryGetApeWar(index, out var war))
             return false;
         attacking = war.LichId is { } lich ? IsLichArmyMember(index, lich) == war.LichAttacking :
-            war.CivilWar ? war.AttackingWarriors.Contains(id.Value) : _apeVillageHomes[id.Value] == war.Attacker;
+            war.CivilWar ? war.AttackingWarriors.Contains(id.Value) : WarAttackingVillage(war, _apeVillageHomes[id.Value]);
         return true;
     }
 
@@ -156,7 +157,7 @@ public sealed partial class SimulationWorld
             return WolfDenWarMembers(selectedWar).Select(id => GetCritter(_critterIndicesById[id])).ToArray();
         var participants = new List<CritterSnapshot>();
         for (var index = 0; index < _count; index++)
-            if ((IsLivingApe(_species[index]) || IsBarbarianWarFighter(index)) &&
+            if ((IsLivingApe(_species[index]) || IsBarbarianWarFighter(index) || IsLichUndead(_species[index])) &&
                 TryGetApeWar(index, out var war) && war.Id == warId &&
                 TryGetApeWarSide(_critterIds[index], out var side) && side == attacking &&
                 (war.LichId is not null || !attacking && war.BloodWar ||
@@ -165,6 +166,10 @@ public sealed partial class SimulationWorld
                 participants.Add(GetCritter(index));
         return participants;
     }
+
+    public bool IsCulturelessCivilWarAttacker(CritterId id) =>
+        _critterIndicesById.TryGetValue(id.Value, out var index) && TryGetApeWar(index, out var war) &&
+        war.CivilWar && war.AttackingWarriors.Contains(id.Value);
 
     public IReadOnlyList<ActiveApeWar> GetActiveApeWars() => _apeWars.Values.Distinct()
         .OrderBy(war => war.Id).Select(war =>
@@ -192,7 +197,7 @@ public sealed partial class SimulationWorld
     private ApeWarStatus GetApeWarStatus(ApeWar war)
     {
         ApeCulture? Culture(int village, bool attacking) => war.CivilWar && attacking
-            ? null : _apeVillageCultures.TryGetValue(village, out var culture) ? culture : null;
+            ? null : war.Succession?.Culture ?? EffectiveApeCulture(village);
         if (war.LichId is not null)
         {
             var village = new ApeWarArmyStatus(LichWarVillage(war).Count(), war.StartingTargetPopulation,
@@ -236,7 +241,9 @@ public sealed partial class SimulationWorld
             (residents[i], residents[other]) = (residents[other], residents[i]);
         }
         var war = new ApeWar(village, village, [], false) { Id = _nextApeWarId++, CivilWar = true };
-        var culturalDefenders = residents.Where(id => IsApeCulturalCombatUnit(village, _species[_critterIndicesById[id]])).ToHashSet();
+        var culturalDefenders = residents.Where(id => IsApeCulturalCombatUnit(village, _species[_critterIndicesById[id]]) ||
+            GetApeCultureDefinition(village) is { } culture && IsCultureLeader(culture, _species[_critterIndicesById[id]])).ToHashSet();
+        if (residents.Length - culturalDefenders.Count < 2) return false;
         var redSlots = (residents.Length - culturalDefenders.Count) / 2;
         for (var i = 0; i < residents.Length; i++)
         {
@@ -279,7 +286,7 @@ public sealed partial class SimulationWorld
             return false;
         var attacker = GetIndex(attackerPosition);
         var defender = GetIndex(defenderPosition);
-        if (attacker == defender || !IsWarVillage(attacker) || !IsWarVillage(defender) ||
+        if (attacker == defender || SameEmpire(attacker, defender) || !IsWarVillage(attacker) || !IsWarVillage(defender) ||
             _apeWars.ContainsKey(attacker) || _apeWars.ContainsKey(defender))
             return false;
         var barbarianDefender = _barbarianVillageTiles.Contains(defender);
@@ -354,6 +361,9 @@ public sealed partial class SimulationWorld
         RecruitApeCultureBombers(war, attacker);
         RecruitApeCultureBombers(war, defender);
         war.BarbarianRaid = bloodWar && _barbarianVillageTiles.Contains(attacker);
+        // Raids and reprisals remain local even when the target has an empire.
+        if (!_barbarianVillageTiles.Contains(attacker) && !_barbarianVillageTiles.Contains(defender))
+            MobilizeApeVassals(war);
         war.OriginalAttackingArmySize = war.AttackingWarriors.Count;
         if (bloodWar) war.Distances = BuildWarDistances(GetBloodWarTargets(war));
         war.StartingTargetPopulation = bloodWar ? GetBloodWarTargets(war).Count() : 0;
@@ -361,7 +371,7 @@ public sealed partial class SimulationWorld
     }
 
     private IEnumerable<int> GetBloodWarTargets(ApeWar war) => _apeVillageHomes
-        .Where(pair => pair.Value == war.Defender && _critterIndicesById.TryGetValue(pair.Key, out var index) &&
+        .Where(pair => WarDefendingVillage(war, pair.Value) && _critterIndicesById.TryGetValue(pair.Key, out var index) &&
             !_apeSettlerTargets.ContainsKey(pair.Key) &&
             _species[index] is not (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor))
         .Select(pair => GetIndex(_positions[_critterIndicesById[pair.Key]]));
@@ -403,7 +413,7 @@ public sealed partial class SimulationWorld
         war = null!;
         return _apeVillageHomes.TryGetValue(_critterIds[index].Value, out var village) &&
             _apeWars.TryGetValue(village, out war!) &&
-            (village != war.Attacker || war.AttackingParticipants is null ||
+            (!WarAttackingVillage(war, village) || war.AttackingParticipants is null ||
                 war.AttackingParticipants.Contains(_critterIds[index].Value)) && (!war.CivilWar ||
                 war.OriginalRoles.ContainsKey(_critterIds[index].Value));
     }
@@ -418,7 +428,7 @@ public sealed partial class SimulationWorld
             ? home == other && (war.AttackingWarriors.Contains(_critterIds[first].Value) &&
                 war.DefendingWarriors.Contains(_critterIds[second].Value) ||
                 war.DefendingWarriors.Contains(_critterIds[first].Value) && war.AttackingWarriors.Contains(_critterIds[second].Value))
-            : other == (home == war.Attacker ? war.Defender : war.Attacker));
+            : WarIncludesVillage(war, other) && WarAttackingVillage(war, home) != WarAttackingVillage(war, other));
 
     private bool CanTargetWarApe(int first, int second) =>
         !_apeSettlerTargets.ContainsKey(_critterIds[first].Value) &&
@@ -427,12 +437,13 @@ public sealed partial class SimulationWorld
         (IsBarbarianWarFighter(first) && IsLivingApe(_species[second]) ||
             IsBarbarianWarFighter(second) || _species[second] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen ||
             TryGetApeWar(first, out var war) && war.BloodWar &&
-            _apeVillageHomes[_critterIds[first].Value] == war.Attacker)));
+            WarAttackingVillage(war, _apeVillageHomes[_critterIds[first].Value]))));
 
     internal void AdvanceApeWars()
     {
         foreach (var war in _apeWars.Values.Distinct().ToArray())
         {
+            if (!_apeWars.Values.Contains(war)) continue;
             if (war.WolfDen)
             {
                 if (!IsRoadVillage(war.Attacker) ||
@@ -495,33 +506,33 @@ public sealed partial class SimulationWorld
                 _apeVillageWood[winner] = _apeVillageWood.GetValueOrDefault(winner) + _apeVillageWood.GetValueOrDefault(loser);
                 _apeVillageWood[loser] = 0;
             }
-            if (war.CivilWar && defenderLost)
-                RemoveApeCulture(war.Attacker);
-            var mergeWinner = war.MergeOnVictory && attackerLost != defenderLost ?
-                attackerLost ? war.Defender : war.Attacker : -1;
-            var mergeLoser = mergeWinner < 0 ? -1 : mergeWinner == war.Attacker ? war.Defender : war.Attacker;
+            var fallenCulture = war.CivilWar && defenderLost && !attackerLost &&
+                _apeVillageCultures.TryGetValue(war.Attacker, out var existingCulture)
+                ? existingCulture : (ApeCulture?)null;
+            var formerVassals = fallenCulture is not null ? ReleaseApeVassals(war.Attacker) : [];
+            if (war.CivilWar && defenderLost) RemoveApeCulture(war.Attacker);
             var retaliate = war.BarbarianRaid && attackerLost && !defenderLost;
-            EndApeWar(war);
+            EndApeWar(war, !defenderLost && attackerLost);
+            if (fallenCulture is { } lostCulture) StartCultureSuccession(lostCulture, formerVassals);
+            var winnerVillage = attackerLost != defenderLost ? attackerLost ? war.Defender : war.Attacker : -1;
+            var loserVillage = winnerVillage == war.Attacker ? war.Defender : war.Attacker;
+            if (!war.CivilWar && !war.BarbarianRaid && winnerVillage >= 0)
+                TryEstablishVassalage(EmpireRoot(winnerVillage), loserVillage);
             if (retaliate) TryStartRaidRetaliation(war.Defender, war.Attacker, war.OriginalAttackingArmySize);
-            if (mergeWinner >= 0 && IsWarVillage(mergeWinner) && IsWarVillage(mergeLoser))
-            {
-                RemoveApeCulture(mergeLoser);
-                MergeApeVillageInto(mergeLoser, mergeWinner);
-            }
         }
     }
 
     private void RecruitUnemployedWarApes(ApeWar war)
     {
         foreach (var (id, home) in _apeVillageHomes.Where(pair =>
-            pair.Value == war.Attacker || pair.Value == war.Defender).ToArray())
+            WarIncludesVillage(war, pair.Value)).ToArray())
         {
             if (!_critterIndicesById.TryGetValue(id, out var index) ||
                 _species[index] is not CritterSpecies.Ape || !CanRecruitApe(index) ||
                 _apeWorkplaces.ContainsKey(id) || _apeSettlerTargets.ContainsKey(id)) continue;
-            var army = home == war.Attacker ? war.AttackingWarriors : war.DefendingWarriors;
+            var army = WarAttackingVillage(war, home) ? war.AttackingWarriors : war.DefendingWarriors;
             if (army.Contains(id)) continue;
-            if (home == war.Attacker) war.AttackingParticipants?.Add(id);
+            if (WarAttackingVillage(war, home)) war.AttackingParticipants?.Add(id);
             if (!_barbarianVillageTiles.Contains(home))
             {
                 ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, preserveEnergy: true, preserveApeVillage: true);
@@ -554,7 +565,7 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    private void EndApeWar(ApeWar war)
+    private void EndApeWar(ApeWar war, bool defendersWon = false)
     {
         foreach (var id in _warArmyDetours.Where(pair => pair.Value.War == war.Id).Select(pair => pair.Key).ToArray())
             _warArmyDetours.Remove(id);
@@ -566,15 +577,18 @@ public sealed partial class SimulationWorld
             _lichWars.Remove(lich);
         _villageWarCooldowns[war.Attacker] = _villageWarCooldowns[war.Defender] = Tick + VillageWarCooldownTicks;
         foreach (var pair in _apeVillageHomes)
-            if ((pair.Value == war.Attacker || pair.Value == war.Defender) &&
+            if (WarIncludesVillage(war, pair.Value) &&
                 _critterIndicesById.TryGetValue(pair.Key, out var sailor) && CanWarApeSail(sailor) &&
                 !CanLiveOn(_species[sailor], GetIndex(_positions[sailor])))
                 _returningWarSailors[pair.Key] = IsVeteranWarrior(sailor) ? null : war.OriginalRoles.TryGetValue(pair.Key, out var role)
                     ? role : war.Levies.Contains(pair.Key) ? CritterSpecies.Ape : null;
-        _apeWars.Remove(war.Attacker);
-        _apeWars.Remove(war.Defender);
+        foreach (var village in _apeWars.Where(pair => pair.Value == war).Select(pair => pair.Key).ToArray())
+        {
+            _villageWarCooldowns[village] = Tick + VillageWarCooldownTicks;
+            _apeWars.Remove(village);
+        }
         foreach (var pair in _apeVillageHomes)
-            if (pair.Value == war.Attacker || pair.Value == war.Defender)
+            if (WarIncludesVillage(war, pair.Value))
                 _chieftainAttackTargets.Remove(pair.Key);
         foreach (var id in war.Levies)
             if (!_returningWarSailors.ContainsKey(id) && _critterIndicesById.TryGetValue(id, out var index) && _species[index] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard && !IsVeteranWarrior(index))
@@ -587,13 +601,16 @@ public sealed partial class SimulationWorld
             PrioritizeVillageVeterans(war.Attacker);
         if (war.Defender != war.Attacker && !_barbarianVillageTiles.Contains(war.Defender))
             PrioritizeVillageVeterans(war.Defender);
+        foreach (var village in war.AttackingVassals.Concat(war.DefendingVassals).Where(IsWarVillage))
+            PrioritizeVillageVeterans(village);
         foreach (var pair in _apeVillageHomes)
-            if ((pair.Value == war.Attacker || pair.Value == war.Defender) &&
+            if (WarIncludesVillage(war, pair.Value) &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 (war.AttackingWarriors.Contains(pair.Key) || war.DefendingWarriors.Contains(pair.Key) ||
                     war.OriginalRoles.ContainsKey(pair.Key) ||
                     _species[index] is CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen))
                 _postwarReturningApes.Add(pair.Key);
+        ResolveCultureSuccession(war, defendersWon);
     }
 
     private bool TryReturnApeAfterWar(int index, IReadOnlySet<GridPosition>? reserved)
@@ -678,7 +695,7 @@ public sealed partial class SimulationWorld
                 _warArmyDetours.Remove(_critterIds[index].Value);
                 return GetPosition(tile);
             }
-        if (!war.CivilWar && _apeVillageHomes.GetValueOrDefault(_critterIds[index].Value, -1) == war.Defender &&
+        if (!war.CivilWar && WarDefendingVillage(war, _apeVillageHomes.GetValueOrDefault(_critterIds[index].Value, -1)) &&
             !IsBarbarianApe(index))
         {
             _warArmyDetours.Remove(_critterIds[index].Value);
@@ -689,8 +706,8 @@ public sealed partial class SimulationWorld
         if (IsBarbarianApe(index) && _energy[index] <= CritterNutritions.Get(_species[index]).HungryThreshold &&
             FindHunterPrey(index, _species[index], ApeDefenderPerceptionRadius, reserved) is { } food)
             return TryMoveHunter(index, ApeDefenderPerceptionRadius, reserved, preferredTarget: food);
-        var defending = !war.CivilWar && _apeVillageHomes[_critterIds[index].Value] == war.Defender;
-        var attacking = !war.CivilWar && _apeVillageHomes[_critterIds[index].Value] == war.Attacker;
+        var defending = !war.CivilWar && WarDefendingVillage(war, _apeVillageHomes[_critterIds[index].Value]);
+        var attacking = !war.CivilWar && WarAttackingVillage(war, _apeVillageHomes[_critterIds[index].Value]);
         var distances = war.CivilWar && war.DefendingWarriors.Contains(_critterIds[index].Value)
             ? war.BlueDistances : war.Distances;
         Dictionary<int, int>? front = null;
@@ -752,7 +769,7 @@ public sealed partial class SimulationWorld
                 var escorts = GetChieftainEscort(GetPosition(war.Defender)).Select(id => id.Value).ToHashSet();
                 var survivors = war.DefendingWarriors.Where(id =>
                     _critterIndicesById.TryGetValue(id, out var warrior) && IsSurvivingWarrior(id) &&
-                    _apeVillageHomes.GetValueOrDefault(id, -1) == war.Defender && !escorts.Contains(id))
+                    WarDefendingVillage(war, _apeVillageHomes.GetValueOrDefault(id, -1)) && !escorts.Contains(id))
                     .OrderBy(id => war.DefenderRingRanks.TryGetValue(id, out var rank) ? rank :
                         perimeter.Length + Array.IndexOf(perimeter, perimeter.MinBy(tile =>
                             WrappedManhattanDistance(_positions[_critterIndicesById[id]], GetPosition(tile)))))

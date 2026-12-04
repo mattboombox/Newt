@@ -5,6 +5,134 @@ namespace Newt.Simulation.Tests;
 
 public sealed class MapViewTests
 {
+    [Fact]
+    public void WarTypeHoverColorsOnlyGrayFactionsAndPreservesCultureAndWolfColors()
+    {
+        foreach (var faction in Enum.GetValues<SettlementFaction>())
+        {
+            var attacking = MapViewScale.WarHoverColor(faction, true);
+            var defending = MapViewScale.WarHoverColor(faction, false);
+            if (faction is SettlementFaction.None or SettlementFaction.Village)
+            {
+                Assert.Equal(((byte)195, (byte)65, (byte)65), attacking!.Value);
+                Assert.Equal(((byte)65, (byte)110, (byte)200), defending!.Value);
+            }
+            else
+            {
+                Assert.Null(attacking);
+                Assert.Null(defending);
+            }
+        }
+    }
+
+    [Fact]
+    public void SettlementChartIncludesRoamingLichAndItsArmy()
+    {
+        var world = new SimulationWorld(30, 30, Terrain.Plains, seed: 17);
+        var id = world.AddCritter(CritterSpecies.Lich, new(15, 15));
+        var ape = world.AddCritter(CritterSpecies.Ape, new(16, 15));
+        for (var i = 0; i < 100 && world.TryGetCritter(ape, out var victim) && victim.Species is CritterSpecies.Ape; i++)
+            world.CommitEncounter(new(15, 15), new(16, 15));
+        Assert.True(world.TryGetCritter(ape, out var undead));
+        Assert.Equal(CritterSpecies.UndeadApe, undead.Species);
+        var army = Assert.Single(world.GetVillagePopulations());
+
+        Assert.Equal(id, army.Lich);
+        Assert.True(army.IsRoamingLich);
+        Assert.Contains("Lich army", army.SettlementName);
+        Assert.True(army.Counts[CritterSpecies.UndeadWarrior] > 0);
+        Assert.True(army.Counts[CritterSpecies.UndeadApe] > 0);
+        foreach (var species in new[] { CritterSpecies.Lich, CritterSpecies.UndeadApe, CritterSpecies.UndeadWarrior })
+            Assert.Equal(world.GetCritterCount(species), army.Counts.GetValueOrDefault(species));
+    }
+
+    [Theory]
+    [InlineData(CritterSpecies.Lich)]
+    [InlineData(CritterSpecies.UndeadApe)]
+    [InlineData(CritterSpecies.UndeadWarrior)]
+    public void LichArmyAppearsInSettlementViewWithoutNecropolis(CritterSpecies species)
+    {
+        var world = new SimulationWorld(20, 20, Terrain.Plains, seed: 17);
+        var id = world.AddCritter(species, new(10, 10));
+
+        Assert.Null(world.GetNecropolisPopulationHome(id));
+        Assert.Equal(SettlementFaction.Necropolis, world.GetSettlementMemberFaction(id));
+        Assert.Null(world.GetSettlementMemberHome(id));
+    }
+
+    [Fact]
+    public void SpecialViewIceAndLakeOverlaysPreserveTheDisplayedFieldColor()
+    {
+        foreach (var view in Enum.GetValues<MapView>().Where(view => view is not MapView.Normal))
+        foreach (var amount in new[] { 0f, 0.5f, 1f })
+        {
+            var field = view is MapView.Settlement
+                ? MapViewScale.SettlementColor(SettlementFaction.Barbarian, 5)
+                : MapViewScale.Color(view, amount);
+            foreach (var ice in new[] { false, true })
+            {
+                var sheet = MapViewScale.SurfaceOverlay(view, ice, lake: true, field);
+                Assert.Equal(field, (sheet.R, sheet.G, sheet.B));
+                var alpha = sheet.A / 255f;
+                Assert.InRange(Math.Abs(field.R - (sheet.R * alpha + field.R * (1 - alpha))), 0, 0.001f);
+                Assert.InRange(Math.Abs(field.G - (sheet.G * alpha + field.G * (1 - alpha))), 0, 0.001f);
+                Assert.InRange(Math.Abs(field.B - (sheet.B * alpha + field.B * (1 - alpha))), 0, 0.001f);
+            }
+        }
+    }
+
+    [Fact]
+    public void IceSheetsRemainOutlinedWithoutDrawingInternalSharedEdges()
+    {
+        var world = new SimulationWorld(4, 4, Terrain.DeepOcean);
+        var tile = new GridPosition(1, 1);
+        var neighbor = new GridPosition(2, 1);
+        world.SetTerrain(tile, Terrain.Ice);
+        world.SetTerrain(neighbor, Terrain.Ice);
+        Assert.Equal(RiverConnection.North | RiverConnection.South | RiverConnection.West,
+            MapViewScale.IceOutline(world, tile));
+        Assert.Equal(RiverConnection.None, MapViewScale.IceOutline(world, new(0, 0)));
+        world.SetTerrain(neighbor, Terrain.DeepOcean);
+        Assert.Equal(RiverConnection.North | RiverConnection.South | RiverConnection.East | RiverConnection.West,
+            MapViewScale.IceOutline(world, tile));
+    }
+
+    [Fact]
+    public void BarbarianCampColorsAreStableDistinctShadesOfRed()
+    {
+        var shades = Enumerable.Range(1, 16).Select(id => MapViewScale.SettlementColor(SettlementFaction.Barbarian, id)).ToArray();
+        Assert.Equal(16, shades.Distinct().Count());
+        foreach (var shade in shades)
+        {
+            Assert.InRange(shade.R, (byte)177, (byte)213);
+            Assert.True(shade.R > shade.G + 80 && shade.R > shade.B + 80);
+        }
+        Assert.Equal(MapViewScale.SettlementColor(SettlementFaction.Monarchy),
+            MapViewScale.SettlementColor(SettlementFaction.Monarchy, 3));
+    }
+
+    [Fact]
+    public void EveryViewUsesTranslucentIceAndLakeSheetsAndKeepsFieldColorsReadable()
+    {
+        foreach (var view in Enum.GetValues<MapView>())
+        {
+            var ice = MapViewScale.SurfaceOverlay(view, ice: true, lake: false);
+            var lake = MapViewScale.SurfaceOverlay(view, ice: false, lake: true);
+            var frozenLake = MapViewScale.SurfaceOverlay(view, ice: true, lake: true);
+            Assert.InRange(ice.A, (byte)1, (byte)254);
+            Assert.InRange(lake.A, (byte)1, (byte)254);
+            Assert.Equal(ice, frozenLake);
+            Assert.NotEqual(ice, lake);
+            if (view is not MapView.Normal)
+            {
+                Assert.True(ice.A < 128);
+                Assert.True(lake.A < 128);
+                // Most of the underlying data color survives compositing.
+                Assert.True(1f - lake.A / 255f > 0.75f);
+            }
+        }
+    }
+
     [Theory]
     [InlineData(356)]
     [InlineData(280)]
@@ -169,31 +297,31 @@ public sealed class MapViewTests
     }
 
     [Fact]
-    public void ViewsCycleThroughNormalAllFieldsAndInfrastructureInBothDirections()
+    public void ViewsCycleThroughNormalAllFieldsAndCombinedSettlementViewInBothDirections()
     {
         Assert.Equal(MapView.Temperature, MapViewScale.Next(MapView.Normal));
         Assert.Equal(MapView.Elevation, MapViewScale.Next(MapView.Temperature));
         Assert.Equal(MapView.Moisture, MapViewScale.Next(MapView.Elevation));
         Assert.Equal(MapView.Nutrient, MapViewScale.Next(MapView.Moisture));
-        Assert.Equal(MapView.Infrastructure, MapViewScale.Next(MapView.Nutrient));
-        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Infrastructure));
+        Assert.Equal(MapView.Settlement, MapViewScale.Next(MapView.Nutrient));
+        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Settlement));
         foreach (var view in Enum.GetValues<MapView>())
             Assert.Equal(view, MapViewScale.Next(MapViewScale.Next(view), -1));
     }
 
     [Fact]
-    public void InfrastructureWaterIsDarkAndDistinctFromMutedLand()
+    public void CombinedSettlementViewWaterIsDarkAndDistinctFromUnclaimedLand()
     {
         var world = new SimulationWorld(4, 4, Terrain.Plains);
         GridPosition tile = new(1, 1);
-        var land = MapViewScale.TileColor(MapView.Infrastructure, world, tile);
+        var land = MapViewScale.TileColor(MapView.Settlement, world, tile);
         world.SetSurfaceWater(tile, SurfaceWaterKind.FreshwaterLake);
-        var lake = MapViewScale.TileColor(MapView.Infrastructure, world, tile);
+        var lake = MapViewScale.TileColor(MapView.Settlement, world, tile);
         Assert.True(lake.R + lake.G + lake.B < land.R + land.G + land.B);
         Assert.True(lake.B > lake.R);
         world.SetSurfaceWater(tile, SurfaceWaterKind.None);
         world.SetTerrain(tile, Terrain.Ocean);
-        Assert.Equal(lake, MapViewScale.TileColor(MapView.Infrastructure, world, tile));
+        Assert.Equal(lake, MapViewScale.TileColor(MapView.Settlement, world, tile));
     }
 
     [Fact]

@@ -143,6 +143,25 @@ public sealed class ApeConstructionTests
     }
 
     [Fact]
+    public void ShantyUpgradeStartsAndCompletesWithWoodAndZeroStoredFood()
+    {
+        var world = World();
+        var worker = AddWorker(world);
+        Assert.True(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.Shanty));
+        var shanty = Positions(world).First(tile => world.GetApeStructure(tile) is ApeStructureKind.Shanty);
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageFood", Private)!.GetValue(world)!)[Home(world)] = 0;
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[Home(world)] = 11;
+        Assert.True((bool)typeof(SimulationWorld).GetMethod("TryUpgradeApeShanty", Private)!.Invoke(world, [Home(world)])!);
+        Assert.Equal(0, world.GetApeVillageFood(Village));
+        Assert.Equal(7, world.GetApeVillageWood(Village));
+        Assert.Equal(shanty, world.GetApeVillageConstruction(Village)!.Value.Site);
+        for (var tick = 0; tick < 600 && world.GetApeVillageConstruction(Village) is not null; tick++)
+            Step(world, [worker]);
+        Assert.Equal(ApeStructureKind.ResidentialDistrict, world.GetApeStructure(shanty));
+        Assert.Equal(0, world.GetApeVillageFood(Village));
+    }
+
+    [Fact]
     public void VillageManagementPrioritizesShantyUpgradeWhenWoodExceedsTen()
     {
         var world = World();

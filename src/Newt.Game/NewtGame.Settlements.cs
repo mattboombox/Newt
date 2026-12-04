@@ -1,0 +1,98 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+using Newt.Simulation;
+
+namespace Newt.Game;
+
+public sealed partial class NewtGame
+{
+    private GridPosition? _hoveredSettlement;
+
+    private bool IsHoveredSettlementMember(CritterSnapshot critter) =>
+        _hoveredSettlement is { } owner && _world.GetSettlementMemberHome(critter.Id) == owner;
+
+    private static Color SettlementViewColor(SettlementFaction faction, int settlementId = 0)
+    {
+        var (r, g, b) = MapViewScale.SettlementColor(faction, settlementId);
+        return new Color(r, g, b);
+    }
+
+    private bool IsSettlementCritter(CritterSnapshot critter) =>
+        critter.IsColonist || critter.Species is CritterSpecies.Ape or CritterSpecies.ApeSailor or
+            CritterSpecies.ApeWarrior or CritterSpecies.ApeChieftain or CritterSpecies.ApeScholar or
+            CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeLudditePriest or
+            CritterSpecies.ApeBomber or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or
+            CritterSpecies.ApeBishop or CritterSpecies.ApeRoyalGuard or CritterSpecies.Vampire ||
+        _world.GetSettlementMemberFaction(critter.Id) is not SettlementFaction.None || IsInfrastructureCritter(critter);
+
+    private bool IsSettlementBuilding(GridPosition tile) =>
+        _world.GetSettlementBuildingFaction(tile) is not SettlementFaction.None || IsInfrastructureBuilding(tile);
+
+    private Color SettlementCritterColor(CritterSnapshot critter) =>
+        critter.IsColonist && critter.Species is not CritterSpecies.Vampire ? new Color(155, 155, 155) :
+        _world.GetSettlementMemberFaction(critter.Id) is { } faction && faction is not SettlementFaction.None
+            ? SettlementViewColor(faction, _world.GetSettlementMemberHome(critter.Id) is { } home
+                ? _world.GetVampireLairId(home) ?? _world.GetApeVillageId(home) ?? 0 : 0) : new Color(155, 155, 155);
+
+    private void DrawSettlementBuildings2D(int screenX, int screenY, GridPosition tile)
+    {
+        DrawShipwreck(screenX, screenY, tile);
+        DrawSettlementBorder2D(screenX, screenY, tile);
+        DrawInfrastructureConnections2D(screenX, screenY, tile);
+        if (!IsSettlementBuilding(tile)) return;
+        DrawApeStructure(screenX, screenY, tile);
+        if (_world.IsWolfDenAtWar(tile)) DrawWolfDen(screenX, screenY, tile);
+        DrawNecropolis(screenX, screenY, tile);
+        DrawTeleporter(screenX, screenY, tile);
+    }
+
+    private Color SettlementBorderColor(GridPosition tile) => new(MapViewColor(tile).ToVector3() * 0.76f);
+
+    private void DrawSettlementBorder2D(int screenX, int screenY, GridPosition tile)
+    {
+        var edges = _world.GetSettlementTerritoryEdges(tile);
+        if (edges is RiverConnection.None) return;
+        var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
+        var thickness = Math.Max(1, TileSize / 12);
+        var color = SettlementBorderColor(tile);
+        if ((edges & RiverConnection.North) != 0) Line(bounds.X, bounds.Y, bounds.Width, thickness);
+        if ((edges & RiverConnection.South) != 0) Line(bounds.X, bounds.Bottom - thickness, bounds.Width, thickness);
+        if ((edges & RiverConnection.West) != 0) Line(bounds.X, bounds.Y, thickness, bounds.Height);
+        if ((edges & RiverConnection.East) != 0) Line(bounds.Right - thickness, bounds.Y, thickness, bounds.Height);
+        void Line(int x, int y, int width, int height) =>
+            _spriteBatch!.Draw(_pixel!, new Rectangle(x, y, width, height), color);
+    }
+
+    private void UpdateSettlementHover()
+    {
+        _hoveredSettlement = null;
+        if (_mapView is not MapView.Settlement || _setupMenuOpen) return;
+        var mouse = Mouse.GetState();
+        if (mouse.Y >= MapViewportHeight || IsPointerOverMapViewChart(mouse) || IsPointerOverWarCharts(mouse) ||
+            (!_hudHidden && _toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position))) ||
+            (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position)) ||
+            (_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position))) return;
+        if (ScreenToWorld(mouse.X, mouse.Y) is { } tile)
+            _hoveredSettlement = _world.GetSettlementHoverOwner(tile);
+    }
+
+    private void DrawSettlementHover()
+    {
+        if (_mapView is not MapView.Settlement || _hoveredSettlement is not { } owner ||
+            _spriteBatch is null || _pixel is null || _hudFont is null) return;
+        var mouse = Mouse.GetState();
+        var label = _world.IsWolfDenAtWar(owner) ? "Wolf den" :
+            _world.GetVampireLairId(owner) is { } lair ? $"Vampire lair #{lair}" :
+            _world.GetNecropolis(owner) is { } necropolis
+            ? $"Necropolis (Lich #{necropolis.Lich.Value})" : _world.GetApeSettlementName(owner);
+        var size = _hudFont.MeasureString(label);
+        var bounds = new Rectangle(
+            Math.Clamp(mouse.X + 16, 0, Math.Max(0, GraphicsDevice.Viewport.Width - (int)size.X - 20)),
+            Math.Clamp(mouse.Y + 20, 0, Math.Max(0, MapViewportHeight - (int)size.Y - 12)),
+            (int)Math.Ceiling(size.X) + 20, (int)Math.Ceiling(size.Y) + 12);
+        _spriteBatch.Draw(_pixel, bounds, MenuBackgroundColor);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, bounds.Width, 2),
+            SettlementViewColor(_world.GetSettlementBuildingFaction(owner), _world.GetVampireLairId(owner) ?? _world.GetApeVillageId(owner) ?? 0));
+        _spriteBatch.DrawString(_hudFont, label, new Vector2(bounds.X + 10, bounds.Y + 6), Color.White);
+    }
+}

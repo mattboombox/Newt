@@ -5,6 +5,23 @@ public sealed partial class SimulationWorld
     public const int VampireLairCapacity = 3;
     private readonly HashSet<int> _vampireLairs = [];
     private readonly Dictionary<int, int> _vampireHomes = [];
+    private readonly Dictionary<int, (int Id, long FoundedTick)> _vampireLairIdentities = [];
+    private int _nextVampireLairId = 1;
+
+    private void RegisterVampireLair(int tile)
+    {
+        if (!_vampireLairs.Add(tile)) return;
+        _vampireLairIdentities[tile] = (_nextVampireLairId++, Tick);
+        InvalidateTransportNetwork();
+    }
+
+    public int? GetVampireLairId(GridPosition position) => Contains(position) &&
+        _vampireLairs.Contains(GetIndex(position)) && _vampireLairIdentities.TryGetValue(GetIndex(position), out var identity)
+            ? identity.Id : null;
+
+    public GridPosition? GetVampireLairHome(CritterId id) =>
+        _critterIndicesById.TryGetValue(id.Value, out var index) && _species[index] is CritterSpecies.Vampire &&
+        _vampireHomes.TryGetValue(id.Value, out var home) && _vampireLairs.Contains(home) ? GetPosition(home) : null;
 
     public bool HasVampireLair(GridPosition position) => _vampireLairs.Contains(GetIndex(position));
     public int GetVampireLairPopulation(GridPosition position) =>
@@ -18,6 +35,8 @@ public sealed partial class SimulationWorld
             !_vampireHomes.ContainsValue(lair) && _vampireLairs.Remove(lair))
         {
             _vampireLairFood.Remove(lair);
+            _vampireLairIdentities.Remove(lair);
+            InvalidateTransportNetwork();
             AddApeRuin(lair);
         }
     }
@@ -36,7 +55,7 @@ public sealed partial class SimulationWorld
             _vampireLairs.Contains(tile) || _surfaceWater[tile] is not SurfaceWaterKind.None ||
             _terrain[tile] is Terrain.Shallows)
             return -1;
-        _vampireLairs.Add(tile);
+        RegisterVampireLair(tile);
         _vampireHomes[id] = tile;
         return tile;
     }
@@ -48,11 +67,7 @@ public sealed partial class SimulationWorld
             return;
         var hitDamage = GetCombatDamage(attacker);
         var damage = Math.Min(_energy[victim], hitDamage);
-        // Trader capacity includes carried provisions; their personal reserve
-        // is the ordinary ape reserve. Settlers use their species' normal cap.
-        var victimCapacity = CritterNutritions.Get(_species[victim] is
-            CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor
-                ? CritterSpecies.Ape : _species[victim]).MaximumEnergy;
+        var victimCapacity = CritterNutritions.Get(_species[victim]).MaximumEnergy;
         var stolenEnergy = Math.Min(damage, Math.Max(0, _energy[victim] - victimCapacity));
         _energy[victim] -= damage;
         // Resident hunters save a portion of their catch as colony provisions.

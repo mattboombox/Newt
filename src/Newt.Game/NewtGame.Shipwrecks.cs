@@ -39,7 +39,15 @@ public sealed partial class NewtGame
         if (shipwreck && !_view3D)
             center.Y -= (1 - ShipwreckSinkProgress(tile)) * TileSize * 0.35f;
         var rotation = RemainsOrientation.QuarterTurns(_world.Seed, tile, shipwreck) * MathHelper.PiOver2;
-        _spriteBatch!.Draw(sprite, center, null, Color.White, rotation,
+        var tint = Color.White;
+        if (shipwreck && _mapView is MapView.Settlement)
+        {
+            var appearance = _world.GetShipwreckSettlementAppearance(tile);
+            sprite = NutrientCritterSprite(sprite);
+            tint = appearance.KeepArtwork || appearance.Faction is SettlementFaction.None ? new Color(155, 155, 155)
+                : SettlementViewColor(appearance.Faction, appearance.SettlementId);
+        }
+        _spriteBatch!.Draw(sprite, center, null, tint, rotation,
             new Vector2(sprite.Width, sprite.Height) * 0.5f,
             new Vector2(TileSize / (float)sprite.Width, TileSize / (float)sprite.Height), SpriteEffects.None, 0);
     }

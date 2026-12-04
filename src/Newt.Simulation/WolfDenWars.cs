@@ -4,6 +4,21 @@ public sealed partial class SimulationWorld
 {
     public const int VillageWolfDenWarRadius = 16;
 
+    public bool IsWolfDenAtWar(GridPosition position) => Contains(position) &&
+        _apeWars.Values.Any(war => war.WolfDen && war.Defender == GetIndex(position));
+
+    public GridPosition? GetWolfDenWarHome(CritterId id)
+    {
+        if (!_critterIndicesById.TryGetValue(id.Value, out var index) || _species[index] is not CritterSpecies.Wolf)
+            return null;
+        foreach (var war in _apeWars.Values)
+            if (war.WolfDen && (war.WolfDefenders.Contains(id.Value) ||
+                _wolfDenHomes.GetValueOrDefault(id.Value, -1) == war.Defender ||
+                _wolfDenTargets.GetValueOrDefault(id.Value, -1) == war.Defender))
+                return GetPosition(war.Defender);
+        return null;
+    }
+
     private bool TryStartWolfDenWar(GridPosition building, GridPosition denPosition)
     {
         if (!LifeEnabled || GetApeStructureVillage(building) is not { } villagePosition) return false;
@@ -38,6 +53,7 @@ public sealed partial class SimulationWorld
         if (war.AttackingWarriors.Count == 0) return false;
         _apeWars[village] = war;
         RecruitApeCultureBombers(war, village);
+        MobilizeApeVassals(war);
         return true;
     }
 

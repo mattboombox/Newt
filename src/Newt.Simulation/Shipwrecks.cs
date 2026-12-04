@@ -4,11 +4,15 @@ public enum ShipwreckKind : byte { Ship, Pirate }
 
 public sealed partial class SimulationWorld
 {
-    private readonly Dictionary<int, (ShipwreckKind Kind, long Expires)> _shipwrecks = [];
+    private readonly Dictionary<int, (ShipwreckKind Kind, long Expires, SettlementFaction Faction, int SettlementId, bool KeepArtwork)> _shipwrecks = [];
     private long _nextShipwreckDecayTick = long.MaxValue;
 
     public ShipwreckKind? GetShipwreck(GridPosition position) =>
         _shipwrecks.TryGetValue(GetIndex(position), out var wreck) && Tick < wreck.Expires ? wreck.Kind : null;
+
+    public (SettlementFaction Faction, int SettlementId, bool KeepArtwork) GetShipwreckSettlementAppearance(GridPosition position) =>
+        _shipwrecks.TryGetValue(GetIndex(position), out var wreck) && Tick < wreck.Expires
+            ? (wreck.Faction, wreck.SettlementId, wreck.KeepArtwork) : default;
 
     public double GetShipwreckSinkProgress(GridPosition position, double fractionalTick = 0)
     {
@@ -34,7 +38,12 @@ public sealed partial class SimulationWorld
                 CritterSpecies.ApeBomber or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeRoyalGuard))
             return;
         var expires = Tick + ApeRuinDecayTicks;
-        _shipwrecks[tile] = (pirate ? ShipwreckKind.Pirate : ShipwreckKind.Ship, expires);
+        var id = _critterIds[index];
+        var faction = GetSettlementMemberFaction(id);
+        var settlementId = GetSettlementMemberHome(id) is { } home ? GetVampireLairId(home) ?? GetApeVillageId(home) ?? 0 : 0;
+        _shipwrecks[tile] = (pirate ? ShipwreckKind.Pirate : ShipwreckKind.Ship, expires,
+            faction, settlementId, colonist && species is not CritterSpecies.Vampire ||
+                species is CritterSpecies.Vampire && faction is SettlementFaction.None);
         _nextShipwreckDecayTick = Math.Min(_nextShipwreckDecayTick, expires);
     }
 

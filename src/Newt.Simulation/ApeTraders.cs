@@ -4,7 +4,6 @@ public sealed partial class SimulationWorld
 {
     internal const int ApeMarketRecruitmentIntervalTicks = 30 * TicksPerSecond;
     internal const int ApeTraderRecruitmentFoodCost = 3;
-    public const int ApeTraderWoodCapacity = 30;
     internal const int ApeTraderStallTicks = 30 * TicksPerSecond;
     internal const int ApeTraderRecoveryRetryTicks = 10 * TicksPerSecond;
     internal const int ApeTraderRecoverySteps = 5;
@@ -20,8 +19,6 @@ public sealed partial class SimulationWorld
         public long LastProgressTick;
         public long NextRecoveryTick;
         public int Recoveries;
-        public int Wood;
-        public int LastTradedVillage = -1;
         public long ValidatedRevision = -1;
     }
 
@@ -41,9 +38,6 @@ public sealed partial class SimulationWorld
 
     public int GetApeTraderRecoveryCount(CritterId trader) =>
         _traderJourneys.TryGetValue(trader.Value, out var journey) ? journey.Recoveries : 0;
-
-    public int GetApeTraderWood(CritterId trader) =>
-        _traderJourneys.TryGetValue(trader.Value, out var journey) ? journey.Wood : 0;
 
     private void RecordTraderProgress(TraderJourney journey)
     {
@@ -326,7 +320,6 @@ public sealed partial class SimulationWorld
         if (spawnStep < 0) return false;
         var id = AddCritter(CritterSpecies.ApeTrader, GetPosition(path[spawnStep]));
         var index = _critterIndicesById[id.Value];
-        _energy[index] = ApeTraderRecruitmentFoodCost;
         _apeVillageFood[village] -= ApeTraderRecruitmentFoodCost;
         _traderJourneys[id.Value] = new(market, village, TraderDestinationVillage(path), path)
         {
@@ -335,52 +328,8 @@ public sealed partial class SimulationWorld
             LastProgressTick = Tick,
             NextRecoveryTick = Tick + ApeTraderStallTicks,
         };
-        RefillApeTraderProvisions(index, loading: true);
         EnsureTraderWarrior(index);
         return true;
-    }
-
-    private void RefillApeTraderProvisions(int index, bool loading = false)
-    {
-        var position = loading && _traderJourneys.TryGetValue(_critterIds[index].Value, out var loadingJourney)
-            ? GetPosition(loadingJourney.Market) : _positions[index];
-        if (GetApeStructure(position) is not ApeStructureKind.Market ||
-            GetApeStructureVillage(position) is not { } village || !IsRoadVillage(GetIndex(village)) ||
-            _plagues.ContainsKey(_critterIds[index].Value) ||
-            !_traderJourneys.TryGetValue(_critterIds[index].Value, out var journey))
-            return;
-        var villageTile = GetIndex(village);
-        if (!loading && journey.LastTradedVillage == villageTile)
-            return;
-        journey.LastTradedVillage = villageTile;
-        var food = _apeVillageFood.GetValueOrDefault(villageTile);
-        if (!loading && food < 100)
-        {
-            var amount = Math.Min(_energy[index] / 2,
-                Math.Max(0, GetApeVillageFoodCapacityByTile(villageTile) - food));
-            _energy[index] -= amount;
-            _apeVillageFood[villageTile] = food + amount;
-        }
-        else
-        {
-            var amount = Math.Min(CritterNutritions.Get(_species[index]).MaximumEnergy - _energy[index], food);
-            _apeVillageFood[villageTile] = food - amount;
-            _energy[index] += amount;
-        }
-        var wood = _apeVillageWood.GetValueOrDefault(villageTile);
-        if (!loading && wood < 50)
-        {
-            var amount = Math.Min(journey.Wood / 2,
-                Math.Max(0, GetApeVillageWoodCapacityByTile(villageTile) - wood));
-            journey.Wood -= amount;
-            _apeVillageWood[villageTile] = wood + amount;
-        }
-        else
-        {
-            var amount = Math.Min(ApeTraderWoodCapacity - journey.Wood, wood);
-            journey.Wood += amount;
-            _apeVillageWood[villageTile] = wood - amount;
-        }
     }
 
     internal void MoveApeTrader(CritterId id)
@@ -413,7 +362,6 @@ public sealed partial class SimulationWorld
             if (GetIndex(_positions[index]) != tile)
                 MoveCritter(index, tile, position, activateTeleporter: false);
             journey.Step = step;
-            RefillApeTraderProvisions(index);
             return;
         }
 
@@ -444,7 +392,6 @@ public sealed partial class SimulationWorld
                     MoveCritter(index, move, GetPosition(move), activateTeleporter: false);
                     if (move == next)
                         journey.Step = step;
-                    RefillApeTraderProvisions(index);
                     return;
                 }
                 pending.Enqueue(next);
@@ -491,8 +438,6 @@ public sealed partial class SimulationWorld
         SetTraderTravelForm(index, next);
         SetTraderTravelForm(other, current);
         _nextMovementTicks[other] = Math.Max(_nextMovementTicks[other], Tick + GetMovementIntervalTicks(_species[other]));
-        RefillApeTraderProvisions(index);
-        RefillApeTraderProvisions(other);
         TriggerWolfDenNear(origin, destination, _species[index]);
         TriggerWolfDenNear(destination, origin, _species[other]);
         return true;
@@ -527,7 +472,6 @@ public sealed partial class SimulationWorld
             TryRejoinTraderRoute(index, journey, reservedPrey);
             return null;
         }
-        RefillApeTraderProvisions(index);
         if (journey.Step == journey.Tiles.Count - 1)
         {
             RebuildTraderSettlementLinks();
@@ -549,7 +493,7 @@ public sealed partial class SimulationWorld
             return null;
         if (TryPassTrader(index, journey, next, reservedPrey))
             return null;
-        // Change only the form and species count: identity, provisions and metabolism
+        // Change only the form and species count: identity, energy and metabolism
         // schedule survive boarding. General evolution resets too much state here.
         var form = IsTraderWater(next) ? CritterSpecies.ApeTraderSailor : CritterSpecies.ApeTrader;
         var oldForm = _species[index];
@@ -569,7 +513,6 @@ public sealed partial class SimulationWorld
             MoveCritter(index, next, GetPosition(next), activateTeleporter: false);
         journey.Step++;
 
-        RefillApeTraderProvisions(index);
         return null;
     }
 }

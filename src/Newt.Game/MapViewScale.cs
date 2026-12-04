@@ -2,7 +2,7 @@ using Newt.Simulation;
 
 namespace Newt.Game;
 
-internal enum MapView { Normal, Temperature, Elevation, Moisture, Nutrient, Infrastructure }
+internal enum MapView { Normal, Temperature, Elevation, Moisture, Nutrient, Settlement }
 
 internal static class MapViewScale
 {
@@ -19,6 +19,11 @@ internal static class MapViewScale
 
     internal static MapView Next(MapView view, int step = 1) =>
         (MapView)(((int)view + step % ViewCount + ViewCount) % ViewCount);
+
+    internal static (byte R, byte G, byte B)? WarHoverColor(SettlementFaction faction, bool attacking) =>
+        faction is SettlementFaction.None or SettlementFaction.Village
+            ? attacking ? ((byte)195, (byte)65, (byte)65) : ((byte)65, (byte)110, (byte)200)
+            : null;
 
     internal static (int Left, int Width, int Center) NutrientBand(int width, int nutrition)
     {
@@ -46,8 +51,15 @@ internal static class MapViewScale
 
     internal static (byte R, byte G, byte B) TileColor(MapView view, SimulationWorld world, GridPosition tile)
     {
-        if (view is MapView.Infrastructure)
+        if (view is MapView.Settlement)
         {
+            var faction = world.GetSettlementTerritoryFaction(tile);
+            if (faction is not SettlementFaction.None)
+            {
+                var id = world.GetSettlementTerritoryOwner(tile) is { } owner
+                    ? world.GetVampireLairId(owner) ?? world.GetApeVillageId(owner) ?? 0 : 0;
+                return SettlementColor(faction, id);
+            }
             if (world.GetSurfaceWater(tile) is SurfaceWaterKind.FreshwaterLake ||
                 world.HasOceans && world.GetTerrain(tile) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice)
                 return (19, 43, 62);
@@ -58,9 +70,57 @@ internal static class MapViewScale
         return Color(view, Normalize(view, value));
     }
 
-    internal static RiverConnection LakeOutline(SimulationWorld world, GridPosition tile)
+    internal static (byte R, byte G, byte B) SettlementColor(SettlementFaction faction, int settlementId = 0) => faction switch
     {
-        if (world.GetSurfaceWater(tile) is not SurfaceWaterKind.FreshwaterLake) return RiverConnection.None;
+        SettlementFaction.Monarchy => (130, 90, 200),
+        SettlementFaction.Luddite => (65, 145, 75),
+        SettlementFaction.Barbarian => BarbarianCampColor(settlementId),
+        SettlementFaction.Vampire => VampireLairColor(settlementId),
+        SettlementFaction.Necropolis => (195, 215, 125),
+        SettlementFaction.Village => (145, 145, 145),
+        SettlementFaction.Wolf => (155, 155, 155),
+        _ => (48, 52, 48),
+    };
+
+    private static (byte R, byte G, byte B) BarbarianCampColor(int settlementId)
+    {
+        if (settlementId == 0) return (195, 65, 65);
+        // Stable village identities keep colors unchanged as camps grow or disappear.
+        var shade = unchecked((uint)settlementId * 11u) % 16;
+        return ((byte)(177 + (shade % 4) * 12), (byte)(48 + (shade / 4) * 12),
+            (byte)(52 + ((shade / 2 + shade % 4) % 4) * 8));
+    }
+
+    private static (byte R, byte G, byte B) VampireLairColor(int settlementId)
+    {
+        var shade = unchecked((uint)settlementId * 11u) % 16;
+        return ((byte)(211 + shade % 4 * 10), (byte)(110 + shade / 4 * 10),
+            (byte)(157 + (shade / 2 + shade % 4) % 4 * 10));
+    }
+
+    // Keep the measured field on the bed visible through water and ice sheets.
+    internal static (byte R, byte G, byte B, byte A) SurfaceOverlay(MapView view, bool ice, bool lake,
+        (byte R, byte G, byte B)? fieldColor = null)
+    {
+        if (view is not MapView.Normal && fieldColor is { } field)
+            return (field.R, field.G, field.B, ice ? (byte)80 : lake ? (byte)48 : view is MapView.Settlement ? (byte)32 : (byte)0);
+        if (ice) return (190, 220, 235, view is MapView.Normal ? (byte)210 : (byte)80);
+        if (lake) return view is MapView.Temperature
+            ? ((byte)205, (byte)225, (byte)235, (byte)40)
+            : ((byte)44, (byte)150, (byte)176, view is MapView.Normal ? (byte)64 : (byte)48);
+        return (38, 106, 160, view is MapView.Normal ? (byte)64 : view is MapView.Settlement ? (byte)32 : (byte)0);
+    }
+
+    internal static RiverConnection LakeOutline(SimulationWorld world, GridPosition tile) => WaterRegionOutline(world, tile, ice: false);
+    internal static RiverConnection IceOutline(SimulationWorld world, GridPosition tile) => WaterRegionOutline(world, tile, ice: true);
+
+    private static RiverConnection WaterRegionOutline(SimulationWorld world, GridPosition tile, bool ice)
+    {
+        bool Inside(GridPosition position) => ice
+            ? world.GetTerrain(position) is Terrain.Ice || world.GetSurfaceWater(position) is SurfaceWaterKind.FreshwaterLake &&
+                world.GetBiome(position) is Biome.Arctic or Biome.FrozenLake
+            : world.GetSurfaceWater(position) is SurfaceWaterKind.FreshwaterLake;
+        if (!Inside(tile)) return RiverConnection.None;
         var outline = RiverConnection.None;
         Check(0, -1, RiverConnection.North);
         Check(1, 0, RiverConnection.East);
@@ -74,7 +134,7 @@ internal static class MapViewScale
                 ? PlanetoidLayout.Offset(tile, dx, dy, PlanetoidLayout.FaceSize(world.Width))
                 : new GridPosition(world.Body == WorldBody.Nexus ? tile.X + dx :
                     (tile.X + dx + world.Width) % world.Width, tile.Y + dy);
-            if (!world.Contains(neighbor) || world.GetSurfaceWater(neighbor) is not SurfaceWaterKind.FreshwaterLake)
+            if (!world.Contains(neighbor) || !Inside(neighbor))
                 outline |= edge;
         }
     }

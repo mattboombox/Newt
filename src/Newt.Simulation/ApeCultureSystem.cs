@@ -9,7 +9,7 @@ public sealed partial class SimulationWorld
 
     private void RecruitApeCultureBombers(ApeWar war, int village)
     {
-        if (!_apeVillageCultures.TryGetValue(village, out var culture) || culture is not ApeCulture.Luddite) return;
+        if (EffectiveApeCulture(village) is not ApeCulture.Luddite) return;
         var warriors = _apeVillageHomes.Where(pair => pair.Value == village &&
             _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApe(index) && _species[index] is CritterSpecies.ApeWarrior &&
             (!war.CivilWar || war.DefendingWarriors.Contains(pair.Key)) &&
@@ -31,10 +31,16 @@ public sealed partial class SimulationWorld
 
     public ApeCulture? GetApeVillageCulture(GridPosition position) =>
         Contains(position) && GetApeStructureVillage(position) is { } village &&
-        _apeVillageCultures.TryGetValue(GetIndex(village), out var culture) ? culture : null;
+        EffectiveApeCulture(GetIndex(village)) is { } culture ? culture : null;
 
-    private ApeCultureDefinition? GetApeCultureDefinition(int village) =>
-        _apeVillageCultures.TryGetValue(village, out var culture) ? ApeCultures.Get(culture) : null;
+    private ApeCultureDefinition? GetApeCultureDefinition(int village)
+    {
+        if (EffectiveApeCulture(village) is not { } culture) return null;
+        var definition = ApeCultures.Get(culture);
+        return _apeOverlords.ContainsKey(village) && culture is ApeCulture.Monarchy
+            ? MonarchyVassalCulture
+            : definition;
+    }
 
     private bool ApeCultureBlocksTechnology(int village) => GetApeCultureDefinition(village)?.BlocksTechnology is true;
 
@@ -47,6 +53,7 @@ public sealed partial class SimulationWorld
             return false;
         var village = GetIndex(center);
         if (!IsRoadVillage(village) || _apeWars.ContainsKey(village) || _apeVillageCultures.ContainsKey(village) ||
+            _apeOverlords.ContainsKey(village) || !CultureAvailable(culture) ||
             (!ignorePopulationRequirement && GetApeVillageResidentCountByTile(village) < ApeCulturePopulationThreshold))
             return false;
         var definition = ApeCultures.Get(culture);
@@ -80,7 +87,7 @@ public sealed partial class SimulationWorld
 
     internal bool TryDevelopApeCulture(int village)
     {
-        if (_apeVillageCultures.ContainsKey(village)) return false;
+        if (_apeVillageCultures.ContainsKey(village) || _apeOverlords.ContainsKey(village)) return false;
         if (GetApeVillageResidentCountByTile(village) < ApeCulturePopulationThreshold)
         {
             _apeVillageCultureChoices.Remove(village);
@@ -91,9 +98,11 @@ public sealed partial class SimulationWorld
             !IsRoadVillage(village) || _apeWars.ContainsKey(village) ||
             _apeVillageCultureChoicesCompleted.Contains(village))
             return false;
-        if (!_apeVillageCultureChoices.TryGetValue(village, out var choice))
+        if (!_apeVillageCultureChoices.TryGetValue(village, out var choice) || !CultureAvailable(choice))
         {
-            choice = ApeCultures.All[NextInt(ApeCultures.All.Count)].Culture;
+            var available = ApeCultures.All.Where(definition => CultureAvailable(definition.Culture)).ToArray();
+            if (available.Length == 0) return false;
+            choice = available[NextInt(available.Length)].Culture;
             _apeVillageCultureChoices[village] = choice;
         }
         // Keep the same choice if construction must wait for an available site.
@@ -129,7 +138,7 @@ public sealed partial class SimulationWorld
             return;
         var building = _apeAuxiliaryVillages.FirstOrDefault(pair => pair.Value == village &&
             _apeStructures.GetValueOrDefault(pair.Key) == definition.Building, new(-1, -1)).Key;
-        if (building < 0) return;
+        if (building < 0 && !_apeOverlords.ContainsKey(village) && !_apeVillageCultures.ContainsKey(village)) return;
         foreach (var unit in definition.Units)
         {
             var residents = _apeVillageHomes.Where(pair => pair.Value == village &&
@@ -188,6 +197,7 @@ public sealed partial class SimulationWorld
     private void RemoveApeCulture(int village)
     {
         if (!_apeVillageCultures.Remove(village, out var culture)) return;
+        ReleaseApeVassals(village);
         var definition = ApeCultures.Get(culture);
         // Demobilization must not restore cultural roles after their culture has fallen.
         if (_apeWars.TryGetValue(village, out var war))
@@ -234,6 +244,6 @@ public sealed partial class SimulationWorld
     private bool UsesApeCultureWarriorAppearance(CritterId id, ApeCulture culture) =>
         _critterIndicesById.TryGetValue(id.Value, out var index) && CanRecruitApe(index) && _species[index] is CritterSpecies.ApeWarrior &&
         _apeVillageHomes.TryGetValue(id.Value, out var village) &&
-        _apeVillageCultures.TryGetValue(village, out var villageCulture) && villageCulture == culture &&
+        EffectiveApeCulture(village) == culture &&
         TryGetApeWar(index, out var war) && (!war.CivilWar || war.DefendingWarriors.Contains(id.Value));
 }

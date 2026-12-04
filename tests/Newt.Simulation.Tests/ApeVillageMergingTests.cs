@@ -44,7 +44,7 @@ public sealed class ApeVillageMergingTests
     [InlineData(true)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void KingdomAbsorbsCulturelessVillageWithEdgeTouchingBuildings(bool kingdomIsOlder, bool staleCheck = false)
+    public void KingdomDeclaresWarOnCulturelessVillageWithTouchingBorders(bool kingdomIsOlder, bool staleCheck = false)
     {
         var world = CreateWorld();
         GridPosition older = new(15, 15), newer = new(30, 15);
@@ -54,6 +54,7 @@ public sealed class ApeVillageMergingTests
         var kingdom = kingdomIsOlder ? older : newer;
         var village = kingdomIsOlder ? newer : older;
         Assert.True(world.TryAssignApeCulture(kingdom, ApeCulture.Monarchy, ignorePopulationRequirement: true));
+        AddResident(world, kingdom, CritterSpecies.Ape);
         // Establish direct contact without relying on random expansion direction.
         for (var x = 16; x < 30; x++)
         {
@@ -73,9 +74,81 @@ public sealed class ApeVillageMergingTests
             typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, 5L * SimulationWorld.TicksPerSecond);
         }
         world.MergeAdjacentApeVillages();
-        Assert.Equal(1, world.ApeVillageCount);
-        Assert.Equal(kingdom, world.GetApeStructureVillage(village));
+        Assert.Equal(2, world.ApeVillageCount);
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Equal(kingdom, war.AttackerPosition);
+        Assert.Equal(village, war.DefenderPosition);
         Assert.Equal(ApeCulture.Monarchy, world.GetApeVillageCulture(kingdom));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TerritoryBordersTriggerWarBeforeBuildingsTouchEvenWithMergingDisabled(bool merging)
+    {
+        var world = CreateWorld();
+        world.ApeVillageMergingEnabled = merging;
+        var first = new GridPosition(15, 15);
+        var second = new GridPosition(30, 15);
+        Assert.True(world.TrySpawnTestApeVillage(first));
+        Assert.True(world.TrySpawnTestApeVillage(second));
+        Assert.True(world.TryAssignApeCulture(first, ApeCulture.Monarchy, true));
+        AddResident(world, first, CritterSpecies.Ape);
+        PlaceHousingLine(world, 16, 22);
+        PlaceHousingLine(world, 29, 25);
+        Assert.Null(world.GetApeStructure(new(23, 15)));
+        Assert.Null(world.GetApeStructure(new(24, 15)));
+        Assert.Equal(first, world.GetSettlementTerritoryOwner(new(23, 15)));
+        Assert.Equal(second, world.GetSettlementTerritoryOwner(new(24, 15)));
+
+        world.MergeAdjacentApeVillages();
+
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Equal(first, war.AttackerPosition);
+        Assert.Equal(second, war.DefenderPosition);
+        Assert.Equal("War", war.WarType);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void VassalMergesPeacefullyIntoOverlordAndKeepsOverlordsIdentity(bool lordIsOlder)
+    {
+        var world = CreateWorld();
+        var first = new GridPosition(15, 15);
+        var second = new GridPosition(30, 15);
+        Assert.True(world.TrySpawnTestApeVillage(first));
+        Assert.True(world.TrySpawnTestApeVillage(second));
+        var lord = lordIsOlder ? first : second;
+        var vassal = lordIsOlder ? second : first;
+        Assert.True(world.TryAssignApeCulture(lord, ApeCulture.Monarchy, true));
+        Assert.True(world.TryEstablishVassalage(Tile(world, lord), Tile(world, vassal)));
+        var identity = world.GetApeVillageId(lord);
+        var residents = world.GetApeVillageResidentCount(lord) + world.GetApeVillageResidentCount(vassal);
+        PlaceHousingLine(world, 16, 29);
+
+        world.MergeAdjacentApeVillages();
+
+        Assert.Equal(1, world.ApeVillageCount);
+        Assert.Equal(identity, world.GetApeVillageId(lord));
+        Assert.Equal(lord, world.GetApeStructureVillage(vassal));
+        Assert.Equal(residents, world.GetApeVillageResidentCount(lord));
+        Assert.Equal(ApeCulture.Monarchy, world.GetApeVillageCulture(lord));
+        Assert.Empty(world.GetApeVassals(lord));
+        Assert.Null(world.GetApeOverlord(lord));
+        Assert.Empty(world.GetActiveApeWars());
+    }
+
+    private static void PlaceHousingLine(SimulationWorld world, int first, int last)
+    {
+        foreach (var x in Enumerable.Range(Math.Min(first, last), Math.Abs(last - first) + 1)
+            .OrderBy(x => first <= last ? x : -x))
+        {
+            var tile = new GridPosition(x, 15);
+            world.RemoveCritterAt(tile);
+            if (world.GetApeStructure(tile) is null)
+                Assert.True(world.TryPlaceApeBuilding(tile, ApeStructureKind.ResidentialDistrict));
+        }
     }
 
     [Fact]

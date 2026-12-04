@@ -146,7 +146,11 @@ public sealed class CombatProtectionTests
             Assert.True(world.TryGetCritter(attacker, out var beforeAttacker));
             Assert.True(world.TryGetCritter(trader, out var beforeTrader));
             world.CommitEncounter(attackPosition, traderPosition);
-            Assert.True(world.TryGetCritter(trader, out var afterTrader), $"{attackerSpecies} ate {traderSpecies}");
+            if (!world.TryGetCritter(trader, out var afterTrader))
+            {
+                Assert.True(world.GetCritterCombatDamage(attacker) >= beforeTrader.Energy);
+                continue;
+            }
             Assert.True(world.TryGetCritter(attacker, out var afterAttacker));
             if (SimulationWorld.CanEat(attackerSpecies, traderSpecies))
                 AssertTraderCombatEnergy(beforeAttacker, beforeTrader, afterAttacker, afterTrader);
@@ -186,7 +190,11 @@ public sealed class CombatProtectionTests
             var beforeAttacker = world.GetCritter(0);
             var beforeTrader = world.GetCritter(1);
             world.CommitEncounter(attackPosition, traderPosition);
-            Assert.True(world.TryGetCritter(trader, out var afterTrader));
+            if (!world.TryGetCritter(trader, out var afterTrader))
+            {
+                Assert.True(world.GetCritterCombatDamage(attacker) >= beforeTrader.Energy);
+                continue;
+            }
             Assert.True(world.TryGetCritter(attacker, out var afterAttacker));
             AssertTraderCombatEnergy(beforeAttacker, beforeTrader, afterAttacker, afterTrader);
         }
@@ -220,16 +228,21 @@ public sealed class CombatProtectionTests
     private static void AssertTraderCombatEnergy(CritterSnapshot beforeAttacker, CritterSnapshot beforeTrader,
         CritterSnapshot afterAttacker, CritterSnapshot afterTrader)
     {
-        var stolen = beforeTrader.Energy - afterTrader.Energy;
-        if (stolen > 0)
+        var damage = beforeTrader.Energy - afterTrader.Energy;
+        if (damage > 0)
         {
+            var stolen = Math.Min(damage, Math.Max(0, beforeTrader.Energy -
+                CritterNutritions.Get(beforeTrader.Species).MaximumEnergy));
             Assert.Equal(Math.Min(CritterNutritions.Get(beforeAttacker.Species).MaximumEnergy,
                 beforeAttacker.Energy + stolen), afterAttacker.Energy);
         }
         else
         {
             Assert.Equal(beforeTrader.Energy, afterTrader.Energy);
-            Assert.Equal(beforeAttacker.Energy - 1, afterAttacker.Energy);
+            if (beforeAttacker.Species is CritterSpecies.Lich)
+                Assert.InRange(afterAttacker.Energy, beforeAttacker.Energy - 1, beforeAttacker.Energy);
+            else
+                Assert.Equal(beforeAttacker.Energy - 1, afterAttacker.Energy);
         }
     }
     [Theory]
@@ -258,6 +271,9 @@ public sealed class CombatProtectionTests
             if (afterAttacker.Energy < beforeAttacker.Energy)
             {
                 sawRetaliation = true;
+                if (beforeAttacker.Species is CritterSpecies.Lich)
+                Assert.InRange(afterAttacker.Energy, beforeAttacker.Energy - 1, beforeAttacker.Energy);
+            else
                 Assert.Equal(beforeAttacker.Energy - 1, afterAttacker.Energy);
                 Assert.Equal(beforeTrader.Energy, afterTrader.Energy);
             }

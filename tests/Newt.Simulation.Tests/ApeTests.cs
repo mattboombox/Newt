@@ -1305,7 +1305,7 @@ public sealed class ApeTests
         Assert.Equal(0, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.LumberCamp));
         Assert.Equal(3, SimulationWorld.GetApeStructureFoodCost(ApeStructureKind.LumberCamp));
         Assert.Equal(4, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.ResidentialDistrict));
-        Assert.Equal(5, SimulationWorld.GetApeStructureFoodCost(ApeStructureKind.ResidentialDistrict));
+        Assert.Equal(0, SimulationWorld.GetApeStructureFoodCost(ApeStructureKind.ResidentialDistrict));
         Assert.Equal(6, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.NavalDistrict));
         Assert.Equal(2, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.Farm));
         Assert.Equal(2, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.RicePaddy));

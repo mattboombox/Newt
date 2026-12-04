@@ -156,7 +156,7 @@ public sealed partial class SimulationWorld
             MoveApeSettlerToward(index, colony.Target);
             return null;
         }
-        _vampireLairs.Add(colony.Target);
+        RegisterVampireLair(colony.Target);
         _vampireHomes[id] = colony.Target;
         _vampireColonists.Remove(id);
         _apeSettlerPaths.Remove(id);

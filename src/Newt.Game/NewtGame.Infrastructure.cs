@@ -37,10 +37,6 @@ public sealed partial class NewtGame
             _world.IsTraderWarrior(critter.Id) || _infrastructureAttackers.Contains(critter.Id);
     }
 
-    private bool IsInfrastructureAttacker(CritterSnapshot critter) =>
-        critter.Species is not (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
-        !_world.IsTraderWarrior(critter.Id) && _infrastructureAttackers.Contains(critter.Id);
-
     private Color InfrastructureRoadTint(GridPosition tile) =>
         _world.HasRoadBridge(tile) ? InfrastructureBridgeColor : InfrastructureRoadColor;
 
@@ -49,25 +45,9 @@ public sealed partial class NewtGame
         _world.GetApeConstructionSite(tile) is { Structure: ApeStructureKind.Market or ApeStructureKind.NavalDistrict } ||
         _world.HasTeleporter(tile);
 
-    private void DrawInfrastructure2D(int screenX, int screenY, GridPosition tile)
+    private void DrawInfrastructureConnections2D(int screenX, int screenY, GridPosition tile)
     {
         var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
-        if (_world.GetApeConstructionSite(tile) is { } construction)
-        {
-            var size = Math.Max(2, TileSize * 3 / 4);
-            var inset = (TileSize - size) / 2;
-            DrawConstructionSprite(bounds.X + inset, bounds.Y + inset, size, construction.Progress,
-                IsInfrastructureBuilding(tile) ? 1f : 0.18f);
-        }
-        else if (IsInfrastructureBuilding(tile))
-        {
-            DrawApeStructure(screenX, screenY, tile);
-            DrawTeleporter(screenX, screenY, tile);
-        }
-        else if (_world.GetApeStructure(tile) is not null || _world.HasNecropolis(tile) ||
-            _world.HasVampireLair(tile) || _world.GetWolfDenCharges(tile) is not null || _world.IsCustodianFabricator(tile))
-            _spriteBatch!.Draw(_pixel!, new Rectangle(bounds.X + TileSize / 4, bounds.Y + TileSize / 4,
-                Math.Max(1, TileSize / 2), Math.Max(1, TileSize / 2)), Color.White * 0.18f);
         var connections = InfrastructureAt(tile);
         Draw(_world.GetRoadConnections(tile), InfrastructureRoadTint(tile));
         Draw(connections.Sea, InfrastructureSeaColor);

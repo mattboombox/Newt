@@ -56,7 +56,6 @@ public sealed partial class SimulationWorld
     private const int ApeLumberCampWoodCapacity = 30;
     private const int ApeLumberCampFoodCost = 3;
     private const int ApeFoodDistrictWoodCost = 2;
-    private const int ApeResidentialFoodCost = 5;
     private const int ApeResidentialWoodCost = 4;
     private const int ApeHarborWoodCost = 6;
     private const int ApeMilitaryDistrictWoodCost = 6;
@@ -252,7 +251,7 @@ public sealed partial class SimulationWorld
 
     public int Height { get; }
 
-    public ulong Seed { get; }
+    public ulong Seed { get; private set; }
 
     public WorldBody Body { get; internal set; }
     public bool IsRingHabitat => Body is WorldBody.RingWorld or WorldBody.ONeillCylinder;
@@ -1259,9 +1258,15 @@ public sealed partial class SimulationWorld
             return true;
         }
 
+        _apeOverlords.Remove(tileIndex);
+        ReleaseApeVassals(tileIndex);
         CancelApeConstruction(tileIndex, refund: false);
         if (_apeWars.TryGetValue(tileIndex, out var destroyedVillageWar))
-            EndApeWar(destroyedVillageWar);
+        {
+            if (destroyedVillageWar.AttackingVassals.Contains(tileIndex) || destroyedVillageWar.DefendingVassals.Contains(tileIndex))
+                WithdrawWarVassal(destroyedVillageWar, tileIndex);
+            else EndApeWar(destroyedVillageWar);
+        }
         RemoveApeCulture(tileIndex);
         foreach (var kind in RecoverableApeBuildings) _apeBuildingRebuilds.Remove((tileIndex, kind));
         var displacedApes = _apeVillageHomes.Where(pair => pair.Value == tileIndex).Select(pair => pair.Key)
@@ -1635,6 +1640,7 @@ public sealed partial class SimulationWorld
     /// <summary>Advances exactly one fixed simulation tick.</summary>
     public void AdvanceOneTick()
     {
+        if (IsMapTypeTransitioning) return;
         Tick++;
         SeasonSystem.Advance(this);
         NaturalEvents.Advance(this);
@@ -1851,13 +1857,10 @@ public sealed partial class SimulationWorld
             if (!isStranded && (metabolized || Tick % TicksPerSecond == 0) &&
                 species is (CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeSailor or
                     CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.Dog or
-                    CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or CritterSpecies.ApeBomber))
+                    CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or CritterSpecies.ApeBomber or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor))
             {
                 TryFeedApeFromVillage(index, nutrition);
             }
-
-            if (!isStranded && species is (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor))
-                RefillApeTraderProvisions(index);
 
             // Forced displacement can leave apes on hazardous terrain even when
             // their normal movement would never choose it. Keep recovery possible,
@@ -2227,8 +2230,9 @@ public sealed partial class SimulationWorld
 
     private bool TryFeedApeFromVillage(int apeIndex, CritterNutrition nutrition)
     {
-        if (!_apeVillageHomes.TryGetValue(_critterIds[apeIndex].Value, out var villageTile))
+        if (GetApeHomeVillage(_critterIds[apeIndex]) is not { } village)
             return false;
+        var villageTile = GetIndex(village);
         // Maintenance feeding is separate from settlement-wide growth meals.
         var feedingThreshold = nutrition.VillageFeedingThreshold;
         // Stored food must not replenish energy drained by an active plague.
@@ -3102,7 +3106,6 @@ public sealed partial class SimulationWorld
     {
         ApeStructureKind.LumberCamp => ApeLumberCampFoodCost,
         ApeStructureKind.Library => 5,
-        ApeStructureKind.ResidentialDistrict => ApeResidentialFoodCost,
         _ => 0,
     };
 
@@ -6211,10 +6214,11 @@ public sealed partial class SimulationWorld
             RecordWarriorCombatKill(predatorIndex);
         var apeCombatDeath = IsLivingApe(predatorSpecies) && IsLivingApe(preySpecies);
         if (apeCombatDeath) DepositTileNutrition(GetIndex(preyPosition));
+        var predatorId = _critterIds[predatorIndex];
         RemoveCritterAt(preyPosition);
-        // Removing the prey may compact the predator to another array index,
-        // so resolve it again through its still-occupied source tile.
-        predatorIndex = _occupants[GetIndex(predatorPosition)];
+        // Death cleanup can remove other critters (for example a lich's army),
+        // as well as compact their indices. Only continue for the same survivor.
+        if (!_critterIndicesById.TryGetValue(predatorId.Value, out predatorIndex)) return;
         var destinationIndex = GetIndex(preyPosition);
         MoveCritter(predatorIndex, destinationIndex, preyPosition);
         _preyTargets[predatorIndex] = -1;
@@ -6358,6 +6362,9 @@ public sealed partial class SimulationWorld
 
     private bool CanEatInCurrentContext(int predatorIndex, int preyIndex)
     {
+        if (_apeVillageHomes.TryGetValue(_critterIds[predatorIndex].Value, out var politicalHome) &&
+            _apeVillageHomes.TryGetValue(_critterIds[preyIndex].Value, out var politicalOther) &&
+            SameEmpire(politicalHome, politicalOther)) return false;
         if (IsProtectedCampOverflow(predatorIndex, preyIndex) || IsProtectedCampOverflow(preyIndex, predatorIndex)) return false;
         // Colonists travel independently of village armies and do not fight apes.
         if (_apeSettlerTargets.ContainsKey(_critterIds[predatorIndex].Value) &&

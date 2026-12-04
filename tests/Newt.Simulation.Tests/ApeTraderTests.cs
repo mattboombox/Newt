@@ -689,8 +689,7 @@ public sealed class ApeTraderTests
         Assert.Equal(landing ? CritterSpecies.ApeTrader : CritterSpecies.ApeTraderSailor, after.Species);
         Assert.Equal(1, world.GetCritterCount(after.Species));
         Assert.Equal(0, world.GetCritterCount(landing ? CritterSpecies.ApeTraderSailor : CritterSpecies.ApeTrader));
-        Assert.Equal(landing && world.GetApeStructure(after.Position) is ApeStructureKind.Market
-            ? energy - energy / 2 : energy, after.Energy);
+        Assert.Equal(energy, after.Energy);
         Assert.Equal(market, world.GetApeTraderMarket(trader.Id));
         Assert.Equal(destination, world.GetApeTraderDestination(trader.Id));
         Assert.Equal(First, world.GetApeHomeVillage(trader.Id));
@@ -1129,8 +1128,7 @@ public sealed class ApeTraderTests
         {
             trader = Move(world, trader);
             forms.Add(trader.Species);
-            Assert.Equal(trader.Position == destination
-                ? initialEnergy - initialEnergy / 2 : initialEnergy, trader.Energy);
+            Assert.Equal(initialEnergy, trader.Energy);
             Assert.Equal(market, world.GetApeTraderMarket(trader.Id));
             Assert.Equal(First, world.GetApeHomeVillage(trader.Id));
             Assert.Equal(1, world.GetCritterCount(CritterSpecies.ApeTrader) + world.GetCritterCount(CritterSpecies.ApeTraderSailor));
@@ -1177,14 +1175,13 @@ public sealed class ApeTraderTests
     }
 
     [Theory]
-    [InlineData(false, 0, 0, 4, 10, 4, 10)]
-    [InlineData(true, 0, 0, 4, 10, 4, 10)]
-    [InlineData(false, 100, 50, 80, 30, 28, 40)]
-    [InlineData(true, 100, 50, 80, 30, 28, 40)]
-    [InlineData(false, 0, 50, 4, 30, 4, 40)]
-    [InlineData(false, 100, 0, 80, 10, 28, 10)]
-    public void TradersExchangeFoodAndWoodOncePerVisitedVillage(bool sea, int food, int wood,
-        int expectedEnergy, int expectedCargo, int expectedFood, int expectedWood)
+    [InlineData(false, 0, 0)]
+    [InlineData(true, 0, 0)]
+    [InlineData(false, 100, 50)]
+    [InlineData(true, 100, 50)]
+    [InlineData(false, 0, 50)]
+    [InlineData(false, 100, 0)]
+    public void TradersVisitWithoutTransferringFoodAndWood(bool sea, int food, int wood)
     {
         var world = CreateWorld(sea);
         if (!sea)
@@ -1194,8 +1191,8 @@ public sealed class ApeTraderTests
             .GetField("_apeVillageWood", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         woods[First.Y * world.Width + First.X] = 20;
         var trader = Recruit(world, market);
-        Assert.Equal(20, world.GetApeTraderWood(trader.Id));
-        Assert.Equal(0, world.GetApeVillageWood(First));
+        Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy, trader.Energy);
+        Assert.Equal(20, world.GetApeVillageWood(First));
         for (var i = 0; i < 5; i++)
             trader = Move(world, trader);
         var indices = (Dictionary<int, int>)typeof(SimulationWorld)
@@ -1208,16 +1205,21 @@ public sealed class ApeTraderTests
         foods[Second.Y * world.Width + Second.X] = food;
         woods[Second.Y * world.Width + Second.X] = wood;
         trader = Arrive(world, trader, world.GetApeTraderDestination(trader.Id)!.Value);
-        Assert.Equal(expectedEnergy, trader.Energy);
-        Assert.Equal(expectedCargo, world.GetApeTraderWood(trader.Id));
-        Assert.Equal(expectedFood, world.GetApeVillageFood(Second));
-        Assert.Equal(expectedWood, world.GetApeVillageWood(Second));
-        var refill = typeof(SimulationWorld).GetMethod("RefillApeTraderProvisions",
+        Assert.Equal(8, trader.Energy);
+        Assert.Equal(20, world.GetApeVillageWood(First));
+        Assert.Equal(food, world.GetApeVillageFood(Second));
+        Assert.Equal(wood, world.GetApeVillageWood(Second));
+        energies[indices[trader.Id.Value]] = 2;
+        foods[First.Y * world.Width + First.X] = 5;
+        var feed = typeof(SimulationWorld).GetMethod("TryFeedApeFromVillage",
             BindingFlags.Instance | BindingFlags.NonPublic)!;
-        for (var tick = 0; tick < 10; tick++)
-            refill.Invoke(world, new object[] { indices[trader.Id.Value], false });
-        Assert.Equal(expectedFood, world.GetApeVillageFood(Second));
-        Assert.Equal(expectedWood, world.GetApeVillageWood(Second));
+        Assert.True((bool)feed.Invoke(world, [indices[trader.Id.Value], CritterNutritions.Get(trader.Species)])!);
+        Assert.True(world.TryGetCritter(trader.Id, out trader));
+        Assert.Equal(3, trader.Energy);
+        Assert.Equal(4, world.GetApeVillageFood(First));
+        Assert.Equal(food, world.GetApeVillageFood(Second));
+        Assert.Equal(food, world.GetApeVillageFood(Second));
+        Assert.Equal(wood, world.GetApeVillageWood(Second));
     }
     [Theory]
     [InlineData(false)]
@@ -1236,13 +1238,14 @@ public sealed class ApeTraderTests
     [Theory]
     [InlineData(CritterSpecies.ApeTrader, Terrain.Plains)]
     [InlineData(CritterSpecies.ApeTraderSailor, Terrain.Ocean)]
-    public void TraderProvisionsAreConsumedOverTime(CritterSpecies species, Terrain terrain)
+    public void TraderEnergyIsConsumedOverTime(CritterSpecies species, Terrain terrain)
     {
         var world = new SimulationWorld(10, 10, terrain, seed: 17);
         world.SeasonsEnabled = false;
         NaturalEvents.SetEnabled(world, false);
         var id = world.AddCritter(species, new(5, 5));
         var nutrition = CritterNutritions.Get(species);
+        Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape).MaximumEnergy, nutrition.MaximumEnergy);
         for (var i = 0; i < nutrition.MetabolismIntervalTicks; i++)
             world.AdvanceOneTick();
         Assert.True(world.TryGetCritter(id, out var trader));

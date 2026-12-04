@@ -53,6 +53,7 @@ public sealed partial class SimulationWorld
         var state = new LichCampaign { Tile = tile, Founded = true, FoundedTick = Tick };
         _lichCampaigns[lich.Value] = state;
         _necropolisOwners[tile] = lich.Value;
+        InvalidateTransportNetwork();
         foreach (var post in posts)
         {
             var guard = AddCritterUnchecked(CritterSpecies.UndeadWarrior, GetPosition(post), post);
@@ -94,6 +95,7 @@ public sealed partial class SimulationWorld
         // The founding hundred is a milestone, not spendable currency.
         state.Reserve = Math.Max(0, state.Kills - NecropolisFoundingKills);
         _necropolisOwners[tile] = lich;
+        InvalidateTransportNetwork();
         state.Warriors.UnionWith(_lichArmy.Where(pair => pair.Value == lich &&
             _critterIndicesById.TryGetValue(pair.Key, out var index) && _species[index] is CritterSpecies.UndeadWarrior)
             .Select(pair => pair.Key));
@@ -317,6 +319,7 @@ public sealed partial class SimulationWorld
     public bool RemoveNecropolisAt(GridPosition position)
     {
         if (!Contains(position) || !_necropolisOwners.Remove(GetIndex(position), out var lich)) return false;
+        InvalidateTransportNetwork();
         if (_lichCampaigns.TryGetValue(lich, out var state))
         {
             state.Tile = -1;
@@ -329,6 +332,10 @@ public sealed partial class SimulationWorld
 
     private void RemoveLichNecropolis(int lich)
     {
-        if (_lichCampaigns.Remove(lich, out var state) && state.Tile >= 0) _necropolisOwners.Remove(state.Tile);
+        if (_lichCampaigns.Remove(lich, out var state) && state.Tile >= 0)
+        {
+            _necropolisOwners.Remove(state.Tile);
+            InvalidateTransportNetwork();
+        }
     }
 }

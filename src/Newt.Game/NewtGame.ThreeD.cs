@@ -733,11 +733,11 @@ public sealed partial class NewtGame
         PrepareTerrainChunks3D(frustum, bounds);
         foreach (var chunk in _visibleChunks3D)
             CollectTerrainDetails3D(chunk.Tiles, frustum, hovered, elapsedSeconds);
-        for (var i = 0; (!MapViewActive || _mapView is MapView.Nutrient or MapView.Infrastructure) && i < _world.CritterCount; i++)
+        for (var i = 0; (!MapViewActive || _mapView is MapView.Nutrient or MapView.Settlement) && i < _world.CritterCount; i++)
         {
             var critter = _world.GetCritter(i);
             if (critter.IsHeld || critter.Species is CritterSpecies.Sandworm) continue;
-            if (_mapView is MapView.Infrastructure && !IsInfrastructureCritter(critter)) continue;
+            if (_mapView is MapView.Settlement && !IsSettlementCritter(critter)) continue;
             var tile = critter.Position;
             var inAirspace = _world.Body == WorldBody.Nexus && critter.Species == CritterSpecies.Custodian &&
                 NexusLayout.ContainsAirspace(_world, tile);
@@ -785,7 +785,7 @@ public sealed partial class NewtGame
         var skyUp = IsPlanetoid3D ? Vector3.Normalize(eye) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
         var sunHeight = Vector3.Dot(sunDirection, skyUp);
         // Use solar elevation so the altitude fade to black does not darken daytime terrain.
-        var terrainBrightness = _dayNightCycleEnabled && !UsePlanetoidDaylight3D
+        var terrainBrightness = _dayNightCycleEnabled && !UsePlanetoidDaylight3D && !MapViewActive
             ? MathHelper.SmoothStep(0.34f, 1f, (sunHeight + 0.28f) / 0.50f)
             : 1f;
         var terrainTint = new Vector3(terrainBrightness);
@@ -883,11 +883,10 @@ public sealed partial class NewtGame
         DrawUnbufferedSurface3D(_lavaVertices3D, _terrainEffect3D);
         if (MapViewActive)
         {
-            // Data colors belong to the terrain; water/ice surfaces are invisible.
-            // Nutrient View also draws its translucent grayscale critters below.
-            DrawWaterSurfaces3D();
-            if (_mapView is not (MapView.Nutrient or MapView.Infrastructure))
+            // Data colors stay on the bed, beneath translucent water and ice.
+            if (_mapView is not (MapView.Nutrient or MapView.Settlement))
             {
+                DrawWaterSurfaces3D();
                 GraphicsDevice.Viewport = originalViewport;
                 return;
             }
@@ -919,6 +918,8 @@ public sealed partial class NewtGame
                 var step = 1f / AtlasColumns3D;
                 var p = _cutouts3D[i].Position;
                 var critter = item.Critter >= 0 ? _world.GetCritter(item.Critter) : (CritterSnapshot?)null;
+                if (_mapView is MapView.Settlement &&
+                    (item.Ground || critter is null && !IsSettlementBuilding(item.Tile))) continue;
                 if (critter is { } offsetCritter)
                 {
                     var offset = ThreeDGeometry.CritterOffset(offsetCritter.Id);
@@ -949,10 +950,8 @@ public sealed partial class NewtGame
                         center = WorldPoint3D(basePosition) + spriteUp * visibleHeight;
                     }
                 }
-                var tint = item.Critter >= 0 || _mapView is MapView.Nutrient ? Color.White : UsePlanetoidDaylight3D
+                var tint = item.Critter >= 0 || MapViewActive ? Color.White : UsePlanetoidDaylight3D
                     ? new Color(new Vector3(PlanetoidTileBrightness3D(item.Tile, sunDirection))) : spriteTint;
-                var fadedInfrastructure = _mapView is MapView.Infrastructure && critter is null && !IsInfrastructureBuilding(item.Tile);
-                if (_mapView is MapView.Infrastructure) tint = Color.White * (fadedInfrastructure ? 0.18f : 1f);
                 var a = new VertexPositionColorTexture(center - spriteRight + spriteUp, tint, new Vector2(u, v));
                 var b = new VertexPositionColorTexture(center + spriteRight + spriteUp, tint, new Vector2(u + step, v));
                 var c = new VertexPositionColorTexture(center + spriteRight - spriteUp, tint, new Vector2(u + step, v + step));
@@ -973,7 +972,8 @@ public sealed partial class NewtGame
                     c.Position = WorldPoint3D(p + new Vector3(halfSize, 0, halfSize), item.Tile);
                     d.Position = WorldPoint3D(p + new Vector3(-halfSize, 0, halfSize), item.Tile);
                 }
-                var target = _mapView is MapView.Nutrient || fadedInfrastructure ? translucentQuads ??= []
+                var target = _mapView is MapView.Nutrient ||
+                    _mapView is MapView.Settlement && item.Critter == ShipwreckCutout3D ? translucentQuads ??= []
                     : item.Critter == WaterSurfaceArtCutout3D ? surfaceQuads ??= []
                     : critter is { Species: CritterSpecies.Jellyfish, IsDamageFlashing: false }
                         ? translucentQuads ??= [] : quads;
@@ -985,9 +985,14 @@ public sealed partial class NewtGame
                 translucentCritters.Add((page, translucentQuads));
             DrawCutoutPage(page, quads);
         }
-        if (_mapView is MapView.Nutrient or MapView.Infrastructure)
+        if (_mapView is MapView.Nutrient or MapView.Settlement)
         {
             DrawBlendedCutouts(translucentCritters);
+            if (_mapView is MapView.Settlement)
+                DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: true);
+            DrawWaterSurfaces3D();
+            if (_mapView is MapView.Settlement)
+                DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: false);
             GraphicsDevice.Viewport = originalViewport;
             return;
         }
@@ -1063,7 +1068,7 @@ public sealed partial class NewtGame
                     (GetRiverMouths(tile) != RiverConnection.None || BeachwardDirection(tile) != Vector2.Zero);
                 var hasSandworm = _world.TryGetSandwormSegment(tile, out _);
                 var hasTunnel = _world.GetRoadTunnelEntrances(tile).Count > 0;
-                var infrastructure = _mapView is MapView.Infrastructure ? InfrastructureAt(tile) : default;
+                var infrastructure = _mapView is MapView.Settlement ? InfrastructureAt(tile) : default;
                 if (!drawColumn && hovered != tile && !whaleFall && !hasGroundArt && !hasStructure &&
                     !hasWaterSurfaceArt && !hasSandworm && !shipwreck && !hasTunnel &&
                     infrastructure == default)
@@ -1099,10 +1104,15 @@ public sealed partial class NewtGame
 
                 if (MapViewActive)
                 {
-                    if (_mapView is MapView.Infrastructure)
+                    if (_mapView is MapView.Settlement)
                     {
                         AddInfrastructure3D(tile, x, y, top);
-                        if (hasStructure)
+                        if (shipwreck)
+                        {
+                            var wreckHeight = ThreeDGeometry.ShipwreckHeight(height, waterElevation, ShipwreckSinkProgress(tile));
+                            _cutouts3D.Add((new Vector3(x + 0.5f, wreckHeight, y + 0.5f), tile, ShipwreckCutout3D, true));
+                        }
+                        if (IsSettlementBuilding(tile))
                             _cutouts3D.Add((new Vector3(x + 0.5f, top + StructureTileLift3D, y + 0.5f), tile, -1, false));
                     }
                     if (_mapView is MapView.Nutrient && hasSandworm)
@@ -1162,10 +1172,11 @@ public sealed partial class NewtGame
 
     private void DrawWaterSurfaces3D()
     {
+        if (MapViewActive) _terrainEffect3D!.DiffuseColor = Vector3.One;
         // Composite after opaque terrain and cutouts, tinting submerged objects without
         // hiding them or blocking subsequent depth tests with transparent fragments.
-        GraphicsDevice.BlendState = MapViewActive ? BlendState.Opaque : BlendState.NonPremultiplied;
-        GraphicsDevice.DepthStencilState = MapViewActive ? DepthStencilState.Default : DepthStencilState.DepthRead;
+        GraphicsDevice.BlendState = BlendState.NonPremultiplied;
+        GraphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
         DrawTerrainChunks3D(static chunk => chunk.Ice);
         DrawUnbufferedWater3D(_dynamicIce3D);
         DrawTerrainChunks3D(static chunk => chunk.Water);
@@ -1195,8 +1206,6 @@ public sealed partial class NewtGame
     private void AddWaterTile3D(GridPosition tile, int x, int y,
         List<VertexPositionColor> vertices, List<VertexPositionColor> iceVertices)
     {
-        // Keep data on the bed instead of duplicating it on a raised water sheet.
-        if (MapViewActive && _mapView is not MapView.Infrastructure) return;
         // Lakes use their own spill elevation, including on worlds without oceans.
         // Pick one surface per tile so lakes below sea level do not get two sheets.
         var surface = WaterElevation3D(tile);
@@ -1205,7 +1214,8 @@ public sealed partial class NewtGame
         var height = ThreeDGeometry.ColumnHeight(surface.Value) + (ice ? 0.035f : 0.005f);
         var color = ice ? new Color(GetTerrainColor(Terrain.Ice, _world.GetTemperatureBand(tile)), 210)
             : new Color(WaterSurfaceColor(tile), WaterSurfaceTintAlpha3D);
-        if (MapViewActive) color = MapViewColor(tile);
+        if (MapViewActive) color = MapViewWaterSheetColor(tile);
+        if (color.A == 0) return;
         var waterStart = vertices.Count;
         var iceStart = iceVertices.Count;
         var a = new VertexPositionColor(new Vector3(x, height, y), color);
@@ -1221,7 +1231,8 @@ public sealed partial class NewtGame
             {
                 var lowerP = p - Vector3.Up * 0.03f;
                 var lowerQ = q - Vector3.Up * 0.03f;
-                var shade = MapViewActive ? color : new Color(new Vector4(color.ToVector3() * 0.8f, 0.3f));
+                var shade = MapViewActive ? color
+                    : new Color(new Vector4(color.ToVector3() * 0.8f, 0.3f));
                 iceVertices.AddRange([new(p, shade), new(q, shade), new(lowerQ, shade),
                     new(p, shade), new(lowerQ, shade), new(lowerP, shade)]);
             }

@@ -54,7 +54,7 @@ public sealed partial class SimulationWorld
     private IEnumerable<int> LichWarArmy(ApeWar war) => Enumerable.Range(0, _count)
         .Where(index => IsLichArmyMember(index, war.LichId!.Value));
     private IEnumerable<int> LichWarVillage(ApeWar war) => _apeVillageHomes
-        .Where(pair => pair.Value == war.Attacker && _critterIndicesById.TryGetValue(pair.Key, out var index) &&
+        .Where(pair => WarAttackingVillage(war, pair.Value) && _critterIndicesById.TryGetValue(pair.Key, out var index) &&
             (IsLichPrey(_species[index]) || _species[index] is CritterSpecies.Dog))
         .Select(pair => _critterIndicesById[pair.Key]);
 
@@ -75,7 +75,7 @@ public sealed partial class SimulationWorld
         !(IsLichUndead(_species[first]) && IsLichUndead(_species[second])) &&
         TryGetLichWar(first, out var war) &&
         (IsLichArmyMember(first, war.LichId!.Value)
-            ? _apeVillageHomes.TryGetValue(_critterIds[second].Value, out var village) && village == war.Attacker
+            ? _apeVillageHomes.TryGetValue(_critterIds[second].Value, out var village) && WarAttackingVillage(war, village)
             : IsLichArmyMember(second, war.LichId!.Value));
 
     private bool TryStartLichWar(int lich, GridPosition building, bool lichAttacking)
@@ -111,6 +111,7 @@ public sealed partial class SimulationWorld
         _apeWars[village] = _lichWars[lich] = war;
         MobilizeNecropolis(lich);
         RecruitApeCultureBombers(war, village);
+        MobilizeApeVassals(war);
         war.StartingTargetPopulation = LichWarVillage(war).Count();
         war.StartingLichArmy = LichWarArmy(war).Count();
         RefreshLichWarRoutes(war);

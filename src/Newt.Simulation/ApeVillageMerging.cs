@@ -2,7 +2,7 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
-    /// <summary>Enables consolidation or culture conflicts when settlement buildings touch.</summary>
+    /// <summary>Enables peaceful consolidation when compatible settlement buildings touch.</summary>
     public bool ApeVillageMergingEnabled { get; set; } = true;
 
     private bool _apeVillageMergeCheckNeeded = true;
@@ -11,6 +11,7 @@ public sealed partial class SimulationWorld
 
     internal void MergeAdjacentApeVillages()
     {
+        AdvanceCultureBorderWars();
         if (!ApeVillageMergingEnabled ||
             (!_apeVillageMergeCheckNeeded && Tick < _nextApeVillageMergeCheckTick))
             return;
@@ -61,15 +62,17 @@ public sealed partial class SimulationWorld
                     continue;
                 if (_apeWars.ContainsKey(first) || _apeWars.ContainsKey(second))
                     continue;
-                if (_apeVillageCultures.ContainsKey(first) && _apeVillageCultures.ContainsKey(second))
+                if (SameEmpire(first, second))
                 {
-                    if (TryStartApeWar(GetPosition(first), GetPosition(second), bloodWar: true))
-                        _apeWars[first].MergeOnVictory = true;
+                    // Keep the overlord's center and identity when its vassals join it.
+                    var lord = EmpireRoot(first);
+                    if (second == lord || first != lord && _apeVillageIds[first] > _apeVillageIds[second])
+                        (first, second) = (second, first);
+                    parents[second] = first;
                     continue;
                 }
-                // A lone culture survives peaceful consolidation; two cultures fight for dominance.
-                if (!_apeVillageCultures.ContainsKey(first) && _apeVillageCultures.ContainsKey(second))
-                    (first, second) = (second, first);
+                if (EffectiveApeCulture(first) is not null || EffectiveApeCulture(second) is not null)
+                    continue;
                 // Keep the oldest village's identity, independent of tile or dictionary order.
                 if (!_apeVillageCultures.ContainsKey(first) && _apeVillageIds[first] > _apeVillageIds[second])
                     (first, second) = (second, first);
@@ -89,9 +92,11 @@ public sealed partial class SimulationWorld
 
     private void MergeApeVillageInto(int source, int destination)
     {
-        // Keep war identities and army homes intact, including for callers
-        // outside the adjacency scan. Victory merges happen after EndApeWar.
+        // Keep war identities and army homes intact, including for callers outside the adjacency scan.
         if (_apeWars.ContainsKey(source) || _apeWars.ContainsKey(destination)) return;
+        if ((_apeOverlords.ContainsKey(source) || _apeOverlords.ContainsKey(destination)) && !SameEmpire(source, destination)) return;
+        if (_apeOverlords.GetValueOrDefault(destination, -1) == source)
+            (source, destination) = (destination, source);
         InvalidateApeBuildingCounts();
         CancelApeConstruction(source, reschedule: false);
         RemoveRoadsForVillage(source);
@@ -100,7 +105,12 @@ public sealed partial class SimulationWorld
         if (_apeVillageCultures.ContainsKey(source))
         {
             if (_apeVillageCultures.ContainsKey(destination)) RemoveApeCulture(source);
-            else if (_apeVillageCultures.Remove(source, out var culture)) _apeVillageCultures[destination] = culture;
+            else if (_apeVillageCultures.Remove(source, out var culture))
+            {
+                _apeVillageCultures[destination] = culture;
+                foreach (var vassal in _apeOverlords.Where(pair => pair.Value == source).Select(pair => pair.Key).ToArray())
+                    _apeOverlords[vassal] = destination;
+            }
         }
         if (_apeVillageTechnologies.Remove(source, out var technologies))
         {
@@ -165,6 +175,7 @@ public sealed partial class SimulationWorld
         }
 
         _apeVillageIds.Remove(source);
+        _apeOverlords.Remove(source);
         _apeVillageFood.Remove(source);
         _apeVillageWood.Remove(source);
         _loneApeSailorSinceTicks.Remove(source);

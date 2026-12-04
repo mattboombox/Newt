@@ -19,7 +19,14 @@ public sealed partial class NewtGame
     private readonly Dictionary<long, WarChartHistory> _warCharts = [];
     private IReadOnlyList<ActiveApeWar> _activeWars = [];
     private int _warChartScroll;
-    private readonly List<(Rectangle Bounds, long WarId, bool Attacking, bool Settlement)> _warChartLinks = [];
+    private readonly HashSet<CritterId> _hoveredWarMembers = [];
+    private readonly Dictionary<CritterId, Color> _warTypeHoverTints = [];
+    private readonly List<(Rectangle Bounds, long WarId, bool? Attacking, bool Settlement)> _warChartLinks = [];
+
+    private IReadOnlyList<CritterSnapshot> WarChartParticipants(long warId, bool? attacking) =>
+        attacking is { } side ? _world.GetApeWarParticipants(warId, side) :
+        _world.GetApeWarParticipants(warId, true).Concat(_world.GetApeWarParticipants(warId, false))
+            .DistinctBy(member => member.Id).ToArray();
 
     private void HandleWarChartClick(MouseState mouse)
     {
@@ -30,7 +37,7 @@ public sealed partial class NewtGame
                 var war = _activeWars.FirstOrDefault(war => war.Id == link.WarId);
                 if (!link.Settlement)
                 {
-                    var participants = _world.GetApeWarParticipants(link.WarId, link.Attacking);
+                    var participants = WarChartParticipants(link.WarId, link.Attacking);
                     if (participants.Count > 0)
                     {
                         var participant = participants[Random.Shared.Next(participants.Count)];
@@ -38,7 +45,7 @@ public sealed partial class NewtGame
                         break;
                     }
                 }
-                var destination = link.Attacking ? war?.AttackerPosition : war?.DefenderPosition;
+                var destination = link.Attacking is false ? war?.DefenderPosition : war?.AttackerPosition;
                 if (destination is { } tile) MoveCameraFromChart(tile);
                 break;
             }
@@ -82,6 +89,25 @@ public sealed partial class NewtGame
             history.NextSampleTick = _world.Tick + PopulationSampleIntervalTicks;
         }
         _warChartScroll = Math.Clamp(_warChartScroll, 0, Math.Max(0, _activeWars.Count - VisibleWarChartCount));
+        _hoveredWarMembers.Clear();
+        _warTypeHoverTints.Clear();
+        if (!_hudHidden && !_setupMenuOpen && !_toolMenuOpen)
+        {
+            var mouse = Mouse.GetState();
+            foreach (var link in _warChartLinks)
+                if (link.Bounds.Contains(mouse.Position) && _activeWars.Any(war => war.Id == link.WarId))
+                {
+                    foreach (var member in WarChartParticipants(link.WarId, link.Attacking))
+                        _hoveredWarMembers.Add(member.Id);
+                    if (link.Attacking is null)
+                        foreach (var attacking in new[] { true, false })
+                            foreach (var member in _world.GetApeWarParticipants(link.WarId, attacking))
+                                if (member.Species is not CritterSpecies.Wolf &&
+                                    MapViewScale.WarHoverColor(_world.GetSettlementMemberFaction(member.Id), attacking) is { } tint)
+                                    _warTypeHoverTints[member.Id] = new Color(tint.R, tint.G, tint.B);
+                    break;
+                }
+        }
     }
 
     private static Color WarArmyColor(ApeWarArmyStatus army, bool attacking, bool barbarian)
@@ -113,13 +139,15 @@ public sealed partial class NewtGame
             var heading = $"{war.WarType} / {war.Attacker} / {war.Defender}";
             var headingScale = Math.Min(1f, (bounds.Width - 24) / Math.Max(1f, _hudFont.MeasureString(heading).X));
             var headingX = (float)bounds.X + 12;
-            DrawHeadingText($"{war.WarType} / ");
+            DrawSettlementLink(war.WarType, null, settlement: false);
+            DrawHeadingText(" / ");
             DrawSettlementLink(war.Attacker, true);
             DrawHeadingText(" / ");
             DrawSettlementLink(war.Defender, false);
             var attacking = war.Armies.Attacking;
             var defending = war.Armies.Defending;
-            var red = WarArmyColor(attacking, true, war.AttackerPosition is { } attackerTile && _world.IsBarbarianVillage(attackerTile));
+            var red = war.WarType == "Civil War" && attacking.Culture is null ? Color.Gray :
+                WarArmyColor(attacking, true, war.AttackerPosition is { } attackerTile && _world.IsBarbarianVillage(attackerTile));
             var blue = WarArmyColor(defending, false, war.DefenderPosition is { } defenderTile && _world.IsBarbarianVillage(defenderTile));
             DrawLegend(attacking, "Attack", red, bounds.X + 12, true);
             DrawLegend(defending, "Defend", blue, bounds.X + bounds.Width / 2, false);
@@ -160,12 +188,12 @@ public sealed partial class NewtGame
                 headingX += _hudFont.MeasureString(text).X * headingScale;
             }
 
-            void DrawSettlementLink(string text, bool attackingSide)
+            void DrawSettlementLink(string text, bool? attackingSide, bool settlement = true)
             {
                 var size = _hudFont.MeasureString(text) * headingScale;
                 var linkBounds = new Rectangle((int)headingX, bounds.Y + 7, (int)MathF.Ceiling(size.X),
                     Math.Max(16, (int)MathF.Ceiling(size.Y)));
-                _warChartLinks.Add((linkBounds, war.Id, attackingSide, true));
+                _warChartLinks.Add((linkBounds, war.Id, attackingSide, settlement));
                 _spriteBatch.DrawString(_hudFont, text, new Vector2(headingX, bounds.Y + 8),
                     linkBounds.Contains(Mouse.GetState().Position) ? Color.White : new Color(126, 190, 213),
                     0, Vector2.Zero, headingScale, SpriteEffects.None, 0);
