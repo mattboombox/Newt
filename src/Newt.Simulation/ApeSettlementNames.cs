@@ -12,14 +12,14 @@ public static class ApeSettlementNames
 
 public sealed partial class SimulationWorld
 {
-    public string GetApeSettlementName(GridPosition position)
+    public string GetApeSettlementName(GridPosition position, bool includeOverlord = true)
     {
         var center = GetApeStructureVillage(position) ?? position;
         var kind = ApeSettlementNames.Kind(IsBarbarianVillage(center), GetApeVillageCulture(center));
         if (_apeOverlords.ContainsKey(GetIndex(center)))
             kind = GetApeVillageCulture(center) is ApeCulture.Monarchy ? "Barony" : "Vassal Sanctum";
         var id = GetApeVillageId(center);
-        if (id is { } vassalId && _apeOverlords.TryGetValue(GetIndex(center), out var lord))
+        if (includeOverlord && id is { } vassalId && _apeOverlords.TryGetValue(GetIndex(center), out var lord))
             return $"{kind} #{vassalId} (vassal of #{_apeVillageIds[lord]})";
         return id is { } number ? $"{kind} #{number}" : kind;
     }

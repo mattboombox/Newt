@@ -5,6 +5,39 @@ namespace Newt.Simulation.Tests;
 
 public sealed class ApeTrafficTests
 {
+    [Fact]
+    public void FailedDiagonalShoveDoesNotReportThatTheBlockerWasCleared()
+    {
+        var world = new SimulationWorld(7, 7, Terrain.MegaWall);
+        GridPosition origin = new(2, 3), blocked = new(3, 3), diagonal = new(4, 4);
+        foreach (var tile in new[] { origin, blocked, diagonal }) world.SetTerrain(tile, Terrain.Plains);
+        var flanks = new HashSet<GridPosition> { new(4, 3), new(3, 4) };
+        foreach (var tile in flanks) world.SetTerrain(tile, Terrain.Mountain);
+        world.AddCritter(CritterSpecies.ApeWarrior, origin);
+        world.AddCritter(CritterSpecies.Ape, blocked);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        Assert.False((bool)typeof(SimulationWorld).GetMethod("TryShoveCritter", flags)!
+            .Invoke(world, [0, blocked.Y * world.Width + blocked.X, flanks])!);
+        Assert.Equal(blocked, world.GetCritter(1).Position);
+        Assert.Equal(origin, world.GetCritter(0).Position);
+    }
+
+    [Fact]
+    public void MovementCannotOverwriteALivingOccupant()
+    {
+        var world = new SimulationWorld(7, 7, Terrain.Plains);
+        GridPosition origin = new(2, 3), blocked = new(3, 3);
+        var mover = world.AddCritter(CritterSpecies.ApeWarrior, origin);
+        var blocker = world.AddCritter(CritterSpecies.ApeWarrior, blocked);
+        typeof(SimulationWorld).GetMethod("MoveCritter", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(world, [0, blocked.Y * world.Width + blocked.X, blocked, false]);
+        Assert.Equal(origin, world.GetCritter(0).Position);
+        Assert.True(world.TryGetCritterAt(origin, out var first));
+        Assert.Equal(mover, first.Id);
+        Assert.True(world.TryGetCritterAt(blocked, out var second));
+        Assert.Equal(blocker, second.Id);
+    }
+
     [Theory]
     [InlineData(CritterSpecies.ApeWarrior)]
     [InlineData(CritterSpecies.ApeRoyalGuard)]

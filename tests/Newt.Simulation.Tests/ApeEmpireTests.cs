@@ -49,6 +49,136 @@ public sealed class ApeEmpireTests
     }
 
     [Fact]
+    public void WarChartNamesOmitOverlordWhileHoverNamesKeepIt()
+    {
+        var w = World(); FormEmpire(w);
+        Assert.True(w.TryStartApeWar(Vassal, Rival));
+        var war = Assert.Single(w.GetActiveApeWars());
+        Assert.Equal($"Barony #{w.GetApeVillageId(Vassal)}", war.Attacker);
+        Assert.Contains($"(vassal of #{w.GetApeVillageId(Lord)})", w.GetApeSettlementName(Vassal));
+    }
+
+    [Fact]
+    public void CivilWarNamesDistinguishNewCulturesAndVassalRebellions()
+    {
+        var plain = World();
+        Assert.True(plain.TryStartApeCivilWar(Rival));
+        Assert.Equal("Civil War", Assert.Single(plain.GetActiveApeWars()).WarType);
+
+        var revolution = World();
+        Assert.True(revolution.TryAssignApeCulture(Lord, ApeCulture.Monarchy, true));
+        Assert.True(revolution.TryStartApeCivilWar(Lord, culturalRevolution: true));
+        var culturalWar = Assert.Single(revolution.GetActiveApeWars());
+        Assert.Equal("Cultural Revolution", culturalWar.WarType);
+        Assert.True(culturalWar.IsCivilWar);
+        Assert.Null(culturalWar.Armies.Attacking.Culture);
+        Assert.Equal(ApeCulture.Monarchy, culturalWar.Armies.Defending.Culture);
+
+        var rebellion = World(); FormEmpire(rebellion);
+        Assert.True(rebellion.TryStartApeCivilWar(Vassal));
+        Assert.Equal("Rebellion", Assert.Single(rebellion.GetActiveApeWars()).WarType);
+    }
+
+    [Fact]
+    public void CulturedBorderWarIgnoresUnemployedRecruitComparison()
+    {
+        var w = World();
+        Assert.True(w.TryAssignApeCulture(Lord, ApeCulture.Monarchy, true));
+        Add(w, Rival, 20); // The uncultured neighbor has more potential recruits.
+        var border = new GridPosition(Rival.X - 2, Rival.Y);
+        var tile = Tile(w, border);
+        typeof(SimulationWorld).GetMethod("SetApeStructure", Private)!.Invoke(w, [tile, ApeStructureKind.Farm]);
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeAuxiliaryVillages", Private)!.GetValue(w)!)[tile] = Tile(w, Lord);
+        typeof(SimulationWorld).GetMethod("AdvanceCultureBorderWars", Private)!.Invoke(w, null);
+        Assert.True(w.IsApeVillageAtWar(Lord));
+        Assert.True(w.IsApeVillageAtWar(Rival));
+    }
+
+    [Fact]
+    public void VassalHoverPopulationExcludesOverlordAndOtherVassals()
+    {
+        var w = World(); FormEmpire(w);
+        Assert.True(w.TryEstablishVassalage(Tile(w, Lord), Tile(w, Other)));
+        Assert.Equal(Residents(w, Vassal).Count(), w.GetSettlementPopulation(Vassal));
+        Assert.Equal(Vassal, w.GetSettlementHoverOwner(Vassal));
+    }
+
+    [Theory]
+    [InlineData(ApeCulture.Monarchy)]
+    [InlineData(ApeCulture.Luddite)]
+    public void VassalCivilWarCallsOverlordAndSiblingVassalsAndRestoresTheirRoles(ApeCulture culture)
+    {
+        var w = World(); FormEmpire(w, culture);
+        Assert.True(w.TryEstablishVassalage(Tile(w, Lord), Tile(w, Other)));
+        Assert.True(w.TryStartApeCivilWar(Vassal));
+        var war = Assert.Single(w.GetActiveApeWars());
+        Assert.NotEmpty(w.GetApeWarParticipants(war.Id, true));
+        foreach (var home in new[] { Lord, Other })
+        {
+            Assert.True(w.IsApeVillageAtWar(home));
+            Assert.Contains(w.GetApeWarParticipants(war.Id, false), c => w.GetApeHomeVillage(c.Id) == home);
+            Assert.DoesNotContain(w.GetApeWarParticipants(war.Id, true), c => w.GetApeHomeVillage(c.Id) == home);
+        }
+        Assert.True(w.TryStopApeWar(Vassal));
+        foreach (var home in new[] { Lord, Vassal, Other }) Assert.False(w.IsApeVillageAtWar(home));
+        Assert.Equal(Lord, w.GetApeOverlord(Vassal));
+    }
+
+    [Fact]
+    public void VassalCivilWarDoesNotCallAlliesWhenLocalDefendersAlreadyOutnumberRebelsTwoToOne()
+    {
+        var w = World(); FormEmpire(w, ApeCulture.Luddite);
+        foreach (var c in Residents(w, Vassal).Where(c => c.Species == CritterSpecies.Ape).Skip(2).ToArray())
+            w.RemoveCritterAt(c.Position);
+        if (!Residents(w, Vassal).Any(c => c.Species == CritterSpecies.ApeChieftain))
+        {
+            var chief = w.AddCritter(CritterSpecies.ApeChieftain, new(50, 10));
+            Assert.True(w.TryAssignApeToVillage(chief, Vassal));
+        }
+        Assert.True(w.TryStartApeCivilWar(Vassal));
+        var war = Assert.Single(w.GetActiveApeWars());
+        Assert.True(war.Armies.Defending.Fighters >= war.Armies.Attacking.Fighters * 2);
+        Assert.False(w.IsApeVillageAtWar(Lord));
+    }
+
+    [Fact]
+    public void NaturalCivilWarCanStartInVassalAndMobilizeItsEmpire()
+    {
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var w = World(seed); FormEmpire(w); Add(w, Vassal, 100);
+            NaturalEvents.SetEnabled(w, true);
+            typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
+                .SetValue(w, (long)SimulationWorld.VillageWarCooldownTicks);
+            for (var attempt = 0; attempt < 5000; attempt++)
+            {
+                if (!w.TryStartVillageWar(Tile(w, Vassal))) continue;
+                if (w.GetActiveApeWars().SingleOrDefault() is not { WarType: "Rebellion" }) break;
+                Assert.True(w.IsApeVillageAtWar(Vassal));
+                Assert.True(w.IsApeVillageAtWar(Lord));
+                return;
+            }
+        }
+        Assert.Fail("No natural vassal civil war occurred across the deterministic seeds.");
+    }
+
+    [Fact]
+    public void VassalRebelVictoryReleasesOnlyTheRebellingSettlement()
+    {
+        var w = World(); FormEmpire(w);
+        Assert.True(w.TryEstablishVassalage(Tile(w, Lord), Tile(w, Other)));
+        Assert.True(w.TryStartApeCivilWar(Vassal));
+        var war = Assert.Single(w.GetActiveApeWars());
+        foreach (var c in w.GetApeWarParticipants(war.Id, false)) w.RemoveCritterAt(c.Position);
+        typeof(SimulationWorld).GetMethod("AdvanceApeWars", Private)!.Invoke(w, null);
+        Assert.Null(w.GetApeOverlord(Vassal));
+        Assert.Null(w.GetApeVillageCulture(Vassal));
+        Assert.Equal(ApeCulture.Monarchy, w.GetApeVillageCulture(Lord));
+        Assert.Equal(Lord, w.GetApeOverlord(Other));
+        Assert.Empty(w.GetActiveApeWars());
+    }
+
+    [Fact]
     public void CultureIsUniqueAndMonarchyVassalsHaveBaronBishopAndNoRoyalUnits()
     {
         var w = World(); FormEmpire(w);
@@ -189,33 +319,30 @@ public sealed class ApeEmpireTests
         Assert.True(w.TryAssignApeCulture(Other, ApeCulture.Luddite, true));
     }
 
-    [Fact]
-    public void LosingOverlordCivilWarReleasesVassalsAndOnlyLargestVictoriousDefenderInherits()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LosingOverlordCivilWarStartsOnlyLargestVassalsSuccessionWar(bool defendersWin)
     {
-        var exercised = false;
-        for (ulong seed = 1; seed <= 30 && !exercised; seed++)
-        {
-            var w = World(seed); FormEmpire(w);
+            var w = World(); FormEmpire(w);
             Assert.True(w.TryEstablishVassalage(Tile(w, Lord), Tile(w, Other)));
             Add(w, Other, 12);
             Assert.True(w.TryStartApeCivilWar(Lord));
             DefeatCivilSide(w, Lord, attacking: false);
             w.AdvanceApeWars();
             Assert.Null(w.GetApeOverlord(Vassal)); Assert.Null(w.GetApeOverlord(Other));
-            if (!w.IsApeVillageAtWar(Vassal) || !w.IsApeVillageAtWar(Other)) continue;
-            Assert.Equal(SettlementFaction.Monarchy, w.GetSettlementBuildingFaction(Vassal));
-            Assert.False(w.TryAssignApeCulture(Rival, ApeCulture.Monarchy, true));
-            DefeatCivilSide(w, Vassal, attacking: true);
-            w.AdvanceApeWars();
+            Assert.False(w.IsApeVillageAtWar(Vassal));
             Assert.Null(w.GetApeVillageCulture(Vassal));
-            DefeatCivilSide(w, Other, attacking: true);
+            Assert.Equal(SettlementFaction.Village, w.GetSettlementBuildingFaction(Vassal));
+            Assert.True(w.IsApeVillageAtWar(Other));
+            Assert.Equal("Succession War", Assert.Single(w.GetActiveApeWars()).WarType);
+            Assert.Equal(SettlementFaction.Monarchy, w.GetSettlementBuildingFaction(Other));
+            Assert.False(w.TryAssignApeCulture(Rival, ApeCulture.Monarchy, true));
+            DefeatCivilSide(w, Other, attacking: defendersWin);
             w.AdvanceApeWars();
-            Assert.Equal(ApeCulture.Monarchy, w.GetApeVillageCulture(Other));
+            Assert.Equal(defendersWin ? ApeCulture.Monarchy : (ApeCulture?)null, w.GetApeVillageCulture(Other));
             Assert.Null(w.GetApeVillageCulture(Vassal));
             Assert.Null(w.GetApeVillageCulture(Lord));
-            exercised = true;
-        }
-        Assert.True(exercised);
     }
 
     [Fact]
@@ -292,6 +419,9 @@ public sealed class ApeEmpireTests
     public void TerritoryEdgesSeparateTouchingSettlementsEvenWithTheSameColor()
     {
         var w = World();
+        // Gray shades repeat after sixteen identities; borders must still distinguish owners.
+        var ids = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageIds", Private)!.GetValue(w)!;
+        ids[Tile(w, Vassal)] = ids[Tile(w, Lord)] + 16;
         var building = new GridPosition(Lord.X + 2, Lord.Y);
         var buildingTile = Tile(w, building);
         typeof(SimulationWorld).GetMethod("SetApeStructure", Private)!.Invoke(w, [buildingTile, ApeStructureKind.Farm]);
@@ -329,6 +459,25 @@ public sealed class ApeEmpireTests
         Assert.Null(w.GetSettlementTerritoryOwner(new(-1, 6)));
         Assert.True(w.RemoveApeStructureAt(home));
         Assert.Null(w.GetSettlementTerritoryOwner(home));
+    }
+
+    [Fact]
+    public void RuinsDoNotClaimTheirFootprintOrSpreadSettlementTerritory()
+    {
+        var w = World();
+        var ruin = new GridPosition(40, 10);
+        var tile = Tile(w, ruin);
+        typeof(SimulationWorld).GetMethod("SetApeStructure", Private)!.Invoke(w, [tile, ApeStructureKind.Ruin]);
+        // Even a leftover ownership entry must not turn rubble into a territory source.
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeAuxiliaryVillages", Private)!.GetValue(w)!)[tile] = Tile(w, Lord);
+        for (var dy = -1; dy <= 1; dy++)
+        for (var dx = -1; dx <= 1; dx++)
+        {
+            var position = new GridPosition(ruin.X + dx, ruin.Y + dy);
+            Assert.Null(w.GetSettlementTerritoryOwner(position));
+            Assert.Equal(SettlementFaction.None, w.GetSettlementTerritoryFaction(position));
+        }
+        Assert.Equal(ApeStructureKind.Ruin, w.GetApeStructure(ruin));
     }
 
     [Fact]

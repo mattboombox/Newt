@@ -28,6 +28,14 @@ public sealed partial class SimulationWorld
             if (SameEmpire(first, second) || _apeWars.ContainsKey(first) || _apeWars.ContainsKey(second)) continue;
             var attacker = EffectiveApeCulture(first) is not null ? first :
                 EffectiveApeCulture(second) is not null ? second : -1;
+            if (attacker >= 0 && EffectiveApeCulture(first) is not null && EffectiveApeCulture(second) is not null &&
+                NextInt(100) < 25)
+            {
+                // The larger settlement keeps its culture when its neighbor joins peacefully.
+                var lord = GetApeVillageResidentCountByTile(first) >= GetApeVillageResidentCountByTile(second) ? first : second;
+                var subject = lord == first ? second : first;
+                if (TryEstablishVassalage(EmpireRoot(lord), subject)) continue;
+            }
             if (attacker >= 0)
                 TryStartApeWar(GetPosition(attacker), GetPosition(attacker == first ? second : first));
         }
@@ -135,6 +143,35 @@ public sealed partial class SimulationWorld
         }
     }
 
+    private void MobilizeVassalCivilWarDefenders(ApeWar war)
+    {
+        if (!_apeOverlords.TryGetValue(war.Attacker, out var overlord) ||
+            war.DefendingWarriors.Count >= war.AttackingWarriors.Count * 2) return;
+        var allies = _apeOverlords.Where(pair => pair.Value == overlord && pair.Key != war.Attacker)
+            .Select(pair => pair.Key).Prepend(overlord).Order().ToArray();
+        foreach (var village in allies)
+        {
+            if (!IsRoadVillage(village) || _apeWars.ContainsKey(village)) continue;
+            war.DefendingVassals.Add(village);
+            _apeWars[village] = war;
+            foreach (var id in _apeVillageHomes.Where(pair => pair.Value == village).Select(pair => pair.Key).Order().ToArray())
+            {
+                if (!_critterIndicesById.TryGetValue(id, out var index) || !CanRecruitApe(index) ||
+                    _apeSettlerTargets.ContainsKey(id)) continue;
+                var species = _species[index];
+                if (!IsApeMilitary(species) && !IsApeCulturalCombatUnit(village, species) &&
+                    species is not (CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen) &&
+                    !(species is CritterSpecies.Ape && !_apeWorkplaces.ContainsKey(id))) continue;
+                war.OriginalRoles[id] = species;
+                war.DefendingWarriors.Add(id);
+                if (species is not (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or
+                    CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen))
+                    ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
+            }
+            RecruitApeCultureBombers(war, village);
+        }
+    }
+
     private void MobilizeApeVassals(ApeWar war)
     {
         if (war.CivilWar || war.BarbarianRaid) return;
@@ -167,13 +204,14 @@ public sealed partial class SimulationWorld
     private void StartCultureSuccession(ApeCulture culture, int[] formerVassals)
     {
         var succession = new CultureSuccession(culture);
-        foreach (var village in formerVassals.Order())
-            if (IsRoadVillage(village) && NextInt(2) == 0 && TryStartApeCivilWar(GetPosition(village)))
-            {
-                succession.Pending.Add(village);
-                succession.Identities[village] = _apeVillageIds[village];
-                _apeWars[village].Succession = succession;
-            }
+        var village = formerVassals.Where(IsRoadVillage).OrderByDescending(GetApeVillageResidentCountByTile)
+            .ThenBy(tile => _apeVillageIds[tile]).FirstOrDefault(-1);
+        if (village >= 0 && TryStartApeCivilWar(GetPosition(village)))
+        {
+            succession.Pending.Add(village);
+            succession.Identities[village] = _apeVillageIds[village];
+            _apeWars[village].Succession = succession;
+        }
         if (succession.Pending.Count > 0)
         {
             _cultureSuccessions.Add(succession);

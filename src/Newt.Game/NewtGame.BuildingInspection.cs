@@ -37,7 +37,8 @@ public sealed partial class NewtGame
             var bounds = new Rectangle(x, rowY, 16, 16);
             var bridge = _world.HasRoadBridge(position) || _world.GetSurfaceWater(position) is SurfaceWaterKind.River;
             if (bridge) DrawTileInspectionIcon(position, bounds);
-            DrawConnectionInspectionIcon(roadConnections, bounds, GetRoadColor(position));
+            if (!bridge || !TryDrawBridgeSprite(bounds, roadConnections))
+                DrawConnectionInspectionIcon(roadConnections, bounds, GetRoadColor(position));
             DrawLine(bridge ? "Bridge" : "Road", x + 22, rowY, 1f, availableWidth - 22);
             rowY += 17;
         }
@@ -74,6 +75,7 @@ public sealed partial class NewtGame
             DrawNecropolisSprite(x, y, size);
         else if (_world.IsCustodianFabricator(position))
         {
+            if (TryDrawBuildingSprite("custodian-fabricator", bounds)) return;
             var edge = Math.Max(1, size / 4);
             _spriteBatch!.Draw(_pixel!, bounds, new Color(65, 82, 94));
             _spriteBatch.Draw(_pixel!, new Rectangle(x + edge, y + edge, size - edge * 2, size - edge * 2), new Color(170, 200, 210));
@@ -93,6 +95,7 @@ public sealed partial class NewtGame
             DrawWolfDenSprite(x, y, size, charges);
         else if (_world.GetMegaSpiderWebFood(position) is { } food)
         {
+            if (TryDrawBuildingSprite(food > 0 ? "web-full" : "web", bounds)) return;
             var center = new Point(x + size / 2, y + size / 2);
             var silk = food > 0 ? new Color(245, 225, 175) : new Color(220, 220, 210);
             DrawPixelLine(new Point(x + 1, y + 1), new Point(bounds.Right - 2, bounds.Bottom - 2), silk);

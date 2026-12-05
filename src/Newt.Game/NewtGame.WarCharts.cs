@@ -20,7 +20,10 @@ public sealed partial class NewtGame
     private IReadOnlyList<ActiveApeWar> _activeWars = [];
     private int _warChartScroll;
     private readonly HashSet<CritterId> _hoveredWarMembers = [];
+    private readonly HashSet<GridPosition> _hoveredWarCenters = [];
     private readonly Dictionary<CritterId, Color> _warTypeHoverTints = [];
+    private readonly Dictionary<CritterId, Color> _warHoverOutlineTints = [];
+    private bool _hoveringWarType;
     private readonly List<(Rectangle Bounds, long WarId, bool? Attacking, bool Settlement)> _warChartLinks = [];
 
     private IReadOnlyList<CritterSnapshot> WarChartParticipants(long warId, bool? attacking) =>
@@ -90,7 +93,10 @@ public sealed partial class NewtGame
         }
         _warChartScroll = Math.Clamp(_warChartScroll, 0, Math.Max(0, _activeWars.Count - VisibleWarChartCount));
         _hoveredWarMembers.Clear();
+        _hoveredWarCenters.Clear();
         _warTypeHoverTints.Clear();
+        _warHoverOutlineTints.Clear();
+        _hoveringWarType = false;
         if (!_hudHidden && !_setupMenuOpen && !_toolMenuOpen)
         {
             var mouse = Mouse.GetState();
@@ -98,7 +104,18 @@ public sealed partial class NewtGame
                 if (link.Bounds.Contains(mouse.Position) && _activeWars.Any(war => war.Id == link.WarId))
                 {
                     foreach (var member in WarChartParticipants(link.WarId, link.Attacking))
+                    {
                         _hoveredWarMembers.Add(member.Id);
+                        if (_world.GetSettlementMemberFaction(member.Id) is SettlementFaction.Barbarian &&
+                            _world.TryGetApeWarSide(member.Id, out var attackingSide) && !attackingSide)
+                            _warHoverOutlineTints[member.Id] = new Color(41, 104, 204);
+                        if (_world.GetSettlementMemberHome(member.Id) is { } home)
+                            _hoveredWarCenters.Add(home);
+                    }
+                    var hoveredWar = _activeWars.First(war => war.Id == link.WarId);
+                    _hoveringWarType = link.Attacking is null;
+                    if (link.Attacking is not false) AddCenter(hoveredWar.AttackerPosition);
+                    if (link.Attacking is not true) AddCenter(hoveredWar.DefenderPosition);
                     if (link.Attacking is null)
                         foreach (var attacking in new[] { true, false })
                             foreach (var member in _world.GetApeWarParticipants(link.WarId, attacking))
@@ -107,6 +124,16 @@ public sealed partial class NewtGame
                                     _warTypeHoverTints[member.Id] = new Color(tint.R, tint.G, tint.B);
                     break;
                 }
+        }
+
+        void AddCenter(GridPosition? position)
+        {
+            if (position is not { } tile) return;
+            // Lich war positions track the leader; highlight its necropolis when it has one.
+            if (_world.TryGetCritterAt(tile, out var leader) && leader.Species is CritterSpecies.Lich &&
+                _world.GetNecropolisPopulationHome(leader.Id) is { } necropolis)
+                tile = necropolis;
+            _hoveredWarCenters.Add(tile);
         }
     }
 
@@ -146,7 +173,7 @@ public sealed partial class NewtGame
             DrawSettlementLink(war.Defender, false);
             var attacking = war.Armies.Attacking;
             var defending = war.Armies.Defending;
-            var red = war.WarType == "Civil War" && attacking.Culture is null ? Color.Gray :
+            var red = war.IsCivilWar && attacking.Culture is null ? Color.Gray :
                 WarArmyColor(attacking, true, war.AttackerPosition is { } attackerTile && _world.IsBarbarianVillage(attackerTile));
             var blue = WarArmyColor(defending, false, war.DefenderPosition is { } defenderTile && _world.IsBarbarianVillage(defenderTile));
             DrawLegend(attacking, "Attack", red, bounds.X + 12, true);

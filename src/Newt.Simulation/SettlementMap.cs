@@ -58,6 +58,15 @@ public sealed partial class SimulationWorld
         return GetApeHomeVillage(id) is { } village && IsWarVillage(GetIndex(village)) ? village : null;
     }
 
+    /// <summary>Counts exactly the members highlighted for this settlement, excluding allied settlements.</summary>
+    public int GetSettlementPopulation(GridPosition owner)
+    {
+        var count = 0;
+        for (var index = 0; index < _count; index++)
+            if (GetSettlementMemberHome(_critterIds[index]) == owner) count++;
+        return count;
+    }
+
     /// <summary>Identifies the settlement of a hovered member, including members away from home.</summary>
     public GridPosition? GetSettlementHoverOwner(GridPosition position)
     {
@@ -115,7 +124,8 @@ public sealed partial class SimulationWorld
         foreach (var tile in _apeStructures.Keys.Concat(_apeConstructionSites.Keys).Concat(_necropolisOwners.Keys)
             .Concat(_vampireLairs).Distinct().Order())
         {
-            if (_terrain[tile] is Terrain.MegaWall) continue;
+            if (_terrain[tile] is Terrain.MegaWall ||
+                _apeStructures.TryGetValue(tile, out var kind) && kind is ApeStructureKind.Ruin) continue;
             var owner = _vampireLairs.Contains(tile) || _necropolisOwners.ContainsKey(tile) ? tile :
                 GetApeStructureVillage(GetPosition(tile)) is { } village ? GetIndex(village) :
                 _apeConstructionSites.GetValueOrDefault(tile, -1);

@@ -271,7 +271,7 @@ public sealed class ApeWarTests
         Assert.Equal(Second, world.GetWarToolParticipant(Second));
         Assert.True(world.TryStartApeWar(Second, First, blood));
         var war = Assert.Single(world.GetActiveApeWars());
-        Assert.Equal(blood ? "Raid" : "War", war.WarType);
+        Assert.Equal("Raid", war.WarType);
         Assert.Equal(11, war.Armies.Attacking.Fighters);
         Assert.Equal(11, war.Armies.Attacking.StartingFighters);
         Assert.Equal(1, war.Armies.Attacking.StopAt);
@@ -307,7 +307,7 @@ public sealed class ApeWarTests
             .ToDictionary(c => c.Id, c => c.Species);
         Assert.True(world.TryStartApeWar(Second, third));
         var war = Assert.Single(world.GetActiveApeWars());
-        Assert.Equal("Raid", war.WarType);
+        Assert.Equal("Clan War", war.WarType);
         Assert.Equal(10, war.Armies.Attacking.Fighters);
         world.AdvanceApeWars();
         Assert.True(world.IsApeVillageAtWar(Second));
@@ -671,6 +671,37 @@ public sealed class ApeWarTests
             Assert.DoesNotContain(Residents(world, village), c => c.Species == CritterSpecies.Ape);
         }
         Assert.False(world.TryStartApeWar(Second, First));
+    }
+
+    [Fact]
+    public void CrowdedWartimeMovementKeepsEveryCritterInItsOwnTile()
+    {
+        var world = CreateWorld();
+        world.SeasonsEnabled = false;
+        for (var i = 0; i < 32; i++)
+        {
+            var position = new GridPosition(16 + i % 8, 5 + i / 8);
+            var id = world.AddCritter(CritterSpecies.ApeWarrior, position);
+            Assert.True(world.TryAssignApeToVillage(id, position.X < 20 ? First : Second));
+        }
+        var initial = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+            .ToDictionary(c => c.Id, c => c.Position);
+        Assert.True(world.TryStartApeWar(First, Second));
+        var moved = false;
+        for (var tick = 0; tick < 400; tick++)
+        {
+            world.AdvanceOneTick();
+            var occupied = new HashSet<GridPosition>();
+            for (var index = 0; index < world.CritterCount; index++)
+            {
+                var critter = world.GetCritter(index);
+                Assert.True(occupied.Add(critter.Position), $"Two critters share {critter.Position} at tick {world.Tick}.");
+                Assert.True(world.TryGetCritterAt(critter.Position, out var occupant));
+                Assert.Equal(critter.Id, occupant.Id);
+                moved |= initial.TryGetValue(critter.Id, out var start) && critter.Position != start;
+            }
+        }
+        Assert.True(moved);
     }
 
     [Theory]
@@ -1130,6 +1161,66 @@ public sealed class ApeWarTests
     }
 
     [Fact]
+    public void NaturalWarTargetSelectionStronglyFavorsCloserNeighbors()
+    {
+        var world = new SimulationWorld(240, 20, Terrain.Plains, seed: 17);
+        var origin = 10 * world.Width + 20;
+        var near = 10 * world.Width + 30;
+        var far = 10 * world.Width + 60;
+        var nearFirst = 0;
+        for (var trial = 0; trial < 1000; trial++)
+        {
+            var targets = world.OrderNaturalWarTargets(origin, [near, far]);
+            Assert.Equal(2, targets.Distinct().Count());
+            Assert.Contains(near, targets);
+            Assert.Contains(far, targets);
+            if (targets[0] == near) nearFirst++;
+        }
+        Assert.InRange(nearFirst, 900, 990);
+    }
+
+    [Fact]
+    public void NaturalWarTargetDistanceRespectsWrappedMapEdges()
+    {
+        var world = new SimulationWorld(240, 20, Terrain.Plains, seed: 17);
+        var origin = 10 * world.Width + 2;
+        var acrossSeam = 10 * world.Width + 238;
+        var inland = 10 * world.Width + 42;
+        var seamFirst = 0;
+        for (var trial = 0; trial < 1000; trial++)
+            if (world.OrderNaturalWarTargets(origin, [acrossSeam, inland])[0] == acrossSeam) seamFirst++;
+        Assert.InRange(seamFirst, 970, 1000);
+    }
+
+    [Fact]
+    public void NaturalVillageWarRequiresStrictlyFewerUnemployedDefenders()
+    {
+        foreach (var defenders in new[] { 0, 1, 2 })
+        {
+            var world = CreateWorld();
+            while (world.CritterCount > 0) world.RemoveCritterAt(world.GetCritter(0).Position);
+            var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+            for (var side = 0; side < 2; side++)
+            for (var n = 0; n < SimulationWorld.VillageWarPopulationThreshold; n++)
+            {
+                var i = side * SimulationWorld.VillageWarPopulationThreshold + n;
+                var unemployed = side == 0 ? 1 : defenders;
+                var id = world.AddCritter(n < unemployed ? CritterSpecies.Ape : CritterSpecies.ApeWarrior,
+                    new(1 + i % 45, 20 + i / 45));
+                var home = side == 0 ? First : Second;
+                homes[id.Value] = home.Y * world.Width + home.X;
+            }
+            NaturalEvents.SetEnabled(world, true);
+            typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!.SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
+            var started = false;
+            for (var attempt = 0; attempt < 5000 && !started; attempt++)
+                started = world.TryStartVillageWar(First.Y * world.Width + First.X);
+            Assert.Equal(defenders == 0, started);
+            if (!started) Assert.True(world.TryStartApeWar(First, Second)); // Manual tools retain their behavior.
+        }
+    }
+
+    [Fact]
     public void NaturalWarsRespectTogglePopulationGraceAndCooldownAndCanChooseEveryWarVariant()
     {
         var world = CreateWorld();
@@ -1139,11 +1230,12 @@ public sealed class ApeWarTests
         for (var i = 0; i < 200; i++) Assert.False(world.TryStartVillageWar(tile));
         // Populate both villages independently of housing/economic progression.
         var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
-        for (var i = 0; i < 180; i++)
+        while (world.CritterCount > 0) world.RemoveCritterAt(world.GetCritter(0).Position);
+        for (var i = 0; i < 200; i++)
         {
             // Standing armies let this test exercise wars without anarchy taking the recruits.
             var id = world.AddCritter(CritterSpecies.ApeWarrior, new(1 + i % 45, 20 + i / 45));
-            homes[id.Value] = (i < 90 ? First : Second).Y * world.Width + (i < 90 ? First : Second).X;
+            homes[id.Value] = (i < 100 ? First : Second).Y * world.Width + (i < 100 ? First : Second).X;
         }
         tickProperty.SetValue(world, 0L);
         for (var i = 0; i < 200; i++) Assert.False(world.TryStartVillageWar(tile));
@@ -1154,6 +1246,11 @@ public sealed class ApeWarTests
         var variants = new HashSet<string>();
         for (var outbreak = 0; outbreak < 60; outbreak++)
         {
+            // Keep this attacker stronger in potential recruits after veterans stop being levies.
+            foreach (var ape in Residents(world, First).Where(c => c.Species == CritterSpecies.Ape))
+                world.RemoveCritterAt(ape.Position);
+            var recruits = world.AddCritter(CritterSpecies.Ape, new(46 + outbreak % 3, 3 + outbreak / 3));
+            homes[recruits.Value] = tile;
             var started = false;
             for (var attempt = 0; attempt < 5000 && !started; attempt++) started = world.TryStartVillageWar(tile);
             Assert.True(started);

@@ -163,6 +163,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private Texture2D? _apeSailorWarriorSprite, _apeSailorWarriorFlashSprite;
     private Texture2D? _apeSailorWarriorVeteranSprite, _apeSailorWarriorVeteranFlashSprite;
     private Texture2D? _apeSailorChiefSprite, _apeSailorChiefFlashSprite;
+    private Texture2D? _apeBaronSprite, _apeBaronFlashSprite;
+    private Texture2D? _apeSailorBaronSprite, _apeSailorBaronFlashSprite;
     private Texture2D? _apeSailorFarmerSprite, _apeSailorFarmerFlashSprite;
     private Texture2D? _apeGreenWarriorSprite, _apeGreenWarriorFlashSprite;
     private Texture2D? _apeBomberSailorSprite, _apeBomberSailorFlashSprite;
@@ -320,6 +322,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         LoadZoomSounds();
         LoadRifleSound();
         LoadShipwreckSprites();
+        LoadBuildingSprites();
         LoadItemSprites();
     }
 
@@ -635,6 +638,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         DrawVolcanoVent(screenX, screenY, position);
         DrawImpactWave(screenX, screenY, position);
         DrawSandwormSegment(screenX, screenY, position);
+        if (IsHighlightedSettlementCenter(position)) DrawSettlementHighlight(screenX, screenY);
     }
 
     private void DrawVisibleCritters2D(int visibleColumns, int visibleRows, bool aboveIce)
@@ -800,6 +804,16 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             _apeSailorChiefSprite = sailorChief;
             _apeSailorChiefFlashSprite = sailorChiefFlash;
+        }
+        if (TryLoadCritterSprite("ape-baron.png", out var baron, out var baronFlash))
+        {
+            _apeBaronSprite = baron;
+            _apeBaronFlashSprite = baronFlash;
+        }
+        if (TryLoadCritterSprite("ape-sailor-baron.png", out var sailorBaron, out var sailorBaronFlash))
+        {
+            _apeSailorBaronSprite = sailorBaron;
+            _apeSailorBaronFlashSprite = sailorBaronFlash;
         }
         if (TryLoadCritterSprite("ape-sailor-farmer.png", out var sailorFarmer, out var sailorFarmerFlash))
         {
@@ -1042,6 +1056,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             sprite = _apeSailorFarmerSprite;
             flashSprite = _apeSailorFarmerFlashSprite;
         }
+        else if (_world.IsApeBaron(critter.Id) &&
+            (inWater ? _apeSailorBaronSprite ?? _apeBaronSprite : _apeBaronSprite) is not null)
+        {
+            var sailing = inWater && _apeSailorBaronSprite is not null;
+            sprite = sailing ? _apeSailorBaronSprite : _apeBaronSprite;
+            flashSprite = sailing ? _apeSailorBaronFlashSprite : _apeBaronFlashSprite;
+        }
         else if (_apeRoyalSprites.TryGetValue((critter.Species, inWater, critter.IsVeteranWarrior), out var royalSprites) ||
             _apeRoyalSprites.TryGetValue((critter.Species, inWater, false), out royalSprites))
         {
@@ -1144,14 +1165,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         if (sprite is not null)
         {
             if (_hoveredWarMembers.Contains(critter.Id) ||
-                _mapView is MapView.Settlement && IsHoveredSettlementMember(critter))
+                IsHoveredSettlementMember(critter))
             {
-                var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
-                var edge = Math.Max(1, TileSize / 12);
-                _spriteBatch!.Draw(_pixel!, new Rectangle(bounds.X, bounds.Y, bounds.Width, edge), Color.White);
-                _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X, bounds.Bottom - edge, bounds.Width, edge), Color.White);
-                _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X, bounds.Y, edge, bounds.Height), Color.White);
-                _spriteBatch.Draw(_pixel!, new Rectangle(bounds.Right - edge, bounds.Y, edge, bounds.Height), Color.White);
+                var outline = _hoveringWarType && _hoveredWarMembers.Contains(critter.Id)
+                    ? _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter)) : Color.White;
+                outline = _warHoverOutlineTints.GetValueOrDefault(critter.Id, outline);
+                DrawSettlementHighlight(screenX, screenY, outline);
             }
             if (_mapView is MapView.Settlement)
             {
@@ -1275,24 +1294,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         else if (WasPressed(keyboard, Keys.M))
         {
-            _menuMapType = _mapType;
-            _menuMapShapeIndex = Array.IndexOf(MenuMapShapes, _mapShape);
-            var currentSize = _preset == WorldPreset.Earth ? WorldPreset.Huge : _preset;
-            if (GetSpecialMenuSizes(_mapShape) is { } sizes)
-            {
-                var ringSizeIndex = Array.IndexOf(sizes, _preset);
-                if (ringSizeIndex >= 0)
-                    _menuRingSizeIndex = ringSizeIndex;
-            }
-            var sizeIndex = Array.IndexOf(MenuSizes, currentSize);
-            if (sizeIndex >= 0)
-            {
-                _menuSizeIndex = sizeIndex;
-            }
-            _setupMenuOpen = true;
-            _setupRow = 0;
-            _seedTypingActive = false;
-            _seedText = _seed.ToString(CultureInfo.InvariantCulture);
+            OpenMapSelector();
             return;
         }
 
@@ -1990,13 +1992,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         DrawHudLines(worldX + HudPadding, hudY + 8,
             worldName,
             _view3D ? $"{worldSize}  RD {distanceLevels - RenderDistanceLevel3D}/{distanceLevels}" : worldSize,
-            $"Seed {_seed}   Tick {_world.Tick}   Year {_world.Year}   {GetSimulationRateText()}",
+            $"Tick {_world.Tick}   Year {_world.Year}   {GetSimulationRateText()}",
             _world.HasOceans
-                ? $"Sea {_world.SeaLevel:+0.00;-0.00;0.00}   Seeds {1 + _world.AdditionalOceanSeeds.Count}   Primary ({_world.OceanSeed.X}, {_world.OceanSeed.Y})"
+                ? $"Sea {_world.SeaLevel:+0.00;-0.00;0.00}"
                 : $"Datum {_world.SeaLevel:+0.00;-0.00;0.00}   No oceans",
-            $"Temperature {_world.GlobalTemperatureOffset:+0.00;-0.00;0.00}",
-            $"Moisture {_world.GlobalMoistureOffset:+0.00;-0.00;0.00}   Rivers {_world.RiverCount}",
-            $"Life {(_world.LifeEnabled ? "enabled" : "disabled")}   Critters {_world.CritterCount}",
+            $"Critters {_world.CritterCount}",
             GetWorldSeasonLine());
 
         DrawHudLines(toolX + HudPadding, hudY + 8,
@@ -2004,9 +2004,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             GetToolName(CurrentTool),
             GetToolHint(CurrentTool),
             IsMapViewTool(CurrentTool) ? "Click view name / F: next view" : "Click here to choose a tool",
-            "Hover a category to browse",
             "< / >  speed   P  pause",
-            $"M menu   G auto speed {(_simulationSpeedGuard.Enabled ? "ON" : "OFF")}   ? key for help");
+            "M menu   ? key for help");
 
         var position = ScreenToWorld(mouse.X, mouse.Y);
         DrawTileInspection(tileX + HudPadding, hudY + 8, position);
@@ -2360,25 +2359,15 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         var elevation = _world.GetElevation(position);
         var terrain = _world.GetTerrain(position);
-        var water = _world.GetSurfaceWater(position);
         return
         [
-            $"TILE {position}",
+            $"X {position.X}, Y {position.Y}",
             GetTileIdentity(position, terrain),
             $"Elevation {elevation:+0.000;-0.000;0.000}",
-            $"Temperature {_world.GetTemperature(position):0.000} ({SeasonSystem.GetTemperatureChange(_world, position):+0.000;-0.000;0.000} season)   {_world.GetTemperatureBand(position)}",
-            $"Moisture {_world.GetMoisture(position):0.000} ({SeasonSystem.GetMoistureChange(_world, position):+0.000;-0.000;0.000} season)   {_world.GetMoistureBand(position)}",
-            .. water is SurfaceWaterKind.FreshwaterLake
-                ? new[] { GetLakeSizeLine(position) } : Array.Empty<string>(),
+            $"Temp {_world.GetTemperature(position):0.00} ({SeasonSystem.GetTemperatureChange(_world, position) + _world.GlobalTemperatureOffset:+0.00;-0.00;0.00})   {_world.GetTemperatureBand(position)}",
+            $"Moist {_world.GetMoisture(position):0.00} ({SeasonSystem.GetMoistureChange(_world, position) + _world.GlobalMoistureOffset:+0.00;-0.00;0.00})   {_world.GetMoistureBand(position)}",
             $"Nutrition {_world.GetTileNutrition(position)} / {_world.GetTileNutritionCapacity(position)}",
         ];
-    }
-
-    private string GetLakeSizeLine(GridPosition position)
-    {
-        var tiles = _world.GetLakeTileCount(position);
-        var mapPercent = 100d * tiles / (_world.Width * _world.Height);
-        return $"Lake size {tiles:N0} tiles ({mapPercent:0.00}% of map)";
     }
 
     private string GetTileIdentity(GridPosition position, Terrain terrain)
@@ -2446,8 +2435,34 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             TraderWarriorSprites(inspected)?.Sprite ??
                 (inspected.Species is CritterSpecies.Dog && _world.IsBarbarianApe(inspected.Id) ? _barbarianDogSprite : null));
         DrawHudLines(x, y, lines[0]);
+        var row = 1;
+        var availableWidth = Math.Max(1, GraphicsDevice.Viewport.Width * 4 / 5 - HudPadding - x);
         for (var i = 1; i < lines.Length; i++)
-            _spriteBatch!.DrawString(_hudFont!, lines[i], new Vector2(x + (i == 1 ? 22 : 0), y + i * 17), new Color(220, 225, 228));
+        {
+            if (lines[i].StartsWith("Behavior ", StringComparison.Ordinal))
+            {
+                var text = lines[i];
+                var split = text.Length;
+                while (split > 0 && _hudFont!.MeasureString(text[..split]).X > availableWidth) split--;
+                if (split < text.Length)
+                {
+                    var space = text.LastIndexOf(' ', Math.Max(0, split - 1));
+                    if (space > 0) split = space;
+                    DrawBehaviorLine(text[..Math.Max(1, split)].TrimEnd());
+                    DrawBehaviorLine(text[Math.Max(1, split)..].TrimStart());
+                }
+                else DrawBehaviorLine(text);
+            }
+            else
+                _spriteBatch!.DrawString(_hudFont!, lines[i], new Vector2(x + (i == 1 ? 22 : 0), y + row++ * 17), new Color(220, 225, 228));
+        }
+
+        void DrawBehaviorLine(string text)
+        {
+            var scale = Math.Min(1f, availableWidth / Math.Max(1f, _hudFont!.MeasureString(text).X));
+            _spriteBatch!.DrawString(_hudFont, text, new Vector2(x, y + row++ * 17), new Color(220, 225, 228),
+                0, Vector2.Zero, scale, SpriteEffects.None, 0);
+        }
     }
 
     private GridPosition GetBuildingInspectionPosition(GridPosition pointerPosition) =>
@@ -2471,7 +2486,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 "Behavior Ruins", "Decay Two simulated years"];
         if (_world.GetNecropolis(position) is { } necropolis)
             return ["BUILDING", $"Necropolis - Lich #{necropolis.Lich.Value}",
-                $"Ape kills {necropolis.ApeKills}   Stored kills {necropolis.StoredKills}",
+                $"Kills {necropolis.Kills}   Stored kills {necropolis.StoredKills}",
                 $"Undead warriors {_world.GetLichUndeadWarriorCount(necropolis.Lich)}/{SimulationWorld.LichUndeadWarriorLimit}",
                 $"Guards {necropolis.Guards}/4   Escorts {necropolis.Escorts}/4",
                 necropolis.Retreating ? "Behavior Lich retreating / recovering" :
@@ -2602,15 +2617,14 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private string[] GetCritterInspectionLines(CritterSnapshot critter, bool following) =>
     [
         following ? "CRITTER (FOLLOWING)" : "CRITTER",
-        $"{GetCritterDisplayName(critter)} #{critter.Id.Value}   {critter.Position}",
+        $"{GetCritterDisplayName(critter)} #{critter.Id.Value}",
         critter.Species is CritterSpecies.Sandworm ? $"Energy {critter.Energy} / {critter.MaximumEnergy} (no upkeep){GetCritterBirthsInspection(critter)}" :
         critter.MaximumEnergy > 0
-            ? $"Energy {critter.Energy} / {critter.MaximumEnergy}{GetCritterBirthsInspection(critter)}   Damage {_world.GetCritterCombatDamage(critter.Id)}"
-            : $"Energy None{GetCritterBirthsInspection(critter)}   Damage {_world.GetCritterCombatDamage(critter.Id)}",
+            ? $"Energy {critter.Energy} / {critter.MaximumEnergy}{GetCritterBirthsInspection(critter)}   Dmg {_world.GetCritterCombatDamage(critter.Id)}"
+            : $"Energy None{GetCritterBirthsInspection(critter)}   Dmg {_world.GetCritterCombatDamage(critter.Id)}",
         $"Behavior {GetCritterBehavior(critter)}",
         .. critter.Species is CritterSpecies.Lich
-            ? new[] { $"Army ape kills {_world.GetLichApeKills(critter.Id)}" +
-                (_world.GetLichNecropolis(critter.Id) is null ? $" / {SimulationWorld.NecropolisFoundingKills} to found necropolis" : "") }
+            ? new[] { $"Kills {_world.GetLichKills(critter.Id)}" }
             : Array.Empty<string>(),
         .. _world.GetLichNecropolis(critter.Id) is { } necropolis
             ? new[] { $"Necropolis {necropolis.Position}   Stored kills {necropolis.StoredKills}",
@@ -2665,7 +2679,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private static string GetPlagueDescription(CritterSnapshot critter) =>
         critter.Species is CritterSpecies.Vampire ? "Vampire: immune to ape plagues, feeds through damage" :
-        critter.Species is CritterSpecies.Lich ? "Raises killed apes; founds necropolis at 100 army ape kills; army collapses on lich death" :
+        critter.Species is CritterSpecies.Lich ? "Raises killed apes; army collapses on lich death" :
         critter.Species is CritterSpecies.UndeadWarrior ? "Undead: gains energy on ape kills; no metabolism" :
         critter.Species is CritterSpecies.UndeadApe ? "Undead: contagious; lich-raised lineages rise as warriors" :
         critter.IsPlagueImmune ? "Immune to ape plagues" :
@@ -2906,9 +2920,30 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private const int SetupRowHeight = 34;
     private const int SetupRowsTop = 62;
 
+    private void OpenMapSelector()
+    {
+        _menuMapType = _mapType;
+        _menuMapShapeIndex = Array.IndexOf(MenuMapShapes, _mapShape);
+        var currentSize = _preset == WorldPreset.Earth ? WorldPreset.Huge : _preset;
+        if (GetSpecialMenuSizes(_mapShape) is { } sizes)
+        {
+            var ringSizeIndex = Array.IndexOf(sizes, _preset);
+            if (ringSizeIndex >= 0) _menuRingSizeIndex = ringSizeIndex;
+        }
+        var sizeIndex = Array.IndexOf(MenuSizes, currentSize);
+        if (sizeIndex >= 0) _menuSizeIndex = sizeIndex;
+        _setupMenuOpen = true;
+        _setupRow = 0;
+        _seedTypingActive = false;
+        _seedText = _seed.ToString(CultureInfo.InvariantCulture);
+    }
+
     private void HandleSetupMenu(KeyboardState keyboard, MouseState mouse)
     {
-        if (WasPressed(keyboard, Keys.M) || WasPressed(keyboard, Keys.Escape))
+        var clicked = mouse.LeftButton is ButtonState.Pressed && _previousMouse.LeftButton is ButtonState.Released;
+        if (WasPressed(keyboard, Keys.M) || WasPressed(keyboard, Keys.Escape) ||
+            (!_hudHidden && WorldNameHudBounds.Contains(mouse.Position) &&
+                mouse.LeftButton == ButtonState.Pressed && _previousMouse.LeftButton == ButtonState.Released))
         {
             _setupMenuOpen = false;
             return;
@@ -2924,7 +2959,28 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             FinishSeedTyping();
         }
 
-        var direction = WasPressed(keyboard, Keys.Left) || WasPressed(keyboard, Keys.A) ? -1 :
+        var panel = GetSetupMenuBounds();
+        var mouseDirection = 0;
+        var generateClicked = false;
+        var randomizeClicked = false;
+        if (clicked)
+            for (var row = 0; row <= SetupRandomizeRow; row++)
+                if (GetSetupRowBounds(panel, row).Contains(mouse.Position))
+                {
+                    if (_setupRow != row) FinishSeedTyping();
+                    _setupRow = row;
+                    if (row < SetupGenerateRow)
+                    {
+                        if (GetSetupArrowBounds(panel, row, false).Contains(mouse.Position)) mouseDirection = -1;
+                        else if (GetSetupArrowBounds(panel, row, true).Contains(mouse.Position) || row != 3) mouseDirection = 1;
+                    }
+                    generateClicked = row == SetupGenerateRow;
+                    randomizeClicked = row == SetupRandomizeRow;
+                    break;
+                }
+
+        var direction = mouseDirection != 0 ? mouseDirection :
+            WasPressed(keyboard, Keys.Left) || WasPressed(keyboard, Keys.A) ? -1 :
             WasPressed(keyboard, Keys.Right) || WasPressed(keyboard, Keys.D) ? 1 : 0;
         if (direction != 0)
         {
@@ -2962,16 +3018,15 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         var enterPressed = WasPressed(keyboard, Keys.Enter);
         var spacePressed = WasPressed(keyboard, Keys.Space);
-        var clicked = mouse.LeftButton is ButtonState.Pressed && _previousMouse.LeftButton is ButtonState.Released;
         if ((_setupRow == SetupRandomizeRow && (enterPressed || spacePressed)) ||
-            (clicked && GetSetupRandomizeBounds(GetSetupMenuBounds()).Contains(mouse.X, mouse.Y)))
+            randomizeClicked)
         {
             RandomizeSetup();
             _setupRow = SetupRandomizeRow;
             return;
         }
 
-        if (enterPressed || (_setupRow == SetupGenerateRow && spacePressed))
+        if (enterPressed || (_setupRow == SetupGenerateRow && spacePressed) || generateClicked)
         {
             var transform = CanTransitionSetupTerrain();
             _mapType = _menuMapType;
@@ -3046,14 +3101,18 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private Rectangle GetSetupMenuBounds()
     {
         const int width = 520;
-        const int height = 318;
+        const int height = 280;
         return new Rectangle((GraphicsDevice.Viewport.Width - width) / 2,
             (MapViewportHeight - height) / 2, width, height);
     }
 
-    private static Rectangle GetSetupRandomizeBounds(Rectangle panel) =>
-        new(panel.X + 18, panel.Y + SetupRowsTop + SetupRandomizeRow * SetupRowHeight - 4,
+    private static Rectangle GetSetupRowBounds(Rectangle panel, int row) =>
+        new(panel.X + 18, panel.Y + SetupRowsTop + row * SetupRowHeight - 4,
             panel.Width - 36, SetupRowHeight - 4);
+
+    private static Rectangle GetSetupArrowBounds(Rectangle panel, int row, bool next) =>
+        new(next ? panel.Right - 52 : panel.X + 160,
+            panel.Y + SetupRowsTop + row * SetupRowHeight - 4, 30, SetupRowHeight - 4);
 
     private void DrawSetupMenu()
     {
@@ -3074,28 +3133,34 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var selectedSize = GetSetupPreset(shape);
         var sizeName = GetWorldSizeName(selectedSize);
         var sizeText = $"{sizeName}  {selectedSize.Width} x {selectedSize.Height}";
-        string[] rows =
+        string[] labels = ["Map Shape", "Map Type", "Map Size", "Seed", "Generate World", "Randomize"];
+        string[] values =
         [
-            $"Map Shape       <  {GetMapShapeName(shape)}  >",
-            $"Map Type        <  {GetMapTypeName(type)}  >",
-            $"Map Size        <  {sizeText}  >",
-            $"Seed            <  {(_seedText.Length == 0 ? "_" : _seedText)}  >",
-            "Generate World",
-            "Randomize",
+            GetMapShapeName(shape), GetMapTypeName(type), sizeText,
+            _seedText.Length == 0 ? "_" : _seedText,
         ];
-        for (var row = 0; row < rows.Length; row++)
+        var mouse = Mouse.GetState();
+        for (var row = 0; row < labels.Length; row++)
         {
-            var color = row == _setupRow ? Color.White : new Color(160, 168, 174);
-            var prefix = row == _setupRow ? "> " : "  ";
-            _spriteBatch.DrawString(_hudFont, prefix + rows[row], new Vector2(left + 24, top + SetupRowsTop + row * SetupRowHeight), color);
+            var rowBounds = GetSetupRowBounds(panel, row);
+            var hovered = rowBounds.Contains(mouse.Position);
+            var color = row == _setupRow || hovered ? Color.White : new Color(160, 168, 174);
+            if (hovered || row == _setupRow)
+                _spriteBatch.Draw(_pixel, rowBounds, new Color(48, 68, 82));
+            var textY = top + SetupRowsTop + row * SetupRowHeight;
+            _spriteBatch.DrawString(_hudFont, labels[row], new Vector2(left + 26, textY), color);
+            if (row >= SetupGenerateRow) continue;
+            foreach (var next in new[] { false, true })
+            {
+                var arrow = GetSetupArrowBounds(panel, row, next);
+                _spriteBatch.Draw(_pixel, arrow, arrow.Contains(mouse.Position) ? new Color(76, 105, 126) : new Color(40, 56, 68));
+                _spriteBatch.DrawString(_hudFont, next ? ">" : "<", new Vector2(arrow.X + 9, textY), color);
+            }
+            var valueWidth = panel.Width - 254;
+            var scale = Math.Min(1f, valueWidth / Math.Max(1f, _hudFont.MeasureString(values[row]).X));
+            _spriteBatch.DrawString(_hudFont, values[row], new Vector2(left + 198, textY), color,
+                0, Vector2.Zero, scale, SpriteEffects.None, 0);
         }
-        var help = _setupRow == 3
-            ? "Type digits to replace seed   Backspace edits   Enter generate"
-            : _setupRow == SetupRandomizeRow
-                ? "Enter / Space randomize   Up to Generate World"
-                : "Arrows or WASD navigate   Enter generate   M/Esc close";
-        _spriteBatch.DrawString(_hudFont, help,
-            new Vector2(left + 24, panel.Bottom - 32), new Color(130, 140, 146));
     }
 
     private void HandleSeedTyping(KeyboardState keyboard)
@@ -3203,6 +3268,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var connections = _world.GetRoadConnections(position);
         if (_spriteBatch is null || _pixel is null || connections is RiverConnection.None)
             return;
+        if ((_world.HasRoadBridge(position) || _world.GetSurfaceWater(position) is SurfaceWaterKind.River) &&
+            TryDrawBridgeSprite(screenX, screenY, connections)) return;
         var color = GetRoadColor(position);
         var originX = MapOffsetX + screenX * TileSize;
         var originY = MapOffsetY + screenY * TileSize;
@@ -3595,6 +3662,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
+        if (TryDrawBuildingSprite(charges > 0 ? "den-full" : "den-empty",
+            new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize))) return;
         var size = Math.Max(2, TileSize * 2 / 3);
         var inset = (TileSize - size) / 2;
         var originX = MapOffsetX + screenX * TileSize + inset;
@@ -3605,6 +3674,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private void DrawWolfDenSprite(int originX, int originY, int size, int charges)
     {
         if (_spriteBatch is null || _pixel is null) return;
+        if (TryDrawBuildingSprite(charges > 0 ? "den-full" : "den-empty", new(originX, originY, size, size))) return;
         _spriteBatch.Draw(_pixel, new Rectangle(originX, originY, size, size), new Color(68, 45, 30));
         var opening = Math.Max(1, size / 2);
         _spriteBatch.Draw(
@@ -3627,6 +3697,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         var x = MapOffsetX + screenX * TileSize;
         var y = MapOffsetY + screenY * TileSize;
+        if (TryDrawBuildingSprite(storedFood > 0 ? "web-full" : "web", new(x, y, TileSize, TileSize))) return;
         var center = new Point(x + TileSize / 2, y + TileSize / 2);
         var inset = Math.Max(1, TileSize / 8);
         var silk = storedFood > 0 ? new Color(245, 225, 175) : new Color(220, 220, 210);
@@ -3653,6 +3724,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var size = Math.Max(3, TileSize);
         var x = MapOffsetX + screenX * TileSize;
         var y = MapOffsetY + screenY * TileSize;
+        if (TryDrawBuildingSprite("custodian-fabricator", new(x, y, size, size))) return;
         var edge = Math.Max(1, size / 4);
         _spriteBatch.Draw(_pixel, new Rectangle(x, y, size, size), new Color(65, 82, 94));
         _spriteBatch.Draw(_pixel, new Rectangle(x + edge, y + edge,
@@ -3668,6 +3740,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
+        if (TryDrawBuildingSprite("teleporter",
+            new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize))) return;
         var size = Math.Max(3, TileSize * 3 / 4);
         var inset = (TileSize - size) / 2;
         var x = MapOffsetX + screenX * TileSize + inset;
@@ -3678,6 +3752,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private void DrawTeleporterSprite(int x, int y, int size)
     {
         if (_spriteBatch is null || _pixel is null) return;
+        if (TryDrawBuildingSprite("teleporter", new(x, y, size, size))) return;
         var capHeight = Math.Max(1, size / 4);
         var beamWidth = Math.Max(1, size / 3);
         var wallGray = new Color(112, 126, 136);
@@ -3724,6 +3799,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
+        if (TryDrawApeBuildingSprite(structure,
+            new(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize),
+            _world.IsBarbarianVillage(position), _world.GetBiome(position) is Biome.Arid)) return;
         var size = Math.Max(2, TileSize * 3 / 4);
         var inset = (TileSize - size) / 2;
         var x = MapOffsetX + screenX * TileSize + inset;
@@ -3736,6 +3814,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         bool barbarianCamp = false, bool aridFarm = false)
     {
         if (_spriteBatch is null || _pixel is null) return;
+        if (TryDrawApeBuildingSprite(structure, new(x, y, size, size), barbarianCamp, aridFarm)) return;
         switch (structure)
         {
             case ApeStructureKind.Village:
@@ -4265,10 +4344,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             "F / L: next view; R: previous",
         WorldTool.Elevation => $"L raise; R lower; -/= {_terrainMagnitudeIndex / 10f:0.0}",
         WorldTool.Smoothing => $"L smooth; -/= {_terrainMagnitudeIndex / 10f:0.0}",
-        WorldTool.SeaLevel => _world.HasOceans ? "L raise; R lower" : "No oceans",
+        WorldTool.SeaLevel => _world.HasOceans
+            ? $"L raise; R lower   {_world.SeaLevel:+0.00;-0.00;0.00}"
+            : $"No oceans   {_world.SeaLevel:+0.00;-0.00;0.00}",
         WorldTool.OceanSeed => "L move seed; R add seed",
-        WorldTool.Temperature => "L warmer; R cooler",
-        WorldTool.Moisture => "L wetter; R drier",
+        WorldTool.Temperature => $"L warmer; R cooler   {_world.GlobalTemperatureOffset:+0.00;-0.00;0.00}",
+        WorldTool.Moisture => $"L wetter; R drier   {_world.GlobalMoistureOffset:+0.00;-0.00;0.00}",
         WorldTool.EvolutionChance =>
             $"L +0.5%; R -0.5%   {_world.EvolutionChancePercent:0.0}%",
         WorldTool.Sentience => $"L on; R off   {(_world.SentienceEnabled ? "On" : "Off")}",
@@ -4280,7 +4361,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.Life => _world.LifeEnabled
             ? "L on; R barren"
             : "L restore; R off",
-        WorldTool.Volcano => "L spawn vent",
+        WorldTool.Volcano => $"L spawn vent   {_world.VolcanoCount}",
         WorldTool.Meteor => $"L launch meteor; -/= {_meteorMagnitudeIndex / 10f:0.0}",
         WorldTool.Tsunami => $"L ocean; -/= {_eventMagnitudeIndex / 10f:0.0}",
         WorldTool.WatershedShift => "L reroute river",
@@ -4291,7 +4372,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.VampirePlague => "L infect ape (non-contagious; vampire on death)",
         WorldTool.NaturalEvents => "L on; R off",
         WorldTool.Anarchy => _anarchyToolStatus,
-        WorldTool.River => "L add; R remove",
+        WorldTool.River => $"L add; R remove   {_world.RiverCount}",
         WorldTool.Plankton => "L spawn: ocean",
         WorldTool.Jellyfish => "L spawn: water",
         WorldTool.Fish => "L spawn: water",

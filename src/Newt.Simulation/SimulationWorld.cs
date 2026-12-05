@@ -6145,7 +6145,7 @@ public sealed partial class SimulationWorld
                 {
                     if (TryLichConversion(defenderIndex, attackerIndex))
                         return;
-                    RecordLichApeKill(defenderIndex, attackerIndex);
+                    RecordLichKill(defenderIndex, attackerIndex);
                     if (_species[defenderIndex] is CritterSpecies.UndeadWarrior && IsLichPrey(attackerSpecies))
                         RestoreUndeadKillEnergy(defenderIndex);
                     if (TryReanimateApe(attackerIndex))
@@ -6203,7 +6203,7 @@ public sealed partial class SimulationWorld
             RestoreUndeadKillEnergy(predatorIndex);
         if (TryLichConversion(predatorIndex, preyIndex))
             return;
-        RecordLichApeKill(predatorIndex, preyIndex);
+        RecordLichKill(predatorIndex, preyIndex);
         if (predatorSpecies is not CritterSpecies.Custodian && TryReanimateApe(preyIndex))
         {
             // The risen body still occupies its tile; it cannot also become a meal.
@@ -7178,9 +7178,11 @@ public sealed partial class SimulationWorld
             if (reservedPrey?.Contains(_positions[siteBlocker]) is true) return false;
             var free = FindConstructionSiteShoveTile(moverIndex, siteBlocker, reservedPrey);
             if (free < 0) return TrySwapPastMovementBlocker(moverIndex, destinationIndex, reservedPrey);
-            MoveCritter(siteBlocker, free, GetPosition(free), activateTeleporter: false);
+            if (!MoveCritter(siteBlocker, free, GetPosition(free), activateTeleporter: false)) return false;
             DelayShovedApeMovement(siteBlocker);
-            return true;
+            return _occupants[destinationIndex] < 0 || _occupants[destinationIndex] == moverIndex ||
+                IsOwnTraderWarrior(siteBlocker, destinationIndex) &&
+                TryShoveMovementBlocker(moverIndex, destinationIndex, reservedPrey);
         }
         if (CanPreferApeSwap(moverIndex, destinationIndex, reservedPrey))
             return TrySwapPastMovementBlocker(moverIndex, destinationIndex, reservedPrey);
@@ -7220,9 +7222,13 @@ public sealed partial class SimulationWorld
             moverIndex,
             blockerIndex,
             reservedPrey)!.Value;
-        MoveCritter(blockerIndex, GetIndex(shoveDestination), shoveDestination, activateTeleporter: false);
+        if (!MoveCritter(blockerIndex, GetIndex(shoveDestination), shoveDestination, activateTeleporter: false)) return false;
         DelayShovedApeMovement(blockerIndex);
-        return true;
+        // A trader's escort follows into its previous tile. Clear that escort too,
+        // rather than telling the mover it can overwrite a still-occupied tile.
+        return _occupants[destinationIndex] < 0 || _occupants[destinationIndex] == moverIndex ||
+            IsOwnTraderWarrior(blockerIndex, destinationIndex) &&
+            TryShoveMovementBlocker(moverIndex, destinationIndex, reservedPrey);
     }
 
     private GridPosition? FindCritterShoveDestination(
@@ -7245,6 +7251,7 @@ public sealed partial class SimulationWorld
             }
 
             var candidateIndex = GetIndex(candidate);
+            if (!ArePathNeighbors(GetIndex(blockerPosition), candidateIndex)) continue;
             if (_occupants[candidateIndex] < 0 && CanCritterLiveOn(blockerIndex, candidateIndex) &&
                 CanBeShovedOnto(blockerIndex, candidateIndex) && CanTraderRecoverFromShove(blockerIndex, candidateIndex))
             {
@@ -7299,12 +7306,11 @@ public sealed partial class SimulationWorld
             reservedPrey);
         if (shoveDestination is not null)
         {
-            MoveCritter(
+            return MoveCritter(
                 planktonIndex,
                 GetIndex(shoveDestination.Value),
                 shoveDestination.Value,
                 activateTeleporter: false);
-            return true;
         }
 
         if (TryShovePlanktonChain(moverIndex, planktonIndex, reservedPrey))
@@ -7384,8 +7390,7 @@ public sealed partial class SimulationWorld
             moverIndex,
             newtIndex,
             reservedPrey)!.Value;
-        MoveCritter(newtIndex, GetIndex(shoveDestination), shoveDestination, activateTeleporter: false);
-        return true;
+        return MoveCritter(newtIndex, GetIndex(shoveDestination), shoveDestination, activateTeleporter: false);
     }
 
     private GridPosition? FindNewtShoveDestination(
@@ -7448,8 +7453,7 @@ public sealed partial class SimulationWorld
             moverIndex,
             wormIndex,
             reservedPrey)!.Value;
-        MoveCritter(wormIndex, GetIndex(shoveDestination), shoveDestination, activateTeleporter: false);
-        return true;
+        return MoveCritter(wormIndex, GetIndex(shoveDestination), shoveDestination, activateTeleporter: false);
     }
 
     private GridPosition? FindWormShoveDestination(
@@ -7555,30 +7559,39 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    private void MoveCritter(
+    private bool MoveCritter(
         int critterIndex,
         int destinationIndex,
         GridPosition destination,
         bool activateTeleporter = true)
     {
-        if (IsCritterHeld(_critterIds[critterIndex])) return;
+        if (IsCritterHeld(_critterIds[critterIndex])) return false;
         var origin = _positions[critterIndex];
-        foreach (var direction in MovementDirections)
-            if (OffsetTile(origin, direction) == destination && !IsMovementDiagonalClear(origin, direction)) return;
+        // Flying custodians can cross mountain corners; the ground-unit corner
+        // restriction otherwise rejects their chosen patrol step indefinitely.
+        if (_species[critterIndex] is not CritterSpecies.Custodian)
+            foreach (var direction in MovementDirections)
+                if (OffsetTile(origin, direction) == destination && !IsMovementDiagonalClear(origin, direction)) return false;
         var movingSpecies = _species[critterIndex];
         if (_mountainTunnels.TryGetValue(TunnelKey(GetIndex(origin), destinationIndex), out var directTunnel) &&
             (!IsTunnelUsable(directTunnel) || (_occupants[destinationIndex] >= 0 && !IsOwnTraderWarrior(critterIndex, destinationIndex)) ||
-                !CanCritterOccupyTile(critterIndex, destinationIndex))) return;
+                !CanCritterOccupyTile(critterIndex, destinationIndex))) return false;
         if (TryGetTunnelExit(GetIndex(origin), destinationIndex, out var tunnelExit))
         {
-            if (_occupants[tunnelExit] >= 0 || !CanCritterLiveOn(critterIndex, tunnelExit)) return;
+            if (_occupants[tunnelExit] >= 0 || !CanCritterLiveOn(critterIndex, tunnelExit)) return false;
             destinationIndex = tunnelExit;
             destination = GetPosition(tunnelExit);
         }
         if (!CanOccupyMegaWall(movingSpecies, destinationIndex) || IsWhaleMountain(movingSpecies, destinationIndex))
-            return;
+            return false;
 
-        _occupants[GetIndex(origin)] = -1;
+        var occupant = _occupants[destinationIndex];
+        if (occupant >= 0 && occupant != critterIndex &&
+            !_lethallyDisplacedCritterIds.Contains(_critterIds[occupant].Value) &&
+            !(IsOwnTraderWarrior(critterIndex, destinationIndex) && CanTraderWarriorFollow(critterIndex, destinationIndex)))
+            return false;
+
+        if (_occupants[GetIndex(origin)] == critterIndex) _occupants[GetIndex(origin)] = -1;
         _occupants[destinationIndex] = critterIndex;
         _positions[critterIndex] = destination;
         MoveTraderWarriorWithTrader(critterIndex, GetIndex(origin));
@@ -7588,6 +7601,7 @@ public sealed partial class SimulationWorld
         }
         TriggerWolfDenNear(origin, _positions[critterIndex], movingSpecies);
         TryJoinSettlerVillage(critterIndex);
+        return true;
     }
 
     internal bool TryActivateTeleporterAt(GridPosition position)

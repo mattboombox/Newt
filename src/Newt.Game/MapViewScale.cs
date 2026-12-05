@@ -77,10 +77,17 @@ internal static class MapViewScale
         SettlementFaction.Barbarian => BarbarianCampColor(settlementId),
         SettlementFaction.Vampire => VampireLairColor(settlementId),
         SettlementFaction.Necropolis => (195, 215, 125),
-        SettlementFaction.Village => (145, 145, 145),
+        SettlementFaction.Village => VillageColor(settlementId),
         SettlementFaction.Wolf => (155, 155, 155),
         _ => (48, 52, 48),
     };
+
+    private static (byte R, byte G, byte B) VillageColor(int settlementId)
+    {
+        var shade = settlementId == 0 ? (byte)145 :
+            (byte)(105 + unchecked((uint)settlementId * 11u) % 16 * 6);
+        return (shade, shade, shade);
+    }
 
     private static (byte R, byte G, byte B) BarbarianCampColor(int settlementId)
     {

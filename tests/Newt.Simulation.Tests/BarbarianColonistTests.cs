@@ -263,10 +263,11 @@ public sealed class BarbarianColonistTests
         Assert.True(world.TrySendApeColonist(new(60, 10)));
         var colonist = Assert.Single(Residents(world), critter => critter.IsColonist);
         // Even player-directed settlers must settle before starving.
-        var index = Index(world, colonist.Id);
         var position = new GridPosition(12, 10);
         world.RemoveApeStructureAt(position);
+        world.RemoveCritterAt(position);
         world.SetTerrain(position, terrain);
+        var index = Index(world, colonist.Id);
         typeof(SimulationWorld).GetMethod("MoveCritter", PrivateInstance)!
             .Invoke(world, [index, position.Y * world.Width + position.X, position, false]);
         var energies = (int[])typeof(SimulationWorld).GetField("_energy", PrivateInstance)!.GetValue(world)!;

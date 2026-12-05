@@ -4,6 +4,103 @@ namespace Newt.Simulation.Tests;
 
 public sealed class ApeVillageMergingTests
 {
+    [Fact]
+    public void TouchingCulturedTerritoriesCanVassalizePeacefullyOrGoToWar()
+    {
+        var peaceful = 0;
+        var wars = 0;
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var world = ContactWorld(seed, cultured: true, buildingsTouch: false);
+            world.MergeAdjacentApeVillages();
+            Assert.Equal(2, world.ApeVillageCount);
+            if (world.GetActiveApeWars().Count > 0)
+            {
+                wars++;
+                Assert.Null(world.GetApeOverlord(new(15, 15)));
+                Assert.Null(world.GetApeOverlord(new(30, 15)));
+            }
+            else
+            {
+                peaceful++;
+                Assert.True(world.GetApeOverlord(new(15, 15)) is not null || world.GetApeOverlord(new(30, 15)) is not null);
+            }
+        }
+        Assert.True(peaceful > 0);
+        Assert.True(wars > peaceful);
+    }
+
+    [Theory]
+    [InlineData("attacker")]
+    [InlineData("defender")]
+    [InlineData("draw")]
+    [InlineData("stop")]
+    [InlineData("surrender")]
+    public void UnculturedMergeWarsAlwaysMergeAndKeepTheWinner(string outcome)
+    {
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var world = ContactWorld(seed, cultured: false, buildingsTouch: true);
+            world.MergeAdjacentApeVillages();
+            var war = world.GetActiveApeWars().SingleOrDefault();
+            if (war is null) continue;
+            Assert.Equal("Unification War", war.WarType);
+            var survivor = outcome == "attacker" ? war.AttackerPosition!.Value :
+                outcome == "surrender" ? war.AttackerPosition!.Value :
+                outcome == "defender" ? war.DefenderPosition!.Value : new GridPosition(15, 15);
+            if (outcome == "surrender") AddResident(world, war.DefenderPosition!.Value, CritterSpecies.ApeFarmer);
+            if (outcome == "stop") Assert.True(world.TryStopApeWar(survivor));
+            else
+            {
+                foreach (var side in new[] { true, false })
+                    if (outcome == "draw" || side == (outcome == "defender"))
+                        foreach (var member in world.GetApeWarParticipants(war.Id, side))
+                            world.RemoveCritterAt(member.Position);
+                world.AdvanceApeWars();
+            }
+            Assert.Empty(world.GetActiveApeWars());
+            Assert.Equal(1, world.ApeVillageCount);
+            Assert.Equal(survivor, world.GetApeStructureVillage(new(15, 15)));
+            Assert.Equal(survivor, world.GetApeStructureVillage(new(30, 15)));
+            Assert.Null(world.GetApeOverlord(survivor));
+            return;
+        }
+        Assert.Fail("No merge war occurred across deterministic seeds.");
+    }
+
+    [Fact]
+    public void UnculturedAdjacentVillagesCanMergeWithoutWar()
+    {
+        for (ulong seed = 1; seed <= 32; seed++)
+        {
+            var world = ContactWorld(seed, cultured: false, buildingsTouch: true);
+            var population = world.CritterCount;
+            world.MergeAdjacentApeVillages();
+            if (world.GetActiveApeWars().Count > 0) continue;
+            Assert.Equal(1, world.ApeVillageCount);
+            Assert.Equal(population, world.CritterCount);
+            return;
+        }
+        Assert.Fail("No peaceful merge occurred across deterministic seeds.");
+    }
+
+    private static SimulationWorld ContactWorld(ulong seed, bool cultured, bool buildingsTouch)
+    {
+        var world = CreateWorld(seed);
+        GridPosition first = new(15, 15), second = new(30, 15);
+        Assert.True(world.TrySpawnTestApeVillage(first));
+        Assert.True(world.TrySpawnTestApeVillage(second));
+        AddResident(world, first, CritterSpecies.ApeWarrior);
+        AddResident(world, second, CritterSpecies.ApeWarrior);
+        if (cultured)
+        {
+            Assert.True(world.TryAssignApeCulture(first, ApeCulture.Monarchy, true));
+            Assert.True(world.TryAssignApeCulture(second, ApeCulture.Luddite, true));
+        }
+        PlaceHousingLine(world, 16, buildingsTouch ? 29 : 27);
+        return world;
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -34,7 +131,7 @@ public sealed class ApeVillageMergingTests
             Assert.Equal(soldier.Home == first, attacking);
         }
         Assert.True(world.TryStopApeWar(first));
-        world.MergeAdjacentApeVillages();
+        CompleteAdjacentMerges(world);
         Assert.Equal(1, world.ApeVillageCount);
         Assert.Empty(world.GetActiveApeWars());
     }
@@ -106,7 +203,7 @@ public sealed class ApeVillageMergingTests
         var war = Assert.Single(world.GetActiveApeWars());
         Assert.Equal(first, war.AttackerPosition);
         Assert.Equal(second, war.DefenderPosition);
-        Assert.Equal("War", war.WarType);
+        Assert.Equal("Conquest", war.WarType);
     }
 
     [Theory]
@@ -226,6 +323,7 @@ public sealed class ApeVillageMergingTests
         Assert.Equal(2, world.ApeVillageCount);
         world.ApeVillageMergingEnabled = true;
         world.AdvanceOneTick();
+        CompleteAdjacentMerges(world);
         Assert.Equal(1, world.ApeVillageCount);
     }
 
@@ -252,7 +350,7 @@ public sealed class ApeVillageMergingTests
     }
 
     [Fact]
-    public void TouchingChainMergesInOnePassAcrossWorldSeam()
+    public void TouchingChainMergesAfterAnyWarsAcrossWorldSeam()
     {
         var world = CreateWorld();
         var first = new GridPosition(4, 15);
@@ -263,7 +361,7 @@ public sealed class ApeVillageMergingTests
         Assert.True(world.TrySpawnTestApeVillage(third));
         GrowUntilTouching(world, first, second);
         GrowUntilTouching(world, second, third);
-        world.MergeAdjacentApeVillages();
+        CompleteAdjacentMerges(world);
         Assert.Equal(1, world.ApeVillageCount);
         Assert.Equal(first, world.GetApeStructureVillage(second));
         Assert.Equal(first, world.GetApeStructureVillage(third));
@@ -290,7 +388,7 @@ public sealed class ApeVillageMergingTests
         Assert.True(world.TrySpawnTestApeVillage(second));
         world.Body = WorldBody.Planetoid;
 
-        world.MergeAdjacentApeVillages();
+        CompleteAdjacentMerges(world);
 
         Assert.Equal(1, world.ApeVillageCount);
         Assert.Equal(first, world.GetApeStructureVillage(second));
@@ -314,9 +412,19 @@ public sealed class ApeVillageMergingTests
         Assert.Equal(2, world.GetApeVillageResidentCount(first));
     }
 
-    private static SimulationWorld CreateWorld()
+    private static void CompleteAdjacentMerges(SimulationWorld world)
     {
-        var world = new SimulationWorld(80, 40, Terrain.Plains, seed: 17);
+        for (var attempt = 0; attempt < 10 && world.ApeVillageCount > 1; attempt++)
+        {
+            world.MergeAdjacentApeVillages();
+            foreach (var war in world.GetActiveApeWars())
+                Assert.True(world.TryStopApeWar(war.AttackerPosition!.Value));
+        }
+    }
+
+    private static SimulationWorld CreateWorld(ulong seed = 17)
+    {
+        var world = new SimulationWorld(80, 40, Terrain.Plains, seed: seed);
         world.SeasonsEnabled = false;
         NaturalEvents.SetEnabled(world, false);
         foreach (var position in Positions(world))

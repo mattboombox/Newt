@@ -1,6 +1,6 @@
 namespace Newt.Simulation;
 
-public sealed record NecropolisSnapshot(CritterId Lich, GridPosition Position, int ApeKills,
+public sealed record NecropolisSnapshot(CritterId Lich, GridPosition Position, int Kills,
     int StoredKills, int Guards, int Escorts, bool Retreating, bool AtWar);
 
 public sealed partial class SimulationWorld
@@ -26,7 +26,7 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<int, int> _necropolisOwners = [];
 
     public int NecropolisCount => _necropolisOwners.Count;
-    public int GetLichApeKills(CritterId lich) => _lichCampaigns.TryGetValue(lich.Value, out var state) ? state.Kills : 0;
+    public int GetLichKills(CritterId lich) => _lichCampaigns.TryGetValue(lich.Value, out var state) ? state.Kills : 0;
     public bool HasNecropolis(GridPosition position) => Contains(position) && _necropolisOwners.ContainsKey(GetIndex(position));
     public NecropolisSnapshot? GetNecropolis(GridPosition position) =>
         Contains(position) && _necropolisOwners.TryGetValue(GetIndex(position), out var lich)
@@ -64,10 +64,9 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    // Called only for a defeated living ape, before it is removed or raised.
-    private void RecordLichApeKill(int killer, int victim)
+    // Credit kills of any species to the lich or the owner of its undead army.
+    private void RecordLichKill(int killer, int victim)
     {
-        if (!IsLichPrey(_species[victim])) return;
         var lich = _species[killer] is CritterSpecies.Lich ? _critterIds[killer].Value :
             IsLichUndead(_species[killer]) && _lichArmy.TryGetValue(_critterIds[killer].Value, out var owner) ? owner : -1;
         if (lich < 0 || !_critterIndicesById.TryGetValue(lich, out var leader) || _species[leader] is not CritterSpecies.Lich)

@@ -123,7 +123,7 @@ public sealed class NecropolisTests
         Assert.Equal(5, world.CritterCount);
         Assert.Equal(4, home.Guards);
         Assert.Equal(0, home.Escorts);
-        Assert.Equal(0, home.ApeKills);
+        Assert.Equal(0, home.Kills);
         Assert.Equal(0, home.StoredKills);
         Assert.Empty(world.GetLichEscort(lich.Id));
         Assert.Equal(4, world.GetLichUndeadWarriorCount(lich.Id));
@@ -349,7 +349,7 @@ public sealed class NecropolisTests
             [Snapshot(world, warrior).Position, victimPosition, false]);
         Advance(world);
         var home = Assert.IsType<NecropolisSnapshot>(world.GetLichNecropolis(lich));
-        Assert.Equal(100, home.ApeKills);
+        Assert.Equal(100, home.Kills);
         Assert.Equal(0, home.StoredKills);
         Assert.Equal(4, home.Guards);
         Assert.Equal(0, home.Escorts);
@@ -360,16 +360,20 @@ public sealed class NecropolisTests
     }
 
     [Fact]
-    public void NonApeKillsAndUnownedUndeadDoNotFundLich()
+    public void AnySpeciesKillFundsLichButUnownedUndeadDoNot()
     {
         var world = World(out var lich);
         var deer = world.AddCritter(CritterSpecies.Deer, new(50, 25));
         var independent = world.AddCritter(CritterSpecies.UndeadWarrior, new(52, 25));
         var ape = world.AddCritter(CritterSpecies.Ape, new(53, 25));
-        var record = typeof(SimulationWorld).GetMethod("RecordLichApeKill", Private)!;
+        var record = typeof(SimulationWorld).GetMethod("RecordLichKill", Private)!;
         record.Invoke(world, [Index(world, lich), Index(world, deer)]);
+        Assert.Equal(1, world.GetLichKills(lich));
+        var warrior = world.GetLichEscort(lich)[0];
+        record.Invoke(world, [Index(world, warrior), Index(world, deer)]);
+        Assert.Equal(2, world.GetLichKills(lich));
         record.Invoke(world, [Index(world, independent), Index(world, ape)]);
-        Assert.Equal(0, world.GetLichApeKills(lich));
+        Assert.Equal(2, world.GetLichKills(lich));
     }
 
     [Fact]

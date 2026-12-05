@@ -40,8 +40,11 @@ public sealed partial class NewtGame
     private Color InfrastructureRoadTint(GridPosition tile) =>
         _world.HasRoadBridge(tile) ? InfrastructureBridgeColor : InfrastructureRoadColor;
 
+    private Color InfrastructureTunnelTint(GridPosition tile) =>
+        _world.GetTerrain(tile) is Terrain.Mountain ? InfrastructureTunnelColor : InfrastructureRoadTint(tile);
+
     private bool IsInfrastructureBuilding(GridPosition tile) =>
-        _world.GetApeStructure(tile) is ApeStructureKind.Village or ApeStructureKind.Market or ApeStructureKind.NavalDistrict ||
+        _world.GetApeStructure(tile) is ApeStructureKind.Village or ApeStructureKind.Market or ApeStructureKind.NavalDistrict or ApeStructureKind.Ruin ||
         _world.GetApeConstructionSite(tile) is { Structure: ApeStructureKind.Market or ApeStructureKind.NavalDistrict } ||
         _world.HasTeleporter(tile);
 
@@ -51,7 +54,7 @@ public sealed partial class NewtGame
         var connections = InfrastructureAt(tile);
         Draw(_world.GetRoadConnections(tile), InfrastructureRoadTint(tile));
         Draw(connections.Sea, InfrastructureSeaColor);
-        Draw(connections.Tunnel, InfrastructureTunnelColor);
+        Draw(connections.Tunnel, InfrastructureTunnelTint(tile));
 
         void Draw(RiverConnection directions, Color color)
         {
@@ -69,8 +72,9 @@ public sealed partial class NewtGame
         var connections = InfrastructureAt(tile);
         Draw(_world.GetRoadConnections(tile), InfrastructureRoadTint(tile));
         Draw(connections.Sea, InfrastructureSeaColor);
-        Draw(connections.Tunnel, InfrastructureTunnelColor);
-        AddConnectionSides3D(x, y, height + 0.065f, connections.Tunnel, InfrastructureTunnelColor, road: true);
+        var tunnelTint = InfrastructureTunnelTint(tile);
+        Draw(connections.Tunnel, tunnelTint);
+        AddConnectionSides3D(x, y, height + 0.065f, connections.Tunnel, tunnelTint, road: true);
 
         void Draw(RiverConnection directions, Color color)
         {

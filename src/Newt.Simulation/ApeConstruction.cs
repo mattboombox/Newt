@@ -190,7 +190,7 @@ public sealed partial class SimulationWorld
         if (culture is { } choice)
         {
             if (TryAssignApeCultureAt(GetPosition(village), choice, false, site) && NextInt(100) < 50)
-                TryStartApeCivilWar(GetPosition(village));
+                TryStartApeCivilWar(GetPosition(village), culturalRevolution: true);
         }
         else
         {

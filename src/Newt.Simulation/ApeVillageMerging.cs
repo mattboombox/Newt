@@ -2,7 +2,7 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
-    /// <summary>Enables peaceful consolidation when compatible settlement buildings touch.</summary>
+    /// <summary>Enables consolidation, peacefully or after war, when compatible settlement buildings touch.</summary>
     public bool ApeVillageMergingEnabled { get; set; } = true;
 
     private bool _apeVillageMergeCheckNeeded = true;
@@ -47,6 +47,7 @@ public sealed partial class SimulationWorld
                 owners[pair.Key] = owner;
         }
 
+        var encounters = new HashSet<(int First, int Second)>();
         foreach (var pair in owners)
         {
             var position = GetPosition(pair.Key);
@@ -73,6 +74,12 @@ public sealed partial class SimulationWorld
                 }
                 if (EffectiveApeCulture(first) is not null || EffectiveApeCulture(second) is not null)
                     continue;
+                if (encounters.Add((Math.Min(first, second), Math.Max(first, second))) &&
+                    NextInt(100) < 75 && TryStartApeWar(GetPosition(first), GetPosition(second)))
+                {
+                    _apeWars[first].MergeOnEnd = true;
+                    continue;
+                }
                 // Keep the oldest village's identity, independent of tile or dictionary order.
                 if (!_apeVillageCultures.ContainsKey(first) && _apeVillageIds[first] > _apeVillageIds[second])
                     (first, second) = (second, first);

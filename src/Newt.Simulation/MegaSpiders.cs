@@ -3,6 +3,8 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     private const int MegaSpiderPerceptionRadius = 6;
+    // Keep a finite reserve large enough to fuel breeding as well as survival.
+    public static int MegaSpiderWebFoodCapacity => 2 * CritterNutritions.Get(CritterSpecies.MegaSpider).MaximumEnergy;
 
     private bool CanMegaSpiderCannibalize(int spiderIndex)
     {
@@ -115,6 +117,7 @@ public sealed partial class SimulationWorld
     {
         foreach (var webTile in _megaSpiderWebFood.Keys.ToArray())
         {
+            _megaSpiderWebFood[webTile] = Math.Min(_megaSpiderWebFood[webTile], MegaSpiderWebFoodCapacity);
             var hasLivingOwner = _megaSpiderWebHomes.Any(pair =>
                 pair.Value == webTile &&
                 _critterIndicesById.TryGetValue(pair.Key, out var spiderIndex) &&
@@ -267,7 +270,7 @@ public sealed partial class SimulationWorld
             return true;
         }
 
-        _megaSpiderWebFood[webTile] = checked(storedFood + foodEnergy);
+        _megaSpiderWebFood[webTile] = (int)Math.Min((long)storedFood + foodEnergy, MegaSpiderWebFoodCapacity);
         if (_occupants[webTile] < 0)
         {
             MoveCritter(spiderIndex, webTile, GetPosition(webTile));

@@ -166,7 +166,10 @@ public sealed partial class NewtGame
                 Texture2D? icon = null;
                 label = GetCritterDisplayName(species);
                 if (species is CritterSpecies.ApeChieftain && row.Village.Overlord is not null && row.Village.Culture is ApeCulture.Monarchy)
+                {
                     label = "Baron";
+                    icon = _apeBaronSprite;
+                }
                 if (row.Village.Barbarian)
                     (label, icon) = species switch
                     {

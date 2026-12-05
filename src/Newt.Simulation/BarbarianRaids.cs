@@ -22,17 +22,4 @@ public sealed partial class SimulationWorld
         return false;
     }
 
-    internal bool TryStartRaidRetaliation(int village, int camp, int originalRaidSize)
-    {
-        if (!LifeEnabled || originalRaidSize <= 0 || !IsWarVillage(village) || !IsWarVillage(camp) ||
-            _barbarianVillageTiles.Contains(village) || !_barbarianVillageTiles.Contains(camp) ||
-            _apeWars.ContainsKey(village) || _apeWars.ContainsKey(camp)) return false;
-        var recruits = _apeVillageHomes.Count(pair => pair.Value == village &&
-            _critterIndicesById.TryGetValue(pair.Key, out var index) && _species[index] is CritterSpecies.Ape &&
-            CanRecruitApe(index) && !_apeWorkplaces.ContainsKey(pair.Key) && !_apeSettlerTargets.ContainsKey(pair.Key));
-        if (recruits < 2L * originalRaidSize || NextInt(5) != 0) return false;
-        // This one post-victory response intentionally bypasses the fresh peace
-        // cooldown. Ordinary random wars and raid launches still respect it.
-        return TryStartApeWar(GetPosition(village), GetPosition(camp), bloodWar: true);
-    }
 }

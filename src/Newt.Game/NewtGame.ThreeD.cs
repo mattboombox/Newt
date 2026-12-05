@@ -723,6 +723,7 @@ public sealed partial class NewtGame
         _cutoutEffect3D ??= new AlphaTestEffect(GraphicsDevice)
         { VertexColorEnabled = true, AlphaFunction = CompareFunction.Greater, ReferenceAlpha = 100 };
         _terrainVertices3D.Clear();
+        _tunnelSpriteFaces3D.Clear();
         _lavaVertices3D.Clear();
         _shockwaveLightVertices3D.Clear();
         _cutouts3D.Clear();
@@ -839,6 +840,7 @@ public sealed partial class NewtGame
                         DrawTeleporter(sx, sy, item.Tile);
                         DrawCustodianFabricator(sx, sy, item.Tile);
                         DrawVolcanoVent(sx, sy, item.Tile);
+                        if (IsHighlightedSettlementCenter(item.Tile)) DrawSettlementHighlight(sx, sy);
                     }
                 }
                 _spriteBatch.End();
@@ -895,6 +897,7 @@ public sealed partial class NewtGame
         _cutoutEffect3D.View = view;
         _cutoutEffect3D.Projection = projection;
         GraphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
+        DrawTunnelSprites3D(terrainBrightness, sunDirection);
         var cameraWorld = Matrix.Invert(view);
         // Share the camera's orientation across all sprites. Per-sprite look-at
         // directions cause radial rotation and foreshortening in overhead views.
@@ -938,9 +941,10 @@ public sealed partial class NewtGame
                 var center = WorldPoint3D(p) + SurfaceUp3D(p.X, p.Z) * (0.5f * scale);
                 if (critter is null && !item.Ground && !farm)
                 {
-                    // Centered building art has padding below the visible base in its atlas cell.
-                    // Anchor that base, rather than the quad's bottom edge, to the tile.
-                    var visibleHeight = _world.IsCustodianFabricator(item.Tile) ||
+                    // New sprite canvases are bottom-aligned; only procedural fallback
+                    // buildings need the old adjustment for centered artwork padding.
+                    var visibleHeight = HasBottomAlignedBuildingSprite(item.Tile) ? 1f :
+                        _world.IsCustodianFabricator(item.Tile) ||
                         _world.GetWolfDenCharges(item.Tile) is not null || _world.HasNecropolis(item.Tile) ? 1f
                         : structure is not null || _world.HasVampireLair(item.Tile) || _world.HasTeleporter(item.Tile)
                             ? 0.75f : 0f;
@@ -977,7 +981,31 @@ public sealed partial class NewtGame
                     : item.Critter == WaterSurfaceArtCutout3D ? surfaceQuads ??= []
                     : critter is { Species: CritterSpecies.Jellyfish, IsDamageFlashing: false }
                         ? translucentQuads ??= [] : quads;
-                target.AddRange([a, b, c, a, c, d]);
+                if (critter is null && !item.Ground && IsHighlightedSettlementCenter(item.Tile))
+                {
+                    // The atlas outline is two pixels wide in a 32-pixel cell. Keep
+                    // those pixels unlit while the building retains its night tint.
+                    const float edge = 2f / 32;
+                    AddPatch(0, 0, 1, edge, Color.White);
+                    AddPatch(0, 1 - edge, 1, 1, Color.White);
+                    AddPatch(0, edge, edge, 1 - edge, Color.White);
+                    AddPatch(1 - edge, edge, 1, 1 - edge, Color.White);
+                    AddPatch(edge, edge, 1 - edge, 1 - edge, tint);
+
+                    void AddPatch(float left, float top, float rightEdge, float bottom, Color color)
+                    {
+                        VertexPositionColorTexture Vertex(float x, float y) => new(
+                            Vector3.Lerp(Vector3.Lerp(a.Position, b.Position, x),
+                                Vector3.Lerp(d.Position, c.Position, x), y),
+                            color, new Vector2(u + step * x, v + step * y));
+                        var first = Vertex(left, top);
+                        var second = Vertex(rightEdge, top);
+                        var third = Vertex(rightEdge, bottom);
+                        var fourth = Vertex(left, bottom);
+                        target.AddRange([first, second, third, first, third, fourth]);
+                    }
+                }
+                else target.AddRange([a, b, c, a, c, d]);
             }
             if (surfaceQuads is not null)
                 surfaceArt.Add((page, surfaceQuads));
@@ -1107,6 +1135,7 @@ public sealed partial class NewtGame
                     if (_mapView is MapView.Settlement)
                     {
                         AddInfrastructure3D(tile, x, y, top);
+                        if (hasTunnel) AddTunnelEntrances3D(tile, x, y);
                         if (shipwreck)
                         {
                             var wreckHeight = ThreeDGeometry.ShipwreckHeight(height, waterElevation, ShipwreckSinkProgress(tile));
@@ -1383,6 +1412,8 @@ public sealed partial class NewtGame
 
     protected override void UnloadContent()
     {
+        foreach (var sprite in _buildingSprites.Values) sprite.Dispose();
+        _buildingSprites.Clear();
         foreach (var sprite in _nutrientCritterSprites.Values) sprite.Dispose();
         _nutrientCritterSprites.Clear();
         _planetoidFoldEffect?.Dispose();
@@ -1400,6 +1431,10 @@ public sealed partial class NewtGame
         _whaleFallSprite?.Dispose();
         _apeSailorFarmerSprite?.Dispose();
         _apeSailorFarmerFlashSprite?.Dispose();
+        _apeBaronSprite?.Dispose();
+        _apeBaronFlashSprite?.Dispose();
+        _apeSailorBaronSprite?.Dispose();
+        _apeSailorBaronFlashSprite?.Dispose();
         _jellyfishGlowSprite?.Dispose();
         foreach (var page in _atlasPages3D) page.Dispose();
         _terrainEffect3D?.Dispose();

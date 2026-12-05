@@ -159,7 +159,6 @@ public sealed partial class NewtGame
             DrawText("Sea trade routes", bounds.X + 190, bounds.Y + 34, InfrastructureSeaColor);
             DrawText("Tunnels", bounds.X + 12, bounds.Y + 57, InfrastructureTunnelColor);
             DrawText("Rivers / shores", bounds.X + 190, bounds.Y + 57, new Color(170, 193, 208));
-            DrawText("Traders + escorts; unaffiliated attackers in gray", bounds.X + 12, bounds.Bottom - 20, Color.White);
             return;
         }
         var graph = new Rectangle(bounds.X + 12, bounds.Y + 36, bounds.Width - 24,

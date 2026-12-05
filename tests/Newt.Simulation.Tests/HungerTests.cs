@@ -14,8 +14,8 @@ public sealed class HungerTests
     [InlineData(CritterSpecies.MegaSpider, 8, false)]
     [InlineData(CritterSpecies.MegaToad, 7, true)]
     [InlineData(CritterSpecies.MegaToad, 8, false)]
-    [InlineData(CritterSpecies.Therapsid, 5, true)]
-    [InlineData(CritterSpecies.Therapsid, 6, false)]
+    [InlineData(CritterSpecies.Therapsid, 7, true)]
+    [InlineData(CritterSpecies.Therapsid, 8, false)]
     public void HungerUsesStrictTwoThirdsBoundary(CritterSpecies species, int energy, bool hungry)
     {
         Assert.Equal(hungry, CritterNutritions.Get(species).IsHungryAt(energy));

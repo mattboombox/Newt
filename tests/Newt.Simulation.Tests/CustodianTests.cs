@@ -4,6 +4,30 @@ namespace Newt.Simulation.Tests;
 
 public sealed class CustodianTests
 {
+    [Theory]
+    [InlineData(WorldBody.RingWorld)]
+    [InlineData(WorldBody.ONeillCylinder)]
+    public void CustodiansPatrolOverMountainsInsteadOfStallingAtSpawn(WorldBody body)
+    {
+        var world = new SimulationWorld(240, 16, Terrain.Mountain)
+        {
+            Body = body, SeasonsEnabled = false,
+        };
+        NaturalEvents.SetEnabled(world, false);
+        var origin = new GridPosition(120, 8);
+        var id = world.AddCritter(CritterSpecies.Custodian, origin);
+        var visited = new HashSet<GridPosition> { origin };
+        for (var tick = 0; tick < 30 * SimulationWorld.TicksPerSecond; tick++)
+        {
+            world.AdvanceOneTick();
+            Assert.True(world.TryGetCritter(id, out var custodian));
+            visited.Add(custodian.Position);
+            Assert.True(world.TryGetCritterAt(custodian.Position, out var occupant));
+            Assert.Equal(id, occupant.Id);
+        }
+        Assert.True(visited.Count >= 5, $"Custodian visited only {visited.Count} tile(s).");
+    }
+
     [Fact]
     public void RebuildingRingWallsPreservesCustodiansOnBothWalls()
     {

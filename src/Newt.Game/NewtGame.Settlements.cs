@@ -7,6 +7,10 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private GridPosition? _hoveredSettlement;
+    private bool _settlementHoverFromPopulationChart;
+
+    private bool IsHighlightedSettlementCenter(GridPosition tile) =>
+        _hoveredSettlement == tile || _hoveredWarCenters.Contains(tile);
 
     private bool IsHoveredSettlementMember(CritterSnapshot critter) =>
         _hoveredSettlement is { } owner && _world.GetSettlementMemberHome(critter.Id) == owner;
@@ -39,11 +43,24 @@ public sealed partial class NewtGame
         DrawShipwreck(screenX, screenY, tile);
         DrawSettlementBorder2D(screenX, screenY, tile);
         DrawInfrastructureConnections2D(screenX, screenY, tile);
+        DrawTunnelEntrances2D(screenX, screenY, tile);
         if (!IsSettlementBuilding(tile)) return;
         DrawApeStructure(screenX, screenY, tile);
         if (_world.IsWolfDenAtWar(tile)) DrawWolfDen(screenX, screenY, tile);
         DrawNecropolis(screenX, screenY, tile);
         DrawTeleporter(screenX, screenY, tile);
+        if (IsHighlightedSettlementCenter(tile)) DrawSettlementHighlight(screenX, screenY);
+    }
+
+    private void DrawSettlementHighlight(int screenX, int screenY, Color? highlightColor = null)
+    {
+        var color = highlightColor ?? Color.White;
+        var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
+        var edge = Math.Max(1, TileSize / 12);
+        _spriteBatch!.Draw(_pixel!, new Rectangle(bounds.X, bounds.Y, bounds.Width, edge), color);
+        _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X, bounds.Bottom - edge, bounds.Width, edge), color);
+        _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X, bounds.Y, edge, bounds.Height), color);
+        _spriteBatch.Draw(_pixel!, new Rectangle(bounds.Right - edge, bounds.Y, edge, bounds.Height), color);
     }
 
     private Color SettlementBorderColor(GridPosition tile) => new(MapViewColor(tile).ToVector3() * 0.76f);
@@ -66,25 +83,38 @@ public sealed partial class NewtGame
     private void UpdateSettlementHover()
     {
         _hoveredSettlement = null;
-        if (_mapView is not MapView.Settlement || _setupMenuOpen) return;
+        _settlementHoverFromPopulationChart = false;
+        if (_mapView is not (MapView.Normal or MapView.Settlement) || _setupMenuOpen) return;
         var mouse = Mouse.GetState();
         if (mouse.Y >= MapViewportHeight || IsPointerOverMapViewChart(mouse) || IsPointerOverWarCharts(mouse) ||
             (!_hudHidden && _toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position))) ||
-            (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position)) ||
             (_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position))) return;
-        if (ScreenToWorld(mouse.X, mouse.Y) is { } tile)
+        if (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position))
+        {
+            if (_populationWindowMode == 3)
+                foreach (var link in _villagePopulationLinks)
+                    if (link.Bounds.Contains(mouse.Position) && _world.GetPopulationSettlementId(link.Position) == link.VillageId)
+                    {
+                        _hoveredSettlement = link.Position;
+                        _settlementHoverFromPopulationChart = true;
+                        break;
+                    }
+            return;
+        }
+        if (_mapView is MapView.Settlement && ScreenToWorld(mouse.X, mouse.Y) is { } tile)
             _hoveredSettlement = _world.GetSettlementHoverOwner(tile);
     }
 
     private void DrawSettlementHover()
     {
-        if (_mapView is not MapView.Settlement || _hoveredSettlement is not { } owner ||
+        if (_mapView is not MapView.Settlement || _settlementHoverFromPopulationChart || _hoveredSettlement is not { } owner ||
             _spriteBatch is null || _pixel is null || _hudFont is null) return;
         var mouse = Mouse.GetState();
         var label = _world.IsWolfDenAtWar(owner) ? "Wolf den" :
             _world.GetVampireLairId(owner) is { } lair ? $"Vampire lair #{lair}" :
             _world.GetNecropolis(owner) is { } necropolis
             ? $"Necropolis (Lich #{necropolis.Lich.Value})" : _world.GetApeSettlementName(owner);
+        label += $"  {_world.GetSettlementPopulation(owner):N0} residents";
         var size = _hudFont.MeasureString(label);
         var bounds = new Rectangle(
             Math.Clamp(mouse.X + 16, 0, Math.Max(0, GraphicsDevice.Viewport.Width - (int)size.X - 20)),

@@ -5,6 +5,42 @@ namespace Newt.Simulation.Tests;
 
 public sealed class MegaSpiderStoredFoodTests
 {
+    [Theory]
+    [InlineData(21)]
+    [InlineData(22)]
+    [InlineData(int.MaxValue)]
+    public void WebCatchCannotExceedFoodCapacity(int stored)
+    {
+        var world = new SimulationWorld(2, 1, Terrain.Plains);
+        var web = new GridPosition(1, 0);
+        world.SetBiome(web, Biome.Forest);
+        var spider = world.AddCritter(CritterSpecies.MegaSpider, new(0, 0));
+        Assert.True(world.TryCreateMegaSpiderWeb(spider, web));
+        world.AddCritter(CritterSpecies.Deer, web);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var energy = (int[])typeof(SimulationWorld).GetField("_energy", flags)!.GetValue(world)!;
+        energy[1] = 0; // Combat-capable catches must be defeated before being stored.
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_megaSpiderWebFood", flags)!.GetValue(world)!;
+        food[1] = stored;
+        Assert.Equal(true, typeof(SimulationWorld).GetMethod("TryStoreCaughtPrey", flags)!.Invoke(world, [0, 1]));
+        Assert.Equal(SimulationWorld.MegaSpiderWebFoodCapacity, world.GetMegaSpiderWebFood(web));
+    }
+
+    [Fact]
+    public void ExistingExcessWebFoodIsCappedOnUpdate()
+    {
+        var world = new SimulationWorld(1, 1, Terrain.Plains);
+        var web = new GridPosition(0, 0);
+        world.SetBiome(web, Biome.Forest);
+        var spider = world.AddCritter(CritterSpecies.MegaSpider, web);
+        Assert.True(world.TryCreateMegaSpiderWeb(spider, web));
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_megaSpiderWebFood", flags)!.GetValue(world)!;
+        food[0] = int.MaxValue;
+        typeof(SimulationWorld).GetMethod("AdvanceMegaSpiderWebs", flags)!.Invoke(world, null);
+        Assert.Equal(SimulationWorld.MegaSpiderWebFoodCapacity, world.GetMegaSpiderWebFood(web));
+    }
+
     [Fact]
     public void StoredFoodLetsSatiatedSpiderReachBreedingEnergy()
     {

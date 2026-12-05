@@ -1,0 +1,98 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Newt.Simulation;
+
+namespace Newt.Game;
+
+public sealed partial class NewtGame
+{
+    private readonly Dictionary<string, Texture2D> _buildingSprites = [];
+    private Rectangle _bridgeArtworkBounds;
+
+    private void LoadBuildingSprites()
+    {
+        string[] names = ["aquaculture", "arid-farm", "barbarian-camp", "bridge", "custodian-fabricator",
+            "den-empty", "den-full", "grassland-farm", "orchard", "residental-district", "residential-district",
+            "rice-paddy", "shanty", "teleporter", "tunnel-entrance", "village-center", "web-full", "web"];
+        foreach (var name in names)
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Buildings", name + ".png");
+            if (!File.Exists(path)) continue;
+            using var stream = File.OpenRead(path);
+            _buildingSprites[name] = Texture2D.FromStream(GraphicsDevice, stream);
+        }
+        if (_buildingSprites.TryGetValue("bridge", out var bridge))
+        {
+            var pixels = new Color[bridge.Width * bridge.Height];
+            bridge.GetData(pixels);
+            var left = bridge.Width;
+            var right = -1;
+            for (var y = 0; y < bridge.Height; y++)
+            for (var x = 0; x < bridge.Width; x++)
+                if (pixels[y * bridge.Width + x].A > 0) { left = Math.Min(left, x); right = Math.Max(right, x); }
+            _bridgeArtworkBounds = right >= left ? new(left, 0, right - left + 1, bridge.Height) : bridge.Bounds;
+        }
+    }
+
+    private bool TryDrawBuildingSprite(string name, Rectangle bounds)
+    {
+        if (!_buildingSprites.TryGetValue(name, out var sprite)) return false;
+        _spriteBatch!.Draw(sprite, bounds, Color.White);
+        return true;
+    }
+
+    private bool TryDrawApeBuildingSprite(ApeStructureKind structure, Rectangle bounds, bool barbarian, bool arid)
+        => TryDrawBuildingSprite(ApeBuildingSpriteName(structure, barbarian, arid), bounds);
+
+    private string ApeBuildingSpriteName(ApeStructureKind structure, bool barbarian, bool arid)
+    {
+        var name = structure switch
+        {
+            ApeStructureKind.Village => barbarian ? "barbarian-camp" : "village-center",
+            ApeStructureKind.Farm => arid ? "arid-farm" : "grassland-farm",
+            ApeStructureKind.RicePaddy => "rice-paddy",
+            ApeStructureKind.Orchard => "orchard",
+            ApeStructureKind.Aquaculture => "aquaculture",
+            ApeStructureKind.ResidentialDistrict => _buildingSprites.ContainsKey("residential-district")
+                ? "residential-district" : "residental-district",
+            ApeStructureKind.Shanty => "shanty",
+            _ => "",
+        };
+        return name;
+    }
+
+    private bool HasBottomAlignedBuildingSprite(GridPosition tile)
+    {
+        if (_world.GetApeConstructionSite(tile) is not null) return false;
+        if (_world.GetApeStructure(tile) is { } structure &&
+            _buildingSprites.ContainsKey(ApeBuildingSpriteName(structure, _world.IsBarbarianVillage(tile),
+                _world.GetBiome(tile) is Biome.Arid))) return true;
+        return _world.HasTeleporter(tile) && _buildingSprites.ContainsKey("teleporter") ||
+            _world.IsCustodianFabricator(tile) && _buildingSprites.ContainsKey("custodian-fabricator") ||
+            _world.GetWolfDenCharges(tile) is { } charges && _buildingSprites.ContainsKey(charges > 0 ? "den-full" : "den-empty") ||
+            _world.GetMegaSpiderWebFood(tile) is { } food && _buildingSprites.ContainsKey(food > 0 ? "web-full" : "web");
+    }
+
+    private bool TryDrawBridgeSprite(int screenX, int screenY, RiverConnection connections)
+        => TryDrawBridgeSprite(new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize,
+            TileSize, TileSize), connections);
+
+    private bool TryDrawBridgeSprite(Rectangle bounds, RiverConnection connections)
+    {
+        if (!_buildingSprites.TryGetValue("bridge", out var sprite)) return false;
+        var origin = new Vector2(bounds.X, bounds.Y);
+        foreach (var rect in MapViewScale.RiverChannelRectangles(connections))
+        {
+            var width = (rect.Right - rect.Left) * bounds.Width;
+            var height = (rect.Bottom - rect.Top) * bounds.Height;
+            var horizontal = width > height;
+            var scale = horizontal ? new Vector2(height / _bridgeArtworkBounds.Width, width / _bridgeArtworkBounds.Height)
+                : new Vector2(width / _bridgeArtworkBounds.Width, height / _bridgeArtworkBounds.Height);
+            _spriteBatch!.Draw(sprite, origin + new Vector2((rect.Left + rect.Right) * bounds.Width / 2,
+                (rect.Top + rect.Bottom) * bounds.Height / 2), _bridgeArtworkBounds, Color.White,
+                horizontal ? MathHelper.PiOver2 : 0, new Vector2(_bridgeArtworkBounds.Width, _bridgeArtworkBounds.Height) / 2,
+                scale, SpriteEffects.None, 0);
+        }
+        return true;
+    }
+}

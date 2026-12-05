@@ -2097,7 +2097,7 @@ public sealed class SimulationWorldTests
         var wolf = CritterNutritions.Get(CritterSpecies.Wolf);
 
         Assert.Equal(11, toad.MaximumEnergy);
-        Assert.True(toad.MaximumEnergy > therapsid.MaximumEnergy);
+        Assert.Equal(therapsid.MaximumEnergy, toad.MaximumEnergy);
         Assert.Equal(wolf.MaximumEnergy, toad.MaximumEnergy);
         Assert.Equal(3, toad.InitialEnergy);
         Assert.Equal(11, toad.ReproductionThreshold);

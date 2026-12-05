@@ -376,6 +376,9 @@ public sealed class ApeTraderTests
         }
         world.ApeVillageMergingEnabled = true;
         world.MergeAdjacentApeVillages();
+        // Consolidation may first trigger a war; stopping it must still finish the merge.
+        foreach (var war in world.GetActiveApeWars())
+            Assert.True(world.TryStopApeWar(war.AttackerPosition!.Value));
         Assert.Equal(1, world.ApeVillageCount);
         Assert.Single(Enumerable.Range(0, world.Width * world.Height), tile =>
             world.GetApeStructure(new(tile % world.Width, tile / world.Width)) is ApeStructureKind.NavalDistrict);
@@ -841,6 +844,11 @@ public sealed class ApeTraderTests
         Assert.True(world.TryGetCritter(second.Id, out second));
         Assert.NotEqual(new GridPosition(20, y), second.Position);
         Assert.NotEqual(new GridPosition(19, y), second.Position); // Shove, not an exchange.
+        foreach (var critter in Enumerable.Range(0, world.CritterCount).Select(world.GetCritter))
+        {
+            Assert.True(world.TryGetCritterAt(critter.Position, out var occupant));
+            Assert.Equal(critter.Id, occupant.Id);
+        }
         world.AdvanceApeTraders();
         Assert.True(world.TryGetCritter(second.Id, out second));
         Assert.Equal(energy, second.Energy);

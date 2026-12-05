@@ -2,6 +2,12 @@
 [Bb]in/
 [Oo]bj/
 
+# Temporary investigation copies, logs, and previews
+/.tmp/
+
+# Local Visual Studio caches
+/.vs/
+
 # Packaged releases
 /dist/
 

@@ -119,7 +119,7 @@ public sealed partial class SimulationWorld
             return false;
         }
         _apeVillageCultureChoicesCompleted.Add(village);
-        if (NextInt(100) < 50) TryStartApeCivilWar(GetPosition(village));
+        if (NextInt(100) < 50) TryStartApeCivilWar(GetPosition(village), culturalRevolution: true);
         return true;
     }
 

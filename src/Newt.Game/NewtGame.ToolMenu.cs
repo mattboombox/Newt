@@ -81,6 +81,9 @@ public sealed partial class NewtGame
     private const int ToolMenuRowHeight = 26;
     private Rectangle _populationUiBounds, _controlsUiBounds;
 
+    private Rectangle WorldNameHudBounds => new(GraphicsDevice.Viewport.Width / 5 + HudPadding,
+        MapViewportHeight + 8, Math.Max(1, GraphicsDevice.Viewport.Width / 5 - HudPadding * 2), 17);
+
     private Rectangle ToolCategoryMenuBounds => new(0,
         Math.Max(0, MapViewportHeight + 1 - ToolCategoryOrder.Length * ToolMenuRowHeight),
         Math.Min(220, GraphicsDevice.Viewport.Width / 3), ToolCategoryOrder.Length * ToolMenuRowHeight);
@@ -144,7 +147,11 @@ public sealed partial class NewtGame
             else _uiMouseCaptured = false;
             return true;
         }
-        if (clicked && IsPointerOverMapViewChart(mouse) && !wasOpen)
+        if (clicked && !_hudHidden && WorldNameHudBounds.Contains(mouse.Position))
+        {
+            OpenMapSelector();
+        }
+        else if (clicked && IsPointerOverMapViewChart(mouse) && !wasOpen)
         {
             CycleMapView();
         }

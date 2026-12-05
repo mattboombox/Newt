@@ -114,7 +114,7 @@ public static class CritterNutritions
         CritterSpecies.Ape => Ape,
         CritterSpecies.ApeSailor => Ape,
         CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard => Ape,
-        CritterSpecies.ApeBomber => Ape with { MaximumEnergy = 20, CanReproduce = false },
+        CritterSpecies.ApeBomber => Ape with { CanReproduce = false },
         CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop => Ape with { CanReproduce = false },
         CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen => Ape,
         CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => Ape,

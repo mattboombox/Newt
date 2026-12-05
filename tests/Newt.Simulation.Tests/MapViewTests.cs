@@ -6,6 +6,15 @@ namespace Newt.Simulation.Tests;
 public sealed class MapViewTests
 {
     [Fact]
+    public void CulturelessSettlementsHaveStableDistinctGrayShades()
+    {
+        var shades = Enumerable.Range(1, 16).Select(id => MapViewScale.SettlementColor(SettlementFaction.Village, id)).ToArray();
+        Assert.Equal(16, shades.Distinct().Count());
+        Assert.All(shades, shade => { Assert.Equal(shade.R, shade.G); Assert.Equal(shade.R, shade.B); });
+        Assert.Equal(shades[0], MapViewScale.SettlementColor(SettlementFaction.Village, 1));
+    }
+
+    [Fact]
     public void WarTypeHoverColorsOnlyGrayFactionsAndPreservesCultureAndWolfColors()
     {
         foreach (var faction in Enum.GetValues<SettlementFaction>())

@@ -8,6 +8,7 @@ public sealed partial class NewtGame
 {
     private static readonly Color TunnelOpeningColor = new(12, 12, 14);
     private static readonly Color TunnelArchColor = new(155, 155, 150);
+    private readonly List<(GridPosition Tile, VertexPositionColorTexture[] Vertices)> _tunnelSpriteFaces3D = [];
 
     private GridPosition TunnelFaceDirection(RoadTunnelEntrance mouth)
     {
@@ -36,6 +37,7 @@ public sealed partial class NewtGame
 
     private void DrawTunnelArchSprite(Rectangle bounds)
     {
+        if (TryDrawBuildingSprite("tunnel-entrance", bounds)) return;
         var border = Math.Max(1, bounds.Width / 8);
         var shoulder = Math.Max(1, bounds.Height / 4);
         var outer = new Rectangle(bounds.X, bounds.Y + shoulder, bounds.Width, bounds.Height - shoulder);
@@ -53,6 +55,15 @@ public sealed partial class NewtGame
         {
             var direction = TunnelFaceDirection(mouth);
             var floor = TileHeight3D(mouth.Road) + 0.01f;
+            if (_buildingSprites.ContainsKey("tunnel-entrance"))
+            {
+                var a = new VertexPositionColorTexture(Point(0, 0, 0.01f), Color.White, new(0, 1));
+                var b = new VertexPositionColorTexture(Point(1, 0, 0.01f), Color.White, new(1, 1));
+                var c = new VertexPositionColorTexture(Point(1, 1, 0.01f), Color.White, new(1, 0));
+                var d = new VertexPositionColorTexture(Point(0, 1, 0.01f), Color.White, new(0, 0));
+                _tunnelSpriteFaces3D.Add((tile, [a, b, c, a, c, d]));
+                continue;
+            }
             const float height = 1f;
             const int strips = 12;
             for (var i = 0; i < strips; i++)
@@ -83,5 +94,22 @@ public sealed partial class NewtGame
                 return WorldPoint3D(point, new(x, y));
             }
         }
+    }
+
+    private void DrawTunnelSprites3D(float brightness, Vector3 sunDirection)
+    {
+        if (!_buildingSprites.TryGetValue("tunnel-entrance", out var sprite) || _cutoutEffect3D is null) return;
+        _cutoutEffect3D.Texture = sprite;
+        foreach (var face in _tunnelSpriteFaces3D)
+        {
+            _cutoutEffect3D.DiffuseColor = MapViewActive ? Vector3.One : new Vector3(
+                UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(face.Tile, sunDirection) : brightness);
+            foreach (var pass in _cutoutEffect3D.CurrentTechnique.Passes)
+            {
+                pass.Apply();
+                GraphicsDevice.DrawUserPrimitives(PrimitiveType.TriangleList, face.Vertices, 0, 2);
+            }
+        }
+        _cutoutEffect3D.DiffuseColor = Vector3.One;
     }
 }

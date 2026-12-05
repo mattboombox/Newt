@@ -91,6 +91,11 @@ public sealed partial class SimulationWorld
         var population = residents.Count(index => IsLivingApe(_species[index]) ||
             _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor);
         if (population == 0 || attackers <= population) return false;
+        if (war.MergeOnEnd)
+        {
+            EndApeWar(war, mergeWinner: war.Attacker);
+            return true;
+        }
         EndApeWar(war);
         if (!war.BarbarianRaid && TryEstablishVassalage(war.Attacker, war.Defender)) return true;
         return RemoveApeStructureWithRefugees(GetPosition(war.Defender), war.Attacker);

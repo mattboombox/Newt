@@ -60,7 +60,6 @@ public sealed partial class SimulationWorld
                 war.Bombers.Remove(id);
                 _warArmyDetours.Remove(id);
             }
-            if (war.Attacker == camp) war.OriginalAttackingArmySize = war.AttackingWarriors.Count;
             if (war.Defender == camp || war.LichId is not null)
                 war.StartingTargetPopulation = Math.Max(0, war.StartingTargetPopulation - overflow.Length);
         }

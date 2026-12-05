@@ -41,9 +41,10 @@ public sealed class BarbarianRaidTests
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Theory]
-    [InlineData(29, false)]
-    [InlineData(30, true)]
-    public void PostRaidRetaliationRequiresTwiceTheOriginalArmyInUnemployedRecruits(int recruits, bool eligible)
+    [InlineData(29)]
+    [InlineData(30)]
+    [InlineData(60)]
+    public void DefeatingRaidDoesNotAutomaticallyStartCounterattack(int recruits)
     {
         var (world, camp, village) = Setup();
         foreach (var resident in Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
@@ -55,17 +56,14 @@ public sealed class BarbarianRaidTests
             var id = world.AddCritter(CritterSpecies.Ape, new(1 + i, 20));
             homes[id.Value] = village.Y * world.Width + village.X;
         }
-        var started = false;
-        for (var attempt = 0; attempt < 100 && !started; attempt++)
-            started = world.TryStartRaidRetaliation(village.Y * world.Width + village.X,
-                camp.Y * world.Width + camp.X, 15);
-        Assert.Equal(eligible, started);
-        if (started)
-        {
-            var war = Assert.Single(world.GetActiveApeWars());
-            Assert.Equal(village, war.AttackerPosition);
-            Assert.Equal("Blood War", war.WarType);
-        }
+        Assert.True(world.TryStartBarbarianRaid(camp.Y * world.Width + camp.X));
+        var war = Assert.Single(world.GetActiveApeWars());
+        foreach (var raider in world.GetApeWarParticipants(war.Id, true).Skip(1))
+            world.RemoveCritterAt(raider.Position);
+        world.AdvanceApeWars();
+        Assert.Empty(world.GetActiveApeWars());
+        Assert.Equal(ApeStructureKind.Village, world.GetApeStructure(camp));
+        Assert.Equal(ApeStructureKind.Village, world.GetApeStructure(village));
     }
 
     [Theory]
@@ -78,7 +76,7 @@ public sealed class BarbarianRaidTests
         var war = Assert.Single(world.GetActiveApeWars());
         Assert.Equal(camp, war.AttackerPosition);
         Assert.Equal(target, war.DefenderPosition);
-        Assert.Equal("Raid", war.WarType);
+        Assert.Equal(campTarget ? "Clan War" : "Raid", war.WarType);
         Assert.Equal(15, war.Armies.Attacking.Fighters);
         Assert.False(world.TryStartBarbarianRaid(camp.Y * world.Width + camp.X));
         Assert.True(world.TryStopApeWar(camp));
