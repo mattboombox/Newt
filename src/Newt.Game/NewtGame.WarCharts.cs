@@ -173,8 +173,8 @@ public sealed partial class NewtGame
             DrawSettlementLink(war.Defender, false);
             var attacking = war.Armies.Attacking;
             var defending = war.Armies.Defending;
-            var red = war.IsCivilWar && attacking.Culture is null ? Color.Gray :
-                WarArmyColor(attacking, true, war.AttackerPosition is { } attackerTile && _world.IsBarbarianVillage(attackerTile));
+            var red = WarArmyColor(attacking, true,
+                war.AttackerPosition is { } attackerTile && _world.IsBarbarianVillage(attackerTile));
             var blue = WarArmyColor(defending, false, war.DefenderPosition is { } defenderTile && _world.IsBarbarianVillage(defenderTile));
             DrawLegend(attacking, "Attack", red, bounds.X + 12, true);
             DrawLegend(defending, "Defend", blue, bounds.X + bounds.Width / 2, false);

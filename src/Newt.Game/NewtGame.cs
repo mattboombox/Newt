@@ -556,7 +556,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                     if (!IsIce3D(position)) DrawMapViewWaterSheet2D(position, tileRectangle);
                     DrawMapViewWaterMarks2D(position, tileRectangle);
                     if (_mapView is MapView.Settlement && !IsIce3D(position)) DrawSettlementBuildings2D(screenX, screenY, position);
-                    if (_mapView is MapView.Nutrient) DrawSandwormSegment(screenX, screenY, position);
+                    if (_mapView is MapView.Nutrient or MapView.Settlement) DrawSandwormSegment(screenX, screenY, position);
                     continue;
                 }
                 var water = _world.GetSurfaceWater(position);
@@ -607,9 +607,14 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: true);
         if (!MapViewActive || _mapView is MapView.Settlement)
         {
-            if (!MapViewActive) DrawRifleShots2D();
+            DrawRifleShots2D();
             DrawItemDrops2D();
         }
+        if (_mapView is MapView.Settlement && HasVisibleImpactWave)
+            for (var screenY = 0; screenY < visibleRows; screenY++)
+            for (var screenX = 0; screenX < visibleColumns; screenX++)
+                if (MapTile2D(_cameraX + screenX, _cameraY + screenY) is { } tile)
+                    DrawImpactWave(screenX, screenY, tile);
         DrawLightning2D();
 
         DrawInterface();
@@ -647,7 +652,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             var critter = _world.GetCritter(index);
             if (critter.IsHeld || critter.Species is CritterSpecies.Sandworm) continue;
-            if (_mapView is MapView.Settlement && !IsSettlementCritter(critter)) continue;
             var standsOnIce = IsIce3D(critter.Position) &&
                 ThreeDGeometry.StandsOnIce(CritterHabitats.GetHabitat(critter.Species));
             if (standsOnIce != aboveIce) continue;
@@ -1153,8 +1157,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         if (critter.IsAncientCustodian && _ancientCustodianSprite is not null)
             (sprite, flashSprite) = (_ancientCustodianSprite, _ancientCustodianFlashSprite);
 
-        if (sprite is not null && _world.IsCulturelessCivilWarAttacker(critter.Id))
-            sprite = NutrientCritterSprite(sprite);
         return (sprite, flashSprite);
     }
 
@@ -1176,7 +1178,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             {
                 var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
                 var settlementTint = _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter));
-                if (critter.IsDamageFlashing)
+                var inhabitant = IsSettlementCritter(critter);
+                if (!inhabitant) settlementTint *= SettlementWildlifeOpacity;
+                if (inhabitant && critter.IsDamageFlashing)
                 {
                     settlementTint = new Color(Color.Lerp(settlementTint, GetDamageFlashColor(critter), 0.7f), settlementTint.A);
                     if (flashSprite is not null) sprite = flashSprite;
@@ -1199,11 +1203,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             var destination = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize,
                 TileSize, TileSize);
             var color = critter.IsDamageFlashing ? GetDamageFlashColor(critter) : Color.White;
-            if (_warTypeHoverTints.TryGetValue(critter.Id, out var hoverTint))
-            {
-                sprite = NutrientCritterSprite(sprite);
-                color = critter.IsDamageFlashing ? Color.Lerp(hoverTint, GetDamageFlashColor(critter), 0.7f) : hoverTint;
-            }
             var tint = WithSpriteBrightness(color, brightness);
             if (critter.Species is CritterSpecies.Jellyfish && !critter.IsDamageFlashing)
             {
@@ -1252,8 +1251,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 GetCritterMarkerSize(),
                 GetCritterMarkerSize()),
             _mapView is MapView.Nutrient ? new Color(155, 155, 155) * NutrientCritterOpacity :
-            _mapView is MapView.Settlement ? _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter)) :
-                WithSpriteBrightness(_warTypeHoverTints.GetValueOrDefault(critter.Id, GetCritterColor(critter)), brightness));
+            _mapView is MapView.Settlement ? _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter)) *
+                (IsSettlementCritter(critter) ? 1f : SettlementWildlifeOpacity) :
+                WithSpriteBrightness(GetCritterColor(critter), brightness));
     }
 
     private static Color WithSpriteBrightness(Color color, float brightness) => brightness == 1f
@@ -3801,7 +3801,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         if (TryDrawApeBuildingSprite(structure,
             new(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize),
-            _world.IsBarbarianVillage(position), _world.GetBiome(position) is Biome.Arid)) return;
+            _world.IsBarbarianVillage(position), _world.GetBiome(position) is Biome.Arid, position)) return;
         var size = Math.Max(2, TileSize * 3 / 4);
         var inset = (TileSize - size) / 2;
         var x = MapOffsetX + screenX * TileSize + inset;

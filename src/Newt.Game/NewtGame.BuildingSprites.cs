@@ -41,8 +41,26 @@ public sealed partial class NewtGame
         return true;
     }
 
-    private bool TryDrawApeBuildingSprite(ApeStructureKind structure, Rectangle bounds, bool barbarian, bool arid)
-        => TryDrawBuildingSprite(ApeBuildingSpriteName(structure, barbarian, arid), bounds);
+    private bool TryDrawApeBuildingSprite(ApeStructureKind structure, Rectangle bounds, bool barbarian, bool arid,
+        GridPosition? tile = null)
+    {
+        if (!_buildingSprites.TryGetValue(ApeBuildingSpriteName(structure, barbarian, arid), out var sprite))
+            return false;
+        var varied = tile is { } position &&
+            structure is ApeStructureKind.Farm or ApeStructureKind.BlightedFarm or ApeStructureKind.RicePaddy or
+                ApeStructureKind.Aquaculture or ApeStructureKind.Orchard &&
+            (RemainsOrientation.QuarterTurns(_world.Seed, position, false) & 1) != 0;
+        // Fields lie flat in 3D; orchards remain upright. Bake the same orientation
+        // into the atlas so wrapped copies and both map renderers agree.
+        var flat = structure is ApeStructureKind.Farm or ApeStructureKind.BlightedFarm or
+            ApeStructureKind.RicePaddy or ApeStructureKind.Aquaculture;
+        _spriteBatch!.Draw(sprite, new Vector2(bounds.Center.X, bounds.Center.Y), null, Color.White,
+            varied && flat ? MathHelper.PiOver2 : 0,
+            new Vector2(sprite.Width, sprite.Height) / 2,
+            new Vector2((float)bounds.Width / sprite.Width, (float)bounds.Height / sprite.Height),
+            varied && !flat ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        return true;
+    }
 
     private string ApeBuildingSpriteName(ApeStructureKind structure, bool barbarian, bool arid)
     {

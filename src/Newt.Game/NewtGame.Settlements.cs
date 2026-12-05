@@ -6,6 +6,7 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
+    private const float SettlementWildlifeOpacity = 0.7f;
     private GridPosition? _hoveredSettlement;
     private bool _settlementHoverFromPopulationChart;
 

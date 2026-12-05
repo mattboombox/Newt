@@ -18,6 +18,7 @@ public sealed partial class NewtGame
     private const int WaterSurfaceArtCutout3D = -3;
     private const int SandwormCutout3D = -4;
     private const int ShipwreckCutout3D = -5;
+    private const int ImpactWaveCutout3D = -6;
     private const float SpriteScale3D = ThreeDGeometry.CritterSpriteScale;
     private const float StructureTileLift3D = 0.015f;
     private const float WalkingSpriteScale3D = 0.8f;
@@ -738,7 +739,6 @@ public sealed partial class NewtGame
         {
             var critter = _world.GetCritter(i);
             if (critter.IsHeld || critter.Species is CritterSpecies.Sandworm) continue;
-            if (_mapView is MapView.Settlement && !IsSettlementCritter(critter)) continue;
             var tile = critter.Position;
             var inAirspace = _world.Body == WorldBody.Nexus && critter.Species == CritterSpecies.Custodian &&
                 NexusLayout.ContainsAirspace(_world, tile);
@@ -819,6 +819,7 @@ public sealed partial class NewtGame
                             ? PlanetoidTileBrightness3D(item.Tile, sunDirection) : terrainBrightness);
                     else if (item.Critter == WhaleFallCutout3D) DrawWhaleFall(sx, sy, item.Tile);
                     else if (item.Critter == ShipwreckCutout3D) DrawShipwreck(sx, sy, item.Tile);
+                    else if (item.Critter == ImpactWaveCutout3D) DrawImpactWave(sx, sy, item.Tile);
                     else if (item.Critter == WaterSurfaceArtCutout3D)
                         DrawWaterSurfaceArt(sx, sy, item.Tile, elapsedSeconds);
                     else if (item.Critter == SandwormCutout3D)
@@ -922,7 +923,8 @@ public sealed partial class NewtGame
                 var p = _cutouts3D[i].Position;
                 var critter = item.Critter >= 0 ? _world.GetCritter(item.Critter) : (CritterSnapshot?)null;
                 if (_mapView is MapView.Settlement &&
-                    (item.Ground || critter is null && !IsSettlementBuilding(item.Tile))) continue;
+                    (item.Critter is not (SandwormCutout3D or ImpactWaveCutout3D) &&
+                        (item.Ground || critter is null && !IsSettlementBuilding(item.Tile)))) continue;
                 if (critter is { } offsetCritter)
                 {
                     var offset = ThreeDGeometry.CritterOffset(offsetCritter.Id);
@@ -977,7 +979,8 @@ public sealed partial class NewtGame
                     d.Position = WorldPoint3D(p + new Vector3(-halfSize, 0, halfSize), item.Tile);
                 }
                 var target = _mapView is MapView.Nutrient ||
-                    _mapView is MapView.Settlement && item.Critter == ShipwreckCutout3D ? translucentQuads ??= []
+                    _mapView is MapView.Settlement && (item.Critter is ShipwreckCutout3D or SandwormCutout3D or ImpactWaveCutout3D ||
+                        critter is { } wildlife && !IsSettlementCritter(wildlife)) ? translucentQuads ??= []
                     : item.Critter == WaterSurfaceArtCutout3D ? surfaceQuads ??= []
                     : critter is { Species: CritterSpecies.Jellyfish, IsDamageFlashing: false }
                         ? translucentQuads ??= [] : quads;
@@ -1020,7 +1023,12 @@ public sealed partial class NewtGame
                 DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: true);
             DrawWaterSurfaces3D();
             if (_mapView is MapView.Settlement)
+            {
                 DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: false);
+                DrawShockwaveLighting3D(view, projection);
+                DrawRifleShots3D(view, projection, depthMaskOnly: true);
+                DrawRifleShots3D(view, projection);
+            }
             GraphicsDevice.Viewport = originalViewport;
             return;
         }
@@ -1134,6 +1142,8 @@ public sealed partial class NewtGame
                 {
                     if (_mapView is MapView.Settlement)
                     {
+                        if (hasImpactWave && TryGetVisibleImpactWave(tile, out _))
+                            _cutouts3D.Add((new Vector3(x + 0.5f, top + 0.06f, y + 0.5f), tile, ImpactWaveCutout3D, true));
                         AddInfrastructure3D(tile, x, y, top);
                         if (hasTunnel) AddTunnelEntrances3D(tile, x, y);
                         if (shipwreck)
@@ -1144,7 +1154,7 @@ public sealed partial class NewtGame
                         if (IsSettlementBuilding(tile))
                             _cutouts3D.Add((new Vector3(x + 0.5f, top + StructureTileLift3D, y + 0.5f), tile, -1, false));
                     }
-                    if (_mapView is MapView.Nutrient && hasSandworm)
+                    if ((_mapView is MapView.Nutrient or MapView.Settlement) && hasSandworm)
                         _cutouts3D.Add((new Vector3(x + 0.5f, top + 0.06f, y + 0.5f), tile, SandwormCutout3D, true));
                     continue;
                 }

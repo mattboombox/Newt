@@ -63,6 +63,8 @@ internal static class MapViewScale
             if (world.GetSurfaceWater(tile) is SurfaceWaterKind.FreshwaterLake ||
                 world.HasOceans && world.GetTerrain(tile) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice)
                 return (19, 43, 62);
+            if (world.GetTerrain(tile) is Terrain.Mountain or Terrain.MegaWall)
+                return (90, 90, 90);
             var shade = (byte)(100 + 35 * Normalize(MapView.Elevation, world.GetElevation(tile)));
             return (shade, (byte)(shade + 8), shade);
         }
