@@ -53,7 +53,7 @@ public sealed partial class NewtGame
         void DrawLine(string text, float textX, float textY, float scale, int width)
         {
             scale = Math.Min(scale, Math.Max(1, width) / Math.Max(1f, _hudFont!.MeasureString(text).X));
-            _spriteBatch!.DrawString(_hudFont!, text, new Vector2(textX, textY), new Color(220, 225, 228),
+            _spriteBatch!.DrawString(_hudFont!, text, new Vector2(textX, textY), UiText,
                 0, Vector2.Zero, scale, SpriteEffects.None, 0);
         }
     }

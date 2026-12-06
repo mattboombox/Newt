@@ -142,6 +142,7 @@ public sealed partial class NewtGame
 
     private void InvalidateTerrainChunks3D(GridPosition? changed)
     {
+        if (MegaWallHeightAffected(changed)) _megaWallHeightsDirty = true;
         if (changed is not { } tile)
         {
             foreach (var chunk in _terrainChunks3D)
@@ -176,6 +177,7 @@ public sealed partial class NewtGame
     private void PrepareTerrainChunks3D(BoundingFrustum frustum, Rectangle visibleTiles)
     {
         EnsureTerrainChunks3D();
+        RefreshMegaWallHeights();
         var mapViewSettings = (_mapView,
             EconomyMapView ? _world.TransportRevision :
             _mapView is MapView.Temperature or MapView.Moisture ? _world.ClimateRevision : 0L);

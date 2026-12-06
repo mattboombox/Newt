@@ -46,12 +46,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         [WorldMapType.Archipelago, WorldMapType.Continents, WorldMapType.Pangaea, WorldMapType.AllOcean, WorldMapType.DryWorld];
     private static readonly double[] SimulationRates = SimulationSpeedGuard.Rates;
     private static readonly ToolCategory[] ToolCategoryOrder =
-        [ToolCategory.WorldTools, ToolCategory.TerrainTools, ToolCategory.CritterTools,
+        [ToolCategory.TerrainTools, ToolCategory.CritterTools,
             ToolCategory.BuildingTools, ToolCategory.Culture, ToolCategory.Plagues, ToolCategory.Events, ToolCategory.Weapons, ToolCategory.Other];
-    private static readonly WorldTool[] WorldToolOrder =
-        [WorldTool.SeaLevel, WorldTool.OceanSeed, WorldTool.Temperature,
-            WorldTool.Moisture, WorldTool.EvolutionChance, WorldTool.Sentience, WorldTool.Seasons,
-            WorldTool.DayNightCycle, WorldTool.Life];
     private static readonly WorldTool[] EventToolOrder =
         [WorldTool.Meteor, WorldTool.Tsunami, WorldTool.WatershedShift,
             WorldTool.Evolve, WorldTool.NaturalEvents, WorldTool.Colonist,
@@ -70,14 +66,14 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             WorldTool.Farm, WorldTool.LumberCamp, WorldTool.Harbor, WorldTool.ResidentialDistrict,
             WorldTool.MilitaryDistrict, WorldTool.Library, WorldTool.Market, WorldTool.Road];
     private static readonly WorldTool[] OtherToolOrder =
-        [WorldTool.SpecialView, WorldTool.PopulationChart, WorldTool.MarketHistory, WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.Teleport, WorldTool.MassTeleport, WorldTool.Lightning];
+        [WorldTool.OceanSeed, WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.Teleport, WorldTool.MassTeleport, WorldTool.Lightning];
     private static readonly WorldTool[] WeaponToolOrder =
         [WorldTool.AntiMaterielRifle, WorldTool.GuidedMissiles, WorldTool.RocketPod, WorldTool.Laser];
     private static readonly WorldTool[] CultureToolOrder = [WorldTool.LudditeCulture, WorldTool.MonarchyCulture];
     private static readonly string[] ControlLines =
     [
         "/ or ?  open or close controls",
-        "[  population: condensed / detailed / villages / close",
+        "[  population: condensed / detailed / villages; X closes",
         "Esc  quit",
         "H  hide or show HUD",
         "M  open world menu",
@@ -109,6 +105,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         "2D: WASD / arrows pan; wheel zoom",
         "Free 3D: WASD move; arrows rotate",
         "Free 3D: middle mouse rotate; wheel zoom",
+        "First / third person: middle click frees / captures cursor",
         "Left Shift + pan  move faster",
         "Mouse wheel  zoom toward pointer",
         "Left click  use selected tool",
@@ -432,7 +429,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             if (WasPressed(keyboard, Keys.C)) TogglePlayerPerspective();
             if (WasPressed(keyboard, Keys.Z)) CycleViewZoom3D();
             if (_view3D && WasPressed(keyboard, Keys.L)) CycleRenderDistance3D();
-            var pointerBlockedByUi = HandleToolMenuInput(mouse);
+            HandlePlayerCursorToggle(mouse);
+            var pointerBlockedByUi = HandleWorldSettingsInput(mouse) || HandleViewMenuInput(mouse) || HandleToolMenuInput(mouse);
             CancelChartCameraPanForInput(keyboard, mouse, pointerBlockedByUi);
             if (_view3D)
                 HandleCamera3D(keyboard, mouse, (float)gameTime.ElapsedGameTime.TotalSeconds, !pointerBlockedByUi);
@@ -688,7 +686,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             DrawPopulationWindow();
         }
         DrawWarCharts();
+        if (MarketHistoryVisible) DrawMarketHistoryWindow();
         DrawMapViewChart();
+        DrawWorldSettings();
         if (!_hudHidden && _toolMenuOpen) DrawToolMenu();
         if (_controlsWindowOpen)
         {
@@ -698,6 +698,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             DrawSetupMenu();
         }
+        DrawViewMenu();
         DrawHeldCritter();
     }
 
@@ -1435,6 +1436,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             CycleMapView(primaryActivated ? 1 : -1);
             return;
         }
+        if (CurrentTool is WorldTool.WorldSettings)
+        {
+            ToggleWorldSettings();
+            return;
+        }
 
         if (CurrentTool is WorldTool.JumpStart && primaryActivated)
         {
@@ -1851,7 +1857,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private static WorldTool[] GetTools(ToolCategory category) => category switch
     {
-        ToolCategory.WorldTools => WorldToolOrder,
         ToolCategory.TerrainTools => TerrainToolOrder,
         ToolCategory.CritterTools => CritterToolOrder,
         ToolCategory.BuildingTools => BuildingToolOrder,
@@ -1980,7 +1985,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var hudY = MapViewportHeight;
         var width = GraphicsDevice.Viewport.Width;
         _spriteBatch.Draw(_pixel, new Rectangle(0, hudY, width, HudHeight), MenuBackgroundColor);
-        _spriteBatch.Draw(_pixel, new Rectangle(0, hudY, width, 1), new Color(76, 91, 102));
+        _spriteBatch.Draw(_pixel, new Rectangle(0, hudY, width, 1), UiBorder);
 
         var toolX = 0;
         var worldX = width / 5;
@@ -2027,11 +2032,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
-        if (_populationWindowMode == MarketHistoryWindowMode)
-        {
-            DrawMarketHistoryWindow();
-            return;
-        }
         if (_populationWindowMode == 3)
         {
             DrawVillagePopulationWindow();
@@ -2083,21 +2083,17 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var windowHeight = headerHeight + rows * rowHeight + padding;
         var windowX = 12;
         var windowY = 12;
-        var bounds = new Rectangle(windowX, windowY, windowWidth, windowHeight);
+        var bounds = PositionViewPanel(ViewPanel.Population, new Rectangle(windowX, windowY, windowWidth, windowHeight));
         _populationUiBounds = bounds;
-        _spriteBatch.Draw(_pixel, bounds, new Color(76, 91, 102));
-        _spriteBatch.Draw(
-            _pixel,
-            new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4),
-            MenuBackgroundColor);
+        DrawUiPanel(bounds);
 
         DrawPopulationTitle(bounds,
-            _populationWindowMode == 1 ? "CRITTER POPULATION (CONDENSED)" : "CRITTER POPULATION (DETAILED)", padding);
+            _populationWindowMode == 1 ? "CRITTER POPULATION" : "CRITTER POPULATION +", padding);
         _spriteBatch.DrawString(
             _hudFont,
             $"Total {_world.CritterCount:N0}",
             new Vector2(bounds.X + padding, bounds.Y + 30),
-            new Color(175, 184, 190));
+            UiMuted);
 
         if (populations.Count == 0)
         {
@@ -2105,7 +2101,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 _hudFont,
                 "No critters exist.",
                 new Vector2(bounds.X + padding, bounds.Y + headerHeight),
-                new Color(220, 225, 228));
+                UiText);
             return;
         }
 
@@ -2129,13 +2125,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             var linkBounds = new Rectangle(x, y, columnWidth, rowHeight);
             _populationLinks.Add((linkBounds, entry.Species, selection));
             if (!IsPointerOverToolMenu(Mouse.GetState()) && linkBounds.Contains(Mouse.GetState().Position))
-                _spriteBatch.Draw(_pixel, linkBounds, new Color(48, 83, 102));
+                _spriteBatch.Draw(_pixel, linkBounds, UiSelected);
             DrawCritterIcon(entry.Species, new Rectangle(x, y, 18, 18), entry.Icon);
             _spriteBatch.DrawString(
                 _hudFont,
                 entry.Name,
                 new Vector2(x + 24, y),
-                new Color(220, 225, 228));
+                UiText);
             var countText = entry.Count.ToString("N0");
             var countWidth = _hudFont.MeasureString(countText).X;
             var graphWidth = Math.Clamp(columnWidth / 3, 48, 96);
@@ -2148,7 +2144,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 _hudFont,
                 countText,
                 new Vector2(graphBounds.X - countWidth - 8, y),
-                new Color(245, 210, 120));
+                UiText);
             DrawPopulationSparkline(entry.History, entry.Color, entry.Count, graphBounds);
         }
     }
@@ -2171,21 +2167,17 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var windowY = Math.Max(0, (MapViewportHeight - windowHeight) / 2);
         var bounds = new Rectangle(windowX, windowY, windowWidth, windowHeight);
         _controlsUiBounds = bounds;
-        _spriteBatch.Draw(_pixel, bounds, new Color(76, 91, 102));
-        _spriteBatch.Draw(
-            _pixel,
-            new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4),
-            MenuBackgroundColor);
+        DrawUiPanel(bounds);
         _spriteBatch.DrawString(
             _hudFont,
             "CONTROLS",
             new Vector2(bounds.X + padding, bounds.Y + 11),
-            new Color(126, 190, 213));
+            UiAccent);
         _spriteBatch.DrawString(
             _hudFont,
             "Press / or ? to close",
             new Vector2(bounds.X + padding, bounds.Y + 29),
-            new Color(175, 184, 190));
+            UiMuted);
 
         var columnWidth = (bounds.Width - padding * 2) / columns;
         for (var index = 0; index < ControlLines.Length; index++)
@@ -2196,7 +2188,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 _hudFont,
                 ControlLines[index],
                 new Vector2(bounds.X + padding + column * columnWidth, bounds.Y + headerHeight + row * rowHeight),
-                new Color(220, 225, 228));
+                UiText);
         }
     }
 
@@ -2237,7 +2229,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
-        _spriteBatch.Draw(_pixel, bounds, new Color(31, 39, 45));
+        _spriteBatch.Draw(_pixel, bounds, UiInset);
         _spriteBatch.Draw(
             _pixel,
             new Rectangle(bounds.X, bounds.Bottom - 1, bounds.Width, 1),
@@ -2359,11 +2351,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             {
                 var availableWidth = Math.Max(1, GraphicsDevice.Viewport.Width / 5 - HudPadding * 2);
                 var scale = Math.Min(1f, availableWidth / Math.Max(1f, _hudFont.MeasureString(lines[index]).X));
-                _spriteBatch.DrawString(_hudFont, lines[index], position, new Color(126, 190, 213),
+                _spriteBatch.DrawString(_hudFont, lines[index], position, UiAccent,
                     0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
             }
             else
-                _spriteBatch.DrawString(_hudFont, lines[index], position, new Color(220, 225, 228));
+                _spriteBatch.DrawString(_hudFont, lines[index], position, UiText);
         }
     }
 
@@ -2466,13 +2458,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 else DrawBehaviorLine(text);
             }
             else
-                _spriteBatch!.DrawString(_hudFont!, lines[i], new Vector2(x + (i == 1 ? 22 : 0), y + row++ * 17), new Color(220, 225, 228));
+                _spriteBatch!.DrawString(_hudFont!, lines[i], new Vector2(x + (i == 1 ? 22 : 0), y + row++ * 17), UiText);
         }
 
         void DrawBehaviorLine(string text)
         {
             var scale = Math.Min(1f, availableWidth / Math.Max(1f, _hudFont!.MeasureString(text).X));
-            _spriteBatch!.DrawString(_hudFont, text, new Vector2(x, y + row++ * 17), new Color(220, 225, 228),
+            _spriteBatch!.DrawString(_hudFont, text, new Vector2(x, y + row++ * 17), UiText,
                 0, Vector2.Zero, scale, SpriteEffects.None, 0);
         }
     }
@@ -2911,6 +2903,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _world.ImpactFragmentLauncher = (source, tile, radius, magnitude) => LaunchMeteorFragment(source, tile, radius, magnitude);
         _world.VolcanicShotLauncher = (source, tile, ticks) => LaunchMeteorFragment(source, tile, 0, 0.2f, lava: true, flightTicks: ticks);
         _warCharts.Clear();
+        _dismissedWarCharts.Clear();
+        _visibleWarCharts = [];
+        _warChartCloseButtons.Clear();
+        _warChartPositions.Clear();
+        _warChartBounds.Clear();
+        _draggingWarChart = null;
         _activeWars = [];
         _warChartScroll = 0;
         ResetClouds3D();
@@ -2948,6 +2946,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private const int SetupRandomizeRow = 5;
     private const int SetupRowHeight = 34;
     private const int SetupRowsTop = 62;
+    private (ulong Seed, WorldMapType Type, int Shape, int Size, int SpecialSize) _setupOriginalSettings;
+    private Point? _setupWindowPosition;
+    private bool _draggingSetupWindow;
+    private Point _setupDragOffset;
 
     private void OpenMapSelector()
     {
@@ -2961,20 +2963,49 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         var sizeIndex = Array.IndexOf(MenuSizes, currentSize);
         if (sizeIndex >= 0) _menuSizeIndex = sizeIndex;
+        _setupOriginalSettings = (_seed, _menuMapType, _menuMapShapeIndex, _menuSizeIndex, _menuRingSizeIndex);
         _setupMenuOpen = true;
+        IsMouseVisible = true;
+        _firstPersonMouseReady = false;
         _setupRow = 0;
         _seedTypingActive = false;
         _seedText = _seed.ToString(CultureInfo.InvariantCulture);
     }
 
+    private void CancelMapSelector()
+    {
+        _draggingSetupWindow = false;
+        (_seed, _menuMapType, _menuMapShapeIndex, _menuSizeIndex, _menuRingSizeIndex) = _setupOriginalSettings;
+        FinishSeedTyping();
+        _setupMenuOpen = false;
+        _uiMouseCaptured = true;
+    }
+
     private void HandleSetupMenu(KeyboardState keyboard, MouseState mouse)
     {
+        if (_draggingSetupWindow)
+        {
+            _setupWindowPosition = mouse.Position - _setupDragOffset;
+            if (mouse.LeftButton == ButtonState.Released) _draggingSetupWindow = false;
+            _uiMouseCaptured = true;
+            return;
+        }
+        if (HandleViewMenuInput(mouse)) return;
         var clicked = mouse.LeftButton is ButtonState.Pressed && _previousMouse.LeftButton is ButtonState.Released;
-        if (WasPressed(keyboard, Keys.M) || WasPressed(keyboard, Keys.Escape) ||
+        if (clicked && GetSetupCloseBounds(GetSetupMenuBounds()).Contains(mouse.Position) ||
+            WasPressed(keyboard, Keys.M) || WasPressed(keyboard, Keys.Escape) ||
             (!_hudHidden && WorldNameHudBounds.Contains(mouse.Position) &&
                 mouse.LeftButton == ButtonState.Pressed && _previousMouse.LeftButton == ButtonState.Released))
         {
-            _setupMenuOpen = false;
+            CancelMapSelector();
+            return;
+        }
+        var dragPanel = GetSetupMenuBounds();
+        if (clicked && new Rectangle(dragPanel.X, dragPanel.Y, dragPanel.Width - 44, 48).Contains(mouse.Position))
+        {
+            _draggingSetupWindow = true;
+            _setupDragOffset = mouse.Position - dragPanel.Location;
+            _uiMouseCaptured = true;
             return;
         }
         if (WasPressed(keyboard, Keys.Up) || WasPressed(keyboard, Keys.W))
@@ -3131,13 +3162,18 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         const int width = 520;
         const int height = 280;
-        return new Rectangle((GraphicsDevice.Viewport.Width - width) / 2,
-            (MapViewportHeight - height) / 2, width, height);
+        var position = _setupWindowPosition ?? new Point((GraphicsDevice.Viewport.Width - width) / 2,
+            (MapViewportHeight - height) / 2);
+        return new Rectangle(Math.Clamp(position.X, 0, Math.Max(0, GraphicsDevice.Viewport.Width - width)),
+            Math.Clamp(position.Y, 0, Math.Max(0, MapViewportHeight - height)), width, height);
     }
 
     private static Rectangle GetSetupRowBounds(Rectangle panel, int row) =>
         new(panel.X + 18, panel.Y + SetupRowsTop + row * SetupRowHeight - 4,
             panel.Width - 36, SetupRowHeight - 4);
+
+    private static Rectangle GetSetupCloseBounds(Rectangle panel) =>
+        new(panel.Right - 36, panel.Y + 14, 24, 24);
 
     private static Rectangle GetSetupArrowBounds(Rectangle panel, int row, bool next) =>
         new(next ? panel.Right - 52 : panel.X + 160,
@@ -3153,9 +3189,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var panel = GetSetupMenuBounds();
         var left = panel.X;
         var top = panel.Y;
-        _spriteBatch.Draw(_pixel, panel, MenuBackgroundColor);
-        _spriteBatch.Draw(_pixel, new Rectangle(left, top, panel.Width, 2), new Color(126, 190, 213));
-        _spriteBatch.DrawString(_hudFont, "NEW WORLD", new Vector2(left + 24, top + 20), new Color(126, 190, 213));
+        DrawUiPanel(panel);
+        _spriteBatch.DrawString(_hudFont, "NEW WORLD", new Vector2(left + 24, top + 20), UiAccent);
+        var close = GetSetupCloseBounds(panel);
+        DrawUiCloseButton(close);
 
         var type = _menuMapType;
         var shape = MenuMapShapes[_menuMapShapeIndex];
@@ -3173,16 +3210,16 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             var rowBounds = GetSetupRowBounds(panel, row);
             var hovered = rowBounds.Contains(mouse.Position);
-            var color = row == _setupRow || hovered ? Color.White : new Color(160, 168, 174);
+            var color = row == _setupRow || hovered ? Color.White : UiText;
             if (hovered || row == _setupRow)
-                _spriteBatch.Draw(_pixel, rowBounds, new Color(48, 68, 82));
+                _spriteBatch.Draw(_pixel, rowBounds, UiHover);
             var textY = top + SetupRowsTop + row * SetupRowHeight;
             _spriteBatch.DrawString(_hudFont, labels[row], new Vector2(left + 26, textY), color);
             if (row >= SetupGenerateRow) continue;
             foreach (var next in new[] { false, true })
             {
                 var arrow = GetSetupArrowBounds(panel, row, next);
-                _spriteBatch.Draw(_pixel, arrow, arrow.Contains(mouse.Position) ? new Color(76, 105, 126) : new Color(40, 56, 68));
+                _spriteBatch.Draw(_pixel, arrow, arrow.Contains(mouse.Position) ? UiHover : UiButton);
                 _spriteBatch.DrawString(_hudFont, next ? ">" : "<", new Vector2(arrow.X + 9, textY), color);
             }
             var valueWidth = panel.Width - 254;
@@ -4371,6 +4408,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private string GetToolHint(WorldTool tool) => tool switch
     {
+        WorldTool.WorldSettings => "Click to open world settings; drag title to move",
         WorldTool.MarketHistory => "Select to open/close market history; click village names to focus",
         WorldTool.PopulationChart => "Select to open population; [ / click title: cycle",
         WorldTool.SpecialView or WorldTool.NormalView or WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.EconomyView =>
@@ -4471,6 +4509,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private static string GetToolName(WorldTool tool) => tool switch
     {
+        WorldTool.WorldSettings => "World Tools",
         WorldTool.SpecialView => "Special View",
         WorldTool.MarketHistory => "Market History",
         WorldTool.PopulationChart => "Population Chart",
@@ -4507,7 +4546,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private static string GetToolCategoryName(ToolCategory category) => category switch
     {
-        ToolCategory.WorldTools => "WORLD TOOLS",
         ToolCategory.TerrainTools => "TERRAIN TOOLS",
         ToolCategory.CritterTools => "CRITTER TOOLS",
         ToolCategory.BuildingTools => "BUILDING TOOLS",
@@ -4521,7 +4559,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private enum ToolCategory
     {
-        WorldTools,
         TerrainTools,
         CritterTools,
         BuildingTools,
@@ -4534,6 +4571,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private enum WorldTool
     {
+        WorldSettings,
         SpecialView,
         MarketHistory,
         PopulationChart,

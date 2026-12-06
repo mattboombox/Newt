@@ -49,7 +49,7 @@ public sealed partial class NewtGame
             ? new[] { $"Market network #{market.Id}", $"{market.Settlements} connected settlements", "Food 1W   Timber 1W" }
             : new[] { seaRoute ? "Sea route" : "Road", "No connected market" };
         for (var row = 0; row < lines.Length; row++)
-            _spriteBatch.DrawString(_hudFont, lines[row], new Vector2(bounds.X + 12, bounds.Y + 8 + row * 20), Color.Gold);
+            _spriteBatch.DrawString(_hudFont, lines[row], new Vector2(bounds.X + 12, bounds.Y + 8 + row * 20), row == 0 ? UiAccent : UiText);
         return true;
     }
     private GridPosition? EconomyHoveredVillage => _mapView is MapView.Economy &&
@@ -157,7 +157,7 @@ public sealed partial class NewtGame
             $"Wealth {_world.GetApeVillageWealth(village)}/{_world.GetApeVillageWealthCapacity(village)}   Net {taxes - wages:+0;-0;0}/min",
             $"Taxes +{taxes}/min   Upkeep -{wages}/min",
         ];
-        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, 2), Color.Gold);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, bounds.Width, 2), UiAccent);
         for (var row = 0; row < lines.Length; row++)
         {
             var position = new Vector2(bounds.X + 12, bounds.Y + 8 + row * 18);

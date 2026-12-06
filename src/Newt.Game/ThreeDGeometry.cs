@@ -40,6 +40,63 @@ internal static class ThreeDGeometry
 
     internal static float ColumnHeight(float elevation) => 0.25f + (elevation + 1) * 4;
 
+    internal const float MegaWallClearance = 0.8f;
+    internal const float MegaWallMaximumSlope = 0.3f;
+
+    internal static Dictionary<GridPosition, float> MegaWallHeights(SimulationWorld world)
+    {
+        var heights = new Dictionary<GridPosition, float>();
+        var pending = new PriorityQueue<GridPosition, float>();
+        for (var y = 0; y < world.Height; y++)
+        for (var x = 0; x < world.Width; x++)
+        {
+            var wall = new GridPosition(x, y);
+            if (world.GetTerrain(wall) is not Terrain.MegaWall) continue;
+            var height = Math.Max(ColumnHeight(SimulationWorld.MegaWallElevation),
+                ColumnHeight(world.HasOceans ? world.SeaLevel : SimulationWorld.MinimumGroundElevation) + MegaWallClearance);
+            foreach (var (neighbor, _) in Neighbors(wall))
+            {
+                if (world.GetTerrain(neighbor) is Terrain.MegaWall ||
+                    world.Body is WorldBody.Nexus && !NexusLayout.Contains(world, neighbor)) continue;
+                var ground = TunnelPathHeight(world, neighbor);
+                var water = WaterElevation(world.GetTerrain(neighbor), world.GetSurfaceWater(neighbor),
+                    world.HasOceans, world.SeaLevel, world.GetWaterSurfaceElevation(neighbor));
+                if (water is { } surface) ground = Math.Max(ground, ColumnHeight(surface));
+                height = Math.Max(height, ground + MegaWallClearance);
+            }
+            heights[wall] = height;
+            pending.Enqueue(wall, -height);
+        }
+        // Limit the slope along connected walls without lowering mountain clearance.
+        while (pending.TryDequeue(out var wall, out var priority))
+        {
+            if (-priority < heights[wall]) continue;
+            foreach (var (neighbor, distance) in Neighbors(wall))
+            {
+                if (!heights.TryGetValue(neighbor, out var previous)) continue;
+                var height = heights[wall] - MegaWallMaximumSlope * distance;
+                if (height <= previous + 0.00001f) continue;
+                heights[neighbor] = height;
+                pending.Enqueue(neighbor, -height);
+            }
+        }
+        return heights;
+
+        IEnumerable<(GridPosition Tile, float Distance)> Neighbors(GridPosition tile)
+        {
+            for (var dy = -1; dy <= 1; dy++)
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dy == 0) continue;
+                var neighbor = world.Body is WorldBody.Planetoid
+                    ? PlanetoidLayout.Offset(tile, dx, dy, PlanetoidLayout.FaceSize(world.Width))
+                    : new GridPosition(world.Body is WorldBody.Nexus ? tile.X + dx : WrapTile(tile.X + dx, world.Width), tile.Y + dy);
+                if (world.Contains(neighbor) && neighbor != tile)
+                    yield return (neighbor, dx != 0 && dy != 0 ? MathF.Sqrt(2) : 1);
+            }
+        }
+    }
+
     internal static float TunnelPathHeight(SimulationWorld world, GridPosition tile)
     {
         var height = ColumnHeight(world.GetElevation(tile));
@@ -320,8 +377,7 @@ internal static class ThreeDGeometry
         NexusLayout.ContainsAirspace(world, tile);
 
     internal static bool PlayerUsesOpenAirMovement(SimulationWorld world, GridPosition tile) =>
-        world.Contains(tile) && (world.GetTerrain(tile) == Terrain.MegaWall ||
-            world.Body == WorldBody.Nexus && !NexusLayout.Contains(world, tile));
+        world.Contains(tile) && world.Body == WorldBody.Nexus && !NexusLayout.Contains(world, tile);
 
     internal static float PlayerOpenAirHeight(float current, bool rising, float seconds, float maximumHeight, bool boosted) =>
         rising ? Math.Min(Math.Max(current, maximumHeight), current + (boosted ? GroundRunSpeed : 6f) * seconds) : current;

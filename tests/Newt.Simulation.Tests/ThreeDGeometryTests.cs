@@ -6,6 +6,60 @@ namespace Newt.Simulation.Tests;
 public sealed class ThreeDGeometryTests
 {
     [Fact]
+    public void MegaWallsKeepOriginalMinimumHeightAboveFlatGround()
+    {
+        var world = new SimulationWorld(40, 4, Terrain.Plains);
+        for (var x = 0; x < world.Width; x++)
+        {
+            world.SetStructuralTerrain(new(x, 0), Terrain.MegaWall, SimulationWorld.MegaWallElevation);
+            world.SetStructuralTerrain(new(x, 1), Terrain.Plains, 0);
+        }
+        var heights = ThreeDGeometry.MegaWallHeights(world);
+        Assert.Equal(world.Width, heights.Count);
+        Assert.All(heights.Values, height => Assert.Equal(ThreeDGeometry.ColumnHeight(SimulationWorld.MegaWallElevation), height, 4));
+        var wall = new GridPosition(20, 0);
+        Assert.False(ThreeDGeometry.PlayerUsesOpenAirMovement(world, wall));
+        var grounded = ThreeDGeometry.FirstPersonFlightHeight(heights[wall] + 1.2f, heights[wall], null,
+            false, false, false, 0.1f, 32, 1.2f);
+        Assert.Equal(heights[wall] + 1.2f, grounded.Height, 4);
+        Assert.False(grounded.Flying);
+    }
+
+    [Fact]
+    public void MegaWallsRiseAndFallGraduallyAboveMountainsAcrossWrappingSeams()
+    {
+        var world = new SimulationWorld(80, 4, Terrain.Plains);
+        for (var x = 0; x < world.Width; x++)
+        {
+            world.SetStructuralTerrain(new(x, 0), Terrain.MegaWall, SimulationWorld.MegaWallElevation);
+            world.SetStructuralTerrain(new(x, 1), Terrain.Plains, 0);
+        }
+        world.SetStructuralTerrain(new(0, 1), Terrain.Mountain, 2);
+        var heights = ThreeDGeometry.MegaWallHeights(world);
+        Assert.True(heights[new(0, 0)] >= ThreeDGeometry.ColumnHeight(2) + ThreeDGeometry.MegaWallClearance);
+        for (var x = 0; x < world.Width; x++)
+            Assert.InRange(Math.Abs(heights[new(x, 0)] - heights[new((x + 1) % world.Width, 0)]),
+                0, ThreeDGeometry.MegaWallMaximumSlope + 0.0001f);
+        Assert.True(heights[new(0, 0)] > heights[new(10, 0)]);
+        Assert.True(heights[new(10, 0)] > heights[new(40, 0)]);
+        world.SetStructuralTerrain(new(0, 1), Terrain.Plains, 0);
+        Assert.True(ThreeDGeometry.MegaWallHeights(world)[new(0, 0)] < heights[new(0, 0)]);
+    }
+
+    [Fact]
+    public void MegaWallsClearAdjacentLakeSurface()
+    {
+        var world = new SimulationWorld(10, 4, Terrain.Plains);
+        var wall = new GridPosition(4, 0);
+        var lake = new GridPosition(4, 1);
+        world.SetStructuralTerrain(wall, Terrain.MegaWall, SimulationWorld.MegaWallElevation);
+        world.SetSurfaceWater(lake, SurfaceWaterKind.FreshwaterLake);
+        world.SetWaterSurfaceElevation(lake, 1);
+        Assert.True(ThreeDGeometry.MegaWallHeights(world)[wall] >=
+            ThreeDGeometry.ColumnHeight(1) + ThreeDGeometry.MegaWallClearance);
+    }
+
+    [Fact]
     public void ShipwreckDescendsFromRenderedWaterHeightToRenderedBed()
     {
         var bed = ThreeDGeometry.ColumnHeight(-0.5f);

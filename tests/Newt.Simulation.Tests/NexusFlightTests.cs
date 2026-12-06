@@ -23,7 +23,7 @@ public sealed class NexusFlightTests
     }
 
     [Fact]
-    public void WallsAndOpeningsDoNotForcePlayerOntoAnArtificialFloor()
+    public void OpeningsAllowFlightButWallsProvideSolidPlayerFooting()
     {
         var world = new SimulationWorld(96, 96, Terrain.Plains) { Body = WorldBody.Nexus };
         TerrainClassifier.ApplyMegaWalls(world);
@@ -31,7 +31,7 @@ public sealed class NexusFlightTests
         Assert.True(ThreeDGeometry.PlayerUsesOpenAirMovement(world, new(59, 14)));
         var wall = NexusLayout.ArmPosition(world, 0, 0.98f);
         world.SetStructuralTerrain(wall, Terrain.MegaWall, SimulationWorld.MegaWallElevation);
-        Assert.True(ThreeDGeometry.PlayerUsesOpenAirMovement(world, wall));
+        Assert.False(ThreeDGeometry.PlayerUsesOpenAirMovement(world, wall));
         var land = NexusLayout.ArmPosition(world, 0, 0.5f);
         Assert.False(ThreeDGeometry.PlayerUsesOpenAirMovement(world, land));
         foreach (var height in new[] { -2f, 0f, 1.2f, 8f, 20f })

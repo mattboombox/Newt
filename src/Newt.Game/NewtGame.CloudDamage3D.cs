@@ -12,6 +12,14 @@ public sealed partial class NewtGame
 
     private void PunchCameraClouds3D(Matrix view)
     {
+        const float minimumFallSpeed = 12f;
+        var flying = _firstPersonFlying && _firstPersonFallVelocity <= 0;
+        var fallingQuickly = IsWalkingCamera && _firstPersonFallVelocity >= minimumFallSpeed;
+        if (!IsWalkingCamera || !flying && !fallingQuickly)
+        {
+            _previousCloudTraveller3D = null;
+            return;
+        }
         var point = _playerView is PlayerView.ThirdPerson
             ? PlayerGhostCenter3D() : Matrix.Invert(view).Translation;
         const float radius = 1.5f;

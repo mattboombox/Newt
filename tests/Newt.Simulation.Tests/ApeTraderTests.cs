@@ -678,6 +678,52 @@ public sealed class ApeTraderTests
         Assert.Empty(CreateWorld().MarketHistory);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LargeVillagesSellStockpilesEvenBelowHalfTheirStorage(bool food)
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        Dictionary<int, int> Stores(string name) => (Dictionary<int, int>)typeof(SimulationWorld).GetField(name, flags)!.GetValue(world)!;
+        var first = First.Y * world.Width + First.X;
+        var second = Second.Y * world.Width + Second.X;
+        var owners = Stores("_apeAuxiliaryVillages");
+        for (var i = 0; i < 130; i++)
+        {
+            var tile = 1500 + i;
+            typeof(SimulationWorld).GetMethod("SetApeStructure", flags)!.Invoke(world,
+                [tile, i < 100 ? ApeStructureKind.Farm : ApeStructureKind.LumberCamp]);
+            owners[tile] = second;
+        }
+        Stores("_apeVillageFood")[first] = food ? 0 : world.GetApeVillageFoodCapacity(First);
+        Stores("_apeVillageWood")[first] = food ? world.GetApeVillageWoodCapacity(First) : 0;
+        Stores("_apeVillageFood")[second] = 200;
+        Stores("_apeVillageWood")[second] = 200;
+        Stores("_apeVillageWealth")[first] = 100;
+        Stores("_apeVillageWealth")[second] = 0;
+        var capacity = food ? world.GetApeVillageFoodCapacity(Second) : world.GetApeVillageWoodCapacity(Second);
+        Assert.True(200 < capacity / 2);
+        world.AdvanceMarketTrading();
+        var traded = Assert.Single(world.MarketHistory).Trade;
+        Assert.Equal(food, traded.Food);
+        Assert.True(traded.Amount > 0);
+        Assert.Equal(200 - traded.Amount, food ? world.GetApeVillageFood(Second) : world.GetApeVillageWood(Second));
+    }
+
+    [Theory]
+    [InlineData(1000, true, 50, 75)]
+    [InlineData(1000, false, 30, 45)]
+    [InlineData(30, false, 15, 23)]
+    [InlineData(5, true, 3, 4)]
+    public void MarketReservesScaleForSmallVillagesAndCapForLargeOnes(int capacity, bool food, int target, int reserve)
+    {
+        Assert.Equal(target, SimulationWorld.MarketResourceTarget(capacity, food));
+        Assert.Equal(reserve, SimulationWorld.MarketResourceSaleReserve(capacity, food));
+        Assert.True(reserve > target);
+    }
+
     private static SimulationWorld CreateWorld(bool sea = false, bool markets = true)
     {
         var world = new SimulationWorld(60, 50, Terrain.Plains, seed: 17);
@@ -752,6 +798,38 @@ public sealed class ApeTraderTests
         Assert.NotNull(world.GetTraderWarrior(id));
         world.SetSurfaceWater(new(20, 8), SurfaceWaterKind.None);
         Assert.False(CanTrade(world, First));
+    }
+
+    [Theory]
+    [InlineData(Terrain.Plains)]
+    [InlineData(Terrain.Hills)]
+    [InlineData(Terrain.Mountain)]
+    public void SeaRoutesCrossConnectedLakesAndKeepTheirMarketNetwork(Terrain lakeBed)
+    {
+        var world = CreateWorld(sea: true);
+        for (var x = 17; x <= 23; x++)
+        {
+            world.SetTerrain(new(x, 8), lakeBed);
+            world.SetSurfaceWater(new(x, 8), SurfaceWaterKind.FreshwaterLake);
+        }
+        Assert.True(CanTrade(world, First));
+        var trader = Recruit(world, AddMarket(world, First));
+        var destination = world.GetApeTraderDestination(trader.Id)!.Value;
+        var crossedLake = false;
+        for (var step = 0; step < 100 && trader.Position != destination; step++)
+        {
+            trader = Move(world, trader);
+            if (world.GetSurfaceWater(trader.Position) is SurfaceWaterKind.FreshwaterLake)
+            {
+                crossedLake = true;
+                Assert.Equal(CritterSpecies.ApeTraderSailor, trader.Species);
+            }
+        }
+        Assert.True(crossedLake);
+        Assert.Equal(destination, trader.Position);
+        var lake = new GridPosition(20, 8);
+        Assert.NotEqual(RiverConnection.None, world.GetInfrastructureConnections()[lake].Sea);
+        Assert.Equal(2, world.GetMarketNetwork(lake)!.Value.Settlements);
     }
 
     private static void PopulateSeaTradeVillages(SimulationWorld world)

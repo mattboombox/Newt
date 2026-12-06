@@ -9,6 +9,8 @@ public readonly record struct MarketHistoryEntry(long Sequence, long Year, Marke
 public sealed partial class SimulationWorld
 {
     public const int MarketSpendingPerCycle = 5;
+    internal static int MarketResourceTarget(int capacity, bool food) => Math.Min((capacity + 1) / 2, food ? 50 : 30);
+    internal static int MarketResourceSaleReserve(int capacity, bool food) => Math.Min((capacity * 3 + 3) / 4, food ? 75 : 45);
     public const int MarketHistoryCapacity = 1000;
     private readonly List<MarketHistoryEntry> _marketHistory = [];
     private long _nextMarketHistorySequence;
@@ -82,14 +84,14 @@ public sealed partial class SimulationWorld
 
                 void Buy(Dictionary<int, int> stores, Func<int, int> capacity, bool food)
                 {
-                    var target = (capacity(buyer) + 1) / 2;
+                    var target = MarketResourceTarget(capacity(buyer), food);
                     foreach (var seller in villages.Where(tile => tile != buyer)
-                        .OrderByDescending(tile => stores.GetValueOrDefault(tile) - (capacity(tile) * 3 + 3) / 4)
+                        .OrderByDescending(tile => stores.GetValueOrDefault(tile) - MarketResourceSaleReserve(capacity(tile), food))
                         .ThenBy(tile => tile))
                     {
                         var need = target - stores.GetValueOrDefault(buyer);
                         if (need <= 0 || budget <= 0) break;
-                        var surplus = stores.GetValueOrDefault(seller) - (capacity(seller) * 3 + 3) / 4;
+                        var surplus = stores.GetValueOrDefault(seller) - MarketResourceSaleReserve(capacity(seller), food);
                         var amount = Math.Min(Math.Min(need, budget), Math.Min(surplus,
                             WealthCapacity(seller) - _apeVillageWealth.GetValueOrDefault(seller)));
                         if (amount <= 0) continue;

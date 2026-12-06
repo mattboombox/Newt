@@ -8,6 +8,8 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private MapView _mapView;
+    private bool _specialViewOpen;
+    private static readonly MapView?[] MapViewTabs = [.. Enum.GetValues<MapView>().Select(view => (MapView?)view), null];
     private bool MapViewActive => _mapView is not MapView.Normal;
     private bool EconomyMapView => _mapView is MapView.Economy;
     private (MapView View, long ClimateRevision) _chunkMapViewSettings;
@@ -17,6 +19,11 @@ public sealed partial class NewtGame
 
     private void ActivateMapViewTool()
     {
+        if (CurrentTool is WorldTool.WorldSettings)
+        {
+            ToggleWorldSettings();
+            return;
+        }
         if (CurrentTool is WorldTool.PopulationChart)
         {
             if (_populationWindowMode is not (1 or 2 or 3)) _populationWindowMode = 1;
@@ -29,6 +36,7 @@ public sealed partial class NewtGame
             return;
         }
         if (!IsMapViewTool(CurrentTool)) return;
+        _specialViewOpen = true;
         if (CurrentTool is WorldTool.SpecialView)
         {
             CycleMapView();
@@ -47,6 +55,7 @@ public sealed partial class NewtGame
 
     private void CycleMapView(int step = 1)
     {
+        _specialViewOpen = true;
         _mapView = MapViewScale.Next(_mapView, step);
     }
 
@@ -153,47 +162,59 @@ public sealed partial class NewtGame
         }
     }
 
-    private Rectangle MapViewChartBounds => new(WarChartX,
-        Math.Max(0, MapViewportHeight - WarChartHeight - 12), WarChartWidth, WarChartHeight);
+    private Rectangle MapViewChartBounds => PositionViewPanel(ViewPanel.Special, new Rectangle(WarChartX,
+        Math.Max(0, MapViewportHeight - WarChartHeight - 12), WarChartWidth, WarChartHeight));
 
-    private Rectangle MapViewTabBounds(MapView view)
+    private Rectangle MapViewTabBounds(MapView? view)
     {
         var panel = MapViewChartBounds;
-        var count = Enum.GetValues<MapView>().Length;
-        var left = panel.X + (int)view * panel.Width / count;
-        var right = panel.X + ((int)view + 1) * panel.Width / count;
+        var count = MapViewTabs.Length;
+        var index = Array.IndexOf(MapViewTabs, view);
+        var left = panel.X + index * panel.Width / count;
+        var right = panel.X + (index + 1) * panel.Width / count;
         return new(left, Math.Max(0, panel.Y - 26), Math.Max(1, right - left - 2), 26);
     }
 
     private void SelectMapViewTab(MouseState mouse)
     {
-        foreach (var view in Enum.GetValues<MapView>())
+        foreach (var view in MapViewTabs)
             if (MapViewTabBounds(view).Contains(mouse.Position))
             {
-                _mapView = view;
-                // Keep the regular-view click captured after its panel disappears.
+                _mapView = view ?? MapView.Normal;
+                _specialViewOpen = view.HasValue;
+                // Keep the close click captured after its panel disappears.
                 _uiMouseCaptured = true;
                 return;
             }
     }
 
-    private bool IsPointerOverMapViewChart(MouseState mouse) => MapViewActive &&
+    private bool IsPointerOverMapViewChart(MouseState mouse) => _specialViewOpen &&
         (MapViewChartBounds.Contains(mouse.Position) ||
-            Enum.GetValues<MapView>().Any(view => MapViewTabBounds(view).Contains(mouse.Position)));
+            MapViewTabs.Any(view => MapViewTabBounds(view).Contains(mouse.Position)));
 
     private void DrawMapViewChart()
     {
-        if (!MapViewActive || _spriteBatch is null || _pixel is null || _hudFont is null) return;
+        if (!_specialViewOpen || _spriteBatch is null || _pixel is null || _hudFont is null) return;
         var bounds = MapViewChartBounds;
         var tabMouse = Mouse.GetState();
-        foreach (var view in Enum.GetValues<MapView>())
+        foreach (var view in MapViewTabs)
         {
             var tab = MapViewTabBounds(view);
-            var active = view == _mapView;
+            var active = view.HasValue && view.Value == _mapView;
             var hover = tab.Contains(tabMouse.Position);
-            _spriteBatch.Draw(_pixel, tab, active ? new Color(76, 91, 102) :
-                hover ? new Color(48, 63, 73) : MenuBackgroundColor);
-            var label = view is MapView.Normal ? "Exit" : view.ToString()[..1];
+            _spriteBatch.Draw(_pixel, tab, active ? UiSelected :
+                hover ? UiHover : MenuBackgroundColor);
+            var label = view switch
+            {
+                null => "X",
+                MapView.Normal => "Reg",
+                MapView.Temperature => "Tmp",
+                MapView.Elevation => "Elv",
+                MapView.Moisture => "Mst",
+                MapView.Nutrient => "Nut",
+                MapView.Economy => "Eco",
+                _ => view.Value.ToString()[..1],
+            };
             var size = _hudFont.MeasureString(label);
             // Point-sampled font strokes can disappear at half-pixel positions.
             // Use whole pixels and the full line height for consistent tab padding.
@@ -202,12 +223,10 @@ public sealed partial class NewtGame
                 tab.Y + (tab.Height - _hudFont.LineSpacing) / 2);
             _spriteBatch.DrawString(_hudFont, label,
                 textPosition,
-                active ? Color.White : new Color(170, 193, 208));
-            if (active) _spriteBatch.Draw(_pixel, new Rectangle(tab.X, tab.Y, tab.Width, 2), Color.Gold);
+                active ? UiText : UiMuted);
+            if (active) _spriteBatch.Draw(_pixel, new Rectangle(tab.X, tab.Y, tab.Width, 2), UiAccent);
         }
-        _spriteBatch.Draw(_pixel, bounds, new Color(76, 91, 102));
-        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4),
-            MenuBackgroundColor);
+        DrawUiPanel(bounds);
         if (DrawEconomyRouteHover(bounds)) return;
         if (_mapView is MapView.Economy && EconomyHoveredVillage is not null)
         {
@@ -219,10 +238,15 @@ public sealed partial class NewtGame
             DrawSettlementHover(bounds);
             return;
         }
-        var title = $"{_mapView} view";
-        DrawText(title, bounds.X + 12, bounds.Y + 8, new Color(126, 190, 213));
+        var title = _mapView is MapView.Normal ? "Regular view" : $"{_mapView} view";
+        DrawText(title, bounds.X + 12, bounds.Y + 8, UiAccent);
         var hint = "F: cycle";
-        DrawText(hint, bounds.Right - 12 - _hudFont.MeasureString(hint).X, bounds.Y + 8, new Color(190, 198, 204));
+        DrawText(hint, bounds.Right - 12 - _hudFont.MeasureString(hint).X, bounds.Y + 8, UiMuted);
+        if (_mapView is MapView.Normal)
+        {
+            DrawText("Regular terrain and critters", bounds.X + 12, bounds.Y + 34, Color.White);
+            return;
+        }
         if (_mapView is MapView.Economy)
         {
             DrawText("Hover a village or member", bounds.X + 12, bounds.Y + 34, Color.White);
@@ -298,6 +322,7 @@ public sealed partial class NewtGame
             IsPointerOverWarCharts(mouse) ||
             (_toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position))) ||
             (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position)) ||
+            (MarketHistoryVisible && _marketHistoryUiBounds.Contains(mouse.Position)) ||
             (_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) || _setupMenuOpen;
         if (!overUi && ScreenToWorld(mouse.X, mouse.Y) is { } tile)
         {
@@ -333,7 +358,7 @@ public sealed partial class NewtGame
                 ? $"{value:0} / {_world.GetTileNutritionCapacity(tile)} nutrients" : $"{value:0.000} {level}";
             DrawText($"Tile ({tile.X}, {tile.Y})   {detail}", bounds.X + 12, bounds.Bottom - 20, Color.White);
         }
-        else DrawText("Hover a tile to inspect", bounds.X + 12, bounds.Bottom - 20, new Color(190, 198, 204));
+        else DrawText("Hover a tile to inspect", bounds.X + 12, bounds.Bottom - 20, UiMuted);
 
         void DrawText(string text, float x, float y, Color color) =>
             _spriteBatch.DrawString(_hudFont, text, new Vector2(x, y), color);

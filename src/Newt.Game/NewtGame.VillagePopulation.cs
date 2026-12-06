@@ -8,23 +8,27 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private Rectangle _populationTitleBounds;
+    private Rectangle _populationCloseBounds;
 
     private void CyclePopulationChart()
     {
-        _populationWindowMode = (_populationWindowMode + 1) % 4;
+        _populationWindowMode = _populationWindowMode is >= 1 and < 3 ? _populationWindowMode + 1 : 1;
     }
 
     private void DrawPopulationTitle(Rectangle bounds, string title, int padding)
     {
-        _populationTitleBounds = new(bounds.X + padding, bounds.Y + 6, bounds.Width - padding * 2, 23);
+        _populationCloseBounds = new(bounds.Right - 32, bounds.Y + 8, 24, 24);
+        _populationTitleBounds = new(bounds.X + padding, bounds.Y + 6,
+            Math.Max(1, _populationCloseBounds.X - bounds.X - padding - 8), 23);
         const string hint = "[: cycle";
         var hintWidth = _hudFont!.MeasureString(hint).X;
         var available = Math.Max(1, _populationTitleBounds.Width - hintWidth - 16);
         var scale = Math.Min(1, available / Math.Max(1, _hudFont.MeasureString(title).X));
         _spriteBatch!.DrawString(_hudFont, title, new Vector2(bounds.X + padding, bounds.Y + 11),
-            new Color(126, 190, 213), 0, Vector2.Zero, scale, SpriteEffects.None, 0);
-        _spriteBatch.DrawString(_hudFont, hint, new Vector2(bounds.Right - padding - hintWidth, bounds.Y + 11),
-            new Color(190, 198, 204));
+            UiAccent, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+        _spriteBatch.DrawString(_hudFont, hint, new Vector2(_populationTitleBounds.Right - hintWidth, bounds.Y + 11),
+            UiMuted);
+        DrawUiCloseButton(_populationCloseBounds);
     }
     private readonly Dictionary<(int Village, CritterSpecies? Species), List<int>> _villagePopulationHistory = [];
     private readonly List<(Rectangle Bounds, int VillageId, GridPosition Position, CritterSpecies? Species)> _villagePopulationLinks = [];
@@ -120,8 +124,8 @@ public sealed partial class NewtGame
         var visibleRows = Math.Min(maximumRows, Math.Max(1, rows.Count));
         _villagePopulationMaximumScroll = Math.Max(0, rows.Count - visibleRows);
         _villagePopulationScroll = Math.Clamp(_villagePopulationScroll, 0, _villagePopulationMaximumScroll);
-        var bounds = new Rectangle(12, 12, Math.Min(GraphicsDevice.Viewport.Width - 24, 760),
-            headerHeight + visibleRows * VillagePopulationRowHeight + footerHeight);
+        var bounds = PositionViewPanel(ViewPanel.Population, new Rectangle(12, 12, Math.Min(GraphicsDevice.Viewport.Width - 24, 760),
+            headerHeight + visibleRows * VillagePopulationRowHeight + footerHeight));
         var mouse = Mouse.GetState();
         var overOverlay = bounds.Contains(mouse.Position) ||
             (_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) || IsPointerOverWarCharts(mouse) ||
@@ -138,12 +142,11 @@ public sealed partial class NewtGame
                 _villagePopulationScroll = Math.Clamp(heading, 0, _villagePopulationMaximumScroll);
         }
         _populationUiBounds = bounds;
-        _spriteBatch!.Draw(_pixel!, bounds, new Color(76, 91, 102));
-        _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4), MenuBackgroundColor);
-        var textColor = new Color(220, 225, 228);
-        var titleColor = new Color(126, 190, 213);
+        DrawUiPanel(bounds);
+        var textColor = UiText;
+        var titleColor = UiAccent;
         DrawPopulationTitle(bounds, "POPULATION BY SETTLEMENT", padding);
-        _spriteBatch.DrawString(_hudFont!, $"{villages.Count} settlements   {villages.Sum(village => village.ApeCount):N0} residents",
+        _spriteBatch!.DrawString(_hudFont!, $"{villages.Count} settlements   {villages.Sum(village => village.ApeCount):N0} residents",
             new Vector2(bounds.X + padding, bounds.Y + 31), textColor);
         var sortWidth = Math.Max(1, (bounds.Width - padding * 2 - 8) / 2);
         _villageAgeSortBounds = new Rectangle(bounds.X + padding, bounds.Y + 51, sortWidth, 22);
@@ -165,13 +168,13 @@ public sealed partial class NewtGame
             _villagePopulationLinks.Add((linkBounds, row.Village.Id, row.Village.Position, row.Species));
             if (!header && !IsPointerOverToolMenu(mouse) &&
                 (linkBounds.Contains(mouse.Position) || row.Village.Id == hoveredVillageId))
-                _spriteBatch.Draw(_pixel!, linkBounds, new Color(48, 83, 102));
+                _spriteBatch.Draw(_pixel!, linkBounds, UiSelected);
             string label;
             var color = titleColor;
             if (header)
             {
                 var hovered = !IsPointerOverToolMenu(mouse) && (linkBounds.Contains(mouse.Position) || row.Village.Id == hoveredVillageId);
-                _spriteBatch.Draw(_pixel!, linkBounds, hovered ? new Color(65, 105, 126) : new Color(48, 83, 102));
+                _spriteBatch.Draw(_pixel!, linkBounds, hovered ? UiSelected : UiSelected);
                 if (row.Village.IsVampireLair)
                     DrawCritterIcon(CritterSpecies.Vampire, new Rectangle(x + 3, y + 3, 18, 18));
                 else DrawBuildingMenuIcon(row.Village.IsNecropolis ? WorldTool.Necropolis :
@@ -208,19 +211,19 @@ public sealed partial class NewtGame
             var scale = Math.Min(1f, Math.Max(1, countX - labelX - 10) / Math.Max(1f, _hudFont.MeasureString(label).X));
             _spriteBatch.DrawString(_hudFont, label, new Vector2(labelX, y + 4), header ? Color.White : textColor,
                 0, Vector2.Zero, scale, SpriteEffects.None, 0);
-            _spriteBatch.DrawString(_hudFont, count, new Vector2(countX, y + 4), new Color(245, 210, 120));
+            _spriteBatch.DrawString(_hudFont, count, new Vector2(countX, y + 4), UiText);
             var history = _villagePopulationHistory.GetValueOrDefault((row.Village.Id, row.Species));
             DrawPopulationSparkline(history ?? [], color, row.Count, graph);
         }
         _spriteBatch.DrawString(_hudFont!, _villagePopulationMaximumScroll > 0
                 ? $"Wheel to scroll ({_villagePopulationScroll + 1}-{Math.Min(rows.Count, _villagePopulationScroll + visibleRows)} / {rows.Count})"
                 : "",
-            new Vector2(bounds.X + padding, bounds.Bottom - 23), new Color(175, 184, 190));
+            new Vector2(bounds.X + padding, bounds.Bottom - 23), UiMuted);
 
         void DrawSortButton(Rectangle button, PopulationCounts.VillageSort sort, string label)
         {
             var active = _villagePopulationSort == sort;
-            _spriteBatch.Draw(_pixel!, button, active ? new Color(65, 105, 126) : new Color(40, 56, 68));
+            _spriteBatch.Draw(_pixel!, button, active ? UiSelected : UiButton);
             var scale = Math.Min(1f, Math.Max(1, button.Width - 12) / Math.Max(1f, _hudFont!.MeasureString(label).X));
             _spriteBatch.DrawString(_hudFont!, label, new Vector2(button.X + 6, button.Y + 3),
                 active ? Color.White : textColor, 0, Vector2.Zero, scale, SpriteEffects.None, 0);

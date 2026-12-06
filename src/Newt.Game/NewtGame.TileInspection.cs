@@ -21,7 +21,7 @@ public sealed partial class NewtGame
             var scale = i == 1 ? Math.Min(1f, Math.Max(1, available - 24) /
                 Math.Max(1, _hudFont!.MeasureString(lines[i]).X)) : 1f;
             _spriteBatch!.DrawString(_hudFont!, lines[i], new Vector2(x, y + i * 17),
-                new Color(220, 225, 228), 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+                UiText, 0, Vector2.Zero, scale, SpriteEffects.None, 0);
             if (i == 1)
             {
                 var iconX = x + (int)MathF.Ceiling(_hudFont!.MeasureString(lines[i]).X * scale) + 6;

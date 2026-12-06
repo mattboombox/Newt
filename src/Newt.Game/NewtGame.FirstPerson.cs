@@ -29,7 +29,7 @@ public sealed partial class NewtGame
     private float WalkingSurfaceHeight(Vector2 position)
     {
         var tile = MapTile3D((int)MathF.Floor(position.X), (int)MathF.Floor(position.Y));
-        // Walls and open air do not provide a floor or change the player altitude.
+        // Open air has no floor; mega walls use their visible top as solid ground.
         if (ThreeDGeometry.PlayerUsesOpenAirMovement(_world, tile))
             return _firstPersonEyeHeight - FirstPersonEyeOffset;
         var ground = TileHeight3D(tile);
@@ -72,6 +72,7 @@ public sealed partial class NewtGame
 
     private void EnterFirstPerson()
     {
+        _playerCursorFree = false;
         RandomizePlayerGhostSprite();
         _playerView = PlayerView.FirstPerson;
         // Entering first person explicitly resumes camera control. Population
@@ -94,7 +95,7 @@ public sealed partial class NewtGame
             _firstPersonMouseReady = false;
             return;
         }
-        allowMouseInput &= PickUpUsesCrosshair || (CurrentTool is not WorldTool.PickUp && !_heldCritterId.IsValid);
+        allowMouseInput &= !_playerCursorFree && (PickUpUsesCrosshair || (CurrentTool is not WorldTool.PickUp && !_heldCritterId.IsValid));
         IsMouseVisible = !allowMouseInput;
         seconds = Math.Clamp(seconds, 0, 0.1f);
         _ringCameraTurnRemaining = Math.Max(0, _ringCameraTurnRemaining - seconds);
@@ -157,6 +158,9 @@ public sealed partial class NewtGame
         }
         var ground = WalkingSurfaceHeight(_focus3D);
         var currentTile = MapTile3D((int)MathF.Floor(_focus3D.X), (int)MathF.Floor(_focus3D.Y));
+        if (_world.GetTerrain(currentTile) is Terrain.MegaWall &&
+            !ThreeDGeometry.PlayerUsesOpenAirMovement(_world, currentTile))
+            _firstPersonEyeHeight = Math.Max(_firstPersonEyeHeight, ground + FirstPersonEyeOffset);
         float? ceiling = _firstPersonUnderIce && WaterElevation3D(currentTile) is { } iceSurface
             ? ThreeDGeometry.ColumnHeight(iceSurface) - 0.06f : null;
         var waterSurface = FirstPersonWaterSurface(_focus3D);

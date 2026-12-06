@@ -589,6 +589,8 @@ public sealed partial class NewtGame
 
     private float TileHeight3D(GridPosition tile)
     {
+        RefreshMegaWallHeights();
+        if (_megaWallHeights.TryGetValue(tile, out var wall)) return wall;
         return ThreeDGeometry.TunnelPathHeight(_world, tile);
     }
 

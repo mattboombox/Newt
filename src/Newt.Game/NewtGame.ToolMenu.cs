@@ -125,7 +125,7 @@ public sealed partial class NewtGame
         var down = mouse.LeftButton == ButtonState.Pressed || mouse.RightButton == ButtonState.Pressed || mouse.MiddleButton == ButtonState.Pressed;
         var overHud = !_hudHidden && mouse.Y >= MapViewportHeight;
         var wasOpen = _toolMenuOpen;
-        if (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position))
+        if (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position) && !IsPointerOverMapViewChart(mouse))
         {
             var coveredByControls = _controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position);
             var coveredByToolMenu = _toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) ||
@@ -134,21 +134,25 @@ public sealed partial class NewtGame
             {
                 if (clicked && mouse.ScrollWheelValue == _previousMouse.ScrollWheelValue)
                 {
-                    if (_populationWindowMode != MarketHistoryWindowMode && _populationTitleBounds.Contains(mouse.Position))
+                    if (_populationCloseBounds.Contains(mouse.Position))
+                    {
+                        _populationWindowMode = 0;
+                        _uiMouseCaptured = true;
+                    }
+                    else if (_populationTitleBounds.Contains(mouse.Position))
                     {
                         CyclePopulationChart();
                         _uiMouseCaptured = true;
                     }
-                    else if (_populationWindowMode == MarketHistoryWindowMode) HandleMarketHistoryClick(mouse);
                     else if (_populationWindowMode == 3) HandleVillagePopulationClick(mouse);
                     else HandlePopulationClick(mouse);
                 }
                 if (_populationWindowMode == 3) ScrollVillagePopulation(mouse);
-                else if (_populationWindowMode == MarketHistoryWindowMode) ScrollMarketHistory(mouse);
             }
         }
         if ((_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) ||
-            (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position) && !IsPointerOverToolMenu(mouse)))
+            (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position) && !IsPointerOverToolMenu(mouse) &&
+                !IsPointerOverMapViewChart(mouse)))
         {
             if (down) _uiMouseCaptured = true;
             else _uiMouseCaptured = false;
@@ -176,7 +180,9 @@ public sealed partial class NewtGame
         {
             var categories = ToolCategoryMenuBounds;
             if (!_toolMenuKeyboardSelection && mouse.MiddleButton == ButtonState.Released && categories.Contains(mouse.Position))
+            {
                 _menuCategoryIndex = Math.Clamp((mouse.Y - categories.Y) / ToolMenuRowHeight, 0, ToolCategoryOrder.Length - 1);
+            }
             else if (clicked && ToolChoiceMenuBounds.Contains(mouse.Position))
             {
                 var choices = GetTools(ToolCategoryOrder[_menuCategoryIndex]);
@@ -230,13 +236,13 @@ public sealed partial class NewtGame
         var dividerTop = Math.Min(categories.Top, choices.Top);
         var dividerBottom = Math.Max(categories.Bottom, choices.Bottom);
         _spriteBatch!.Draw(_pixel!, new Rectangle(categories.Right - 1, dividerTop, 2, dividerBottom - dividerTop),
-            new Color(126, 190, 213));
+            UiAccent);
     }
 
     private void DrawToolMenuRow(Rectangle bounds, string text, bool highlighted, CritterSpecies? species = null, WorldTool? building = null)
     {
-        _spriteBatch!.Draw(_pixel!, bounds, highlighted ? new Color(48, 83, 102) : MenuBackgroundColor);
-        _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X, bounds.Bottom - 1, bounds.Width, 1), new Color(76, 91, 102));
+        _spriteBatch!.Draw(_pixel!, bounds, highlighted ? UiSelected : MenuBackgroundColor);
+        _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X, bounds.Bottom - 1, bounds.Width, 1), UiBorder);
         var inset = species.HasValue || building.HasValue ? 30 : 10;
         if (species is { } critter) DrawCritterIcon(critter, new Rectangle(bounds.X + 5, bounds.Y + 3, 20, 20));
         if (building is { } tool) DrawBuildingMenuIcon(tool, new Rectangle(bounds.X + 5, bounds.Y + 3, 20, 20));
