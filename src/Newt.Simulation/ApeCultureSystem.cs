@@ -13,7 +13,7 @@ public sealed partial class SimulationWorld
         var warriors = _apeVillageHomes.Where(pair => pair.Value == village &&
             _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApe(index) && _species[index] is CritterSpecies.ApeWarrior &&
             (!war.CivilWar || war.DefendingWarriors.Contains(pair.Key)) &&
-            (village != war.Attacker || war.AttackingParticipants is null || war.AttackingParticipants.Contains(pair.Key)))
+            (!WarAttackingVillage(war, village) || war.AttackingParticipants is null || war.AttackingParticipants.Contains(pair.Key)))
             .Select(pair => pair.Key).Order().ToArray();
         foreach (var id in warriors.Take((warriors.Length + 3) / 4))
         {

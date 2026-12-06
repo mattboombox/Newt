@@ -58,7 +58,7 @@ public sealed class MarketRoadNodeTests
     }
 
     [Fact]
-    public void FiftiethResidentGetsFreeMarketWithoutWaitingForConstructionIntervalOrAnotherVillage()
+    public void FiftiethResidentUnlocksMarketButConstructionRequiresFourWood()
     {
         var world = World();
         GridPosition village = new(20, 20);
@@ -79,6 +79,10 @@ public sealed class MarketRoadNodeTests
         Assert.DoesNotContain(Positions(world), tile => world.GetApeStructure(tile) is ApeStructureKind.Market);
         AddResident();
         world.AdvanceApeTraders();
+        Assert.Null(world.GetApeVillageConstruction(village));
+        Assert.True(world.CanBuildApeMarket(village));
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[index] = 4;
+        Assert.True(world.TryPurchaseApeStructure(index, ApeStructureKind.Market));
         Assert.Equal(ApeStructureKind.Market, world.GetApeVillageConstruction(village)!.Value.Structure);
         ConstructionTestSetup.Finish(world, village);
         var market = Assert.Single(Positions(world), tile => world.GetApeStructure(tile) is ApeStructureKind.Market);

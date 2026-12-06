@@ -379,15 +379,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 mouse.XButton2 == ButtonState.Pressed || gamePad.Buttons.Back == ButtonState.Pressed;
         }
 
-        if (_setupMenuOpen)
+        var handlingSetupMenu = _setupMenuOpen;
+        if (handlingSetupMenu)
         {
             ResetToolMenuKeyRepeat();
+            ResetToolRepeat();
             if (acceptInput)
                 HandleSetupMenu(keyboard, mouse);
-            _previousKeyboard = keyboard;
-            _previousMouse = mouse;
-            base.Update(gameTime);
-            return;
         }
 
         if (_world.IsMapTypeTransitioning)
@@ -407,13 +405,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
-        if (acceptInput && (gamePad.Buttons.Back == ButtonState.Pressed || keyboard.IsKeyDown(Keys.Escape)))
+        if (acceptInput && !handlingSetupMenu && (gamePad.Buttons.Back == ButtonState.Pressed || keyboard.IsKeyDown(Keys.Escape)))
         {
             Exit();
             return;
         }
 
-        if (acceptInput)
+        if (acceptInput && !handlingSetupMenu)
         {
             HandleWorldShortcuts(keyboard, mouse, gameTime.ElapsedGameTime.TotalSeconds);
             if (WasPressed(keyboard, Keys.Tab)) Toggle3DView();
@@ -687,6 +685,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         DrawWarCharts();
         if (MarketHistoryVisible) DrawMarketHistoryWindow();
+        if (WarHistoryVisible) DrawWarHistoryWindow();
         DrawMapViewChart();
         DrawWorldSettings();
         if (!_hudHidden && _toolMenuOpen) DrawToolMenu();
@@ -2552,7 +2551,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                         ? $"Food {_world.GetApeVillageFood(position)}/{_world.GetApeVillageFoodCapacity(position)}   Wood {_world.GetApeVillageWood(position)}/{_world.GetApeVillageWoodCapacity(position)}"
                         : $"Food {_world.GetApeVillageFood(position)}/{_world.GetApeVillageFoodCapacity(position)}   Wood {_world.GetApeVillageWood(position)}/{_world.GetApeVillageWoodCapacity(position)}   {_world.GetApeVillageFarmCount(position)} farms, {_world.GetApeVillageFoodPerMinute(position):0.#} food/min",
                     $"Dogs {_world.GetApeVillageDogCount(position)} / {_world.GetApeVillageDogCapacity(position)}",
-                    $"Wealth {_world.GetApeVillageWealth(position)}/{_world.GetApeVillageWealthCapacity(position)}   Taxes {_world.GetApeVillageTaxIncome(position)}/min   Wages {_world.GetApeVillageWages(position)}/min",
+                    $"Wealth {_world.GetApeVillageWealth(position)}/{_world.GetApeVillageWealthCapacity(position)}   Income {_world.GetApeVillageWealthIncome(position)}/min   Wages {_world.GetApeVillageWages(position)}/min",
                     isBarbarian ? "Behavior Raiding camp" :
                         "Behavior Settlement",
                 ];
@@ -2897,6 +2896,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _world.MarketTradeCompleted += ShowMarketTrade;
         _marketHistoryScroll = 0;
         _marketHistoryLastSequence = 0;
+        _warHistoryScroll = 0;
+        _warHistoryLastId = 0;
+        _warHistoryLinks.Clear();
         _marketHistoryLinks.Clear();
         _planetoidFoldAge = PlanetoidFoldSeconds;
         _world.NaturalMeteorLauncher = LaunchMeteor;

@@ -13,6 +13,8 @@ public sealed partial class NewtGame
     private void CyclePopulationChart()
     {
         _populationWindowMode = _populationWindowMode is >= 1 and < 3 ? _populationWindowMode + 1 : 1;
+        if (_populationWindowMode == 2 && PopulationCounts.CondensedApeTotal(_world) == 0)
+            _populationWindowMode = 3;
     }
 
     private void DrawPopulationTitle(Rectangle bounds, string title, int padding)
@@ -180,7 +182,7 @@ public sealed partial class NewtGame
                 else DrawBuildingMenuIcon(row.Village.IsNecropolis ? WorldTool.Necropolis :
                     row.Village.Barbarian ? WorldTool.BarbarianApeVillage : WorldTool.ApeVillage,
                     new Rectangle(x + 3, y + 3, 18, 18));
-                label = $"{row.Village.SettlementName}  {row.Village.Position}";
+                label = $"{row.Village.SettlementName}  {row.Village.Position.X}, {row.Village.Position.Y}";
             }
             else
             {
@@ -208,12 +210,34 @@ public sealed partial class NewtGame
             var countWidth = _hudFont!.MeasureString(count).X;
             var countX = graph.X - countWidth - 12;
             var labelX = x + (header ? 27 : 40);
-            var scale = Math.Min(1f, Math.Max(1, countX - labelX - 10) / Math.Max(1f, _hudFont.MeasureString(label).X));
-            _spriteBatch.DrawString(_hudFont, label, new Vector2(labelX, y + 4), header ? Color.White : textColor,
-                0, Vector2.Zero, scale, SpriteEffects.None, 0);
+            var segments = new List<(string Text, Color Tint)> { (label, header ? Color.White : textColor) };
+            if (header && !row.Village.IsRoamingLich && !row.Village.IsVampireLair)
+            {
+                var position = row.Village.Position;
+                AddResource("F", _world.GetApeVillageFood(position), _world.GetApeVillageFoodCapacity(position), EconomyFoodColor);
+                AddResource("W", _world.GetApeVillageWood(position), _world.GetApeVillageWoodCapacity(position), EconomyWoodColor);
+                AddResource("$", _world.GetApeVillageWealth(position), _world.GetApeVillageWealthCapacity(position), Color.Gold);
+            }
+            var width = segments.Sum(segment => _hudFont.MeasureString(segment.Text).X);
+            var scale = Math.Min(1f, Math.Max(1, countX - labelX - 10) / Math.Max(1f, width));
+            var segmentX = (float)labelX;
+            foreach (var segment in segments)
+            {
+                _spriteBatch.DrawString(_hudFont, segment.Text, new Vector2(segmentX, y + 4), segment.Tint,
+                    0, Vector2.Zero, scale, SpriteEffects.None, 0);
+                segmentX += _hudFont.MeasureString(segment.Text).X * scale;
+            }
             _spriteBatch.DrawString(_hudFont, count, new Vector2(countX, y + 4), UiText);
             var history = _villagePopulationHistory.GetValueOrDefault((row.Village.Id, row.Species));
             DrawPopulationSparkline(history ?? [], color, row.Count, graph);
+
+            void AddResource(string symbol, int amount, int capacity, Color tint)
+            {
+                if (capacity <= 0) return;
+                segments.Add(("  ", UiText));
+                segments.Add((symbol, tint));
+                segments.Add(($" {amount:N0}/{capacity:N0}", UiText));
+            }
         }
         _spriteBatch.DrawString(_hudFont!, _villagePopulationMaximumScroll > 0
                 ? $"Wheel to scroll ({_villagePopulationScroll + 1}-{Math.Min(rows.Count, _villagePopulationScroll + visibleRows)} / {rows.Count})"

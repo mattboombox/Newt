@@ -5,6 +5,37 @@ namespace Newt.Simulation.Tests;
 
 public sealed class ApeWarTests
 {
+    [Fact]
+    public void WarHistoryKeepsStoppedConflictAndCasualties()
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryStartApeWar(First, Second, false));
+        var active = Assert.Single(world.GetActiveApeWars());
+        var entry = Assert.Single(world.WarHistory);
+        Assert.Equal(active.Id, entry.Id);
+        Assert.Equal(active.Attacker, entry.Attacker);
+        Assert.Equal(active.Defender, entry.Defender);
+        Assert.Equal(world.Year, entry.StartYear);
+        Assert.Null(entry.EndYear);
+        Assert.Equal("In progress", entry.Result);
+        var victim = world.GetApeWarParticipants(active.Id, true).First();
+        Assert.True(world.RemoveCritterAt(victim.Position));
+        Assert.True(world.TryStopApeWar(First));
+        Assert.Empty(world.GetActiveApeWars());
+        entry = Assert.Single(world.WarHistory);
+        Assert.Equal(world.Year, entry.EndYear);
+        Assert.Equal(1, entry.Casualties);
+        Assert.Equal("Stopped", entry.Result);
+    }
+
+    [Fact]
+    public void FailedWarDoesNotCreateHistory()
+    {
+        var world = CreateWorld();
+        Assert.False(world.TryStartApeWar(First, First, false));
+        Assert.Empty(world.WarHistory);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -82,6 +113,10 @@ public sealed class ApeWarTests
         Assert.True(world.RemoveCritterAt(survivor.Position));
         world.AdvanceApeWars();
         Assert.Empty(world.GetActiveApeWars());
+        var history = Assert.Single(world.WarHistory);
+        Assert.Equal("Attackers won", history.Result);
+        Assert.Equal(1, history.Casualties);
+        Assert.Equal(world.Year, history.EndYear);
     }
 
     [Fact]
@@ -146,7 +181,7 @@ public sealed class ApeWarTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void InterVillageWarsRecruitEveryUnemployedApeOnBothSides(bool blood)
+    public void InterVillageWarsLimitUnfundedAttackersAndRecruitAllDefenders(bool blood)
     {
         var world = CreateWorld();
         var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes",
@@ -158,15 +193,11 @@ public sealed class ApeWarTests
             var home = side == 0 ? First : Second;
             homes[id.Value] = home.Y * world.Width + home.X;
         }
-        var recruits = Residents(world, First).Concat(Residents(world, Second))
-            .Where(critter => critter.Species == CritterSpecies.Ape).Select(critter => critter.Id).ToArray();
+        var attackerCount = Residents(world, First).Length;
         Assert.True(world.TryStartApeWar(First, Second, blood));
-        foreach (var id in recruits)
-        {
-            Assert.True(world.TryGetCritter(id, out var soldier));
-            Assert.Equal(CritterSpecies.ApeWarrior, soldier.Species);
-            Assert.True(world.TryGetApeWarSide(id, out _));
-        }
+        Assert.Equal(25, Residents(world, First).Count(critter => critter.Species is CritterSpecies.ApeWarrior));
+        Assert.Equal(attackerCount - 25, Residents(world, First).Count(critter => critter.Species is CritterSpecies.Ape));
+        Assert.All(Residents(world, Second), defender => Assert.Equal(CritterSpecies.ApeWarrior, defender.Species));
     }
 
     [Theory]
@@ -393,7 +424,7 @@ public sealed class ApeWarTests
     }
 
     [Fact]
-    public void BarbarianExpeditionRecruitsEveryUnemployedApeIncludingOversizedArmies()
+    public void BarbarianExpeditionLimitsDeploymentToDoubleTheCampDefenders()
     {
         var world = CreateCampWarWorld(false);
         var homes = (Dictionary<int, int>)typeof(SimulationWorld)
@@ -407,14 +438,12 @@ public sealed class ApeWarTests
             var id = world.AddCritter(CritterSpecies.Ape, new(1 + i % 45, 20 + i / 45));
             homes[id.Value] = First.Y * world.Width + First.X;
         }
-        var unemployedIds = Residents(world, First).Where(c => c.Species is CritterSpecies.Ape).Select(c => c.Id).ToArray();
         Assert.True(world.TryStartApeWar(First, Second));
         var expedition = Residents(world, First).Where(c => world.TryGetApeWarSide(c.Id, out var attacking) && attacking).ToArray();
-        Assert.All(unemployedIds, id => Assert.Contains(expedition, c => c.Id == id));
-        Assert.True(expedition.Length > Residents(world, Second).Length * 4);
+        Assert.Equal(Residents(world, Second).Length * 2, expedition.Length);
         Assert.Contains(expedition, c => c.Id == attackingDog);
         Assert.All(expedition, c => Assert.Equal($"B Attacking camp #{world.GetApeVillageId(Second)}", world.GetApeWarBehavior(c.Id)));
-        Assert.DoesNotContain(Residents(world, First), c => c.Species is CritterSpecies.Ape);
+        Assert.Contains(Residents(world, First), c => c.Species is CritterSpecies.Ape);
         Assert.Equal($"B Defending camp #{world.GetApeVillageId(Second)}", world.GetApeWarBehavior(campDog));
     }
 

@@ -162,7 +162,7 @@ public sealed class ApeConstructionTests
     }
 
     [Fact]
-    public void VillageManagementPrioritizesShantyUpgradeWhenWoodExceedsTen()
+    public void VillageManagementPlansShantyUpgradeWithEnoughWood()
     {
         var world = World();
         var worker = AddWorker(world);
@@ -175,6 +175,9 @@ public sealed class ApeConstructionTests
             Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.Ape, position), Village));
         }
         ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[Home(world)] = 11;
+        // Suppress emergency food construction to isolate the housing plan.
+        typeof(SimulationWorld).GetMethod("SetApeStructure", Private)!.Invoke(world, [3000, ApeStructureKind.Farm]);
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeAuxiliaryVillages", Private)!.GetValue(world)!)[3000] = Home(world);
         typeof(SimulationWorld).GetMethod("AdvanceApeVillages", Private)!.Invoke(world, null);
         var task = world.GetApeVillageConstruction(Village)!.Value;
         Assert.Equal(shanty, task.Site);
@@ -185,9 +188,9 @@ public sealed class ApeConstructionTests
     }
 
     [Theory]
-    [InlineData(10, true)]
+    [InlineData(3, true)]
     [InlineData(11, false)]
-    public void AutomaticShantyUpgradeRequiresSurplusWoodAndLumberjack(int wood, bool withWorker)
+    public void AutomaticShantyUpgradeRequiresConstructionCostAndLumberjack(int wood, bool withWorker)
     {
         var world = World();
         if (withWorker) AddWorker(world);

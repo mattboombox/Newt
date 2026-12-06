@@ -37,13 +37,18 @@ public sealed partial class SimulationWorld
             .Select(pair => pair.Key).ToHashSet();
         var war = new ApeWar(village, den, distances, false)
         {
-            Id = _nextApeWarId++, WolfDen = true, AttackingParticipants = participants,
+            Id = _nextApeWarId++, WolfDen = true, AttackingParticipants = [],
         };
         war.StartingTargetPopulation = WolfDenWarMembers(war).Count();
+        // Den charges represent wolves that emerge when the expedition reaches it.
+        war.AttackerLimit = 2 * (war.StartingTargetPopulation + _wolfDenCharges.GetValueOrDefault(den));
+        if (war.AttackerLimit == 0) return false;
         war.Distances = BuildWarDistances(WolfDenWarTargets(war));
-        foreach (var id in participants)
+        foreach (var id in participants.OrderBy(id => IsApeMilitary(_species[_critterIndicesById[id]]) ? 0 :
+            _species[_critterIndicesById[id]] is CritterSpecies.Ape ? 2 : 1).ThenBy(id => id))
         {
             var index = _critterIndicesById[id];
+            if (!TryAdmitWarAttacker(war, id, recruit: _species[index] is CritterSpecies.Ape)) continue;
             if (_species[index] is CritterSpecies.Ape)
             {
                 ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
@@ -55,6 +60,7 @@ public sealed partial class SimulationWorld
         _apeWars[village] = war;
         RecruitApeCultureBombers(war, village);
         MobilizeApeVassals(war);
+        RecordWarStarted(war);
         return true;
     }
 
@@ -86,7 +92,7 @@ public sealed partial class SimulationWorld
     {
         if (WolfDenWarMembers(war).Any()) return false;
         RemoveWolfDenAt(GetPosition(war.Defender));
-        EndApeWar(war);
+        EndApeWar(war, result: "Attackers won");
         return true;
     }
 }

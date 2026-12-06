@@ -5,14 +5,14 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
-    private enum ViewPanel { Special, Population, Market }
+    private enum ViewPanel { Special, Population, Market, WarHistory }
     private bool _viewMenuOpen, _playerCursorFree;
     private readonly Dictionary<ViewPanel, Point> _viewPanelPositions = [];
     private ViewPanel? _draggingViewPanel;
     private Point _viewDragStart, _viewDragOrigin;
     private bool _viewDragMoved;
     private Rectangle ViewMenuIconBounds => new(12, 12, 30, 28);
-    private Rectangle ViewMenuBounds => new(12, 44, 230, 150);
+    private Rectangle ViewMenuBounds => new(12, 44, 230, 180);
 
     private Rectangle PositionViewPanel(ViewPanel panel, Rectangle bounds)
     {
@@ -65,7 +65,7 @@ public sealed partial class NewtGame
             {
                 if (pressed)
                 {
-                    var row = Math.Clamp((mouse.Y - ViewMenuBounds.Y) / 30, 0, 4);
+                    var row = Math.Clamp((mouse.Y - ViewMenuBounds.Y) / 30, 0, 5);
                     if (row == 0)
                     {
                         _specialViewOpen = !_specialViewOpen;
@@ -74,7 +74,8 @@ public sealed partial class NewtGame
                     else if (row == 1)
                         _populationWindowMode = _populationWindowMode is 1 or 2 or 3 ? 0 : 1;
                     else if (row == 2) ToggleMarketHistory();
-                    else if (row == 3) ToggleWorldSettings();
+                    else if (row == 3) ToggleWarHistory();
+                    else if (row == 4) ToggleWorldSettings();
                     else if (_setupMenuOpen) CancelMapSelector();
                     else OpenMapSelector();
                     _uiMouseCaptured = true;
@@ -89,6 +90,16 @@ public sealed partial class NewtGame
             }
         }
         if (_setupMenuOpen) return false;
+        if (WarHistoryVisible && _warHistoryUiBounds.Contains(mouse.Position))
+        {
+            var bounds = _warHistoryUiBounds;
+            if (pressed && new Rectangle(bounds.X + 8, bounds.Y + 4, Math.Max(1, bounds.Width - 44), 26).Contains(mouse.Position))
+                return StartDrag(ViewPanel.WarHistory, bounds);
+            if (pressed && mouse.ScrollWheelValue == _previousMouse.ScrollWheelValue) HandleWarHistoryClick(mouse);
+            ScrollWarHistory(mouse);
+            _uiMouseCaptured = mouse.LeftButton == ButtonState.Pressed || mouse.RightButton == ButtonState.Pressed;
+            return true;
+        }
         if (HandleWarChartDrag(mouse)) return true;
         if (_specialViewOpen && IsPointerOverMapViewChart(mouse))
         {
@@ -139,9 +150,9 @@ public sealed partial class NewtGame
         for (var row = 0; row < 3; row++)
             _spriteBatch.Draw(_pixel, new Rectangle(icon.X + 6, icon.Y + 6 + row * 7, 18, 2), UiAccent);
         if (!_viewMenuOpen) return;
-        string[] names = ["Special View", "Population Chart", "Market History", "World Tools", "New World"];
+        string[] names = ["Special View", "Population Chart", "Market History", "War History", "World Tools", "New World"];
         bool[] open = [_specialViewOpen, _populationWindowMode is 1 or 2 or 3,
-            _marketHistoryOpen, _worldSettingsOpen, _setupMenuOpen];
+            _marketHistoryOpen, _warHistoryOpen, _worldSettingsOpen, _setupMenuOpen];
         var bounds = ViewMenuBounds;
         DrawUiPanel(bounds);
         for (var row = 0; row < names.Length; row++)

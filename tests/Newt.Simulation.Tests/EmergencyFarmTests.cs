@@ -88,8 +88,8 @@ public sealed class EmergencyFarmTests
     [Theory]
     [InlineData(0, true)]
     [InlineData(9, true)]
-    [InlineData(10, false)]
-    public void StaffedVillageAddsFarmBelowTenFoodWithoutHousingRequirement(int food, bool builds)
+    [InlineData(10, true)]
+    public void StaffedVillageAddsFoodStorageForPopulationWithoutHousingRequirement(int food, bool builds)
     {
         var world = new SimulationWorld(40, 30, Terrain.Plains, seed: 17);
         world.SeasonsEnabled = false;

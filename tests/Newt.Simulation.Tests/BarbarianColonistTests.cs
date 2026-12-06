@@ -73,15 +73,20 @@ public sealed class BarbarianColonistTests
         FillCamp(world);
         var energy = (int[])typeof(SimulationWorld).GetField("_energy", PrivateInstance)!.GetValue(world)!;
         var parent = Residents(world).First(critter =>
-            Math.Abs(critter.Position.X - Camp.X) + Math.Abs(critter.Position.Y - Camp.Y) <= 1);
+            critter.Species is CritterSpecies.ApeWarrior &&
+            Math.Abs(critter.Position.X - Camp.X) + Math.Abs(critter.Position.Y - Camp.Y) > 1);
         for (var index = 0; index < world.CritterCount; index++) energy[index] = 6;
         energy[Index(world, parent.Id)] = 10;
-        world.StoreApeVillageFood(Camp, 26);
+        var reserve = world.GetVillageFoodReserve(Camp);
+        world.StoreApeVillageFood(Camp, reserve + 2);
         world.FeedVillageForGrowth(Camp.Y * world.Width + Camp.X);
+        Assert.Equal(reserve, world.GetApeVillageFood(Camp));
+        // Maintenance can consume the reserve before the ready parent gives birth.
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageFood", PrivateInstance)!.GetValue(world)!)[Camp.Y * world.Width + Camp.X] = 24;
         var provisions = world.GetApeVillageFood(Camp);
         Assert.InRange(provisions, 1, 25);
         typeof(SimulationWorld).GetProperty("Tick")!.SetValue(world, 1L);
-        // Put whichever randomly fed parent was chosen next to camp for the birth-site check.
+        // Allow a parent away from camp to use the normal stationary reproduction fallback.
         var ready = Residents(world).Single(critter => critter.CanReproduce);
         typeof(SimulationWorld).GetMethod("CanApeReproduceAtCurrentPosition",
             BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(world,

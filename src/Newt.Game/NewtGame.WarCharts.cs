@@ -45,6 +45,7 @@ public sealed partial class NewtGame
         }
         if (mouse.LeftButton != ButtonState.Pressed || _previousMouse.LeftButton != ButtonState.Released ||
             IsPointerOverMapViewChart(mouse) || MarketHistoryVisible && _marketHistoryUiBounds.Contains(mouse.Position) ||
+            WarHistoryVisible && _warHistoryUiBounds.Contains(mouse.Position) ||
             _toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position))) return false;
         foreach (var (war, bounds) in _warChartBounds.Reverse())
         {
@@ -80,7 +81,7 @@ public sealed partial class NewtGame
             if (button.WarId == topChart && button.Bounds.Contains(mouse.Position))
             {
                 _dismissedWarCharts.Add(button.WarId);
-                _visibleWarCharts = _activeWars.Where(war => !_dismissedWarCharts.Contains(war.Id)).ToArray();
+                _visibleWarCharts = _activeWars.Where(war => _autoWarCharts && !_dismissedWarCharts.Contains(war.Id)).ToArray();
                 _warChartLinks.RemoveAll(link => link.WarId == button.WarId);
                 _warChartScroll = Math.Clamp(_warChartScroll, 0, Math.Max(0, _visibleWarCharts.Count - VisibleWarChartCount));
                 _uiMouseCaptured = true;
@@ -131,7 +132,7 @@ public sealed partial class NewtGame
             _warChartPositions.Remove(id);
         if (_draggingWarChart is { } dragging && !activeIds.Contains(dragging)) _draggingWarChart = null;
         _dismissedWarCharts.RemoveWhere(id => !activeIds.Contains(id));
-        _visibleWarCharts = _activeWars.Where(war => !_dismissedWarCharts.Contains(war.Id)).ToArray();
+        _visibleWarCharts = _activeWars.Where(war => _autoWarCharts && !_dismissedWarCharts.Contains(war.Id)).ToArray();
         foreach (var id in _warCharts.Keys.Where(id => !activeIds.Contains(id)).ToArray())
             _warCharts.Remove(id);
         foreach (var war in _activeWars)
@@ -158,7 +159,8 @@ public sealed partial class NewtGame
         {
             var mouse = Mouse.GetState();
             foreach (var link in _warChartLinks)
-                if (link.Bounds.Contains(mouse.Position) && _activeWars.Any(war => war.Id == link.WarId))
+                if (!(WarHistoryVisible && _warHistoryUiBounds.Contains(mouse.Position)) &&
+                    link.Bounds.Contains(mouse.Position) && _visibleWarCharts.Any(war => war.Id == link.WarId))
                 {
                     foreach (var member in WarChartParticipants(link.WarId, link.Attacking))
                     {

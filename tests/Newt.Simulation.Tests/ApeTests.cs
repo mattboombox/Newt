@@ -1199,7 +1199,9 @@ public sealed class ApeTests
             village.Y * world.Width + village.X,
             ApeStructureKind.ResidentialDistrict));
         AddAssignedResidents(world, village, 4);
-        world.StoreApeVillageFood(village, 3);
+        Assert.True((bool)typeof(SimulationWorld).GetMethod("TryBuildApeFoodDistrict", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(world, [village.Y * world.Width + village.X])!);
+        world.StoreApeVillageFood(village, world.GetVillageFoodReserve(village) + 3);
 
         for (var tick = 0;
             tick < 60 * SimulationWorld.TicksPerSecond &&
@@ -1314,7 +1316,7 @@ public sealed class ApeTests
     }
 
     [Fact]
-    public void ResidentApesHuntAtOrBelowHalfStoredVillageFood()
+    public void ResidentApesHuntAtOrBelowPopulationFoodReserve()
     {
         var world = CreateFedApeWorld(hasGrassland: true);
         NaturalEvents.SetEnabled(world, false);
@@ -1326,13 +1328,13 @@ public sealed class ApeTests
             .Select(world.GetCritter)
             .First(critter => critter.Species is CritterSpecies.Ape);
 
-        var half = world.GetApeVillageFoodCapacity(village) / 2;
-        world.StoreApeVillageFood(village, half);
+        var reserve = world.GetVillageFoodReserve(village);
+        world.StoreApeVillageFood(village, reserve);
 
         Assert.True(world.ShouldApeHunt(civilian.Id));
         world.StoreApeVillageFood(village, 1);
         Assert.Equal(
-            half + 1,
+            reserve + 1,
             world.GetApeVillageFood(village));
         Assert.False(world.ShouldApeHunt(civilian.Id));
 

@@ -230,7 +230,10 @@ public sealed partial class NewtGame
             var row = ToolChoiceBounds(i);
             DrawToolMenuRow(row, GetToolName(tools[i]), (!_toolMenuKeyboardSelection && row.Contains(mouse.Position)) ||
                 (_toolCategoryIndex == _menuCategoryIndex && _toolIndex == i), category == ToolCategory.CritterTools ? GetCritterSpecies(tools[i]) : null,
-                category == ToolCategory.BuildingTools ? tools[i] : null);
+                category == ToolCategory.BuildingTools ? tools[i] : null,
+                tools[i] is WorldTool.Plague or WorldTool.ZombiePlague or WorldTool.VampirePlague or WorldTool.Blight or
+                    WorldTool.River or WorldTool.Volcano or WorldTool.Stone or WorldTool.LudditeCulture or WorldTool.MonarchyCulture
+                    ? tools[i] : null);
         }
         var choices = ToolChoiceMenuBounds;
         var dividerTop = Math.Min(categories.Top, choices.Top);
@@ -239,16 +242,55 @@ public sealed partial class NewtGame
             UiAccent);
     }
 
-    private void DrawToolMenuRow(Rectangle bounds, string text, bool highlighted, CritterSpecies? species = null, WorldTool? building = null)
+    private void DrawToolMenuRow(Rectangle bounds, string text, bool highlighted, CritterSpecies? species = null, WorldTool? building = null,
+        WorldTool? iconTool = null)
     {
         _spriteBatch!.Draw(_pixel!, bounds, highlighted ? UiSelected : MenuBackgroundColor);
         _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X, bounds.Bottom - 1, bounds.Width, 1), UiBorder);
-        var inset = species.HasValue || building.HasValue ? 30 : 10;
+        var inset = species.HasValue || building.HasValue || iconTool.HasValue ? 30 : 10;
         if (species is { } critter) DrawCritterIcon(critter, new Rectangle(bounds.X + 5, bounds.Y + 3, 20, 20));
         if (building is { } tool) DrawBuildingMenuIcon(tool, new Rectangle(bounds.X + 5, bounds.Y + 3, 20, 20));
+        if (iconTool is { } toolIcon) DrawSpecialToolIcon(toolIcon, new Rectangle(bounds.X + 5, bounds.Y + 3, 20, 20));
         var scale = Math.Min(1f, (bounds.Width - inset - 6) / Math.Max(1f, _hudFont!.MeasureString(text).X));
         _spriteBatch.DrawString(_hudFont, text, new Vector2(bounds.X + inset, bounds.Y + 5), Color.White,
             0, Vector2.Zero, scale, SpriteEffects.None, 0);
+    }
+
+    private void DrawSpecialToolIcon(WorldTool tool, Rectangle bounds)
+    {
+        switch (tool)
+        {
+            case WorldTool.Plague:
+                DrawCritterIcon(CritterSpecies.Ape, bounds, _sickApeSprite);
+                break;
+            case WorldTool.ZombiePlague:
+                DrawCritterIcon(CritterSpecies.UndeadApe, bounds);
+                break;
+            case WorldTool.VampirePlague:
+                DrawCritterIcon(CritterSpecies.Vampire, bounds);
+                break;
+            case WorldTool.Blight:
+                DrawApeStructureSprite(ApeStructureKind.BlightedFarm, bounds.X, bounds.Y, bounds.Width, false);
+                break;
+            case WorldTool.LudditeCulture:
+                DrawCritterIcon(CritterSpecies.ApeLudditePriest, bounds);
+                break;
+            case WorldTool.MonarchyCulture:
+                DrawCritterIcon(CritterSpecies.ApeKing, bounds);
+                break;
+            case WorldTool.Stone:
+                _spriteBatch!.Draw(_pixel!, bounds, GetStoneColor(Terrain.Plains));
+                break;
+            case WorldTool.River:
+                DrawConnectionInspectionIcon(RiverConnection.North | RiverConnection.South, bounds,
+                    GetSurfaceWaterColor(SurfaceWaterKind.River));
+                break;
+            case WorldTool.Volcano:
+                _spriteBatch!.Draw(_pixel!, bounds, GetStoneColor(Terrain.Plains));
+                _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X + bounds.Width / 4, bounds.Y + bounds.Height / 4,
+                    bounds.Width / 2, bounds.Height / 2), new Color(255, 208, 45));
+                break;
+        }
     }
 
     private void DrawBuildingMenuIcon(WorldTool tool, Rectangle bounds)

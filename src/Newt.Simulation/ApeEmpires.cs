@@ -192,11 +192,13 @@ public sealed partial class SimulationWorld
                 if (IsTraderWarrior(new CritterId(id)) || !_critterIndicesById.TryGetValue(id, out var index) || _apeSettlerTargets.ContainsKey(id)) continue;
                 if (_species[index] is CritterSpecies.Ape && CanRecruitApe(index) && !_apeWorkplaces.ContainsKey(id))
                 {
+                    if (attacking && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
                     ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
                     war.Levies.Add(id);
                 }
                 if (IsApeMilitary(_species[index]))
                 {
+                    if (attacking && !TryAdmitWarAttacker(war, id, recruit: false)) continue;
                     (attacking ? war.AttackingWarriors : war.DefendingWarriors).Add(id);
                     if (attacking) war.AttackingParticipants?.Add(id);
                 }

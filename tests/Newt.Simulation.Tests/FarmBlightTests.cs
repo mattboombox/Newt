@@ -183,8 +183,9 @@ public sealed class FarmBlightTests
     }
 
     [Theory]
-    [InlineData(9, true)]
-    [InlineData(12, true)]
+    [InlineData(4, true)]
+    [InlineData(9, false)]
+    [InlineData(12, false)]
     [InlineData(13, false)]
     public void SettledApesForageOnlyWhenVillageFoodIsLow(int storedFood, bool shouldFeed)
     {

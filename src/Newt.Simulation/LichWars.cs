@@ -103,6 +103,7 @@ public sealed partial class SimulationWorld
                 .Select(pair => pair.Key).Order().ToArray();
             foreach (var id in unemployed)
             {
+                if (!lichAttacking && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
                 ChangeCritterSpecies(_critterIndicesById[id], CritterSpecies.ApeWarrior, true, true);
                 war.Levies.Add(id);
             }
@@ -119,6 +120,7 @@ public sealed partial class SimulationWorld
         war.StartingTargetPopulation = LichWarVillage(war).Count();
         war.StartingLichArmy = LichWarArmy(war).Count();
         RefreshLichWarRoutes(war);
+        RecordWarStarted(war);
         return true;
     }
 
@@ -141,7 +143,8 @@ public sealed partial class SimulationWorld
                 else if (!war.LichAttacking && villageSurvives && !armySurvives)
                     LootWarResources(war.Attacker, campaign.Tile);
             }
-            EndApeWar(war);
+            EndApeWar(war, result: villageSurvives == armySurvives ? "Draw" :
+                villageSurvives != war.LichAttacking ? "Attackers won" : "Defenders won");
         }
         else if (Tick % TicksPerSecond == 0)
             RefreshLichWarRoutes(war);

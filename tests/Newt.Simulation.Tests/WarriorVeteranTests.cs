@@ -22,6 +22,7 @@ public sealed class WarriorVeteranTests
             for (var x = 0; x < world.Width; x++) world.SetBiome(new(x, y), Biome.Grassland);
             Assert.True(world.TrySpawnBarbarianApeVillage(camp));
             while (world.CritterCount > 0) world.RemoveCritterAt(world.GetCritter(0).Position);
+            ClearCampFood(world, camp);
         }
         var start = new GridPosition(15, 10);
         world.SetTerrain(start, terrain);
@@ -42,6 +43,7 @@ public sealed class WarriorVeteranTests
             energy[indices[enemy.Value]] = 1;
             for (var exchange = 0; exchange < 100 && world.TryGetCritter(enemy, out _); exchange++)
             {
+                if (barbarian) ClearCampFood(world, camp);
                 energy[indices[id.Value]] = CritterNutritions.Get(species).MaximumEnergy;
                 world.CommitEncounter(fighter.Position, target);
             }
@@ -91,6 +93,7 @@ public sealed class WarriorVeteranTests
                 world.SetBiome(new(x, y), Biome.Grassland);
             Assert.True(world.TrySpawnBarbarianApeVillage(camp));
             while (world.CritterCount > 0) world.RemoveCritterAt(world.GetCritter(0).Position);
+            ClearCampFood(world, camp);
         }
         // Use a final-stage undead opponent so the defeated body does not rise again.
         for (var x = 0; x < 4; x++)
@@ -170,10 +173,12 @@ public sealed class WarriorVeteranTests
         Assert.True(world.TrySpawnBarbarianApeVillage(camp));
         foreach (var resident in Enumerable.Range(0, world.CritterCount).Select(world.GetCritter).ToArray())
             world.RemoveCritterAt(resident.Position);
+        ClearCampFood(world, camp);
         var warrior = world.AddCritter(CritterSpecies.ApeWarrior, camp);
         Assert.True(world.TryAssignApeToVillage(warrior, camp));
         for (var kill = 0; kill < 6; kill++)
         {
+            ClearCampFood(world, camp);
             Assert.True(world.TryGetCritter(warrior, out var hunter));
             var prey = new GridPosition(hunter.Position.X + 1, hunter.Position.Y);
             world.AddCritter(CritterSpecies.Monkey, prey);
@@ -183,5 +188,12 @@ public sealed class WarriorVeteranTests
         Assert.False(regular.IsVeteranWarrior);
         Assert.Equal(0, regular.CombatKills);
         Assert.Equal(3, world.GetCritterCombatDamage(warrior));
+    }
+
+    private static void ClearCampFood(SimulationWorld world, GridPosition camp)
+    {
+        // These tests exercise hunting; a single survivor now needs only two stored food.
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageFood",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(world)!)[camp.Y * world.Width + camp.X] = 0;
     }
 }

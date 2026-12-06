@@ -5,7 +5,7 @@ public sealed partial class SimulationWorld
     private void AdvanceVillageGrowthFeeding()
     {
         var villages = _apeVillageFood.Where(pair =>
-                (long)pair.Value * 2 > GetApeVillageFoodCapacityByTile(pair.Key))
+                pair.Value > VillageFoodReserve(pair.Key))
             .Select(pair => pair.Key).ToHashSet();
         if (villages.Count == 0) return;
         // Group once rather than scanning every resident for every settlement.
@@ -21,22 +21,22 @@ public sealed partial class SimulationWorld
     {
         if (!_apeStructures.TryGetValue(village, out var structure) || structure is not ApeStructureKind.Village)
             return;
-        var capacity = GetApeVillageFoodCapacityByTile(village);
+        var reserve = VillageFoodReserve(village);
         var food = _apeVillageFood.GetValueOrDefault(village);
-        if ((long)food * 2 <= capacity) return;
-        var dogsCanGrow = GetVillageDogCount(village) < GetVillageDogLimit(village);
+        if (food <= reserve) return;
+        var dogsCanGrow = GetCachedApePopulation(village).Dogs < GetVillageDogLimit(village);
         var candidates = residents.Where(id => _critterIndicesById.TryGetValue(id, out var index) &&
-                (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.Dog && dogsCanGrow) &&
-                !IsCritterHeld(_critterIds[index]) && CanSpeciesReproduce(_species[index]) && HasCritterBirthsRemaining(index) && !_plagues.ContainsKey(id) &&
-                !_apeSettlerTargets.ContainsKey(id) && !IsApeFeedingBlocked(index) &&
-                CanCritterRemainOnTile(index, GetIndex(_positions[index])))
+                IsVillageGrowthFeedingCandidate(index, dogsCanGrow))
             .Select(id => _critterIndicesById[id])
             .Select(index => (Index: index, Needed: CritterNutritions.Get(_species[index]).ReproductionThreshold - _energy[index]))
             .Where(candidate => candidate.Needed > 0).OrderBy(candidate => _critterIds[candidate.Index].Value).ToList();
-        while ((long)food * 2 > capacity && candidates.Count > 0)
+        if (candidates.Count == 0) return;
+        if (PlannedVillageBuilding(village) is { } planned)
+            reserve = Math.Min(GetApeVillageFoodCapacityByTile(village), reserve + GetApeStructureFoodCost(planned));
+        while (food > reserve && candidates.Count > 0)
         {
-            // No partial meals. A full meal may take stores below half; recheck afterward.
-            var affordable = candidates.Where(candidate => candidate.Needed <= food).ToArray();
+            // Growth uses only surplus; a complete meal must leave the reserve intact.
+            var affordable = candidates.Where(candidate => candidate.Needed <= food - reserve).ToArray();
             if (affordable.Length == 0) break;
             var chosen = affordable[NextInt(affordable.Length)];
             _energy[chosen.Index] += chosen.Needed;

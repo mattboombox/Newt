@@ -8,7 +8,7 @@ public sealed class VillageFeedingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AboveHalfGrowthFeedingOnlyFeedsApesWithBirthsRemaining(bool camp)
+    public void SurplusGrowthFeedingOnlyFeedsApesWithBirthsRemaining(bool camp)
     {
         var world = Create(camp);
         Energy(world, 6);
@@ -65,24 +65,27 @@ public sealed class VillageFeedingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void NoFeedingAtHalfButFullMealCanCrossBelowHalf(bool camp)
+    public void CompleteGrowthMealMustLeavePopulationReserveIntact(bool camp)
     {
         var world = Create(camp);
         Energy(world, 10);
-        var half = world.GetApeVillageFoodCapacity(Village) / 2;
-        world.StoreApeVillageFood(Village, half);
+        var reserve = world.GetVillageFoodReserve(Village);
+        world.StoreApeVillageFood(Village, reserve);
         Feed(world);
         Assert.All(Enumerable.Range(0, world.CritterCount).Select(world.GetCritter), ape => Assert.Equal(10, ape.Energy));
         Assert.True(world.ShouldApeHunt(world.GetCritter(0).Id));
         world.StoreApeVillageFood(Village, 1);
         Assert.False(world.ShouldApeHunt(world.GetCritter(0).Id));
         Feed(world);
+        Assert.All(Enumerable.Range(0, world.CritterCount).Select(world.GetCritter), ape => Assert.Equal(10, ape.Energy));
+        world.StoreApeVillageFood(Village, 1);
+        Feed(world);
         Assert.Single(Enumerable.Range(0, world.CritterCount).Select(world.GetCritter), ape => ape.Energy == 12);
-        Assert.Equal(half - 1, world.GetApeVillageFood(Village));
+        Assert.Equal(reserve, world.GetApeVillageFood(Village));
     }
 
     [Fact]
-    public void RepeatsFullMealsUntilFoodFallsBelowHalf()
+    public void RepeatsFullMealsUntilNextWouldCrossPopulationReserve()
     {
         var world = Create(true);
         Energy(world, 6);
@@ -102,8 +105,8 @@ public sealed class VillageFeedingTests
         Energy(world, 10);
         world.StoreApeVillageFood(Village, 26);
         world.AdvanceOneTick();
-        Assert.Equal(24, world.GetApeVillageFood(Village));
-        Assert.Equal(3, world.GetApeVillageResidentCount(Village));
+        Assert.Equal(22, world.GetApeVillageFood(Village));
+        Assert.Equal(4, world.GetApeVillageResidentCount(Village));
     }
 
     [Fact]
@@ -147,7 +150,7 @@ public sealed class VillageFeedingTests
         Assert.True(world.TrySpawnCritter(CritterSpecies.Dog, new(30, 20)));
         var dog = world.GetCritter(world.CritterCount - 1);
         Energies(world)[world.CritterCount - 1] = dog.MaximumEnergy - 2;
-        var start = world.GetApeVillageFoodCapacity(Village) / 2 + 1;
+        var start = world.GetVillageResourceTargets(Village).FoodReserve + 2;
         world.StoreApeVillageFood(Village, start);
         Feed(world);
         Assert.True(world.TryGetCritter(dog.Id, out var fed));

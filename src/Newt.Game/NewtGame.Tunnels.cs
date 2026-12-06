@@ -10,18 +10,7 @@ public sealed partial class NewtGame
     private static readonly Color TunnelArchColor = new(155, 155, 150);
     private readonly List<(GridPosition Tile, VertexPositionColorTexture[] Vertices)> _tunnelSpriteFaces3D = [];
 
-    private GridPosition TunnelFaceDirection(RoadTunnelEntrance mouth)
-    {
-        foreach (var direction in new GridPosition[] { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) })
-        {
-            var next = _world.Body == WorldBody.Planetoid
-                ? PlanetoidLayout.Offset(mouth.Mountain, direction.X, direction.Y, PlanetoidLayout.FaceSize(_world.Width))
-                : new GridPosition(_world.Body == WorldBody.Nexus ? mouth.Mountain.X + direction.X :
-                    Mod(mouth.Mountain.X + direction.X, _world.Width), mouth.Mountain.Y + direction.Y);
-            if (next == mouth.Road) return direction;
-        }
-        return new(0, 1);
-    }
+    private GridPosition TunnelFaceDirection(RoadTunnelEntrance mouth) => ThreeDGeometry.TunnelOpeningDirection(_world, mouth);
 
     private void DrawTunnelEntrances2D(int screenX, int screenY, GridPosition tile)
     {

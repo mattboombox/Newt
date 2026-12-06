@@ -94,10 +94,10 @@ public sealed partial class SimulationWorld
         if (war.MergeOnEnd)
         {
             LootWarResources(war.Attacker, war.Defender);
-            EndApeWar(war, mergeWinner: war.Attacker);
+            EndApeWar(war, mergeWinner: war.Attacker, result: "Attackers won");
             return true;
         }
-        EndApeWar(war);
+        EndApeWar(war, result: "Attackers won");
         if (!war.BarbarianRaid && TryEstablishVassalage(EmpireRoot(war.Attacker), war.Defender, conquered: true))
         {
             LootWarResources(war.Attacker, war.Defender);

@@ -8,9 +8,7 @@ public readonly record struct MarketHistoryEntry(long Sequence, long Year, Marke
 
 public sealed partial class SimulationWorld
 {
-    public const int MarketSpendingPerCycle = 5;
-    internal static int MarketResourceTarget(int capacity, bool food) => Math.Min((capacity + 1) / 2, food ? 50 : 30);
-    internal static int MarketResourceSaleReserve(int capacity, bool food) => Math.Min((capacity * 3 + 3) / 4, food ? 75 : 45);
+    public const int MarketSpendingPerCycle = 50;
     public const int MarketHistoryCapacity = 1000;
     private readonly List<MarketHistoryEntry> _marketHistory = [];
     private long _nextMarketHistorySequence;
@@ -59,7 +57,7 @@ public sealed partial class SimulationWorld
         var culture = GetApeVillageCulture(village);
         var tag = _apeOverlords.ContainsKey(tile)
             ? culture is ApeCulture.Monarchy ? "B" : "V"
-            : culture is ApeCulture.Monarchy ? "K" : culture is ApeCulture.Luddite ? "S" : "A";
+            : culture is ApeCulture.Monarchy ? "K" : culture is ApeCulture.Luddite ? "S" : "V";
         return $"{tag}{GetApeVillageId(village)}";
     }
 
@@ -71,27 +69,28 @@ public sealed partial class SimulationWorld
         {
             var villages = network.Markets.Keys.Order().ToArray();
             if (villages.Length < 2) continue;
+            var targets = villages.ToDictionary(tile => tile, tile => GetVillageResourceTargets(GetPosition(tile)));
             // Rotate first buyer so a scarce surplus isn't always awarded to the oldest village.
             var offset = (int)(Tick / ApeWealthIntervalTicks % villages.Length);
             for (var i = 0; i < villages.Length; i++)
             {
                 var buyer = villages[(i + offset) % villages.Length];
                 var budget = Math.Min(MarketSpendingPerCycle,
-                    _apeVillageWealth.GetValueOrDefault(buyer) - (WealthCapacity(buyer) + 1) / 2);
+                    _apeVillageWealth.GetValueOrDefault(buyer) - targets[buyer].WealthReserve);
                 if (budget <= 0) continue;
-                Buy(_apeVillageFood, GetApeVillageFoodCapacityByTile, true);
-                Buy(_apeVillageWood, GetApeVillageWoodCapacityByTile, false);
+                Buy(_apeVillageFood, targets[buyer].FoodReserve, true);
+                Buy(_apeVillageWood, targets[buyer].WoodTarget, false);
+                Buy(_apeVillageFood, targets[buyer].GrowthFoodTarget, true);
 
-                void Buy(Dictionary<int, int> stores, Func<int, int> capacity, bool food)
+                void Buy(Dictionary<int, int> stores, int target, bool food)
                 {
-                    var target = MarketResourceTarget(capacity(buyer), food);
                     foreach (var seller in villages.Where(tile => tile != buyer)
-                        .OrderByDescending(tile => stores.GetValueOrDefault(tile) - MarketResourceSaleReserve(capacity(tile), food))
+                        .OrderByDescending(tile => stores.GetValueOrDefault(tile) - Reserve(tile))
                         .ThenBy(tile => tile))
                     {
                         var need = target - stores.GetValueOrDefault(buyer);
                         if (need <= 0 || budget <= 0) break;
-                        var surplus = stores.GetValueOrDefault(seller) - MarketResourceSaleReserve(capacity(seller), food);
+                        var surplus = stores.GetValueOrDefault(seller) - Reserve(seller);
                         var amount = Math.Min(Math.Min(need, budget), Math.Min(surplus,
                             WealthCapacity(seller) - _apeVillageWealth.GetValueOrDefault(seller)));
                         if (amount <= 0) continue;
@@ -109,6 +108,7 @@ public sealed partial class SimulationWorld
                             GetApeSettlementName(trade.Seller, includeOverlord: false)));
                         MarketTradeCompleted?.Invoke(trade);
                     }
+                    int Reserve(int village) => food ? targets[village].FoodSaleReserve : targets[village].WoodSaleReserve;
                 }
             }
         }

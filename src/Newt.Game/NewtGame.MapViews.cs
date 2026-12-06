@@ -163,7 +163,8 @@ public sealed partial class NewtGame
     }
 
     private Rectangle MapViewChartBounds => PositionViewPanel(ViewPanel.Special, new Rectangle(WarChartX,
-        Math.Max(0, MapViewportHeight - WarChartHeight - 12), WarChartWidth, WarChartHeight));
+        Math.Max(0, MapViewportHeight - WarChartHeight - (_mapView is MapView.Economy ? 24 : 0) - 12),
+        WarChartWidth, WarChartHeight + (_mapView is MapView.Economy ? 24 : 0)));
 
     private Rectangle MapViewTabBounds(MapView? view)
     {
@@ -227,7 +228,7 @@ public sealed partial class NewtGame
             if (active) _spriteBatch.Draw(_pixel, new Rectangle(tab.X, tab.Y, tab.Width, 2), UiAccent);
         }
         DrawUiPanel(bounds);
-        if (DrawEconomyRouteHover(bounds)) return;
+        DrawEconomyRouteHover(bounds);
         if (_mapView is MapView.Economy && EconomyHoveredVillage is not null)
         {
             DrawEconomyHover(bounds);
@@ -255,8 +256,8 @@ public sealed partial class NewtGame
             DrawText(" / Wood", bounds.X + 12 + foodWidth, bounds.Y + 54, EconomyWoodColor);
             DrawText(": production/min", bounds.X + 12 + _hudFont.MeasureString("Food / Wood").X,
                 bounds.Y + 54, new Color(170, 193, 208));
-            DrawText("Wealth: taxes", bounds.X + 12, bounds.Y + 74, Color.Gold);
-            DrawText(" - upkeep", bounds.X + 12 + _hudFont.MeasureString("Wealth: taxes").X,
+            DrawText("Wealth: taxes + markets", bounds.X + 12, bounds.Y + 74, Color.Gold);
+            DrawText(" - upkeep", bounds.X + 12 + _hudFont.MeasureString("Wealth: taxes + markets").X,
                 bounds.Y + 74, EconomyUpkeepColor);
             return;
         }
@@ -323,6 +324,7 @@ public sealed partial class NewtGame
             (_toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position))) ||
             (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position)) ||
             (MarketHistoryVisible && _marketHistoryUiBounds.Contains(mouse.Position)) ||
+            (WarHistoryVisible && _warHistoryUiBounds.Contains(mouse.Position)) ||
             (_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) || _setupMenuOpen;
         if (!overUi && ScreenToWorld(mouse.X, mouse.Y) is { } tile)
         {

@@ -125,8 +125,24 @@ public sealed partial class NewtGame
             WaterElevation3D(previousTile) is { } previousWater &&
             _firstPersonEyeHeight >= ThreeDGeometry.ColumnHeight(previousWater) + 0.035f;
         var previousYaw = _yaw3D;
-        MoveCameraOnMap3D(new Vector2(step.X, step.Y));
-        WrapCamera3D();
+        // Small steps catch a tunnel mouth even when running across a tile in one frame.
+        var steps = Math.Max(1, (int)MathF.Ceiling(step.Length() / 0.2f));
+        for (var part = 0; part < steps; part++)
+        {
+            var from = MapTile3D((int)MathF.Floor(_focus3D.X), (int)MathF.Floor(_focus3D.Y));
+            var walkingEyeHeight = WalkingSurfaceHeight(_focus3D) + FirstPersonEyeOffset;
+            var movement = ThreeDGeometry.WalkingStep(_yaw3D, forward, right, seconds / steps, running);
+            MoveCameraOnMap3D(new Vector2(movement.X, movement.Y));
+            WrapCamera3D();
+            var to = MapTile3D((int)MathF.Floor(_focus3D.X), (int)MathF.Floor(_focus3D.Y));
+            if (ThreeDGeometry.PlayerTunnelTravel(_world, from, to, _firstPersonEyeHeight,
+                walkingEyeHeight, _firstPersonFlying, _yaw3D) is not { } travel) continue;
+            _focus3D = new Vector2(travel.Exit.X + 0.5f, travel.Exit.Y + 0.5f);
+            _yaw3D = travel.Yaw;
+            _firstPersonEyeHeight = InitialFirstPersonEyeHeight(_focus3D);
+            ShowTeleportArrival(travel.Exit);
+            break;
+        }
         var destination = new GridPosition((int)MathF.Floor(_focus3D.X), (int)MathF.Floor(_focus3D.Y));
         var canEnter = _world.Body == WorldBody.Nexus
             ? ThreeDGeometry.PlayerCanEnterNexusTile(_world, destination)

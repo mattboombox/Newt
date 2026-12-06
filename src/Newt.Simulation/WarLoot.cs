@@ -9,7 +9,8 @@ public sealed partial class SimulationWorld
         HasResourceStorage(GetIndex(position)) ? WealthCapacity(GetIndex(position)) : 0;
 
     private int WealthCapacity(int tile) =>
-        _barbarianVillageTiles.Contains(tile) || _necropolisOwners.ContainsKey(tile) ? 50 : ApeVillageWealthCapacity;
+        (_barbarianVillageTiles.Contains(tile) || _necropolisOwners.ContainsKey(tile) ? 50 : ApeVillageWealthCapacity) +
+        100 * (GetApeStructureCount(tile, ApeStructureKind.LudditeTemple) + GetApeStructureCount(tile, ApeStructureKind.Castle));
 
     private void LootWarResources(int winner, int defender)
     {

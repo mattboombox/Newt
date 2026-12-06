@@ -34,6 +34,23 @@ public sealed class ClimateTests
         Assert.Equal(28_800, SeasonSystem.TicksPerYear);
     }
 
+    [Theory]
+    [InlineData(WorldBody.RingWorld)]
+    [InlineData(WorldBody.ONeillCylinder)]
+    [InlineData(WorldBody.Nexus)]
+    [InlineData(WorldBody.Terrarium)]
+    public void YearsAdvanceWithoutSeasons(WorldBody body)
+    {
+        var world = new SimulationWorld(16, 16, Terrain.Plains) { Body = body, SeasonsEnabled = false };
+        typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
+            .SetValue(world, (long)SeasonSystem.TicksPerYear - 1);
+        Assert.Equal(0, world.Year);
+        world.AdvanceOneTick();
+        Assert.Equal(1, world.Year);
+        Assert.Equal(0, world.SeasonTick);
+        Assert.Equal(Season.PermanentSummer, SeasonSystem.GetSeason(world, new(0, 0)));
+    }
+
     [Fact]
     public void LifelessWorldKeepsDesertAndArcticBiomes()
     {

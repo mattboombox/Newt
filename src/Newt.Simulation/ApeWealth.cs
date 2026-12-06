@@ -5,6 +5,7 @@ public sealed partial class SimulationWorld
     public const int ApeVillageWealthCapacity = 100;
     public const int ApeWealthIntervalTicks = 60 * TicksPerSecond;
     public const int ApeResidentialDistrictTax = 1;
+    public const int ApeMarketIncomePerMinute = 2;
     private readonly Dictionary<int, int> _apeVillageWealth = [];
     private readonly HashSet<int> _barracksWarriors = [];
 
@@ -13,6 +14,12 @@ public sealed partial class SimulationWorld
 
     public int GetApeVillageTaxIncome(GridPosition village) =>
         GetApeStructureCount(GetIndex(village), ApeStructureKind.ResidentialDistrict) * ApeResidentialDistrictTax;
+
+    public int GetApeVillageMarketIncome(GridPosition village) =>
+        GetApeStructureCount(GetIndex(village), ApeStructureKind.Market) * ApeMarketIncomePerMinute;
+
+    public int GetApeVillageWealthIncome(GridPosition village) =>
+        GetApeVillageTaxIncome(village) + GetApeVillageMarketIncome(village);
 
     public IReadOnlyList<GridPosition> GetApeVillageResidentialDistricts(GridPosition village)
     {
@@ -53,7 +60,7 @@ public sealed partial class SimulationWorld
         if (!LifeEnabled || Tick % ApeWealthIntervalTicks != 0) return;
         foreach (var village in _apeVillageFood.Keys)
         {
-            AddApeVillageWealth(village, GetApeVillageTaxIncome(GetPosition(village)));
+            AddApeVillageWealth(village, GetApeVillageWealthIncome(GetPosition(village)));
             // Missed wages neither remove units nor create debt.
             AddApeVillageWealth(village, -GetApeVillageWages(GetPosition(village)));
         }

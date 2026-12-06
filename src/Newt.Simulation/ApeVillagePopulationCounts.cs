@@ -2,12 +2,12 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
-    private readonly Dictionary<int, (int Residents, int Sustaining)> _apePopulationCounts = [];
+    private readonly Dictionary<int, (int Residents, int Sustaining, int Dogs)> _apePopulationCounts = [];
     private readonly Dictionary<int, (int Home, CritterSpecies Species)> _apePopulationMembers = [];
     private long _apePopulationCountsTick = -1;
     private int _apePopulationHomeCount = -1;
 
-    private (int Residents, int Sustaining) GetCachedApePopulation(int village)
+    private (int Residents, int Sustaining, int Dogs) GetCachedApePopulation(int village)
     {
         if (_apePopulationCountsTick != Tick || _apePopulationHomeCount != _apeVillageHomes.Count)
         {
@@ -30,7 +30,8 @@ public sealed partial class SimulationWorld
     {
         var current = _apePopulationCounts.GetValueOrDefault(home);
         var contribution = PopulationContribution(species);
-        _apePopulationCounts[home] = (current.Residents + contribution.Residents, current.Sustaining + contribution.Sustaining);
+        _apePopulationCounts[home] = (current.Residents + contribution.Residents, current.Sustaining + contribution.Sustaining,
+            current.Dogs + (species is CritterSpecies.Dog ? 1 : 0));
         _apePopulationMembers[id] = (home, species);
     }
 
@@ -41,7 +42,8 @@ public sealed partial class SimulationWorld
         {
             var current = _apePopulationCounts.GetValueOrDefault(old.Home);
             var contribution = PopulationContribution(old.Species);
-            _apePopulationCounts[old.Home] = (current.Residents - contribution.Residents, current.Sustaining - contribution.Sustaining);
+            _apePopulationCounts[old.Home] = (current.Residents - contribution.Residents, current.Sustaining - contribution.Sustaining,
+                current.Dogs - (old.Species is CritterSpecies.Dog ? 1 : 0));
         }
         if (_apeVillageHomes.TryGetValue(id, out var home) && _critterIndicesById.TryGetValue(id, out var index))
             AddPopulationMember(id, home, _species[index]);

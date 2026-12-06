@@ -5,10 +5,15 @@ public sealed partial class SimulationWorld
     private sealed class ApeWar(int attacker, int defender, int[] distances, bool bloodWar)
     {
         public long Id;
+        public WarHistoryEntry? History;
+        public int Casualties;
         public long RouteTransportRevision = -1;
         public int Attacker = attacker, Defender = defender;
         public int[] Distances = distances;
         public bool BloodWar = bloodWar;
+        public bool Jihad;
+        public int? AttackerLimit;
+        public HashSet<int> RecruitedAttackers = [];
         public bool BarbarianRaid;
         public bool EmpireConflict;
         public bool CivilWar;
@@ -213,6 +218,7 @@ public sealed partial class SimulationWorld
         if (_barbarianVillageTiles.Contains(war.Attacker))
             return _barbarianVillageTiles.Contains(war.Defender) ? "Clan War" : "Raid";
         if (_barbarianVillageTiles.Contains(war.Defender)) return "Camp Assault";
+        if (war.Jihad) return war.BloodWar ? "Jihad / Blood War" : "Jihad / Conquest";
         if (war.BloodWar) return "Blood War";
         if (war.LichId is null && !war.WolfDen && EffectiveApeCulture(war.Attacker) is not null) return "Conquest";
         return "War";
@@ -291,6 +297,7 @@ public sealed partial class SimulationWorld
         RecruitApeCultureBombers(war, village);
         MobilizeVassalCivilWarDefenders(war);
         RefreshCivilWarRoutes(war);
+        RecordWarStarted(war);
         return true;
     }
 
@@ -352,15 +359,21 @@ public sealed partial class SimulationWorld
                 _species[_critterIndicesById[id]] is CritterSpecies.Ape or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard)))
             return false;
         var war = new ApeWar(attacker, defender, distances, bloodWar)
-            { Id = _nextApeWarId++, EmpireConflict = empireConflict };
+        {
+            Id = _nextApeWarId++, EmpireConflict = empireConflict,
+            Jihad = !barbarianDefender && EffectiveApeCulture(attacker) is ApeCulture.Luddite &&
+                defendingRealm.Any(village => GetApeScholarCount(village) > 0),
+        };
         if (barbarianDefender)
         {
             var standingArmy = residents[0].Where(id => IsBarbarianWarFighter(_critterIndicesById[id]) || IsApeMilitary(_species[_critterIndicesById[id]]) ||
                 _species[_critterIndicesById[id]] is CritterSpecies.Dog or CritterSpecies.ApeChieftain or
                     CritterSpecies.ApeKing or CritterSpecies.ApeQueen).ToArray();
-            var unemployed = residents[0].Where(id => _species[_critterIndicesById[id]] is CritterSpecies.Ape &&
-                CanRecruitApe(_critterIndicesById[id])).ToArray();
-            war.AttackingParticipants = standingArmy.Concat(unemployed).ToHashSet();
+            war.AttackerLimit = 2 * residents[1].Count(id =>
+                _species[_critterIndicesById[id]] is not (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor));
+            war.AttackingParticipants = [];
+            foreach (var id in standingArmy.OrderBy(id => IsApeMilitary(_species[_critterIndicesById[id]]) ? 0 : 1).ThenBy(id => id))
+                TryAdmitWarAttacker(war, id, recruit: false);
         }
         for (var side = 0; side < 2; side++)
         {
@@ -369,7 +382,7 @@ public sealed partial class SimulationWorld
                 // Camps fight with their existing warriors, pirates, and chiefs.
                 var campArmy = side == 0 ? war.AttackingWarriors : war.DefendingWarriors;
                 campArmy.UnionWith(residents[side].Where(id => IsBarbarianWarFighter(_critterIndicesById[id]) &&
-                    (side != 0 || war.AttackingParticipants is null || war.AttackingParticipants.Contains(id))));
+                    (side != 0 || TryAdmitWarAttacker(war, id, recruit: false))));
                 continue;
             }
             if (bloodWar && side == 1)
@@ -393,10 +406,10 @@ public sealed partial class SimulationWorld
                     _species[_critterIndicesById[id]] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard));
                 continue;
             }
-            var unemployed = residents[side].Where(id => _species[_critterIndicesById[id]] is CritterSpecies.Ape && CanRecruitApe(_critterIndicesById[id]) &&
-                (side != 0 || war.AttackingParticipants is null || war.AttackingParticipants.Contains(id))).ToArray();
+            var unemployed = residents[side].Where(id => _species[_critterIndicesById[id]] is CritterSpecies.Ape && CanRecruitApe(_critterIndicesById[id])).ToArray();
             foreach (var id in unemployed)
             {
+                if (side == 0 && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
                 ChangeCritterSpecies(_critterIndicesById[id], CritterSpecies.ApeWarrior,
                     preserveEnergy: true, preserveApeVillage: true);
                 war.Levies.Add(id);
@@ -415,6 +428,7 @@ public sealed partial class SimulationWorld
             MobilizeApeVassals(war);
         if (bloodWar) war.Distances = BuildWarDistances(GetBloodWarTargets(war));
         war.StartingTargetPopulation = bloodWar ? GetBloodWarTargets(war).Count() : 0;
+        RecordWarStarted(war);
         return true;
     }
 
@@ -506,7 +520,7 @@ public sealed partial class SimulationWorld
                 if (!IsRoadVillage(war.Attacker) ||
                     war.AttackingWarriors.Count(IsSurvivingWarrior) * 10 <= war.AttackingWarriors.Count)
                 {
-                    EndApeWar(war);
+                    EndApeWar(war, result: "Defenders won");
                     continue;
                 }
                 if (TryFinishWolfDenWar(war)) continue;
@@ -571,7 +585,8 @@ public sealed partial class SimulationWorld
                 RemoveApeCulture(war.Attacker);
             }
             var winnerVillage = attackerLost != defenderLost ? attackerLost ? war.Defender : war.Attacker : -1;
-            EndApeWar(war, !defenderLost && attackerLost, winnerVillage);
+            EndApeWar(war, !defenderLost && attackerLost, winnerVillage,
+                attackerLost == defenderLost ? "Draw" : attackerLost ? "Defenders won" : "Attackers won");
             if (fallenCulture is { } lostCulture) StartCultureSuccession(lostCulture, formerVassals);
             var loserVillage = winnerVillage == war.Attacker ? war.Defender : war.Attacker;
             if (!war.MergeOnEnd && !war.CivilWar && !war.BarbarianRaid && winnerVillage >= 0)
@@ -589,7 +604,7 @@ public sealed partial class SimulationWorld
                 _apeWorkplaces.ContainsKey(id) || _apeSettlerTargets.ContainsKey(id)) continue;
             var army = WarAttackingVillage(war, home) ? war.AttackingWarriors : war.DefendingWarriors;
             if (army.Contains(id)) continue;
-            if (WarAttackingVillage(war, home)) war.AttackingParticipants?.Add(id);
+            if (WarAttackingVillage(war, home) && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
             if (!_barbarianVillageTiles.Contains(home))
             {
                 ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, preserveEnergy: true, preserveApeVillage: true);
@@ -607,23 +622,24 @@ public sealed partial class SimulationWorld
         var denWar = _apeWars.Values.FirstOrDefault(war => war.WolfDen && war.Defender == GetIndex(villageBuilding));
         if (denWar is not null)
         {
-            EndApeWar(denWar);
+            EndApeWar(denWar, result: "Stopped");
             return true;
         }
         if (GetLichAt(villageBuilding) is var lich && lich >= 0 && _lichWars.TryGetValue(lich, out var lichWar))
         {
-            EndApeWar(lichWar);
+            EndApeWar(lichWar, result: "Stopped");
             return true;
         }
         if (GetApeStructureVillage(villageBuilding) is not { } village ||
             !_apeWars.TryGetValue(GetIndex(village), out var war))
             return false;
-        EndApeWar(war);
+        EndApeWar(war, result: "Stopped");
         return true;
     }
 
-    private void EndApeWar(ApeWar war, bool defendersWon = false, int mergeWinner = -1)
+    private void EndApeWar(ApeWar war, bool defendersWon = false, int mergeWinner = -1, string result = "Ended")
     {
+        RecordWarEnded(war, result);
         foreach (var id in _warArmyDetours.Where(pair => pair.Value.War == war.Id).Select(pair => pair.Key).ToArray())
             _warArmyDetours.Remove(id);
         _apeVillageMergeCheckNeeded = true;

@@ -5,6 +5,39 @@ namespace Newt.Game;
 /// <summary>Shared finite-map geometry, independent of the graphics device.</summary>
 internal static class ThreeDGeometry
 {
+    internal static GridPosition TunnelOpeningDirection(SimulationWorld world, RoadTunnelEntrance mouth)
+    {
+        foreach (var direction in new GridPosition[] { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) })
+        {
+            var next = world.Body is WorldBody.Planetoid
+                ? PlanetoidLayout.Offset(mouth.Mountain, direction.X, direction.Y, PlanetoidLayout.FaceSize(world.Width))
+                : new GridPosition(world.Body is WorldBody.Nexus ? mouth.Mountain.X + direction.X :
+                    (mouth.Mountain.X + direction.X + world.Width) % world.Width, mouth.Mountain.Y + direction.Y);
+            if (next == mouth.Road) return direction;
+        }
+        return new(0, 1);
+    }
+
+    internal static (GridPosition Exit, float Yaw)? PlayerTunnelTravel(SimulationWorld world,
+        GridPosition from, GridPosition to, float eyeHeight, float walkingEyeHeight, bool flying, float yaw)
+    {
+        if (flying || from == to || Math.Abs(eyeHeight - walkingEyeHeight) > 0.4f ||
+            world.GetRoadTunnelExit(from, to) is not { } exit) return null;
+        var entry = world.GetRoadTunnelEntrances(to).First(mouth => mouth.Road == from);
+        var other = new GridPosition[] { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) }
+            .Select(direction => world.Body is WorldBody.Planetoid
+                ? PlanetoidLayout.Offset(exit, direction.X, direction.Y, PlanetoidLayout.FaceSize(world.Width))
+                : new GridPosition(world.Body is WorldBody.Nexus ? exit.X + direction.X :
+                    (exit.X + direction.X + world.Width) % world.Width, exit.Y + direction.Y))
+            .Where(world.Contains).SelectMany(world.GetRoadTunnelEntrances)
+            .First(mouth => mouth.Road == exit && mouth.Exit == from);
+        var entryFace = TunnelOpeningDirection(world, entry);
+        var exitFace = TunnelOpeningDirection(world, other);
+        var rotation = MathF.Atan2(-exitFace.X, -exitFace.Y) - MathF.Atan2(entryFace.X, entryFace.Y);
+        var turned = yaw + rotation;
+        return (exit, MathF.Atan2(MathF.Sin(turned), MathF.Cos(turned)));
+    }
+
     internal const float CritterSpriteScale = 0.729f;
     internal const float PlayerFallAcceleration = 40f;
     internal const float PlayerTerminalFallSpeed = 24f;

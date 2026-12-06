@@ -17,15 +17,16 @@ public sealed partial class SimulationWorld
         var market = VillageRoadAnchor(village);
         if (market >= 0 || !IsRoadVillage(village) ||
             !force && GetApeVillageResidentCountByTile(village) < ApeTradePopulationThreshold) return market;
-        if (!force && _apeConstructionJobs.ContainsKey(village)) return -1;
-        if (!force && !HasVillageLumberjack(village)) return -1;
-        var site = FindApeConstructionSite(village, ApeStructureKind.Market);
-        if (site < 0) return -1;
         if (!force)
         {
-            TryStartApeConstruction(village, site, ApeStructureKind.Market);
+            if (PlannedVillageBuilding(village) is ApeStructureKind.Market)
+                TryPurchaseApeStructure(village, ApeStructureKind.Market);
             return -1;
         }
+        var site = FindApeConstructionSite(village, ApeStructureKind.Market);
+        if (site < 0) return -1;
+        // Player road placement follows the clamped-cost rule for player buildings.
+        _apeVillageWood[village] = Math.Max(0, _apeVillageWood.GetValueOrDefault(village) - GetApeStructureWoodCost(ApeStructureKind.Market));
         _apeBuildingRebuilds.Remove((village, ApeStructureKind.Market));
         BuildApeStructureAt(village, site, ApeStructureKind.Market);
         ReconnectVillageMarket(village, site);

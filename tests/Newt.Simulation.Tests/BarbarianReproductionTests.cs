@@ -28,10 +28,15 @@ public sealed class BarbarianReproductionTests
         Assert.True(world.TrySpawnBarbarianApeVillage(camp));
         while (world.CritterCount > 0)
             world.RemoveCritterAt(world.GetCritter(0).Position);
+        // Keep the combat-meal setup below the population-based hunting reserve.
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageFood",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(world)!)[camp.Y * world.Width + camp.X] = 0;
         var parent = world.AddCritter(species, new GridPosition(16, 5));
         Assert.True(world.TryAssignApeToVillage(parent, camp));
         for (var meal = 0; meal < 10; meal++)
         {
+            ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageFood",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(world)!)[camp.Y * world.Width + camp.X] = 0;
             Assert.True(world.TryGetCritter(parent, out var before));
             var prey = new GridPosition(before.Position.X == 16 ? 17 : 16, 5);
             world.AddCritter(CritterSpecies.Monkey, prey);

@@ -8,6 +8,28 @@ public sealed class MountainTunnelTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void WalkingPlayerUsesTunnelFromEitherOpeningAndFacesOutward(bool reverse)
+    {
+        var (world, first, second) = Corridor(3);
+        Assert.True(world.TryConnectVillageRoad(first, second, out _));
+        var mouth = world.GetRoadTunnelPathEntrances(new(5, 3))[reverse ? 1 : 0];
+        var direction = Newt.Game.ThreeDGeometry.TunnelOpeningDirection(world, mouth);
+        var yaw = MathF.Atan2(direction.X, direction.Y);
+        var travel = Newt.Game.ThreeDGeometry.PlayerTunnelTravel(world, mouth.Road, mouth.Mountain, 2, 2, false, yaw);
+        Assert.NotNull(travel);
+        Assert.Equal(mouth.Exit, travel.Value.Exit);
+        Assert.InRange(Math.Abs(travel.Value.Yaw - yaw), 0, 0.00001f);
+        Assert.Null(Newt.Game.ThreeDGeometry.PlayerTunnelTravel(world, mouth.Road, mouth.Mountain, 5, 2, false, yaw));
+        Assert.Null(Newt.Game.ThreeDGeometry.PlayerTunnelTravel(world, mouth.Road, mouth.Mountain, 2, 2, true, yaw));
+        Assert.Null(Newt.Game.ThreeDGeometry.PlayerTunnelTravel(world, new(mouth.Mountain.X, mouth.Mountain.Y - 1),
+            mouth.Mountain, 2, 2, false, yaw));
+        world.RemoveVillageRoadAt(mouth.Road);
+        Assert.Null(Newt.Game.ThreeDGeometry.PlayerTunnelTravel(world, mouth.Road, mouth.Mountain, 2, 2, false, yaw));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void TunnelPathNeverFallsBelowEitherEntranceAndKeepsHigherTerrain(bool higherExit)
     {
         var (world, first, second) = Corridor(5);

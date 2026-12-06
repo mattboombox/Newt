@@ -9,9 +9,16 @@ public sealed partial class SimulationWorld
 
     private void TryBuildEmergencyApeFarm(int village)
     {
-        if (_apeVillageFood.GetValueOrDefault(village) >= 10 ||
+        if (NeedsEmergencyApeFarm(village)) TryBuildApeFoodDistrict(village);
+    }
+
+    private bool NeedsEmergencyApeFarm(int village)
+    {
+        var storageTooSmall = GetApeVillageFoodCapacityByTile(village) <
+            (long)VillageFoodPerResident * VillageFoodPopulation(village) + CritterNutritions.Get(CritterSpecies.Ape).ReproductionThreshold;
+        if (!storageTooSmall && _apeVillageFood.GetValueOrDefault(village) >= VillageFoodReserve(village) ||
             Tick < _apeFoodExpansionTicks.GetValueOrDefault(village))
-            return;
+            return false;
         var available = _apeVillageHomes.Count(pair => pair.Value == village &&
             _critterIndicesById.TryGetValue(pair.Key, out var index) &&
             _species[index] is CritterSpecies.Ape && !_plagues.ContainsKey(pair.Key) &&
@@ -19,8 +26,7 @@ public sealed partial class SimulationWorld
         var unstaffed = _apeAuxiliaryVillages.Count(pair => pair.Value == village &&
             _apeStructures.TryGetValue(pair.Key, out var kind) && IsApeFoodDistrict(kind) &&
             IsApeFoodDistrictActive(pair.Key, kind) && !HasApeFarmer(pair.Key));
-        if (available > 0 && unstaffed == 0)
-            TryBuildApeFoodDistrict(village);
+        return available > 0 && unstaffed == 0;
     }
 
     private bool HasApeFarmer(int farmTile) =>

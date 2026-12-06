@@ -4,7 +4,6 @@ public sealed partial class SimulationWorld
 {
     private bool TryUpgradeApeShanty(int village) =>
         !_barbarianVillageTiles.Contains(village) &&
-        _apeVillageWood.GetValueOrDefault(village) > 10 &&
         HasApeStructure(village, ApeStructureKind.Shanty) &&
         TryPurchaseApeStructure(village, ApeStructureKind.ResidentialDistrict);
 

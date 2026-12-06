@@ -264,7 +264,7 @@ public sealed partial class SimulationWorld
 
     public long SeasonTick { get; internal set; }
 
-    public long Year => SeasonTick / SeasonSystem.TicksPerYear;
+    public long Year => Tick / SeasonSystem.TicksPerYear;
 
     /// <summary>The absolute elevation of the globally connected ocean surface.</summary>
     public float SeaLevel { get; internal set; }
@@ -1258,6 +1258,8 @@ public sealed partial class SimulationWorld
                 if (GetApeCultureDefinition(villageTile)?.Building == structure)
                     RemoveApeCulture(villageTile);
                 ClampApeVillageFood(villageTile);
+                if (_apeVillageWealth.TryGetValue(villageTile, out var wealth))
+                    _apeVillageWealth[villageTile] = Math.Min(wealth, WealthCapacity(villageTile));
                 if (_apeVillageWood.TryGetValue(villageTile, out var wood))
                 {
                     _apeVillageWood[villageTile] = Math.Min(wood, GetApeVillageWoodCapacityByTile(villageTile));
@@ -2627,9 +2629,7 @@ public sealed partial class SimulationWorld
             TrySendApeSettler(villageTile, population);
             if (!IsVillageManagementDue(villageTile, population)) continue;
 
-            TryUpgradeApeShanty(villageTile);
             TryRecoverMissingApeLumberCamp(villageTile, population);
-            AdvanceApeBuildingReplacements(villageTile);
 
             if (population > 1)
                 _apeVillagesWithMultipleResidents.Add(villageTile);
@@ -2649,48 +2649,9 @@ public sealed partial class SimulationWorld
                 RecruitApeCultureUnits(villageTile);
 
             CheckVillageRoadPopulation(villageTile, population);
-            if (GetApeStructureCount(villageTile, ApeStructureKind.MilitaryDistrict) <
-                GetApeMilitaryDistrictLimitForPopulation(population))
-            {
-                TryPurchaseApeStructure(villageTile, ApeStructureKind.MilitaryDistrict);
-            }
-            TryBuildEmergencyApeFarm(villageTile);
-
-            if (population >= ApeLibraryPopulationThreshold &&
-                !HasApeStructure(villageTile, ApeStructureKind.Library))
-            {
-                TryPurchaseApeStructure(villageTile, ApeStructureKind.Library);
-            }
-
-            // A village that cannot establish a food district can fall back to a harbor.
-            if (population >= 2 &&
-                !HasApeFoodDistrict(villageTile) &&
-                !HasApeStructure(villageTile, ApeStructureKind.NavalDistrict))
-            {
-                if (!TryBuildApeFoodDistrict(villageTile))
-                {
-                    TryPurchaseApeStructure(villageTile, ApeStructureKind.NavalDistrict);
-                }
-            }
-
-
-            if (population >= ApeFoodDistrictPopulationThreshold &&
-                (population < GetApeVillagePopulationCapacityByTile(villageTile) ||
-                    !_apeVillageWood.TryGetValue(villageTile, out var availableWood) ||
-                    availableWood < ApeResidentialWoodCost) &&
-                GetApeStructureCount(villageTile, ApeStructureKind.LumberCamp) <
-                    GetApeLumberCampLimitForPopulation(population))
-            {
-                TryPurchaseApeStructure(villageTile, ApeStructureKind.LumberCamp);
-            }
-
-            // A settlement that began inland can add one harbor later when its
-            // connected district network finally reaches an open harbor tile.
-            if (population >= ApeFoodDistrictPopulationThreshold &&
-                !HasApeStructure(villageTile, ApeStructureKind.NavalDistrict))
-            {
-                TryPurchaseApeStructure(villageTile, ApeStructureKind.NavalDistrict);
-            }
+            if (PlannedVillageBuilding(villageTile) is { } plannedBuilding &&
+                TryPurchaseApeStructure(villageTile, plannedBuilding))
+                _apeBuildingRebuilds.Remove((villageTile, plannedBuilding));
 
             RemoveLongInactiveApeFoodDistricts(villageTile);
 
@@ -2727,10 +2688,6 @@ public sealed partial class SimulationWorld
 
             population = GetApeVillageResidentCountByTile(villageTile);
             UpdateUnderusedApeResidentialDistricts(villageTile, population);
-            if (population >= GetApeVillagePopulationCapacityByTile(villageTile))
-            {
-                TryBuildNextApeVillageExpansion(villageTile);
-            }
         }
         MergeAdjacentApeVillages();
     }
@@ -3128,6 +3085,7 @@ public sealed partial class SimulationWorld
             ApeStructureKind.Aquaculture =>
             ApeFoodDistrictWoodCost,
         ApeStructureKind.ResidentialDistrict => ApeResidentialWoodCost,
+        ApeStructureKind.Market => 4,
         ApeStructureKind.NavalDistrict => ApeHarborWoodCost,
         ApeStructureKind.Library or ApeStructureKind.MilitaryDistrict => ApeMilitaryDistrictWoodCost,
         _ => 0,
@@ -3175,6 +3133,7 @@ public sealed partial class SimulationWorld
         _apeVillageWood.TryGetValue(villageTile, out var wood);
         var foodCost = GetApeStructureFoodCost(kind);
         var woodCost = GetApeStructureWoodCost(kind);
+        if (foodCost > 0 && food - foodCost < VillageFoodReserve(villageTile)) return false;
         if (food < foodCost || wood < woodCost ||
             !TryBuildApeStructure(villageTile, kind, useBuilder: true))
         {
@@ -5241,7 +5200,7 @@ public sealed partial class SimulationWorld
         var apeId = _critterIds[critterIndex].Value;
         return !_apeVillageHomes.TryGetValue(apeId, out var villageTile) ||
             !_apeVillageFood.TryGetValue(villageTile, out var villageFood) ||
-            (long)villageFood * 2 <= GetApeVillageFoodCapacityByTile(villageTile);
+            villageFood <= VillageFoodReserve(villageTile);
     }
 
     internal bool ShouldApeHunt(CritterId apeId) =>
@@ -7866,6 +7825,7 @@ public sealed partial class SimulationWorld
     private bool RemoveCritterAtIndex(int critterIndex)
     {
         if (IsCritterHeld(_critterIds[critterIndex])) return false;
+        RecordWarDeath(critterIndex);
         NotifyCritterDeath(critterIndex);
         DetachTraderWarrior(_critterIds[critterIndex].Value);
         _postwarReturningApes.Remove(_critterIds[critterIndex].Value);
