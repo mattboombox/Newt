@@ -252,6 +252,7 @@ public sealed partial class SimulationWorld
         var village = GetIndex(position);
         if (!IsRoadVillage(village) || _apeWars.ContainsKey(village)) return false;
         var residents = _apeVillageHomes.Where(pair => pair.Value == village &&
+                !IsTraderWarrior(new CritterId(pair.Key)) &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 (_species[index] is CritterSpecies.Ape or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen ||
                     IsApeMilitary(_species[index]) || IsApeCulturalCombatUnit(village, _species[index])) &&
@@ -326,6 +327,7 @@ public sealed partial class SimulationWorld
             return false;
         var residents = new[] { attacker, defender }.Select(village => _apeVillageHomes
             .Where(pair => pair.Value == village && _critterIndicesById.ContainsKey(pair.Key) &&
+                !IsTraderWarrior(new CritterId(pair.Key)) &&
                 !_apeSettlerTargets.ContainsKey(pair.Key))
             .Select(pair => pair.Key).Order().ToArray()).ToArray();
         if (!residents[0].Any(id => IsBarbarianWarFighter(_critterIndicesById[id]) ||
@@ -432,7 +434,7 @@ public sealed partial class SimulationWorld
 
     private bool TryGetApeWar(int index, out ApeWar war)
     {
-        if (_apeSettlerTargets.ContainsKey(_critterIds[index].Value))
+        if (IsTraderWarrior(_critterIds[index]) || _apeSettlerTargets.ContainsKey(_critterIds[index].Value))
         {
             war = null!;
             return false;
@@ -447,7 +449,10 @@ public sealed partial class SimulationWorld
                 war.OriginalRoles.ContainsKey(_critterIds[index].Value));
     }
 
-    private bool AreWarEnemies(int first, int second) =>
+    private bool AreWarEnemies(int first, int second)
+    {
+        if (IsTraderWarrior(_critterIds[first]) || IsTraderWarrior(_critterIds[second])) return false;
+        return
         AreWolfDenWarEnemies(first, second) || AreWolfDenWarEnemies(second, first) ||
         AreLichWarEnemies(first, second) ||
         TryGetApeWar(first, out var war) &&
@@ -458,8 +463,10 @@ public sealed partial class SimulationWorld
                 war.DefendingWarriors.Contains(_critterIds[second].Value) ||
                 war.DefendingWarriors.Contains(_critterIds[first].Value) && war.AttackingWarriors.Contains(_critterIds[second].Value))
             : WarIncludesVillage(war, other) && WarAttackingVillage(war, home) != WarAttackingVillage(war, other));
+    }
 
     private bool CanTargetWarApe(int first, int second) =>
+        !IsTraderWarrior(_critterIds[first]) && !IsTraderWarrior(_critterIds[second]) &&
         !_apeSettlerTargets.ContainsKey(_critterIds[first].Value) &&
         !_apeSettlerTargets.ContainsKey(_critterIds[second].Value) &&
         (AreWolfDenWarEnemies(first, second) || AreLichWarEnemies(first, second) || (AreWarEnemies(first, second) &&

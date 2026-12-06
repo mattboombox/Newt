@@ -15,6 +15,8 @@ public sealed partial class SimulationWorld
         public int Destination = destination;
         public List<int> Tiles = tiles;
         public int Step;
+        public bool TradeCompleted;
+        public int CarriedWealth;
         public int FurthestStep;
         public long LastProgressTick;
         public long NextRecoveryTick;
@@ -244,6 +246,9 @@ public sealed partial class SimulationWorld
     public GridPosition? GetApeTraderMarket(CritterId trader) =>
         _traderJourneys.TryGetValue(trader.Value, out var journey) ? GetPosition(journey.Market) : null;
 
+    public int GetApeTraderCarriedWealth(CritterId trader) =>
+        _traderJourneys.TryGetValue(trader.Value, out var journey) ? journey.CarriedWealth : 0;
+
     public GridPosition? GetApeTraderDestination(CritterId trader) =>
         _traderJourneys.TryGetValue(trader.Value, out var journey) ? GetPosition(journey.Tiles[^1]) : null;
 
@@ -460,6 +465,8 @@ public sealed partial class SimulationWorld
         TryMoveApeTraderNormally(index, reservedPrey);
         RecordTraderProgress(journey);
         TryRecoverStalledTrader(index, journey, reservedPrey);
+        if (journey.Step == journey.Tiles.Count - 1 && GetIndex(_positions[index]) == journey.Tiles[^1])
+            CompleteApeTrade(journey);
         return null;
     }
 
@@ -474,6 +481,7 @@ public sealed partial class SimulationWorld
         }
         if (journey.Step == journey.Tiles.Count - 1)
         {
+            CompleteApeTrade(journey);
             RebuildTraderSettlementLinks();
             var path = FindTraderPath(journey.Tiles[^1], journey.Destination, journey.Origin);
             if (path is null)
@@ -482,6 +490,7 @@ public sealed partial class SimulationWorld
             journey.Destination = TraderDestinationVillage(path);
             journey.Tiles = path;
             journey.Step = 0;
+            journey.TradeCompleted = false;
             journey.FurthestStep = 0;
             journey.LastProgressTick = Tick;
             journey.NextRecoveryTick = Tick + ApeTraderStallTicks;

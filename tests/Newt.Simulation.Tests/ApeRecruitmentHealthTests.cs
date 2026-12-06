@@ -49,6 +49,7 @@ public sealed class ApeRecruitmentHealthTests
             Assert.True(world.TryInfectApeAt(resident.Position, PlagueKind.Plague, (resident.Id.Value + 1) % 2));
         var district = Enumerable.Range(0, world.Width * world.Height).Select(i => new GridPosition(i % world.Width, i / world.Width))
             .First(p => world.TryPlaceApeBuilding(p, ApeStructureKind.MilitaryDistrict));
+        world.AddApeVillageWealth(village.Y * world.Width + village.X, 1);
         var recruited = typeof(SimulationWorld).GetMethod("TryRecruitApeWarrior", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(world, [village.Y * world.Width + village.X, district.Y * world.Width + district.X]);
         Assert.Equal(false, recruited);

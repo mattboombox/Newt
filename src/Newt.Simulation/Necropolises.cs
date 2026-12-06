@@ -14,7 +14,7 @@ public sealed partial class SimulationWorld
 
     private sealed class LichCampaign
     {
-        public int Kills, Reserve;
+        public int Kills, Reserve, RaisedFromKills;
         public long FoundedTick;
         public int Tile = -1;
         public bool Founded, Retreating, Mobilizing;
@@ -96,7 +96,7 @@ public sealed partial class SimulationWorld
         _necropolisOwners[tile] = lich;
         InvalidateTransportNetwork();
         state.Warriors.UnionWith(_lichArmy.Where(pair => pair.Value == lich &&
-            _critterIndicesById.TryGetValue(pair.Key, out var index) && _species[index] is CritterSpecies.UndeadWarrior)
+            _critterIndicesById.TryGetValue(pair.Key, out var index) && _species[index] is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast)
             .Select(pair => pair.Key));
         AssignNecropolisRoles(state);
         // Existing warriors become the initial garrison. Fill any missing founding guards for free.
@@ -104,7 +104,7 @@ public sealed partial class SimulationWorld
     }
 
     private bool IsCampaignWarrior(int id, int lich) =>
-        _critterIndicesById.TryGetValue(id, out var index) && _species[index] is CritterSpecies.UndeadWarrior &&
+        _critterIndicesById.TryGetValue(id, out var index) && _species[index] is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast &&
         _lichArmy.GetValueOrDefault(id, -1) == lich;
 
     // Local searches stay bounded independently of world and population size.
@@ -153,10 +153,16 @@ public sealed partial class SimulationWorld
             if (_necropolisOwners.ContainsKey(tile) || _occupants[tile] >= 0 ||
                 !CanLiveOn(CritterSpecies.UndeadWarrior, tile) || _surfaceCovers[tile] is not SurfaceCover.None)
                 continue;
-            var warrior = AddCritter(CritterSpecies.UndeadWarrior, GetPosition(tile));
+            var species = !free && (state.RaisedFromKills + 1) % 5 == 0
+                ? CritterSpecies.UndeadBeast : CritterSpecies.UndeadWarrior;
+            var warrior = AddCritter(species, GetPosition(tile));
             SetLichArmyOwner(warrior.Value, lich);
             state.Warriors.Add(warrior.Value);
-            if (!free) state.Reserve -= NecropolisWarriorCost;
+            if (!free)
+            {
+                state.Reserve -= NecropolisWarriorCost;
+                state.RaisedFromKills++;
+            }
             maximum--;
         }
         AssignNecropolisRoles(state);
@@ -254,7 +260,7 @@ public sealed partial class SimulationWorld
         prey = null;
         var id = _critterIds[index].Value;
         var lich = _species[index] is CritterSpecies.Lich ? id :
-            _species[index] is CritterSpecies.UndeadWarrior ? _lichArmy.GetValueOrDefault(id, -1) : -1;
+            _species[index] is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast ? _lichArmy.GetValueOrDefault(id, -1) : -1;
         if (lich < 0 || !_lichCampaigns.TryGetValue(lich, out var state) || state.Tile < 0) return false;
         if (_species[index] is CritterSpecies.Lich)
         {
@@ -298,7 +304,7 @@ public sealed partial class SimulationWorld
 
     private void RegisterNecropolisWarrior(int index)
     {
-        if (_species[index] is CritterSpecies.UndeadWarrior &&
+        if (_species[index] is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast &&
             _lichArmy.TryGetValue(_critterIds[index].Value, out var lich) &&
             _lichCampaigns.TryGetValue(lich, out var state) && state.Tile >= 0)
         {

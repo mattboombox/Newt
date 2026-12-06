@@ -52,6 +52,10 @@ public sealed partial class NewtGame
             case CritterSpecies.ApeQueen: Drop("crown-gold"); Drop("green-gem-staff"); break;
             case CritterSpecies.Lich: DropBones(); Drop("green-gem-staff"); break;
             case CritterSpecies.UndeadWarrior: DropBones(); Drop("spear-old"); break;
+            case CritterSpecies.UndeadDog:
+            case CritterSpecies.UndeadWolfDog:
+            case CritterSpecies.UndeadWolf:
+            case CritterSpecies.UndeadBeast: DropBones(); break;
             case CritterSpecies.ApeBishop: Drop("bishop-staff"); break;
             case CritterSpecies.ApeLudditePriest: Drop("cane"); break;
             case CritterSpecies.ApeBomber: if (!detonated) Drop("bomb"); break;
@@ -119,7 +123,7 @@ public sealed partial class NewtGame
     {
         foreach (var item in _itemDrops)
         {
-            if (_mapView is MapView.Settlement && !item.SettlementVisible) continue;
+            if (SettlementMapView && !item.SettlementVisible) continue;
             var tile = MapLocation2D(item.Tile);
             var x = tile.X - _cameraX + 0.5f;
             if (WrapsMapX) x = (x % MapWidth2D + MapWidth2D) % MapWidth2D;
@@ -132,9 +136,9 @@ public sealed partial class NewtGame
                 (int)MathF.Floor(item.Tile.Y + 0.5f + offset.Y));
             var underwater = WaterElevation3D(currentTile) is { } water &&
                 item.Motion.Height(item.Age) + 0.035f < ThreeDGeometry.ColumnHeight(water);
-            var tint = _mapView is MapView.Settlement ? item.SettlementTint
+            var tint = SettlementMapView ? item.SettlementTint
                 : underwater ? new Color(135, 170, 195) : Color.White;
-            var sprite = _mapView is MapView.Settlement ? NutrientCritterSprite(item.Sprite) : item.Sprite;
+            var sprite = SettlementMapView ? NutrientCritterSprite(item.Sprite) : item.Sprite;
             _spriteBatch!.Draw(sprite, p, null, tint * item.Opacity, rotation,
                 new Vector2(item.Sprite.Width, item.Sprite.Height) * 0.5f,
                 new Vector2(TileSize * 0.8f / item.Sprite.Width, TileSize * 0.8f / item.Sprite.Height), SpriteEffects.None, 0);
@@ -153,7 +157,7 @@ public sealed partial class NewtGame
         GraphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
         foreach (var item in _itemDrops)
         {
-            if (_mapView is MapView.Settlement && !item.SettlementVisible) continue;
+            if (SettlementMapView && !item.SettlementVisible) continue;
             var offset = item.Offset * item.Flight;
             var x = item.Tile.X + 0.5f + offset.X;
             var z = item.Tile.Y + 0.5f + offset.Y;
@@ -167,14 +171,14 @@ public sealed partial class NewtGame
             // A quad in the local ground plane stays flat on planar, ring, and planetoid terrain.
             var brightness = MapViewActive ? 1f : UsePlanetoidDaylight3D
                 ? PlanetoidTileBrightness3D(landing, sunDirection) : terrainBrightness;
-            var waterTint = _mapView is MapView.Settlement ? item.SettlementTint
+            var waterTint = SettlementMapView ? item.SettlementTint
                 : submerged ? new Color(135, 170, 195) : Color.White;
             var tint = WithSpriteBrightness(new Color(waterTint, (int)(waterTint.A * item.Opacity)), brightness);
             VertexPositionColorTexture Vertex(Vector2 delta, float u, float v) => new(
                 WorldPoint3D(new Vector3(x + delta.X, height, z + delta.Y), landing), tint, new Vector2(u, v));
             var a = Vertex(-right - up, 0, 0); var b = Vertex(right - up, 1, 0);
             var c = Vertex(right + up, 1, 1); var d = Vertex(-right + up, 0, 1);
-            _itemEffect.Texture = _mapView is MapView.Settlement ? NutrientCritterSprite(item.Sprite) : item.Sprite;
+            _itemEffect.Texture = SettlementMapView ? NutrientCritterSprite(item.Sprite) : item.Sprite;
             foreach (var pass in _itemEffect.CurrentTechnique.Passes)
             {
                 pass.Apply();

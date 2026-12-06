@@ -68,7 +68,8 @@ internal static class PopulationCounts
             if (village is { } home)
             {
                 var populationHome = critter.Species is CritterSpecies.Vampire ? world.GetVampireLairHome(critter.Id) :
-                    critter.Species is CritterSpecies.Lich or CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior
+                    critter.Species is CritterSpecies.Lich or CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior or
+                        CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.UndeadBeast
                     ? world.GetNecropolisPopulationHome(critter.Id) : world.GetApeHomeVillage(critter.Id);
                 if (populationHome != home) continue;
                 if (VillageRowSpecies(critter.Species, world.IsBarbarianApe(critter.Id)) == species)

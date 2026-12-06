@@ -9,11 +9,15 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<(int Road, int Mountain), int> _tunnelPortals = [];
     private readonly Dictionary<int, List<RoadTunnelEntrance>> _tunnelMouths = [];
     private readonly HashSet<int> _tunnelMountainTiles = [];
+    private readonly Dictionary<int, RoadTunnelEntrance[]> _tunnelPathEntrances = [];
 
     public int RoadTunnelCount => _mountainTunnels.Count;
 
     public IReadOnlyList<RoadTunnelEntrance> GetRoadTunnelEntrances(GridPosition mountain) =>
         _tunnelMouths.TryGetValue(GetIndex(mountain), out var mouths) ? mouths : [];
+
+    public IReadOnlyList<RoadTunnelEntrance> GetRoadTunnelPathEntrances(GridPosition mountain) =>
+        _tunnelPathEntrances.TryGetValue(GetIndex(mountain), out var mouths) ? mouths : [];
 
     public GridPosition? GetRoadTunnelExit(GridPosition road, GridPosition mountain) =>
         Contains(road) && Contains(mountain) && TryGetTunnelExit(GetIndex(road), GetIndex(mountain), out var exit)
@@ -46,6 +50,14 @@ public sealed partial class SimulationWorld
         InvalidateMountainTunnelRoutes();
         AddMouth(first, second, tiles[0]);
         AddMouth(second, first, tiles[^1]);
+        RoadTunnelEntrance[] entrances =
+        [new(GetPosition(tiles[0]), GetPosition(first), GetPosition(second), tiles.Length),
+            new(GetPosition(tiles[^1]), GetPosition(second), GetPosition(first), tiles.Length)];
+        foreach (var tile in tiles)
+        {
+            _tunnelPathEntrances[tile] = entrances;
+            TerrainGeometryChanged?.Invoke(GetPosition(tile));
+        }
 
         void AddMouth(int road, int exit, int mountain)
         {
@@ -60,6 +72,11 @@ public sealed partial class SimulationWorld
     {
         _mountainTunnels.Remove(TunnelKey(tunnel.First, tunnel.Second));
         _tunnelMountainTiles.ExceptWith(tunnel.Tiles);
+        foreach (var tile in tunnel.Tiles)
+        {
+            _tunnelPathEntrances.Remove(tile);
+            TerrainGeometryChanged?.Invoke(GetPosition(tile));
+        }
         InvalidateMountainTunnelRoutes();
         _tunnelPortals.Remove((tunnel.First, tunnel.Tiles[0]));
         _tunnelPortals.Remove((tunnel.Second, tunnel.Tiles[^1]));

@@ -3,7 +3,7 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     private readonly Dictionary<int, int> _lichArmy = [];
-    public const int LichUndeadWarriorLimit = 25;
+    public const int LichUndeadWarriorLimit = 100;
     private readonly Dictionary<int, HashSet<int>> _lichWarriors = [];
 
     public int GetLichUndeadWarriorCount(CritterId lich) =>
@@ -34,7 +34,7 @@ public sealed partial class SimulationWorld
     private void TrackLichWarrior(int index)
     {
         var id = _critterIds[index].Value;
-        if (_species[index] is not CritterSpecies.UndeadWarrior || !_lichArmy.TryGetValue(id, out var lich)) return;
+        if (_species[index] is not (CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast) || !_lichArmy.TryGetValue(id, out var lich)) return;
         if (!_lichWarriors.TryGetValue(lich, out var warriors)) _lichWarriors[lich] = warriors = [];
         warriors.Add(id);
     }
@@ -75,12 +75,13 @@ public sealed partial class SimulationWorld
     }
     private void CollapseLichArmy(int lich)
     {
+        _lichEscortRecallTicks.Remove(lich);
         RemoveLichNecropolis(lich);
         var army = _lichArmy.Where(pair => pair.Value == lich).Select(pair => pair.Key).ToArray();
         foreach (var id in army)
         {
             RemoveLichArmyOwner(id);
-            if (_critterIndicesById.TryGetValue(id, out var index) && _species[index] is CritterSpecies.UndeadWarrior)
+            if (_critterIndicesById.TryGetValue(id, out var index) && _species[index] is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast)
                 RemoveCritter(new CritterId(id));
         }
         if (_lichWars.TryGetValue(lich, out var war))
@@ -92,17 +93,17 @@ public sealed partial class SimulationWorld
         var inWater = _terrain[tile] is Terrain.Shallows or Terrain.Ocean or Terrain.DeepOcean ||
             (_terrain[tile] is not Terrain.Ice && _surfaceWater[tile] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake);
         var interval = GetMovementIntervalTicks(_species[index]) *
-            (_species[index] is CritterSpecies.Lich or CritterSpecies.UndeadWarrior && inWater ? 3 : 1);
+            (_species[index] is CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast && inWater ? 3 : 1);
         if ((IsLivingApe(_species[index]) || _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
             _roadConnections.ContainsKey(tile))
             interval = Math.Max(1, interval / 2);
         return interval;
     }
     private static bool IsLichUndead(CritterSpecies species) =>
-        species is CritterSpecies.Lich or CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior;
+        species is CritterSpecies.Lich or CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast;
 
     private static bool IsLichPrey(CritterSpecies species) => IsLivingApe(species) ||
-        species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor;
+        species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or CritterSpecies.Dog or CritterSpecies.Wolf;
 
     private void RestoreUndeadKillEnergy(int index) =>
         _energy[index] = Math.Min(CritterNutritions.Get(_species[index]).MaximumEnergy, _energy[index] + 5);
@@ -115,7 +116,10 @@ public sealed partial class SimulationWorld
         var victimId = _critterIds[victim].Value;
         RecordLichKill(killer, victim);
         NotifyCritterDeath(victim);
-        ChangeCritterSpecies(victim, CritterSpecies.UndeadApe, preserveEnergy: false);
+        var risen = _species[victim] is CritterSpecies.Wolf ? CritterSpecies.UndeadWolf :
+            _species[victim] is CritterSpecies.Dog ? IsBarbarianApe(victim)
+            ? CritterSpecies.UndeadWolfDog : CritterSpecies.UndeadDog : CritterSpecies.UndeadApe;
+        ChangeCritterSpecies(victim, risen, preserveEnergy: false);
         SetLichArmyOwner(victimId, lichId);
         _plagueImmunityRemainders[victimId] = GetOrCreatePlagueImmunityRemainder(lichId);
         _reproductionTruces.Remove(victimId);
@@ -129,7 +133,7 @@ public sealed partial class SimulationWorld
             ? campaign.Escorts.Order().Select(id => new CritterId(id)).ToArray() :
         _critterIndicesById.TryGetValue(lich.Value, out var leader) && _species[leader] is CritterSpecies.Lich
             ? _lichArmy.Where(pair => pair.Value == lich.Value &&
-                _critterIndicesById.TryGetValue(pair.Key, out var index) && _species[index] is CritterSpecies.UndeadWarrior)
+                _critterIndicesById.TryGetValue(pair.Key, out var index) && _species[index] is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast)
                 .OrderBy(pair => pair.Key).Take(LichEscortSize).Select(pair => new CritterId(pair.Key)).ToArray()
             : [];
 

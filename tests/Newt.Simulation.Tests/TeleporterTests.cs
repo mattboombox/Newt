@@ -64,6 +64,8 @@ public sealed class TeleporterTests
         Assert.True(world.TryPlaceTeleporter(portal));
         var travelerId = world.AddCritter(CritterSpecies.Deer, portal);
         var residentId = world.AddCritter(CritterSpecies.Deer, occupied);
+        var arrivals = new List<GridPosition>();
+        world.CritterTeleported += arrivals.Add;
 
         Assert.True(world.TryActivateTeleporterAt(portal));
 
@@ -71,6 +73,7 @@ public sealed class TeleporterTests
         Assert.NotEqual(portal, traveler.Position);
         Assert.NotEqual(occupied, traveler.Position);
         Assert.False(world.HasTeleporter(traveler.Position));
+        Assert.Equal(traveler.Position, Assert.Single(arrivals));
         Assert.True(world.TryGetCritter(residentId, out var resident));
         Assert.Equal(occupied, resident.Position);
         Assert.Equal(2, world.CritterCount);

@@ -8,6 +8,10 @@ public sealed class PlagueImmunityTests
     [InlineData(CritterSpecies.Lich, true)]
     [InlineData(CritterSpecies.UndeadApe, true)]
     [InlineData(CritterSpecies.UndeadWarrior, false)]
+    [InlineData(CritterSpecies.UndeadBeast, false)]
+    [InlineData(CritterSpecies.UndeadDog, true)]
+    [InlineData(CritterSpecies.UndeadWolfDog, true)]
+    [InlineData(CritterSpecies.UndeadWolf, true)]
     public void LichWarriorsCannotTransmitPlagueButLichesAndUndeadApesStillCan(CritterSpecies species, bool contagious)
     {
         const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;

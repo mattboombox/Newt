@@ -8,7 +8,8 @@ public sealed class UndeadTargetingTests
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     public static IEnumerable<object[]> ApeTargets()
     {
-        foreach (var hunter in new[] { CritterSpecies.Lich, CritterSpecies.UndeadApe, CritterSpecies.UndeadWarrior })
+        foreach (var hunter in new[] { CritterSpecies.Lich, CritterSpecies.UndeadApe, CritterSpecies.UndeadWarrior,
+            CritterSpecies.UndeadDog, CritterSpecies.UndeadWolfDog, CritterSpecies.UndeadWolf, CritterSpecies.UndeadBeast })
         foreach (var prey in new[] { CritterSpecies.Ape, CritterSpecies.ApeFarmer, CritterSpecies.ApeLumberjack,
             CritterSpecies.ApeScholar, CritterSpecies.ApeChieftain, CritterSpecies.ApeWarrior,
             CritterSpecies.ApeSailor, CritterSpecies.ApeTrader, CritterSpecies.ApeTraderSailor })
@@ -47,7 +48,7 @@ public sealed class UndeadTargetingTests
 
         world.CommitEncounter(hunterPosition, victimPosition);
 
-        Assert.True(!world.TryGetCritter(hunterId, out var hunterAfter) || hunterAfter.IsDamageFlashing ||
+        Assert.True(!world.TryGetCritter(hunterId, out var hunterAfter) || hunterAfter.IsDamageFlashing || hunterAfter.Species != hunter ||
             !world.TryGetCritter(victim, out var victimAfter) || victimAfter.IsDamageFlashing ||
             victimAfter.Species != prey);
     }

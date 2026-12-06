@@ -44,6 +44,7 @@ public sealed class ApeOptimizationTests
         Assert.Equal(workplace, Workplace(original.Id));
         Assert.True(world.RemoveCritterAt(original.Position));
         Assert.Equal(-1, Workplace(original.Id));
+        if (!farmers) world.AddApeVillageWealth(villageTile, 1);
         Recruit();
         var replacement = Worker();
         Assert.NotEqual(original.Id, replacement.Id);

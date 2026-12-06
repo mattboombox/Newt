@@ -188,8 +188,8 @@ public sealed partial class SimulationWorld
     }
 
     private bool IsCustodianTarget(int index) =>
-        _species[index] is CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior or CritterSpecies.Lich ||
-        IsLivingApe(_species[index]) && GetPlague(index) is not PlagueKind.None;
+        IsLichUndead(_species[index]) ||
+        (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.Dog or CritterSpecies.Wolf) && GetPlague(index) is not PlagueKind.None;
 
     private GridPosition? TryMoveCustodian(int index, IReadOnlySet<GridPosition>? reservedPrey)
     {

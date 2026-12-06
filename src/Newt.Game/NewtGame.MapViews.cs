@@ -9,10 +9,11 @@ public sealed partial class NewtGame
 {
     private MapView _mapView;
     private bool MapViewActive => _mapView is not MapView.Normal;
+    private bool SettlementMapView => _mapView is MapView.Settlement or MapView.Economy;
     private (MapView View, long ClimateRevision) _chunkMapViewSettings;
 
     private static bool IsMapViewTool(WorldTool tool) => tool is WorldTool.NormalView or
-        WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.SettlementView;
+        WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.SettlementView or WorldTool.EconomyView;
 
     private void ActivateMapViewTool()
     {
@@ -24,6 +25,7 @@ public sealed partial class NewtGame
             WorldTool.MoistureView => MapView.Moisture,
             WorldTool.NutrientView => MapView.Nutrient,
             WorldTool.SettlementView => MapView.Settlement,
+            WorldTool.EconomyView => MapView.Economy,
             _ => MapView.Normal,
         };
     }
@@ -108,7 +110,7 @@ public sealed partial class NewtGame
         if ((edges & RiverConnection.West) != 0) Quad(x, y, x + thickness, y + 1);
         if ((edges & RiverConnection.East) != 0) Quad(x + 1 - thickness, y, x + 1, y + 1);
 
-        if (_mapView is MapView.Settlement)
+        if (SettlementMapView)
         {
             var boundary = _world.GetSettlementTerritoryEdges(tile);
             var color = SettlementBorderColor(tile);
@@ -153,7 +155,20 @@ public sealed partial class NewtGame
         DrawText(title, bounds.X + 12, bounds.Y + 8, new Color(126, 190, 213));
         var hint = "F: cycle";
         DrawText(hint, bounds.Right - 12 - _hudFont.MeasureString(hint).X, bounds.Y + 8, new Color(190, 198, 204));
-        if (_mapView is MapView.Settlement)
+        if (_mapView is MapView.Economy)
+        {
+            DrawText("Hover a village or member", bounds.X + 12, bounds.Y + 34, Color.White);
+            DrawText("Food", bounds.X + 12, bounds.Y + 54, EconomyFoodColor);
+            var foodWidth = _hudFont.MeasureString("Food").X;
+            DrawText(" / Wood", bounds.X + 12 + foodWidth, bounds.Y + 54, EconomyWoodColor);
+            DrawText(": production/min", bounds.X + 12 + _hudFont.MeasureString("Food / Wood").X,
+                bounds.Y + 54, new Color(170, 193, 208));
+            DrawText("Wealth: taxes", bounds.X + 12, bounds.Y + 74, Color.Gold);
+            DrawText(" - upkeep", bounds.X + 12 + _hudFont.MeasureString("Wealth: taxes").X,
+                bounds.Y + 74, EconomyUpkeepColor);
+            return;
+        }
+        if (SettlementMapView)
         {
             DrawText("Roads / bridges", bounds.X + 12, bounds.Y + 34, InfrastructureRoadColor);
             DrawText("Sea trade routes", bounds.X + 190, bounds.Y + 34, InfrastructureSeaColor);

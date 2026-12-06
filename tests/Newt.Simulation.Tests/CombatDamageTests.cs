@@ -6,6 +6,28 @@ namespace Newt.Simulation.Tests;
 public sealed class CombatDamageTests
 {
     [Theory]
+    [InlineData(CritterSpecies.BaleenWhale, 6)]
+    [InlineData(CritterSpecies.ToothedWhale, 6)]
+    [InlineData(CritterSpecies.Squid, 6)]
+    [InlineData(CritterSpecies.SeaScorpion, 6)]
+    [InlineData(CritterSpecies.Fish, 3)]
+    [InlineData(CritterSpecies.Nautilus, 3)]
+    [InlineData(CritterSpecies.SquidEgg, 3)]
+    public void SailorDealsDoubleDamageOnlyToOceanPredators(CritterSpecies prey, int expectedDamage)
+    {
+        var world = new SimulationWorld(5, 5, Terrain.Ocean, seed: 17);
+        world.AddCritter(CritterSpecies.ApeSailor, new(1, 1));
+        world.AddCritter(prey, new(2, 1));
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var energies = (int[])typeof(SimulationWorld).GetField("_energy", flags)!.GetValue(world)!;
+        energies[1] = 30;
+        var predicted = (int)typeof(SimulationWorld).GetMethod("GetMaximumHitDamage", flags)!.Invoke(world, [0, 1])!;
+        typeof(SimulationWorld).GetMethod("ApplyCombatDamage", flags)!.Invoke(world, [0, 1]);
+        Assert.Equal(expectedDamage, predicted);
+        Assert.Equal(30 - expectedDamage, energies[1]);
+    }
+
+    [Theory]
     [InlineData(CritterSpecies.Ape, 29, 1, 5)]
     [InlineData(CritterSpecies.Vampire, 29, 1, 5)]
     [InlineData(CritterSpecies.Ape, 14, 1, 3)]

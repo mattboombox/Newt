@@ -1,0 +1,81 @@
+namespace Newt.Simulation;
+
+public sealed partial class SimulationWorld
+{
+    public const int ApeVillageWealthCapacity = 100;
+    public const int ApeWealthIntervalTicks = 60 * TicksPerSecond;
+    public const int ApeResidentialDistrictTax = 1;
+    private readonly Dictionary<int, int> _apeVillageWealth = [];
+    private readonly HashSet<int> _barracksWarriors = [];
+    private readonly HashSet<int> _villagesRecruitedLumberjack = [];
+
+    public int GetApeVillageWealth(GridPosition village) =>
+        _apeVillageWealth.GetValueOrDefault(GetIndex(village));
+
+    public int GetApeVillageTaxIncome(GridPosition village) =>
+        GetApeStructureCount(GetIndex(village), ApeStructureKind.ResidentialDistrict) * ApeResidentialDistrictTax;
+
+    public IReadOnlyList<GridPosition> GetApeVillageResidentialDistricts(GridPosition village)
+    {
+        var owner = GetIndex(village);
+        return _apeAuxiliaryVillages.Where(pair => pair.Value == owner &&
+                _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.ResidentialDistrict)
+            .Select(pair => GetPosition(pair.Key)).ToArray();
+    }
+
+    public int GetApeLumberjackRecruitmentWealthCost(GridPosition village) =>
+        _villagesRecruitedLumberjack.Contains(GetIndex(village)) ? 1 : 0;
+
+    public int GetApeVillageWages(GridPosition village) => _apeVillageHomes
+        .Where(pair => pair.Value == GetIndex(village) && _critterIndicesById.ContainsKey(pair.Key))
+        .Sum(pair => ApeWage(_critterIndicesById[pair.Key]));
+
+    public int GetCritterWealthUpkeep(CritterId id) =>
+        _apeVillageHomes.ContainsKey(id.Value) && _critterIndicesById.TryGetValue(id.Value, out var index)
+            ? ApeWage(index) : 0;
+
+    private int ApeWage(int index)
+    {
+        var wage = _species[index] is CritterSpecies.ApeScholar ? 4 :
+            _species[index] is CritterSpecies.ApeLumberjack ? 1 :
+            _barracksWarriors.Contains(_critterIds[index].Value) &&
+            (IsApeMilitary(_species[index]) || _species[index] is CritterSpecies.ApeSailor) ? 1 : 0;
+        return wage == 0 ? 0 : wage +
+            (_warriorCombatKills.GetValueOrDefault(_critterIds[index].Value) >= WarriorVeteranKillThreshold ? 1 : 0);
+    }
+
+    internal void AddApeVillageWealth(int village, int amount)
+    {
+        if (_apeStructures.GetValueOrDefault(village) is not ApeStructureKind.Village) return;
+        _apeVillageWealth[village] = (int)Math.Clamp((long)_apeVillageWealth.GetValueOrDefault(village) + amount,
+            0, ApeVillageWealthCapacity);
+    }
+
+    internal void AdvanceApeWealth()
+    {
+        if (!LifeEnabled || Tick % ApeWealthIntervalTicks != 0) return;
+        foreach (var village in _apeVillageFood.Keys)
+        {
+            AddApeVillageWealth(village, GetApeVillageTaxIncome(GetPosition(village)));
+            // Missed wages neither remove units nor create debt.
+            AddApeVillageWealth(village, -GetApeVillageWages(GetPosition(village)));
+        }
+    }
+
+    private void CompleteApeTrade(TraderJourney journey)
+    {
+        if (journey.TradeCompleted) return;
+        journey.TradeCompleted = true;
+        if (!_apeAuxiliaryVillages.TryGetValue(journey.Market, out var home)) return;
+        if (journey.Destination == home)
+        {
+            var deposited = Math.Min(journey.CarriedWealth,
+                ApeVillageWealthCapacity - _apeVillageWealth.GetValueOrDefault(home));
+            AddApeVillageWealth(home, deposited);
+            journey.CarriedWealth -= deposited;
+        }
+        else
+            journey.CarriedWealth = (int)Math.Min(int.MaxValue,
+                (long)journey.CarriedWealth + 1 + GetApeVillageResidentCountByTile(journey.Destination) / 10);
+    }
+}

@@ -45,8 +45,12 @@ public sealed partial class SimulationWorld
             .ThenBy(pair => pair.Key).Select(pair => pair.Key).FirstOrDefault();
         if (recruitId == 0)
             return;
+        var wealthCost = _villagesRecruitedLumberjack.Contains(villageTile) ? 1 : 0;
+        if (_apeVillageWealth.GetValueOrDefault(villageTile) < wealthCost) return;
         ChangeCritterSpecies(_critterIndicesById[recruitId], CritterSpecies.ApeLumberjack,
             preserveEnergy: true, preserveApeVillage: true);
+        AddApeVillageWealth(villageTile, -wealthCost);
+        _villagesRecruitedLumberjack.Add(villageTile);
         _apeLumberjacks[campTile] = recruitId;
         _constructionRosterTick = -1;
         _apeWorkplaces[recruitId] = campTile;

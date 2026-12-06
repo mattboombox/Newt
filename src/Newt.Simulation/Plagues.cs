@@ -39,7 +39,8 @@ public sealed partial class SimulationWorld
             immuneRemainder = GetOrCreatePlagueImmunityRemainder(origin, immuneRemainder);
         var index = _occupants[GetIndex(position)];
         if (index < 0 || _critterIds[index].Value % 2 == immuneRemainder ||
-            (!IsLivingApe(_species[index]) || _species[index] is CritterSpecies.ApeSailor))
+            (!(IsLivingApe(_species[index]) || kind is PlagueKind.Zombie && _species[index] is CritterSpecies.Dog or CritterSpecies.Wolf) ||
+                _species[index] is CritterSpecies.ApeSailor))
         {
             return false;
         }
@@ -72,7 +73,7 @@ public sealed partial class SimulationWorld
     }
 
     private bool TrySpreadCritterPlague(int source, GridPosition position, PlagueKind kind, int immuneRemainder) =>
-        _species[source] is not CritterSpecies.UndeadWarrior &&
+        _species[source] is not (CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast) &&
         TryInfectCritterAt(position, kind, immuneRemainder,
             _species[source] is CritterSpecies.Lich ? _critterIds[source].Value :
                 _lichArmy.TryGetValue(_critterIds[source].Value, out var lich) ? lich : null);
@@ -174,13 +175,15 @@ public sealed partial class SimulationWorld
     }
 
     private PlagueKind GetPlague(int index) =>
-        _species[index] is CritterSpecies.UndeadApe ? PlagueKind.Zombie :
+        _species[index] is CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf ? PlagueKind.Zombie :
         _plagues.TryGetValue(_critterIds[index].Value, out var infection) ? infection.Kind : PlagueKind.None;
 
     private void SpreadPlagues()
     {
         if (Tick % PlagueSpreadIntervalTicks != 0 ||
-            (_plagues.Count == 0 && GetCritterCount(CritterSpecies.UndeadApe) == 0))
+            (_plagues.Count == 0 && GetCritterCount(CritterSpecies.UndeadApe) == 0 &&
+                GetCritterCount(CritterSpecies.UndeadDog) == 0 && GetCritterCount(CritterSpecies.UndeadWolfDog) == 0 &&
+                GetCritterCount(CritterSpecies.UndeadWolf) == 0))
         {
             return;
         }
@@ -229,18 +232,25 @@ public sealed partial class SimulationWorld
 
     private bool TryReanimateApe(int index)
     {
-        if (_species[index] is CritterSpecies.UndeadApe && _lichArmy.TryGetValue(_critterIds[index].Value, out var lich))
+        var hasLich = _lichArmy.TryGetValue(_critterIds[index].Value, out var lich);
+        if (_species[index] is CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf ||
+            _species[index] is CritterSpecies.UndeadApe && hasLich)
         {
-            if (GetLichUndeadWarriorCount(new CritterId(lich)) >= LichUndeadWarriorLimit) return false;
-            ChangeCritterSpecies(index, CritterSpecies.UndeadWarrior, preserveEnergy: false);
+            if (hasLich && GetLichUndeadWarriorCount(new CritterId(lich)) >= LichUndeadWarriorLimit) return false;
+            ChangeCritterSpecies(index, _species[index] is CritterSpecies.UndeadApe
+                ? CritterSpecies.UndeadWarrior : CritterSpecies.UndeadBeast, preserveEnergy: false);
             RegisterNecropolisWarrior(index);
             return true;
         }
-        if (!IsLivingApe(_species[index]) || GetPlague(index) is not (PlagueKind.Zombie or PlagueKind.Vampire))
+        if (!(IsLivingApe(_species[index]) || _species[index] is CritterSpecies.Dog or CritterSpecies.Wolf) ||
+            GetPlague(index) is not (PlagueKind.Zombie or PlagueKind.Vampire))
         {
             return false;
         }
-        var risen = GetPlague(index) is PlagueKind.Vampire ? CritterSpecies.Vampire : CritterSpecies.UndeadApe;
+        var risen = GetPlague(index) is PlagueKind.Vampire ? CritterSpecies.Vampire :
+            _species[index] is CritterSpecies.Wolf ? CritterSpecies.UndeadWolf :
+            _species[index] is CritterSpecies.Dog ? IsBarbarianApe(index)
+                ? CritterSpecies.UndeadWolfDog : CritterSpecies.UndeadDog : CritterSpecies.UndeadApe;
         NotifyCritterDeath(index);
         if (risen is CritterSpecies.Vampire)
             RemoveLichArmyOwner(_critterIds[index].Value);

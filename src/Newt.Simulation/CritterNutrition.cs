@@ -94,6 +94,10 @@ public static class CritterNutritions
             CanReproduce: false, HasMetabolism: false, StartsAtFullEnergy: true),
         CritterSpecies.UndeadWarrior => new(CritterBodySize.Large, CritterFeedingStrategy.Hunter, 6,
             CanReproduce: false, HasMetabolism: false, StartsAtFullEnergy: true),
+        // Preserve the dog/ape health ratio: 11 * (6 / 12), rounded to 6.
+        CritterSpecies.UndeadBeast => new(CritterBodySize.Large, CritterFeedingStrategy.Hunter, 6,
+            CanReproduce: false, HasMetabolism: false, StartsAtFullEnergy: true),
+        CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf => Wolf with { CanReproduce = false },
         CritterSpecies.Plankton => Plankton,
         CritterSpecies.Jellyfish => Jellyfish,
         CritterSpecies.Worm or CritterSpecies.Trilobite => Trilobite,

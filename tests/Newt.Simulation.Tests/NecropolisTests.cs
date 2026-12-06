@@ -198,17 +198,18 @@ public sealed class NecropolisTests
         Advance(world);
         Earn(world, lich, 2000);
         Assert.True(world.TryStartApeWar(Origin, Village));
-        Assert.Equal(25, world.GetLichUndeadWarriorCount(lich));
-        Assert.Equal(25, world.GetCritterCount(CritterSpecies.UndeadWarrior));
-        Assert.Equal(1979, world.GetLichNecropolis(lich)!.StoredKills);
+        Assert.Equal(100, world.GetLichUndeadWarriorCount(lich));
+        Assert.Equal(81, world.GetCritterCount(CritterSpecies.UndeadWarrior));
+        Assert.Equal(19, world.GetCritterCount(CritterSpecies.UndeadBeast));
+        Assert.Equal(1904, world.GetLichNecropolis(lich)!.StoredKills);
         Advance(world);
-        Assert.Equal(1979, world.GetLichNecropolis(lich)!.StoredKills);
+        Assert.Equal(1904, world.GetLichNecropolis(lich)!.StoredKills);
         var warrior = world.GetLichEscort(lich)[0];
         world.RemoveCritterAt(Snapshot(world, warrior).Position);
-        Assert.Equal(24, world.GetLichUndeadWarriorCount(lich));
+        Assert.Equal(99, world.GetLichUndeadWarriorCount(lich));
         Advance(world);
-        Assert.Equal(25, world.GetLichUndeadWarriorCount(lich));
-        Assert.Equal(1978, world.GetLichNecropolis(lich)!.StoredKills);
+        Assert.Equal(100, world.GetLichUndeadWarriorCount(lich));
+        Assert.Equal(1903, world.GetLichNecropolis(lich)!.StoredKills);
     }
 
     [Fact]
@@ -224,9 +225,9 @@ public sealed class NecropolisTests
         }
         bool Reanimate(CritterId id) => (bool)typeof(SimulationWorld).GetMethod("TryReanimateApe", Private)!
             .Invoke(world, [Index(world, id)])!;
-        for (var i = 0; i < 21; i++)
+        for (var i = 0; i < 96; i++)
             Assert.True(Reanimate(RaiseAt(new(50 + i % 20, 20 + i / 20))));
-        Assert.Equal(25, world.GetLichUndeadWarriorCount(lich));
+        Assert.Equal(100, world.GetLichUndeadWarriorCount(lich));
         for (var i = 0; i < 150; i++) RaiseAt(new(10 + i % 50, 30 + i / 50));
         Assert.Equal(150, world.GetCritterCount(CritterSpecies.UndeadApe));
         var victim = RaiseAt(new(69, 36));
@@ -236,16 +237,16 @@ public sealed class NecropolisTests
             .Invoke(world, [new GridPosition(68, 36), new GridPosition(69, 36), false]);
         Assert.False(world.TryGetCritter(victim, out _));
         Assert.Equal(150, world.GetCritterCount(CritterSpecies.UndeadApe));
-        Assert.Equal(25, world.GetLichUndeadWarriorCount(lich));
+        Assert.Equal(100, world.GetLichUndeadWarriorCount(lich));
         var lostWarrior = world.GetLichEscort(lich)[0];
         world.RemoveCritterAt(Snapshot(world, lostWarrior).Position);
-        Assert.Equal(24, world.GetLichUndeadWarriorCount(lich));
+        Assert.Equal(99, world.GetLichUndeadWarriorCount(lich));
         Assert.True(world.TryGetCritterAt(new(10, 30), out var zombie));
         Assert.True(Reanimate(zombie.Id));
-        Assert.Equal(25, world.GetLichUndeadWarriorCount(lich));
+        Assert.Equal(100, world.GetLichUndeadWarriorCount(lich));
         var secondLich = world.AddCritter(CritterSpecies.Lich, new(5, 6));
         Assert.Equal(4, world.GetLichUndeadWarriorCount(secondLich));
-        Assert.Equal(29, world.GetCritterCount(CritterSpecies.UndeadWarrior));
+        Assert.Equal(104, world.GetCritterCount(CritterSpecies.UndeadWarrior));
     }
 
     [Theory]
@@ -267,7 +268,7 @@ public sealed class NecropolisTests
         for (var i = 0; i < 2000 && !world.GetLichNecropolis(lich)!.AtWar; i++) world.AdvanceNecropolises();
         Assert.Equal(nearby, world.GetLichNecropolis(lich)!.AtWar);
         if (!nearby) return;
-        Assert.Equal(69, world.GetLichNecropolis(lich)!.StoredKills);
+        Assert.Equal(0, world.GetLichNecropolis(lich)!.StoredKills);
         Assert.True(world.TryStopApeWar(target));
         for (var i = 0; i < 100; i++) world.AdvanceNecropolises();
         Assert.False(world.GetLichNecropolis(lich)!.AtWar);
@@ -406,12 +407,13 @@ public sealed class NecropolisTests
         Earn(world, lich, 77);
         Assert.True(world.TryStartApeWar(Origin, Village));
         var home = world.GetLichNecropolis(lich)!;
-        Assert.Equal(56, home.StoredKills);
+        Assert.Equal(0, home.StoredKills);
         Assert.Equal(4, home.Guards);
         Assert.Equal(4, home.Escorts);
-        Assert.Equal(25, world.GetCritterCount(CritterSpecies.UndeadWarrior));
+        Assert.Equal(66, world.GetCritterCount(CritterSpecies.UndeadWarrior));
+        Assert.Equal(15, world.GetCritterCount(CritterSpecies.UndeadBeast));
         Assert.True(home.AtWar);
-        Assert.Equal(26, world.GetApeWarStatus(lich)!.Attacking.StartingFighters);
+        Assert.Equal(82, world.GetApeWarStatus(lich)!.Attacking.StartingFighters);
         Assert.True(world.TryStopApeWar(home.Position));
     }
 

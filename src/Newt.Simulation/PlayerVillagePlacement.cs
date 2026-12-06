@@ -4,6 +4,15 @@ public sealed partial class SimulationWorld
 {
     public int GetApeVillageFarmCount(GridPosition village) => GetApeFoodDistrictCount(GetIndex(village));
 
+    public double GetApeVillageWoodPerMinute(GridPosition village)
+    {
+        var owner = GetIndex(village);
+        return _apeAuxiliaryVillages.Where(pair => pair.Value == owner &&
+                _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.LumberCamp &&
+                IsApeStructureOperational(GetPosition(pair.Key)))
+            .Sum(pair => GetApeStructureProductionPerMinute(GetPosition(pair.Key)) ?? 0);
+    }
+
     public double GetApeVillageFoodPerMinute(GridPosition village)
     {
         var villageTile = GetIndex(village);

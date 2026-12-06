@@ -6,6 +6,40 @@ namespace Newt.Simulation.Tests;
 public sealed class MountainTunnelTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TunnelPathNeverFallsBelowEitherEntranceAndKeepsHigherTerrain(bool higherExit)
+    {
+        var (world, first, second) = Corridor(5);
+        world.SetElevation(new(4, 3), higherExit ? 0.1f : 0.2f);
+        world.SetElevation(new(10, 3), higherExit ? 0.2f : 0.1f);
+        for (var x = 5; x < 10; x++) world.SetElevation(new(x, 3), 0.05f);
+        var changed = new HashSet<GridPosition>();
+        world.TerrainGeometryChanged += tile => { if (tile is { } position) changed.Add(position); };
+        Assert.True(world.TryConnectVillageRoad(first, second, out _));
+        var expected = Newt.Game.ThreeDGeometry.ColumnHeight(0.2f) + 1.03f;
+        for (var x = 5; x < 10; x++)
+        {
+            GridPosition tile = new(x, 3);
+            Assert.Equal(expected, Newt.Game.ThreeDGeometry.TunnelPathHeight(world, tile));
+            Assert.Contains(tile, changed);
+        }
+        world.SetElevation(new(7, 3), 0.9f);
+        Assert.Equal(Newt.Game.ThreeDGeometry.ColumnHeight(0.9f),
+            Newt.Game.ThreeDGeometry.TunnelPathHeight(world, new(7, 3)));
+        changed.Clear();
+        Assert.True(world.RemoveVillageRoadAt(new(5, 3)));
+        for (var x = 5; x < 10; x++)
+        {
+            GridPosition tile = new(x, 3);
+            Assert.Empty(world.GetRoadTunnelPathEntrances(tile));
+            Assert.Contains(tile, changed);
+            Assert.Equal(Newt.Game.ThreeDGeometry.ColumnHeight(world.GetElevation(tile)),
+                Newt.Game.ThreeDGeometry.TunnelPathHeight(world, tile));
+        }
+    }
+
+    [Theory]
     [InlineData(1, 0)]
     [InlineData(10, 1)]
     public void TunnelShortcutBeatsLargeLandDetourButNotSmallOne(int mountainHalfHeight, int expectedTunnels)

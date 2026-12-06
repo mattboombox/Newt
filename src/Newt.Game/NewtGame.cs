@@ -300,6 +300,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         LoadCritterSprite(CritterSpecies.UndeadApe, "undead-ape.png");
         LoadCritterSprite(CritterSpecies.Lich, "lich.png");
         LoadCritterSprite(CritterSpecies.UndeadWarrior, "undead-warrior.png");
+        LoadCritterSprite(CritterSpecies.UndeadDog, "undead-dog.png");
+        LoadCritterSprite(CritterSpecies.UndeadWolfDog, "undead-wolf-dog.png");
+        LoadCritterSprite(CritterSpecies.UndeadWolf, "undead-wolf.png");
+        LoadCritterSprite(CritterSpecies.UndeadBeast, "undead-beast.png");
         LoadCritterSprite(CritterSpecies.ApeLudditePriest, "ape-luddite-priest.png");
         LoadCritterSprite(CritterSpecies.ApeBomber, "ape-bomber.png");
         LoadCritterSprite(CritterSpecies.Vampire, "vampire.png");
@@ -555,8 +559,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 {
                     if (!IsIce3D(position)) DrawMapViewWaterSheet2D(position, tileRectangle);
                     DrawMapViewWaterMarks2D(position, tileRectangle);
-                    if (_mapView is MapView.Settlement && !IsIce3D(position)) DrawSettlementBuildings2D(screenX, screenY, position);
-                    if (_mapView is MapView.Nutrient or MapView.Settlement) DrawSandwormSegment(screenX, screenY, position);
+                    if (SettlementMapView && !IsIce3D(position)) DrawSettlementBuildings2D(screenX, screenY, position);
+                    if (_mapView is MapView.Nutrient or MapView.Settlement or MapView.Economy) DrawSandwormSegment(screenX, screenY, position);
                     continue;
                 }
                 var water = _world.GetSurfaceWater(position);
@@ -579,7 +583,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             }
         }
 
-        if (!MapViewActive || _mapView is MapView.Nutrient or MapView.Settlement)
+        if (!MapViewActive || _mapView is MapView.Nutrient or MapView.Settlement or MapView.Economy)
             DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: false);
         // Ice lies above aquatic critters, with terrestrial critters and buildings on top.
         for (var screenY = 0; screenY < visibleRows && _cameraY + screenY < MapHeight2D; screenY++)
@@ -596,21 +600,21 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             {
                 DrawMapViewWaterSheet2D(position, iceBounds);
                 DrawMapViewWaterMarks2D(position, iceBounds);
-                if (_mapView is MapView.Settlement) DrawSettlementBuildings2D(screenX, screenY, position);
+                if (SettlementMapView) DrawSettlementBuildings2D(screenX, screenY, position);
                 continue;
             }
             var ice = GetTerrainColor(Terrain.Ice, _world.GetTemperatureBand(position));
             _spriteBatch.Draw(_pixel, iceBounds, ice * (210f / 255));
             DrawTileObjects2D(screenX, screenY, position);
         }
-        if (!MapViewActive || _mapView is MapView.Nutrient or MapView.Settlement)
+        if (!MapViewActive || _mapView is MapView.Nutrient or MapView.Settlement or MapView.Economy)
             DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: true);
-        if (!MapViewActive || _mapView is MapView.Settlement)
+        if (!MapViewActive || SettlementMapView)
         {
             DrawRifleShots2D();
             DrawItemDrops2D();
         }
-        if (_mapView is MapView.Settlement && HasVisibleImpactWave)
+        if (SettlementMapView && HasVisibleImpactWave)
             for (var screenY = 0; screenY < visibleRows; screenY++)
             for (var screenX = 0; screenX < visibleColumns; screenX++)
                 if (MapTile2D(_cameraX + screenX, _cameraY + screenY) is { } tile)
@@ -673,6 +677,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void DrawInterface()
     {
+        DrawEconomyLabels();
         DrawFirstPersonCrosshair();
         if (!_hudHidden)
         {
@@ -694,6 +699,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             DrawSetupMenu();
         }
         DrawSettlementHover();
+        DrawEconomyHover();
         DrawHeldCritter();
     }
 
@@ -1006,6 +1012,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static readonly Point[] UndeadApeEyePixels = [new(5, 3), new(7, 3)];
     private static readonly Point[] LichEyePixels = [new(6, 4), new(9, 4)];
     private static readonly Point[] UndeadWarriorEyePixels = [new(6, 2), new(9, 2)];
+    private static readonly Point[] UndeadDogEyePixels = [new(4, 8)];
     private static readonly Point[] MegaToadEyePixels =
     [
         new(0, 2), new(1, 2), new(2, 2), new(7, 2), new(8, 2), new(9, 2),
@@ -1174,7 +1181,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 outline = _warHoverOutlineTints.GetValueOrDefault(critter.Id, outline);
                 DrawSettlementHighlight(screenX, screenY, outline);
             }
-            if (_mapView is MapView.Settlement)
+            if (SettlementMapView)
             {
                 var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
                 var settlementTint = _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter));
@@ -1223,6 +1230,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                     CritterSpecies.UndeadApe or CritterSpecies.Vampire => UndeadApeEyePixels,
                     CritterSpecies.Lich => LichEyePixels,
                     CritterSpecies.UndeadWarrior => UndeadWarriorEyePixels,
+                    CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.UndeadBeast => UndeadDogEyePixels,
                     _ => Array.Empty<Point>(),
                 };
                 var offset = critter.Species switch
@@ -1251,7 +1259,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 GetCritterMarkerSize(),
                 GetCritterMarkerSize()),
             _mapView is MapView.Nutrient ? new Color(155, 155, 155) * NutrientCritterOpacity :
-            _mapView is MapView.Settlement ? _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter)) *
+            SettlementMapView ? _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter)) *
                 (IsSettlementCritter(critter) ? 1f : SettlementWildlifeOpacity) :
                 WithSpriteBrightness(GetCritterColor(critter), brightness));
     }
@@ -2302,6 +2310,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.UndeadApe => "Undead Ape",
         CritterSpecies.Lich => "Lich",
         CritterSpecies.UndeadWarrior => "Undead Warrior",
+        CritterSpecies.UndeadDog => "Undead Dog",
+        CritterSpecies.UndeadWolfDog => "Undead Wolf Dog",
+        CritterSpecies.UndeadWolf => "Undead Wolf",
+        CritterSpecies.UndeadBeast => "Undead Beast",
         CritterSpecies.ApeLudditePriest => "Ape Luddite",
         CritterSpecies.ApeBomber => "Ape Bomber",
         CritterSpecies.ToothedWhale => "Toothed Whale",
@@ -2547,6 +2559,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                         ? $"Food {_world.GetApeVillageFood(position)}/{_world.GetApeVillageFoodCapacity(position)}"
                         : $"Food {_world.GetApeVillageFood(position)}/{_world.GetApeVillageFoodCapacity(position)}   Wood {_world.GetApeVillageWood(position)}/{_world.GetApeVillageWoodCapacity(position)}   {_world.GetApeVillageFarmCount(position)} farms, {_world.GetApeVillageFoodPerMinute(position):0.#} food/min",
                     $"Dogs {_world.GetApeVillageDogCount(position)} / {_world.GetApeVillageDogCapacity(position)}",
+                    $"Wealth {_world.GetApeVillageWealth(position)}/{SimulationWorld.ApeVillageWealthCapacity}   Taxes {_world.GetApeVillageTaxIncome(position)}/min   Wages {_world.GetApeVillageWages(position)}/min",
                     isBarbarian ? "Behavior Raiding camp" :
                         "Behavior Settlement",
                 ];
@@ -2584,6 +2597,16 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         GridPosition position,
         ApeStructureKind structure)
     {
+        if (structure is ApeStructureKind.MilitaryDistrict)
+            return ["Recruitment: 1 wealth per warrior", "Upkeep: 1 wealth/min; veterans 2"];
+        if (structure is ApeStructureKind.LumberCamp && _world.GetApeStructureVillage(position) is { } lumberVillage)
+        {
+            var cost = _world.GetApeLumberjackRecruitmentWealthCost(lumberVillage);
+            var lumberRate = _world.GetApeStructureProductionPerMinute(position) ?? 0;
+            return [cost == 0 ? "Recruitment: first lumberjack free" : "Recruitment: 1 wealth per lumberjack",
+                "Upkeep: 1 wealth/min; veterans 2",
+                _world.IsApeStructureOperational(position) ? $"Production {lumberRate:0.#} wood/simulated min" : "Production inactive"];
+        }
         if (structure is ApeStructureKind.Market)
             return [$"Traders {_world.GetApeMarketTraderCount(position)} / 1",
                 "Recruitment: 3 food; checked every 30 seconds",
@@ -2593,6 +2616,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             var technologies = _world.GetApeVillageTechnologies(village);
             return [
                 $"Scholars {_world.GetApeVillageScholarCount(village)} / 2",
+                "Upkeep: 4 wealth/min per scholar",
                 "No researchable technologies",
                 "Researched technologies:",
                 .. technologies.Count == 0 ? new[] { "None yet" } : technologies.Select(technology =>
@@ -2612,7 +2636,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     }
 
     private static string GetCritterBirthsInspection(CritterSnapshot critter) =>
-        critter.BirthsRemaining is { } remaining ? $"   Fertility {remaining}/{critter.BirthLimit}" : "";
+        critter.BirthLimit is > 0 && critter.BirthsRemaining is { } remaining
+            ? $"   Fertility {remaining}/{critter.BirthLimit}" : "";
 
     private string[] GetCritterInspectionLines(CritterSnapshot critter, bool following) =>
     [
@@ -2643,16 +2668,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                     $"Web X {web.X}, Y {web.Y}   Stored food {_world.GetMegaSpiderWebFood(web)}",
                 }
                 : Array.Empty<string>(),
-        .. _world.GetApeTraderMarket(critter.Id) is { } market
-            ? new[] { $"Market X {market.X}, Y {market.Y}",
-                $"Stall recoveries {_world.GetApeTraderRecoveryCount(critter.Id)}   World total {_world.ApeTraderRecoveryCount}" }
-            : Array.Empty<string>(),
         .. _world.GetApeLumberjackConstruction(critter.Id) is { } construction
             ? new[] { $"Building {construction.Structure} at {construction.Site}",
                 $"Crew {construction.Workers}   Progress {construction.Progress:P0}" }
             : Array.Empty<string>(),
         .. _world.GetApeTraderDestination(critter.Id) is { } destination
-            ? new[] { $"Destination market {_world.GetApeSettlementName(destination)}   {destination}" }
+            ? new[] { $"Destination X {destination.X}, Y {destination.Y}" }
             : Array.Empty<string>(),
         .. _world.GetApeHomeVillage(critter.Id) is { } village
             ? new[]
@@ -2680,8 +2701,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static string GetPlagueDescription(CritterSnapshot critter) =>
         critter.Species is CritterSpecies.Vampire ? "Vampire: immune to ape plagues, feeds through damage" :
         critter.Species is CritterSpecies.Lich ? "Raises killed apes; army collapses on lich death" :
-        critter.Species is CritterSpecies.UndeadWarrior ? "Undead: gains energy on ape kills; no metabolism" :
-        critter.Species is CritterSpecies.UndeadApe ? "Undead: contagious; lich-raised lineages rise as warriors" :
+        critter.Species is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast ? "Undead: gains energy on kills; no metabolism" :
+        critter.Species is CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf
+            ? "Undead: contagious; lich-raised lineages rise as warriors or beasts" :
         critter.IsPlagueImmune ? "Immune to ape plagues" :
         critter.Plague switch
         {
@@ -2695,8 +2717,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         CritterSpecies.Custodian => "no food required; attacks sick apes and undead",
         CritterSpecies.Vampire => "living ape damage (1 energy per damage)",
-        CritterSpecies.UndeadApe => "all living ape roles, including traders and barbarians",
-        CritterSpecies.Lich or CritterSpecies.UndeadWarrior => "all apes; gains energy on kills",
+        CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf => "living apes, dogs, and wolves, including traders and barbarians",
+        CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast => "living apes, dogs, and wolves; gains energy on kills",
         CritterSpecies.Plankton => "ambient nutrients",
         CritterSpecies.Worm => "deep-ocean, shallow, and beach detritus",
         CritterSpecies.Sandworm => "swallows critters on contact, grows after five meals",
@@ -2745,9 +2767,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 ? $"Traveling to X {destination.X}, Y {destination.Y} to found a {(critter.Species is CritterSpecies.Vampire ? "lair" : "village")}"
                 : critter.Species is CritterSpecies.Vampire ? "Seeking another village" : "Traveling to found a village";
         }
-        if (critter.Species is CritterSpecies.UndeadApe)
+        if (critter.Species is CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf)
         {
-            return "Hunting living apes and spreading zombie plague";
+            return "Hunting living apes, dogs, and wolves, spreading zombie plague";
         }
         if (critter.CanReproduce)
         {
@@ -4311,6 +4333,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.UndeadApe => new Color(95, 190, 100),
         CritterSpecies.Lich => new Color(160, 100, 210),
         CritterSpecies.UndeadWarrior => new Color(110, 165, 100),
+        CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.UndeadBeast => new Color(110, 165, 100),
         CritterSpecies.ApeLudditePriest => new Color(80, 165, 65),
         CritterSpecies.ApeBomber => new Color(130, 165, 50),
         CritterSpecies.Vampire => new Color(170, 90, 105),
@@ -4340,7 +4363,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private string GetToolHint(WorldTool tool) => tool switch
     {
-        WorldTool.NormalView or WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.SettlementView =>
+        WorldTool.NormalView or WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.SettlementView or WorldTool.EconomyView =>
             "F / L: next view; R: previous",
         WorldTool.Elevation => $"L raise; R lower; -/= {_terrainMagnitudeIndex / 10f:0.0}",
         WorldTool.Smoothing => $"L smooth; -/= {_terrainMagnitudeIndex / 10f:0.0}",
@@ -4444,6 +4467,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.MoistureView => "Moisture View",
         WorldTool.NutrientView => "Nutrient View",
         WorldTool.SettlementView => "Settlement View",
+        WorldTool.EconomyView => "Economy View",
         WorldTool.DayNightCycle => "Day/night cycle",
         WorldTool.War => "War",
         WorldTool.BloodWar => "Blood War",
@@ -4504,6 +4528,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         MoistureView,
         NutrientView,
         SettlementView,
+        EconomyView,
         Elevation,
         Smoothing,
         SeaLevel,

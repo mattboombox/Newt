@@ -49,7 +49,7 @@ public sealed partial class SimulationWorld
             _ => new Dictionary<CritterSpecies, int> { [CritterSpecies.Lich] = 1 });
         foreach (var (id, lich) in _lichArmy)
             if (undead.TryGetValue(lich, out var army) && _critterIndicesById.TryGetValue(id, out var index) &&
-                _species[index] is CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior)
+                _species[index] is CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast)
                 army[_species[index]] = army.GetValueOrDefault(_species[index]) + 1;
         return counts.Select(pair => new VillagePopulationSnapshot(_apeVillageIds[pair.Key],
             GetPosition(pair.Key), _barbarianVillageTiles.Contains(pair.Key),

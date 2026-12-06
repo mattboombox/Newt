@@ -2,7 +2,7 @@ using Newt.Simulation;
 
 namespace Newt.Game;
 
-internal enum MapView { Normal, Temperature, Elevation, Moisture, Nutrient, Settlement }
+internal enum MapView { Normal, Temperature, Elevation, Moisture, Nutrient, Settlement, Economy }
 
 internal static class MapViewScale
 {
@@ -51,7 +51,7 @@ internal static class MapViewScale
 
     internal static (byte R, byte G, byte B) TileColor(MapView view, SimulationWorld world, GridPosition tile)
     {
-        if (view is MapView.Settlement)
+        if (view is MapView.Settlement or MapView.Economy)
         {
             var faction = world.GetSettlementTerritoryFaction(tile);
             if (faction is not SettlementFaction.None)
@@ -112,12 +112,12 @@ internal static class MapViewScale
         (byte R, byte G, byte B)? fieldColor = null)
     {
         if (view is not MapView.Normal && fieldColor is { } field)
-            return (field.R, field.G, field.B, ice ? (byte)80 : lake ? (byte)48 : view is MapView.Settlement ? (byte)32 : (byte)0);
+            return (field.R, field.G, field.B, ice ? (byte)80 : lake ? (byte)48 : view is MapView.Settlement or MapView.Economy ? (byte)32 : (byte)0);
         if (ice) return (190, 220, 235, view is MapView.Normal ? (byte)210 : (byte)80);
         if (lake) return view is MapView.Temperature
             ? ((byte)205, (byte)225, (byte)235, (byte)40)
             : ((byte)44, (byte)150, (byte)176, view is MapView.Normal ? (byte)64 : (byte)48);
-        return (38, 106, 160, view is MapView.Normal ? (byte)64 : view is MapView.Settlement ? (byte)32 : (byte)0);
+        return (38, 106, 160, view is MapView.Normal ? (byte)64 : view is MapView.Settlement or MapView.Economy ? (byte)32 : (byte)0);
     }
 
     internal static RiverConnection LakeOutline(SimulationWorld world, GridPosition tile) => WaterRegionOutline(world, tile, ice: false);

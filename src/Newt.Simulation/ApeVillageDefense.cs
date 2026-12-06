@@ -25,7 +25,7 @@ public sealed partial class SimulationWorld
         var warriors = new List<int>();
         foreach (var (id, _) in _apeVillageHomes.Where(pair => pair.Value == village).OrderBy(pair => pair.Key))
         {
-            if (!_critterIndicesById.TryGetValue(id, out var index) ||
+            if (IsTraderWarrior(new CritterId(id)) || !_critterIndicesById.TryGetValue(id, out var index) ||
                 _species[index] is not CritterSpecies.ApeWarrior || (!includeWar && TryGetApeWar(index, out _)) ||
                 Array.Exists(escorts, escort => escort.Value == id))
             {

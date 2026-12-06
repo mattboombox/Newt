@@ -243,7 +243,7 @@ public sealed partial class NewtGame
         var size = Math.Min(bounds.Width, bounds.Height);
         var x = bounds.X;
         var y = bounds.Y;
-        if (tool == WorldTool.SettlementView)
+        if (tool is WorldTool.SettlementView or WorldTool.EconomyView)
         {
             _spriteBatch!.Draw(_pixel!, new Rectangle(x, y, size / 2, size), SettlementViewColor(SettlementFaction.Monarchy));
             _spriteBatch.Draw(_pixel!, new Rectangle(x + size / 2, y, size - size / 2, size), SettlementViewColor(SettlementFaction.Luddite));

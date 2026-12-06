@@ -313,9 +313,23 @@ public sealed class MapViewTests
         Assert.Equal(MapView.Moisture, MapViewScale.Next(MapView.Elevation));
         Assert.Equal(MapView.Nutrient, MapViewScale.Next(MapView.Moisture));
         Assert.Equal(MapView.Settlement, MapViewScale.Next(MapView.Nutrient));
-        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Settlement));
+        Assert.Equal(MapView.Economy, MapViewScale.Next(MapView.Settlement));
+        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Economy));
         foreach (var view in Enum.GetValues<MapView>())
             Assert.Equal(view, MapViewScale.Next(MapViewScale.Next(view), -1));
+    }
+
+    [Fact]
+    public void EconomyViewUsesSettlementTerrainAndWaterColors()
+    {
+        var world = new SimulationWorld(4, 4, Terrain.Plains);
+        GridPosition tile = new(1, 1);
+        foreach (var terrain in new[] { Terrain.Plains, Terrain.Mountain, Terrain.MegaWall, Terrain.Ocean })
+        {
+            world.SetTerrain(tile, terrain);
+            Assert.Equal(MapViewScale.TileColor(MapView.Settlement, world, tile),
+                MapViewScale.TileColor(MapView.Economy, world, tile));
+        }
     }
 
     [Fact]

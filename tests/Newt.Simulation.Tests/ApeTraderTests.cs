@@ -240,7 +240,67 @@ public sealed class ApeTraderTests
         Assert.Equal(Math.Min(maximum, before + gained), energies[0]);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(99)]
+    public void TraderCarriesEarningsAndDepositsOnceOnReturningHome(int initialWealth)
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var trader = Recruit(world, AddMarket(world, First));
+        var homes = (Dictionary<int, int>)typeof(SimulationWorld)
+            .GetField("_apeVillageHomes", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        for (var i = 0; i < 20; i++)
+            homes[world.AddCritter(CritterSpecies.Ape, new(5 + i, 40)).Value] = Second.Y * world.Width + Second.X;
+        var expected = 1 + world.GetApeVillageResidentCount(Second) / 10;
+        trader = Arrive(world, trader, AddMarket(world, Second));
+        Assert.Equal(expected, world.GetApeTraderCarriedWealth(trader.Id));
+        Assert.Equal(0, world.GetApeVillageWealth(First));
+        Assert.Equal(0, world.GetApeVillageWealth(Second));
+        trader = Move(world, trader);
+        Assert.Equal(expected, world.GetApeTraderCarriedWealth(trader.Id));
+        world.AddApeVillageWealth(First.Y * world.Width + First.X, initialWealth);
+        trader = Arrive(world, trader, AddMarket(world, First));
+        var deposited = Math.Min(expected, SimulationWorld.ApeVillageWealthCapacity - initialWealth);
+        Assert.Equal(initialWealth + deposited, world.GetApeVillageWealth(First));
+        Assert.Equal(expected - deposited, world.GetApeTraderCarriedWealth(trader.Id));
+        trader = Move(world, trader);
+        Assert.Equal(initialWealth + deposited, world.GetApeVillageWealth(First));
+        Assert.Equal(expected - deposited, world.GetApeTraderCarriedWealth(trader.Id));
+    }
+
     private static readonly GridPosition First = new(10, 10);
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void TraderWarriorsStayWithTraderAndNeverJoinVillageWars(bool bloodWar, bool civilWar)
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var trader = Recruit(world, AddMarket(world, First));
+        var guard = world.GetTraderWarrior(trader.Id)!.Value;
+        var homes = (Dictionary<int, int>)typeof(SimulationWorld)
+            .GetField("_apeVillageHomes", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        // Escorts can acquire a village home while visiting. That must not enlist them.
+        homes[guard.Value] = First.Y * world.Width + First.X;
+        for (var i = 0; i < 4; i++)
+        {
+            var id = world.AddCritter(CritterSpecies.ApeWarrior, new(20 + i, 30));
+            var village = i < 2 ? First : Second;
+            homes[id.Value] = village.Y * world.Width + village.X;
+        }
+        Assert.True(civilWar ? world.TryStartApeCivilWar(First) : world.TryStartApeWar(First, Second, bloodWar));
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Null(world.GetApeWarStatus(guard));
+        Assert.False(world.TryGetApeWarSide(guard, out _));
+        Assert.DoesNotContain(world.GetApeWarParticipants(war.Id, true), member => member.Id == guard);
+        Assert.DoesNotContain(world.GetApeWarParticipants(war.Id, false), member => member.Id == guard);
+        Assert.Equal(civilWar ? 2 : 4, war.Armies.Attacking.StartingFighters + war.Armies.Defending.StartingFighters);
+        Assert.Equal(guard, world.GetTraderWarrior(trader.Id));
+        Assert.Equal(trader.Id, world.GetWarriorTrader(guard));
+    }
+
     private static readonly GridPosition Second = new(30, 10);
 
     [Fact]

@@ -100,7 +100,7 @@ public sealed class LichTests
         Assert.False(raised.IsColonist);
         Assert.True(world.TryGetCritter(lich, out var after));
         Assert.True(after.Energy > 0);
-        Assert.False(SimulationWorld.CanEat(CritterSpecies.Lich, CritterSpecies.Dog));
+        Assert.True(SimulationWorld.CanEat(CritterSpecies.Lich, CritterSpecies.Dog));
         Assert.False(SimulationWorld.CanEat(CritterSpecies.Lich, CritterSpecies.UndeadWarrior));
     }
 

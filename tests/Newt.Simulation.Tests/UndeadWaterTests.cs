@@ -8,6 +8,7 @@ public sealed class UndeadWaterTests
     [Theory]
     [InlineData(CritterSpecies.Lich)]
     [InlineData(CritterSpecies.UndeadWarrior)]
+    [InlineData(CritterSpecies.UndeadBeast)]
     public void UndeadCanOccupyWaterAndMovesAtOneThirdLandSpeed(CritterSpecies species)
     {
         foreach (var (terrain, water) in new[]

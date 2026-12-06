@@ -29,6 +29,7 @@ public sealed partial class SimulationWorld
         var distances = BuildWarDistances([den], VillageWolfDenWarRadius);
         if (distances[village] < 0) return false;
         var participants = _apeVillageHomes.Where(pair => pair.Value == village &&
+                !IsTraderWarrior(new CritterId(pair.Key)) &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 (IsApeMilitary(_species[index]) || _species[index] is CritterSpecies.Dog or
                     CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen ||

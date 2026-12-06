@@ -109,7 +109,7 @@ public sealed partial class NewtGame
             (_toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position)));
         var hoveredTile = overOverlay ? null : ScreenToWorld(mouse.X, mouse.Y);
         var hoveredVillageId = hoveredTile is { } tile
-            ? _mapView is MapView.Settlement && _world.GetSettlementHoverOwner(tile) is { } owner
+            ? SettlementMapView && _world.GetSettlementHoverOwner(tile) is { } owner
                 ? _world.GetPopulationSettlementId(owner) : _world.GetPopulationSettlementId(tile)
             : null;
         if (hoveredVillageId is { } villageId)

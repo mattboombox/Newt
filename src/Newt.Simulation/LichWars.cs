@@ -49,18 +49,20 @@ public sealed partial class SimulationWorld
     private bool IsLichArmyMember(int index, int lich) =>
         (_critterIds[index].Value == lich && _species[index] is CritterSpecies.Lich) ||
         (_lichArmy.TryGetValue(_critterIds[index].Value, out var leader) && leader == lich &&
-            _species[index] is CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior);
+            _species[index] is CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast);
 
     private IEnumerable<int> LichWarArmy(ApeWar war) => Enumerable.Range(0, _count)
         .Where(index => IsLichArmyMember(index, war.LichId!.Value));
     private IEnumerable<int> LichWarVillage(ApeWar war) => _apeVillageHomes
         .Where(pair => WarAttackingVillage(war, pair.Value) && _critterIndicesById.TryGetValue(pair.Key, out var index) &&
+            !IsTraderWarrior(_critterIds[index]) &&
             (IsLichPrey(_species[index]) || _species[index] is CritterSpecies.Dog))
         .Select(pair => _critterIndicesById[pair.Key]);
 
     private bool TryGetLichWar(int index, out ApeWar war)
     {
         war = null!;
+        if (IsTraderWarrior(_critterIds[index])) return false;
         var id = _critterIds[index].Value;
         if ((_lichWars.TryGetValue(id, out war!) ||
             (_lichArmy.TryGetValue(id, out var lich) && _lichWars.TryGetValue(lich, out war!))) &&
@@ -71,6 +73,7 @@ public sealed partial class SimulationWorld
     }
 
     private bool AreLichWarEnemies(int first, int second) =>
+        !IsTraderWarrior(_critterIds[first]) && !IsTraderWarrior(_critterIds[second]) &&
         // Raised villagers can retain their old home; undead never fight each other.
         !(IsLichUndead(_species[first]) && IsLichUndead(_species[second])) &&
         TryGetLichWar(first, out var war) &&
@@ -105,6 +108,7 @@ public sealed partial class SimulationWorld
             }
         }
         war.AttackingWarriors.UnionWith(_apeVillageHomes.Where(pair => pair.Value == village &&
+            !IsTraderWarrior(new CritterId(pair.Key)) &&
             _critterIndicesById.TryGetValue(pair.Key, out var index) &&
             (IsBarbarianWarFighter(index) || _species[index] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard))
             .Select(pair => pair.Key));

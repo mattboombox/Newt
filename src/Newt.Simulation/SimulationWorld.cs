@@ -1279,6 +1279,9 @@ public sealed partial class SimulationWorld
             _apeVillageWood[spoilsVillage] = _apeVillageWood.GetValueOrDefault(spoilsVillage) + _apeVillageWood.GetValueOrDefault(tileIndex);
         }
         _apeVillageFood.Remove(tileIndex);
+        if (spoilsVillage >= 0) AddApeVillageWealth(spoilsVillage, _apeVillageWealth.GetValueOrDefault(tileIndex));
+        _apeVillageWealth.Remove(tileIndex);
+        _villagesRecruitedLumberjack.Remove(tileIndex);
         _apeVillageCultureChoices.Remove(tileIndex);
         _apeVillageCultureChoicesCompleted.Remove(tileIndex);
         _apeVillageManagementTicks.Remove(tileIndex);
@@ -1655,8 +1658,10 @@ public sealed partial class SimulationWorld
         AdvanceCritterLifecycles();
         AdvanceCustodianFabricator();
         AdvanceApeVillages();
+        AdvanceApeWealth();
         AdvanceVampireColonies();
         AdvanceNecropolises();
+        AdvanceLichEscortRecall();
         if (Tick % TicksPerSecond == 1)
             AdvanceApeTraders();
             AdvanceApeWars();
@@ -1726,7 +1731,7 @@ public sealed partial class SimulationWorld
                 : TryMoveNecropolisMember(index, reservedPrey, out var necropolisPrey)
                     ? necropolisPrey
                 : TryGetLichWar(index, out var lichWar) &&
-                    (_species[index] is CritterSpecies.Lich or CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior or
+                    (_species[index] is CritterSpecies.Lich or CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast or
                         CritterSpecies.ApeWarrior or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.Dog || IsBarbarianApe(index))
                     ? TryMoveLichWarMember(index, lichWar, reservedPrey)
                 : (_species[index] is (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen) || IsBarbarianWarFighter(index)) && TryGetApeWar(index, out _)
@@ -1769,9 +1774,9 @@ public sealed partial class SimulationWorld
                         reservedPrey,
                         huntWhenFull: true),
                 CritterSpecies.Vampire => TryMoveVampire(index, reservedPrey),
-                CritterSpecies.UndeadApe => TryMoveHunter(index, ApePerceptionRadius, reservedPrey),
+                CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf => TryMoveHunter(index, ApePerceptionRadius, reservedPrey),
                 CritterSpecies.Lich => TryMoveHunter(index, ApePerceptionRadius, reservedPrey, huntWhenFull: true),
-                CritterSpecies.UndeadWarrior => TryMoveUndeadWarrior(index, reservedPrey),
+                CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast => TryMoveUndeadWarrior(index, reservedPrey),
                 CritterSpecies.Wolf => TryMoveWolf(index, reservedPrey),
                 CritterSpecies.ToothedWhale =>
                     TryMoveToothedWhale(index, reservedPrey),
@@ -3666,7 +3671,7 @@ public sealed partial class SimulationWorld
 
     private bool TryRecruitApeWarrior(int villageTile, int militaryDistrictTile)
     {
-        if (_occupants[militaryDistrictTile] >= 0)
+        if (_occupants[militaryDistrictTile] >= 0 || _apeVillageWealth.GetValueOrDefault(villageTile) < 1)
         {
             return false;
         }
@@ -3717,6 +3722,8 @@ public sealed partial class SimulationWorld
             preserveApeVillage: true);
         MoveCritter(recruitIndex, militaryDistrictTile, district);
         _apeVillageWood[villageTile] = wood - woodCost;
+        _barracksWarriors.Add(recruitId);
+        AddApeVillageWealth(villageTile, -1);
         return true;
     }
 
@@ -3930,10 +3937,10 @@ public sealed partial class SimulationWorld
             IsLivingApe(targetSpecies) &&
             (!IsLivingApe(currentSpecies) || targetSpecies is not CritterSpecies.Ape && !CanRecruitApe(critterIndex)))
             return;
-        if (targetSpecies is CritterSpecies.UndeadWarrior && currentSpecies is not CritterSpecies.UndeadWarrior &&
+        if (targetSpecies is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast && currentSpecies is not (CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast) &&
             _lichArmy.TryGetValue(_critterIds[critterIndex].Value, out var lichOwner) &&
             GetLichUndeadWarriorCount(new CritterId(lichOwner)) >= LichUndeadWarriorLimit) return;
-        if (IsLivingApe(currentSpecies) && targetSpecies is CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior or CritterSpecies.Vampire)
+        if (IsLivingApe(currentSpecies) && targetSpecies is CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast or CritterSpecies.Vampire)
             DiscardApeEquipment(critterIndex);
         UntrackLichWarrior(_critterIds[critterIndex].Value);
         _speciesCounts[(int)currentSpecies]--;
@@ -4387,7 +4394,7 @@ public sealed partial class SimulationWorld
         }
         if ((UsesEnergyHuntingRule(predatorSpecies) &&
                 !CritterNutritions.Get(predatorSpecies).WantsToHuntAt(_energy[critterIndex])) ||
-            (!huntWhenFull && predatorSpecies is not CritterSpecies.UndeadApe &&
+            (!huntWhenFull && predatorSpecies is not (CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf) &&
                 _energy[critterIndex] >= CritterNutritions.Get(predatorSpecies).MaximumEnergy))
         {
             _preyTargets[critterIndex] = -1;
@@ -6070,11 +6077,11 @@ public sealed partial class SimulationWorld
         {
             return;
         }
-        if (_species[predatorIndex] is CritterSpecies.UndeadApe)
+        if (_species[predatorIndex] is CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf)
         {
             TrySpreadCritterPlague(predatorIndex, preyPosition, PlagueKind.Zombie, GetPlagueImmunityRemainder(predatorIndex));
         }
-        if (_species[preyIndex] is CritterSpecies.UndeadApe)
+        if (_species[preyIndex] is CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf)
         {
             TrySpreadCritterPlague(preyIndex, predatorPosition, PlagueKind.Zombie, GetPlagueImmunityRemainder(preyIndex));
         }
@@ -6146,7 +6153,7 @@ public sealed partial class SimulationWorld
                     if (TryLichConversion(defenderIndex, attackerIndex))
                         return;
                     RecordLichKill(defenderIndex, attackerIndex);
-                    if (_species[defenderIndex] is CritterSpecies.UndeadWarrior && IsLichPrey(attackerSpecies))
+                    if (_species[defenderIndex] is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast && IsLichPrey(attackerSpecies))
                         RestoreUndeadKillEnergy(defenderIndex);
                     if (TryReanimateApe(attackerIndex))
                     {
@@ -6199,7 +6206,7 @@ public sealed partial class SimulationWorld
         {
             return;
         }
-        if (_species[predatorIndex] is CritterSpecies.UndeadWarrior && IsLichPrey(preySpecies))
+        if (_species[predatorIndex] is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast && IsLichPrey(preySpecies))
             RestoreUndeadKillEnergy(predatorIndex);
         if (TryLichConversion(predatorIndex, preyIndex))
             return;
@@ -6246,7 +6253,7 @@ public sealed partial class SimulationWorld
         var predatorSpecies = _species[predatorIndex];
         var nutrition = CritterNutritions.Get(predatorSpecies);
         if (IsScatteringApeRefugee(_critterIds[predatorIndex].Value)) return;
-        if (predatorSpecies is CritterSpecies.Custodian or CritterSpecies.Vampire or CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.ApeBomber)
+        if (predatorSpecies is CritterSpecies.Custodian or CritterSpecies.Vampire or CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast or CritterSpecies.ApeBomber)
             return;
         if (preySpecies is CritterSpecies.Wolf)
             TryRecruitDogFromWolfKill(predatorIndex);
@@ -6292,8 +6299,8 @@ public sealed partial class SimulationWorld
         predator is CritterSpecies.Monkey ? prey is CritterSpecies.Snail or CritterSpecies.Crab :
         predator is CritterSpecies.Therapsid ? prey is CritterSpecies.Crab :
         prey is CritterSpecies.Custodian ? false :
-        predator is CritterSpecies.MegaSpider && prey is (CritterSpecies.Lich or CritterSpecies.UndeadWarrior) ? false :
-        predator is CritterSpecies.Lich or CritterSpecies.UndeadWarrior ? IsLichPrey(prey) :
+        predator is CritterSpecies.MegaSpider && prey is (CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast) ? false :
+        predator is CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast ? IsLichPrey(prey) :
         predator is CritterSpecies.Vampire ? IsLivingApe(prey) :
         CanEatSpecies(NormalizeApeCombatSpecies(predator), NormalizeApeCombatSpecies(prey));
 
@@ -6337,8 +6344,8 @@ public sealed partial class SimulationWorld
         CritterSpecies.MegaToad => IsMegaToadPrey(prey),
         CritterSpecies.Therapsid => prey is CritterSpecies.Fish,
         CritterSpecies.Monkey => false,
-        CritterSpecies.UndeadApe => IsLichPrey(prey),
-        CritterSpecies.Lich or CritterSpecies.UndeadWarrior => IsLichPrey(prey),
+        CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf => IsLichPrey(prey),
+        CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast => IsLichPrey(prey),
         CritterSpecies.Vampire => IsLivingApe(prey),
         CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => prey is not
             (CritterSpecies.Plankton or CritterSpecies.Worm or CritterSpecies.ToothedWhale or CritterSpecies.BaleenWhale or
@@ -6346,7 +6353,8 @@ public sealed partial class SimulationWorld
         CritterSpecies.ApeSailor =>
             prey is CritterSpecies.Jellyfish or CritterSpecies.Trilobite or
                 CritterSpecies.SeaScorpion or CritterSpecies.Nautilus or CritterSpecies.Fish or
-                CritterSpecies.Crab or CritterSpecies.Squid or CritterSpecies.SquidEgg,
+                CritterSpecies.Crab or CritterSpecies.Squid or CritterSpecies.SquidEgg or
+                CritterSpecies.BaleenWhale or CritterSpecies.ToothedWhale,
         CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard => IsApePredator(prey),
         CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen => prey is not CritterSpecies.Vampire && CanEatSpecies(CritterSpecies.Ape, prey),
         CritterSpecies.Wolf =>
@@ -6384,15 +6392,15 @@ public sealed partial class SimulationWorld
         if (_species[preyIndex] is CritterSpecies.Custodian)
             return false;
         if (_species[predatorIndex] is CritterSpecies.MegaSpider &&
-            _species[preyIndex] is CritterSpecies.Lich or CritterSpecies.UndeadWarrior)
+            _species[preyIndex] is CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast)
             return false;
         if (_species[predatorIndex] is CritterSpecies.Custodian)
             return IsCustodianTarget(preyIndex);
         if (AreLichWarEnemies(predatorIndex, preyIndex))
             return true;
-        if (_species[predatorIndex] is CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadApe)
+        if (_species[predatorIndex] is CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast or CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf)
             return CanEat(_species[predatorIndex], _species[preyIndex]);
-        if (_species[preyIndex] is CritterSpecies.Lich or CritterSpecies.UndeadWarrior)
+        if (_species[preyIndex] is CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast)
             return IsLichPrey(_species[predatorIndex]) || CanEat(_species[predatorIndex], _species[preyIndex]);
         // Departing colonists remain protected by their origin camp, including its dogs.
         if (_apeSettlerTargets.TryGetValue(_critterIds[preyIndex].Value, out var colony) &&
@@ -6419,10 +6427,10 @@ public sealed partial class SimulationWorld
             return false;
         if (IsChieftainEscortTarget(predatorIndex, preyIndex))
             return true;
-        // Village defense is the only exception to the ape whale hunting restriction.
+        // Sailors hunt whales at sea; other apes only attack them in village defense.
         if ((IsLivingApe(_species[predatorIndex]) || _species[predatorIndex] is CritterSpecies.Dog) &&
             _species[preyIndex] is CritterSpecies.ToothedWhale or CritterSpecies.BaleenWhale)
-            return CanDefendVillageAgainstWhale(predatorIndex, preyIndex);
+            return _species[predatorIndex] is CritterSpecies.ApeSailor || CanDefendVillageAgainstWhale(predatorIndex, preyIndex);
         if (IsBarbarianApe(predatorIndex))
         {
             var outsider = !_apeVillageHomes.TryGetValue(_critterIds[preyIndex].Value, out var preyVillage) ||
@@ -6498,8 +6506,11 @@ public sealed partial class SimulationWorld
             CritterSpecies.MegaToad or CritterSpecies.Wolf => 4,
             CritterSpecies.Vampire => 4,
             CritterSpecies.UndeadApe => 1,
+            // Dogs deal 3 versus an ape's 2: scale undead damage by 3/2 and round up.
+            CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf => 2,
             CritterSpecies.Lich => 7,
             CritterSpecies.UndeadWarrior => 3,
+            CritterSpecies.UndeadBeast => 5,
             CritterSpecies.MegaSpider => 3,
             CritterSpecies.Jellyfish => 1,
             CritterSpecies.SeaScorpion or CritterSpecies.Squid => 3,
@@ -6535,7 +6546,8 @@ public sealed partial class SimulationWorld
         CritterSpecies.ToothedWhale or CritterSpecies.SeaScorpion or CritterSpecies.MegaToad or
         CritterSpecies.MegaSpider or CritterSpecies.Wolf or CritterSpecies.Squid or
         CritterSpecies.Therapsid or CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or
-        CritterSpecies.UndeadApe or CritterSpecies.Vampire or CritterSpecies.Lich or CritterSpecies.UndeadWarrior;
+        CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or
+        CritterSpecies.Vampire or CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast;
 
     private static bool IsHeavyCombatPredator(CritterSpecies species) => species is
         CritterSpecies.ToothedWhale or CritterSpecies.SeaScorpion or CritterSpecies.MegaToad or
@@ -6543,7 +6555,7 @@ public sealed partial class SimulationWorld
 
     private static bool IsApePredator(CritterSpecies species) => species is
         CritterSpecies.SeaScorpion or CritterSpecies.MegaSpider or CritterSpecies.MegaToad or
-        CritterSpecies.Wolf or CritterSpecies.UndeadApe or CritterSpecies.Lich or CritterSpecies.UndeadWarrior;
+        CritterSpecies.Wolf or CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast;
 
     internal static bool CanPursuePreyAtDistance(
         CritterSpecies predator,
@@ -6589,7 +6601,7 @@ public sealed partial class SimulationWorld
 
     internal static bool CanDisplace(CritterSpecies mover, CritterSpecies blocker) =>
         blocker is not CritterSpecies.Sandworm &&
-        ((mover is CritterSpecies.Lich && blocker is CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior) ||
+        ((mover is CritterSpecies.Lich && blocker is CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast) ||
             CanDisplaceOrdinaryCritter(mover, blocker));
 
     private static bool CanDisplaceOrdinaryCritter(CritterSpecies mover, CritterSpecies blocker) =>
@@ -6651,8 +6663,8 @@ public sealed partial class SimulationWorld
             return !IsReservedVillageDog(index);
         if (species is CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack)
             return ShouldApeHunt(index) && _energy[index] < CritterNutritions.Get(species).MaximumEnergy;
-        return species is CritterSpecies.Custodian or CritterSpecies.Sandworm or CritterSpecies.UndeadApe or CritterSpecies.Lich or
-            CritterSpecies.UndeadWarrior or CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior or
+        return species is CritterSpecies.Custodian or CritterSpecies.Sandworm or CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.Lich or
+            CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast or CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior or
             CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or
             CritterSpecies.ApeKing or CritterSpecies.ApeQueen;
     }
@@ -7629,6 +7641,7 @@ public sealed partial class SimulationWorld
         _occupants[arrivalTile] = critterIndex;
         _positions[critterIndex] = arrival.Value;
         _preyTargets[critterIndex] = -1;
+        CritterTeleported?.Invoke(arrival.Value);
         return true;
     }
 
@@ -7857,6 +7870,7 @@ public sealed partial class SimulationWorld
         DetachNecropolisWarrior(removedId.Value);
         RemoveLichArmyOwner(removedId.Value);
         _traderJourneys.Remove(removedId.Value);
+        _barracksWarriors.Remove(removedId.Value);
         DetachVampireFromLair(removedId.Value);
         _chieftainAttackTargets.Remove(removedId.Value);
         _returningWarSailors.Remove(removedId.Value);
@@ -8149,7 +8163,8 @@ public sealed partial class SimulationWorld
         CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard => 3 * TicksPerSecond,
         CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen => 3 * TicksPerSecond,
         CritterSpecies.ApeScholar => 3 * TicksPerSecond,
-        CritterSpecies.UndeadApe or CritterSpecies.Vampire or CritterSpecies.Lich or CritterSpecies.UndeadWarrior => 3 * TicksPerSecond,
+        CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or
+        CritterSpecies.Vampire or CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast => 3 * TicksPerSecond,
         CritterSpecies.Deer => 3 * TicksPerSecond,
         CritterSpecies.Elk => 4 * TicksPerSecond,
         CritterSpecies.Gazelle => 3 * TicksPerSecond,
@@ -8177,7 +8192,7 @@ public sealed partial class SimulationWorld
             CritterSpecies.Squid or CritterSpecies.SeaScorpion or CritterSpecies.MegaToad or
             CritterSpecies.MegaSpider or
             CritterSpecies.Therapsid or CritterSpecies.Monkey or CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or
-            CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.UndeadApe or CritterSpecies.Wolf or CritterSpecies.ToothedWhale or
+            CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or CritterSpecies.Wolf or CritterSpecies.ToothedWhale or
             CritterSpecies.BaleenWhale or CritterSpecies.Dog
             ? Tick + 1 + NextInt(interval)
             : Tick + interval;

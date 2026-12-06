@@ -156,7 +156,7 @@ public sealed partial class SimulationWorld
             _apeWars[village] = war;
             foreach (var id in _apeVillageHomes.Where(pair => pair.Value == village).Select(pair => pair.Key).Order().ToArray())
             {
-                if (!_critterIndicesById.TryGetValue(id, out var index) || !CanRecruitApe(index) ||
+                if (IsTraderWarrior(new CritterId(id)) || !_critterIndicesById.TryGetValue(id, out var index) || !CanRecruitApe(index) ||
                     _apeSettlerTargets.ContainsKey(id)) continue;
                 var species = _species[index];
                 if (!IsApeMilitary(species) && !IsApeCulturalCombatUnit(village, species) &&
@@ -185,7 +185,7 @@ public sealed partial class SimulationWorld
             _apeWars[village] = war;
             foreach (var id in _apeVillageHomes.Where(pair => pair.Value == village).Select(pair => pair.Key).ToArray())
             {
-                if (!_critterIndicesById.TryGetValue(id, out var index) || _apeSettlerTargets.ContainsKey(id)) continue;
+                if (IsTraderWarrior(new CritterId(id)) || !_critterIndicesById.TryGetValue(id, out var index) || _apeSettlerTargets.ContainsKey(id)) continue;
                 if (_species[index] is CritterSpecies.Ape && CanRecruitApe(index) && !_apeWorkplaces.ContainsKey(id))
                 {
                     ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);

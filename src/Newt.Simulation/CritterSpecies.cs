@@ -48,4 +48,8 @@ public enum CritterSpecies : byte
     MegaSlug,
     Custodian,
     Sandworm,
+    UndeadDog,
+    UndeadWolfDog,
+    UndeadBeast,
+    UndeadWolf,
 }

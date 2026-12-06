@@ -65,7 +65,7 @@ public sealed partial class SimulationWorld
         RememberTraderAttacker(attacker, victim);
         if (_species[attacker] is CritterSpecies.Vampire && _species[victim] is CritterSpecies.Vampire)
             return;
-        var hitDamage = GetCombatDamage(attacker);
+        var hitDamage = GetMaximumHitDamage(attacker, victim);
         var damage = Math.Min(_energy[victim], hitDamage);
         var victimCapacity = CritterNutritions.Get(_species[victim]).MaximumEnergy;
         var stolenEnergy = Math.Min(damage, Math.Max(0, _energy[victim] - victimCapacity));
@@ -99,5 +99,8 @@ public sealed partial class SimulationWorld
         }
     }
 
-    private int GetMaximumHitDamage(int attacker, int victim) => GetCombatDamage(attacker);
+    private int GetMaximumHitDamage(int attacker, int victim) => GetCombatDamage(attacker) *
+        (_species[attacker] is CritterSpecies.ApeSailor &&
+            _species[victim] is CritterSpecies.BaleenWhale or CritterSpecies.ToothedWhale or
+                CritterSpecies.Squid or CritterSpecies.SeaScorpion ? 2 : 1);
 }

@@ -40,6 +40,17 @@ internal static class ThreeDGeometry
 
     internal static float ColumnHeight(float elevation) => 0.25f + (elevation + 1) * 4;
 
+    internal static float TunnelPathHeight(SimulationWorld world, GridPosition tile)
+    {
+        var height = ColumnHeight(world.GetElevation(tile));
+        foreach (var mouth in world.GetRoadTunnelPathEntrances(tile))
+        {
+            height = Math.Max(height, ColumnHeight(world.GetElevation(mouth.Mountain)));
+            height = Math.Max(height, ColumnHeight(world.GetElevation(mouth.Road)) + 1.03f);
+        }
+        return height;
+    }
+
     internal static float BlackSkyHeight => 5 * ColumnHeight(SimulationWorld.MaximumGroundElevation);
 
     internal static float PlanetoidSkyPhase(float sunElevation, bool afternoon)

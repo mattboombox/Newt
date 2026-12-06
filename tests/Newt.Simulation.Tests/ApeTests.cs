@@ -450,7 +450,7 @@ public sealed class ApeTests
     {
         foreach (var species in Enum.GetValues<CritterSpecies>())
         {
-            Assert.Equal(species is CritterSpecies.Dog or CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior or CritterSpecies.ApeBomber or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor,
+            Assert.Equal(species is CritterSpecies.Wolf or CritterSpecies.Dog or CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior or CritterSpecies.ApeBomber or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor,
                 SimulationWorld.CanEat(CritterSpecies.UndeadApe, species));
         }
         var world = CreatePlagueWorld(2, 1, Terrain.Ice);
@@ -1993,19 +1993,22 @@ public sealed class ApeTests
             var isSeaPrey = species is CritterSpecies.Jellyfish or CritterSpecies.Trilobite or
                 CritterSpecies.SeaScorpion or CritterSpecies.Nautilus or
                 CritterSpecies.Fish or CritterSpecies.Crab or CritterSpecies.Squid or
-                CritterSpecies.SquidEgg;
+                CritterSpecies.SquidEgg or CritterSpecies.BaleenWhale or CritterSpecies.ToothedWhale;
             Assert.Equal(isSeaPrey, SimulationWorld.CanEat(CritterSpecies.ApeSailor, species));
         }
         Assert.False(SimulationWorld.CanEat(CritterSpecies.ApeSailor, CritterSpecies.Plankton));
     }
 
-    [Fact]
-    public void SailorsLeaveBaleenWhalesAlone()
+    [Theory]
+    [InlineData(CritterSpecies.BaleenWhale)]
+    [InlineData(CritterSpecies.ToothedWhale)]
+    public void SailorsHuntWhalesAndBaleenWhalesCanFightBack(CritterSpecies whaleSpecies)
     {
         Assert.True(SimulationWorld.CanFightBackAgainst(
             CritterSpecies.BaleenWhale, CritterSpecies.ApeSailor));
         Assert.False(SimulationWorld.CanEat(CritterSpecies.BaleenWhale, CritterSpecies.ApeSailor));
-        Assert.False(SimulationWorld.CanEat(CritterSpecies.ApeSailor, CritterSpecies.ToothedWhale));
+        Assert.True(SimulationWorld.CanEat(CritterSpecies.ApeSailor, CritterSpecies.ToothedWhale));
+        Assert.True(SimulationWorld.CanEat(CritterSpecies.ApeSailor, CritterSpecies.BaleenWhale));
         Assert.Equal(1, SimulationWorld.GetCombatDamage(CritterSpecies.BaleenWhale));
         Assert.Equal(5, SimulationWorld.GetCombatDamage(CritterSpecies.ToothedWhale));
         for (ulong seed = 1; seed <= 20; seed++)
@@ -2013,19 +2016,9 @@ public sealed class ApeTests
             var world = new SimulationWorld(1, 2, Terrain.Ocean, seed);
             world.SeasonsEnabled = false;
             NaturalEvents.SetEnabled(world, false);
-            var sailorId = world.AddCritter(CritterSpecies.ApeSailor, new GridPosition(0, 0));
-            var whaleId = world.AddCritter(CritterSpecies.BaleenWhale, new GridPosition(0, 1));
-            var sailorEnergy = world.GetCritter(0).Energy;
-            var whaleEnergy = world.GetCritter(1).Energy;
-            Assert.Null(world.FindHunterPrey(0, CritterSpecies.ApeSailor, 6, null));
-
-            for (var tick = 0; tick < SimulationWorld.GetMovementIntervalTicks(CritterSpecies.ApeSailor); tick++)
-                world.AdvanceOneTick();
-
-            Assert.True(world.TryGetCritter(sailorId, out var sailor));
-            Assert.True(world.TryGetCritter(whaleId, out var whale));
-            Assert.Equal(sailorEnergy, sailor.Energy);
-            Assert.Equal(whaleEnergy, whale.Energy);
+            world.AddCritter(CritterSpecies.ApeSailor, new GridPosition(0, 0));
+            world.AddCritter(whaleSpecies, new GridPosition(0, 1));
+            Assert.Equal(new GridPosition(0, 1), world.FindHunterPrey(0, CritterSpecies.ApeSailor, 6, null));
         }
     }
 
