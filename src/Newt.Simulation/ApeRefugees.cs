@@ -93,11 +93,16 @@ public sealed partial class SimulationWorld
         if (population == 0 || attackers <= population) return false;
         if (war.MergeOnEnd)
         {
+            LootWarResources(war.Attacker, war.Defender);
             EndApeWar(war, mergeWinner: war.Attacker);
             return true;
         }
         EndApeWar(war);
-        if (!war.BarbarianRaid && TryEstablishVassalage(war.Attacker, war.Defender)) return true;
+        if (!war.BarbarianRaid && TryEstablishVassalage(EmpireRoot(war.Attacker), war.Defender, conquered: true))
+        {
+            LootWarResources(war.Attacker, war.Defender);
+            return true;
+        }
         return RemoveApeStructureWithRefugees(GetPosition(war.Defender), war.Attacker);
     }
 }

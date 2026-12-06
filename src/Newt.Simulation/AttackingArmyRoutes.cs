@@ -22,7 +22,7 @@ public sealed partial class SimulationWorld
         while (queue.TryDequeue(out var tile))
         {
             if (corridor[tile] >= 2) continue;
-            foreach (var next in RoadNeighbors(tile))
+            foreach (var next in WarTravelNeighbors(tile))
                 if (!corridor.ContainsKey(next) && CanLiveOn(CritterSpecies.Ape, next))
                 {
                     corridor[next] = corridor[tile] + 1;
@@ -71,7 +71,7 @@ public sealed partial class SimulationWorld
             if (distances[tile] != cost) continue;
             var water = naval && !CanLiveOn(CritterSpecies.Ape, tile) && CanLiveOn(CritterSpecies.ApeSailor, tile);
             var baseStepCost = naval ? water ? 1 : 3 : corridor?.ContainsKey(tile) is true ? 2 : 3;
-            foreach (var next in RoadNeighbors(tile))
+            foreach (var next in naval ? RoadNeighbors(tile) : WarTravelNeighbors(tile))
             {
                 if (!IsWarTransitTile(next)) continue;
                 var stepCost = !naval && _roadLinks.TryGetValue(next, out var links) && links.Contains(tile) ? 2 : baseStepCost;
@@ -105,7 +105,7 @@ public sealed partial class SimulationWorld
         while (queue.TryDequeue(out var tile))
         {
             if (distances[tile] >= 16) continue;
-            foreach (var next in RoadNeighbors(tile))
+            foreach (var next in WarTravelNeighbors(tile))
                 if (!distances.ContainsKey(next) && IsWarTransitTile(next))
                 {
                     distances[next] = distances[tile] + 1;

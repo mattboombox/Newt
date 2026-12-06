@@ -28,13 +28,11 @@ public sealed partial class SimulationWorld
             if (SameEmpire(first, second) || _apeWars.ContainsKey(first) || _apeWars.ContainsKey(second)) continue;
             var attacker = EffectiveApeCulture(first) is not null ? first :
                 EffectiveApeCulture(second) is not null ? second : -1;
-            if (attacker >= 0 && EffectiveApeCulture(first) is not null && EffectiveApeCulture(second) is not null &&
-                NextInt(100) < 25)
+            if (attacker >= 0 && EffectiveApeCulture(first) is not null && EffectiveApeCulture(second) is not null)
             {
-                // The larger settlement keeps its culture when its neighbor joins peacefully.
-                var lord = GetApeVillageResidentCountByTile(first) >= GetApeVillageResidentCountByTile(second) ? first : second;
-                var subject = lord == first ? second : first;
-                if (TryEstablishVassalage(EmpireRoot(lord), subject)) continue;
+                // Border vassals represent their whole realm; never flip their allegiance on a peaceful roll.
+                TryStartApeWar(GetPosition(EmpireRoot(first)), GetPosition(EmpireRoot(second)));
+                continue;
             }
             if (attacker >= 0)
                 TryStartApeWar(GetPosition(attacker), GetPosition(attacker == first ? second : first));
@@ -59,10 +57,16 @@ public sealed partial class SimulationWorld
         _species[index] is CritterSpecies.ApeChieftain && _apeVillageHomes.TryGetValue(id.Value, out var home) &&
         _apeOverlords.ContainsKey(home) && EffectiveApeCulture(home) is ApeCulture.Monarchy;
 
-    internal bool TryEstablishVassalage(int overlord, int village)
+    internal bool TryEstablishVassalage(int overlord, int village, bool conquered = false)
     {
         if (overlord == village || !IsRoadVillage(overlord) || !IsRoadVillage(village) ||
             _apeOverlords.ContainsKey(overlord) || !_apeVillageCultures.ContainsKey(overlord)) return false;
+        if (EmpireRoot(village) == overlord) return true;
+        if (!conquered && _apeVillageCultures.ContainsKey(EmpireRoot(village)))
+        {
+            TryStartApeWar(GetPosition(overlord), GetPosition(EmpireRoot(village)));
+            return false;
+        }
         ReleaseApeVassals(village);
         RemoveApeCulture(village);
         _apeOverlords[village] = overlord;

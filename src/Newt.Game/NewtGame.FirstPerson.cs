@@ -153,6 +153,7 @@ public sealed partial class NewtGame
         {
             _focus3D = new Vector2(arrival.X + 0.5f, arrival.Y + 0.5f);
             _firstPersonEyeHeight = InitialFirstPersonEyeHeight(_focus3D);
+            ShowTeleportArrival(arrival);
         }
         var ground = WalkingSurfaceHeight(_focus3D);
         var currentTile = MapTile3D((int)MathF.Floor(_focus3D.X), (int)MathF.Floor(_focus3D.Y));

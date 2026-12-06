@@ -6,6 +6,7 @@ public sealed partial class NewtGame
 {
     private void DrawConstructionSprite(int x, int y, int size, float progress, float opacity = 1f)
     {
+        if (TryDrawBuildingSprite("construction-site", new(x, y, size, size), opacity)) return;
         var beam = Math.Max(1, size / 8);
         var timber = new Color(174, 126, 65) * opacity;
         var dark = new Color(95, 72, 45) * opacity;

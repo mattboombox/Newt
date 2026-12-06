@@ -49,6 +49,77 @@ public sealed class ApeEmpireTests
     }
 
     [Fact]
+    public void RivalClaimsOnExistingVassalsStartOneEmpireWarWithoutFlippingThem()
+    {
+        var w = World(); FormEmpire(w);
+        Assert.True(w.TryAssignApeCulture(Rival, ApeCulture.Luddite, true));
+        Assert.True(w.TryEstablishVassalage(Tile(w, Rival), Tile(w, Other)));
+        Assert.False(w.TryEstablishVassalage(Tile(w, Rival), Tile(w, Vassal)));
+        var war = Assert.Single(w.GetActiveApeWars());
+        for (var attempt = 0; attempt < 32; attempt++)
+        {
+            Assert.False(w.TryEstablishVassalage(Tile(w, Lord), Tile(w, Other)));
+            Assert.False(w.TryEstablishVassalage(Tile(w, Rival), Tile(w, Vassal)));
+            Assert.Equal(war.Id, Assert.Single(w.GetActiveApeWars()).Id);
+            Assert.Equal(Lord, w.GetApeOverlord(Vassal));
+            Assert.Equal(Rival, w.GetApeOverlord(Other));
+        }
+        foreach (var village in new[] { Lord, Vassal, Rival, Other }) Assert.True(w.IsApeVillageAtWar(village));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void RivalEmpireBorderContactsMobilizeBothRealmsAndKeepOneWar(bool firstVassal, bool secondVassal)
+    {
+        var w = World(); FormEmpire(w);
+        Assert.True(w.TryAssignApeCulture(Rival, ApeCulture.Luddite, true));
+        Assert.True(w.TryEstablishVassalage(Tile(w, Rival), Tile(w, Other)));
+        var first = firstVassal ? Vassal : Lord;
+        var second = secondVassal ? Other : Rival;
+        var border = new GridPosition(second.X - 2, second.Y);
+        var tile = Tile(w, border);
+        typeof(SimulationWorld).GetMethod("SetApeStructure", Private)!.Invoke(w, [tile, ApeStructureKind.Farm]);
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeAuxiliaryVillages", Private)!.GetValue(w)!)[tile] = Tile(w, first);
+        typeof(SimulationWorld).GetMethod("AdvanceCultureBorderWars", Private)!.Invoke(w, null);
+        var war = Assert.Single(w.GetActiveApeWars());
+        Assert.Contains(war.AttackerPosition!.Value, new[] { Lord, Rival });
+        Assert.Contains(war.DefenderPosition!.Value, new[] { Lord, Rival });
+        var members = w.GetApeWarParticipants(war.Id, true).Concat(w.GetApeWarParticipants(war.Id, false)).ToArray();
+        foreach (var village in new[] { Lord, Vassal, Rival, Other })
+        {
+            Assert.True(w.IsApeVillageAtWar(village));
+            Assert.Contains(members, member => w.GetApeHomeVillage(member.Id) == village);
+        }
+        for (var secondTick = 1; secondTick <= 32; secondTick++)
+        {
+            typeof(SimulationWorld).GetProperty(nameof(w.Tick))!.SetValue(w, (long)secondTick * SimulationWorld.TicksPerSecond);
+            typeof(SimulationWorld).GetMethod("AdvanceCultureBorderWars", Private)!.Invoke(w, null);
+            Assert.Equal(war.Id, Assert.Single(w.GetActiveApeWars()).Id);
+            Assert.Equal(Lord, w.GetApeOverlord(Vassal));
+            Assert.Equal(Rival, w.GetApeOverlord(Other));
+        }
+    }
+
+    [Fact]
+    public void VassalArmiesCanCarryEmpireWarEvenWhenTheRulersHaveNoFighters()
+    {
+        var w = World(); FormEmpire(w);
+        Assert.True(w.TryAssignApeCulture(Rival, ApeCulture.Luddite, true));
+        Assert.True(w.TryEstablishVassalage(Tile(w, Rival), Tile(w, Other)));
+        foreach (var root in new[] { Lord, Rival })
+            foreach (var member in Residents(w, root).ToArray()) w.RemoveCritterAt(member.Position);
+        Assert.True(w.TryStartApeWar(Vassal, Other));
+        var war = Assert.Single(w.GetActiveApeWars());
+        w.AdvanceApeWars();
+        Assert.Equal(war.Id, Assert.Single(w.GetActiveApeWars()).Id);
+        Assert.Contains(w.GetApeWarParticipants(war.Id, true), c => w.GetApeHomeVillage(c.Id) == Vassal);
+        Assert.Contains(w.GetApeWarParticipants(war.Id, false), c => w.GetApeHomeVillage(c.Id) == Other);
+    }
+
+    [Fact]
     public void WarChartNamesOmitOverlordWhileHoverNamesKeepIt()
     {
         var w = World(); FormEmpire(w);

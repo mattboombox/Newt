@@ -106,25 +106,22 @@ public sealed partial class NewtGame
             _hoveredSettlement = _world.GetSettlementHoverOwner(tile);
     }
 
-    private void DrawSettlementHover()
+    private void DrawSettlementHover(Rectangle bounds)
     {
         if (_mapView is MapView.Economy) return;
         if (!SettlementMapView || _settlementHoverFromPopulationChart || _hoveredSettlement is not { } owner ||
             _spriteBatch is null || _pixel is null || _hudFont is null) return;
-        var mouse = Mouse.GetState();
         var label = _world.IsWolfDenAtWar(owner) ? "Wolf den" :
             _world.GetVampireLairId(owner) is { } lair ? $"Vampire lair #{lair}" :
             _world.GetNecropolis(owner) is { } necropolis
             ? $"Necropolis (Lich #{necropolis.Lich.Value})" : _world.GetApeSettlementName(owner);
-        label += $"  {_world.GetSettlementPopulation(owner):N0} residents";
         var size = _hudFont.MeasureString(label);
-        var bounds = new Rectangle(
-            Math.Clamp(mouse.X + 16, 0, Math.Max(0, GraphicsDevice.Viewport.Width - (int)size.X - 20)),
-            Math.Clamp(mouse.Y + 20, 0, Math.Max(0, MapViewportHeight - (int)size.Y - 12)),
-            (int)Math.Ceiling(size.X) + 20, (int)Math.Ceiling(size.Y) + 12);
-        _spriteBatch.Draw(_pixel, bounds, MenuBackgroundColor);
-        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, bounds.Width, 2),
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, 2),
             SettlementViewColor(_world.GetSettlementBuildingFaction(owner), _world.GetVampireLairId(owner) ?? _world.GetApeVillageId(owner) ?? 0));
-        _spriteBatch.DrawString(_hudFont, label, new Vector2(bounds.X + 10, bounds.Y + 6), Color.White);
+        _spriteBatch.DrawString(_hudFont, label, new Vector2(bounds.X + 12, bounds.Y + 10), Color.White,
+            0, Vector2.Zero, Math.Min(1f, (bounds.Width - 24) / Math.Max(1f, size.X)),
+            Microsoft.Xna.Framework.Graphics.SpriteEffects.None, 0);
+        _spriteBatch.DrawString(_hudFont, $"{_world.GetSettlementPopulation(owner):N0} residents",
+            new Vector2(bounds.X + 12, bounds.Y + 34), Color.White);
     }
 }

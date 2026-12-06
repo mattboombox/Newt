@@ -15,25 +15,30 @@ public sealed partial class NewtGame
 
     private void DrawEconomyLabels()
     {
-        if (EconomyHoveredVillage is not { } village || _spriteBatch is null || _pixel is null ||
+        if (_mapView is not MapView.Economy || _spriteBatch is null || _pixel is null ||
             _hudFont is null || FoldingPlanetoid) return;
+        var village = EconomyHoveredVillage;
         var matrices = _view3D ? Matrices3D() : default;
-        var labels = new List<(GridPosition Tile, string Text, Color Tint)>();
-        foreach (var district in _world.GetApeVillageResidentialDistricts(village))
-            labels.Add((district, $"+{SimulationWorld.ApeResidentialDistrictTax}", Color.Gold));
+        var labels = new List<(GridPosition Tile, string Text, Color Tint, bool Background)>();
+        if (village is { } hoveredVillage)
+            foreach (var district in _world.GetApeVillageResidentialDistricts(hoveredVillage))
+                labels.Add((district, $"+{SimulationWorld.ApeResidentialDistrictTax}", Color.Gold, true));
         for (var index = 0; index < _world.CritterCount; index++)
         {
             var critter = _world.GetCritter(index);
-            if (critter.IsHeld || _world.GetSettlementMemberHome(critter.Id) != village) continue;
+            if (critter.IsHeld) continue;
+            var highlighted = village is not null && _world.GetSettlementMemberHome(critter.Id) == village;
             if (critter.Species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor)
             {
-                labels.Add((critter.Position, _world.GetApeTraderCarriedWealth(critter.Id).ToString(), Color.Gold));
+                labels.Add((critter.Position, _world.GetApeTraderCarriedWealth(critter.Id).ToString(), Color.Gold, highlighted));
                 continue;
             }
+            if (!highlighted) continue;
             var upkeep = _world.GetCritterWealthUpkeep(critter.Id);
             if (upkeep == 0) continue;
-            labels.Add((critter.Position, $"-{upkeep}", EconomyUpkeepColor));
+            labels.Add((critter.Position, $"-{upkeep}", EconomyUpkeepColor, true));
         }
+        var labelRows = new Dictionary<GridPosition, int>();
         foreach (var label in labels)
         {
             Vector2 position;
@@ -65,14 +70,18 @@ public sealed partial class NewtGame
                 position.Y < 0 || position.Y >= MapViewportHeight) continue;
             var text = label.Text;
             var size = _hudFont.MeasureString(text);
-            var origin = position - new Vector2(size.X / 2, size.Y);
-            _spriteBatch.Draw(_pixel, new Rectangle((int)origin.X - 3, (int)origin.Y - 1,
-                (int)MathF.Ceiling(size.X) + 6, (int)MathF.Ceiling(size.Y) + 2), MenuBackgroundColor * 0.9f);
+            var row = labelRows.GetValueOrDefault(label.Tile);
+            labelRows[label.Tile] = row + 1;
+            var origin = position - new Vector2(size.X / 2, size.Y + row * (_hudFont.LineSpacing + 3));
+            origin = new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y));
+            if (label.Background)
+                _spriteBatch.Draw(_pixel, new Rectangle((int)origin.X - 3, (int)origin.Y - 1,
+                    (int)MathF.Ceiling(size.X) + 6, (int)MathF.Ceiling(size.Y) + 2), MenuBackgroundColor * 0.9f);
             _spriteBatch.DrawString(_hudFont, text, origin, label.Tint);
         }
     }
 
-    private void DrawEconomyHover()
+    private void DrawEconomyHover(Rectangle bounds)
     {
         if (EconomyHoveredVillage is not { } village || _spriteBatch is null || _pixel is null || _hudFont is null) return;
         var taxes = _world.GetApeVillageTaxIncome(village);
@@ -82,29 +91,27 @@ public sealed partial class NewtGame
             _world.GetApeSettlementName(village),
             $"Food {_world.GetApeVillageFood(village)}/{_world.GetApeVillageFoodCapacity(village)}   Production +{_world.GetApeVillageFoodPerMinute(village):0.#}/min",
             $"Wood {_world.GetApeVillageWood(village)}/{_world.GetApeVillageWoodCapacity(village)}   Production +{_world.GetApeVillageWoodPerMinute(village):0.#}/min",
-            $"Wealth {_world.GetApeVillageWealth(village)}/{SimulationWorld.ApeVillageWealthCapacity}   Net {taxes - wages:+0;-0;0}/min",
+            $"Wealth {_world.GetApeVillageWealth(village)}/{_world.GetApeVillageWealthCapacity(village)}   Net {taxes - wages:+0;-0;0}/min",
             $"Taxes +{taxes}/min   Upkeep -{wages}/min",
         ];
-        var width = (int)MathF.Ceiling(lines.Max(line => _hudFont.MeasureString(line).X)) + 20;
-        var height = lines.Length * 19 + 14;
-        var mouse = Mouse.GetState();
-        var bounds = new Rectangle(Math.Clamp(mouse.X + 16, 0, Math.Max(0, GraphicsDevice.Viewport.Width - width)),
-            Math.Clamp(mouse.Y + 20, 0, Math.Max(0, MapViewportHeight - height)), width, height);
-        _spriteBatch.Draw(_pixel, bounds, MenuBackgroundColor);
-        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, bounds.Width, 2), Color.Gold);
+        _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, 2), Color.Gold);
         for (var row = 0; row < lines.Length; row++)
         {
-            var position = new Vector2(bounds.X + 10, bounds.Y + 7 + row * 19);
+            var position = new Vector2(bounds.X + 12, bounds.Y + 8 + row * 18);
+            var scale = Math.Min(1f, (bounds.Width - 24) / Math.Max(1f, _hudFont.MeasureString(lines[row]).X));
             if (row == 4)
             {
                 var taxText = $"Taxes +{taxes}/min   ";
-                _spriteBatch.DrawString(_hudFont, taxText, position, Color.Gold);
+                _spriteBatch.DrawString(_hudFont, taxText, position, Color.Gold,
+                    0, Vector2.Zero, scale, Microsoft.Xna.Framework.Graphics.SpriteEffects.None, 0);
                 _spriteBatch.DrawString(_hudFont, $"Upkeep -{wages}/min",
-                    position + new Vector2(_hudFont.MeasureString(taxText).X, 0), EconomyUpkeepColor);
+                    position + new Vector2(_hudFont.MeasureString(taxText).X * scale, 0), EconomyUpkeepColor,
+                    0, Vector2.Zero, scale, Microsoft.Xna.Framework.Graphics.SpriteEffects.None, 0);
                 continue;
             }
             _spriteBatch.DrawString(_hudFont, lines[row], position,
-                row switch { 1 => EconomyFoodColor, 2 => EconomyWoodColor, 3 => Color.Gold, _ => Color.White });
+                row switch { 1 => EconomyFoodColor, 2 => EconomyWoodColor, 3 => Color.Gold, _ => Color.White },
+                0, Vector2.Zero, scale, Microsoft.Xna.Framework.Graphics.SpriteEffects.None, 0);
         }
     }
 }

@@ -73,7 +73,7 @@ public sealed class ApeRefugeeTests
         var refugees = ids.Select(id => { Assert.True(world.TryGetCritter(id, out var ape)); return ape; }).ToArray();
         Assert.Equal(settlers, refugees.Count(c => c.IsColonist));
         Assert.All(refugees.Where(c => c.IsColonist), c => Assert.Equal(29, c.Energy));
-        Assert.Equal(food - settlers * 25, world.GetApeVillageFood(Attacker));
+        Assert.Equal(Math.Min(food - settlers * 25, world.GetApeVillageFoodCapacity(Attacker)), world.GetApeVillageFood(Attacker));
         Assert.All(ids, id => Assert.Null(world.GetApeHomeVillage(id)));
         world.AdvanceApeWars();
         Assert.Equal(settlers, ids.Count(id => world.TryGetCritter(id, out var c) && c.IsColonist));

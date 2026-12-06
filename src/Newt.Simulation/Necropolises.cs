@@ -324,6 +324,7 @@ public sealed partial class SimulationWorld
     public bool RemoveNecropolisAt(GridPosition position)
     {
         if (!Contains(position) || !_necropolisOwners.Remove(GetIndex(position), out var lich)) return false;
+        ClearNecropolisResources(GetIndex(position));
         InvalidateTransportNetwork();
         if (_lichCampaigns.TryGetValue(lich, out var state))
         {
@@ -339,7 +340,10 @@ public sealed partial class SimulationWorld
     {
         if (_lichCampaigns.Remove(lich, out var state) && state.Tile >= 0)
         {
+            if (_lichWars.TryGetValue(lich, out var war) && !war.LichAttacking &&
+                LichWarVillage(war).Any()) LootWarResources(war.Attacker, state.Tile);
             _necropolisOwners.Remove(state.Tile);
+            ClearNecropolisResources(state.Tile);
             InvalidateTransportNetwork();
         }
     }

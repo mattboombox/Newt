@@ -70,7 +70,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             WorldTool.Farm, WorldTool.LumberCamp, WorldTool.Harbor, WorldTool.ResidentialDistrict,
             WorldTool.MilitaryDistrict, WorldTool.Library, WorldTool.Market, WorldTool.Road];
     private static readonly WorldTool[] OtherToolOrder =
-        [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.Teleport, WorldTool.MassTeleport, WorldTool.Lightning];
+        [WorldTool.SpecialView, WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.Teleport, WorldTool.MassTeleport, WorldTool.Lightning];
     private static readonly WorldTool[] WeaponToolOrder =
         [WorldTool.AntiMaterielRifle, WorldTool.GuidedMissiles, WorldTool.RocketPod, WorldTool.Laser];
     private static readonly WorldTool[] CultureToolOrder = [WorldTool.LudditeCulture, WorldTool.MonarchyCulture];
@@ -698,8 +698,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             DrawSetupMenu();
         }
-        DrawSettlementHover();
-        DrawEconomyHover();
         DrawHeldCritter();
     }
 
@@ -2498,6 +2496,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 "Behavior Ruins", "Decay Two simulated years"];
         if (_world.GetNecropolis(position) is { } necropolis)
             return ["BUILDING", $"Necropolis - Lich #{necropolis.Lich.Value}",
+                $"Food {_world.GetApeVillageFood(position)}/50   Wood {_world.GetApeVillageWood(position)}/50   Wealth {_world.GetApeVillageWealth(position)}/50",
                 $"Kills {necropolis.Kills}   Stored kills {necropolis.StoredKills}",
                 $"Undead warriors {_world.GetLichUndeadWarriorCount(necropolis.Lich)}/{SimulationWorld.LichUndeadWarriorLimit}",
                 $"Guards {necropolis.Guards}/4   Escorts {necropolis.Escorts}/4",
@@ -2556,10 +2555,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                     $"Residents {_world.GetApeVillageResidentCount(position)} / {_world.GetApeVillagePopulationCapacity(position)}",
                     $"Culture {_world.GetApeVillageCulture(position)?.ToString() ?? "None"}",
                     isBarbarian
-                        ? $"Food {_world.GetApeVillageFood(position)}/{_world.GetApeVillageFoodCapacity(position)}"
+                        ? $"Food {_world.GetApeVillageFood(position)}/{_world.GetApeVillageFoodCapacity(position)}   Wood {_world.GetApeVillageWood(position)}/{_world.GetApeVillageWoodCapacity(position)}"
                         : $"Food {_world.GetApeVillageFood(position)}/{_world.GetApeVillageFoodCapacity(position)}   Wood {_world.GetApeVillageWood(position)}/{_world.GetApeVillageWoodCapacity(position)}   {_world.GetApeVillageFarmCount(position)} farms, {_world.GetApeVillageFoodPerMinute(position):0.#} food/min",
                     $"Dogs {_world.GetApeVillageDogCount(position)} / {_world.GetApeVillageDogCapacity(position)}",
-                    $"Wealth {_world.GetApeVillageWealth(position)}/{SimulationWorld.ApeVillageWealthCapacity}   Taxes {_world.GetApeVillageTaxIncome(position)}/min   Wages {_world.GetApeVillageWages(position)}/min",
+                    $"Wealth {_world.GetApeVillageWealth(position)}/{_world.GetApeVillageWealthCapacity(position)}   Taxes {_world.GetApeVillageTaxIncome(position)}/min   Wages {_world.GetApeVillageWages(position)}/min",
                     isBarbarian ? "Behavior Raiding camp" :
                         "Behavior Settlement",
                 ];
@@ -2599,11 +2598,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         if (structure is ApeStructureKind.MilitaryDistrict)
             return ["Recruitment: 1 wealth per warrior", "Upkeep: 1 wealth/min; veterans 2"];
-        if (structure is ApeStructureKind.LumberCamp && _world.GetApeStructureVillage(position) is { } lumberVillage)
+        if (structure is ApeStructureKind.LumberCamp)
         {
-            var cost = _world.GetApeLumberjackRecruitmentWealthCost(lumberVillage);
             var lumberRate = _world.GetApeStructureProductionPerMinute(position) ?? 0;
-            return [cost == 0 ? "Recruitment: first lumberjack free" : "Recruitment: 1 wealth per lumberjack",
+            return ["Recruitment: free",
                 "Upkeep: 1 wealth/min; veterans 2",
                 _world.IsApeStructureOperational(position) ? $"Production {lumberRate:0.#} wood/simulated min" : "Production inactive"];
         }
@@ -2673,7 +2671,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 $"Crew {construction.Workers}   Progress {construction.Progress:P0}" }
             : Array.Empty<string>(),
         .. _world.GetApeTraderDestination(critter.Id) is { } destination
-            ? new[] { $"Destination X {destination.X}, Y {destination.Y}" }
+            ? new[] { $"Destination X {destination.X}, Y {destination.Y}",
+                $"Wealth {_world.GetApeTraderCarriedWealth(critter.Id)} carried | {_world.GetApeTraderDeliveredWealth(critter.Id)} delivered" }
             : Array.Empty<string>(),
         .. _world.GetApeHomeVillage(critter.Id) is { } village
             ? new[]
@@ -2899,6 +2898,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _world.CritterEquipmentDropped += DropCritterItems;
         _world.BomberDetonated += ShowBomberDetonation;
         _world.CritterTeleported += ShowTeleportArrival;
+        _world.UndeadRaisedFromRuin += ShowNecromancyArrival;
         _planetoidFoldAge = PlanetoidFoldSeconds;
         _world.NaturalMeteorLauncher = LaunchMeteor;
         _world.ImpactFragmentLauncher = (source, tile, radius, magnitude) => LaunchMeteorFragment(source, tile, radius, magnitude);
@@ -3798,7 +3798,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         if (_world.GetApeConstructionSite(position) is { } construction)
         {
-            var constructionSize = Math.Max(2, TileSize * 3 / 4);
+            var constructionSize = _buildingSprites.ContainsKey("construction-site") ? TileSize : Math.Max(2, TileSize * 3 / 4);
             var constructionInset = (TileSize - constructionSize) / 2;
             DrawConstructionSprite(MapOffsetX + screenX * TileSize + constructionInset,
                 MapOffsetY + screenY * TileSize + constructionInset, constructionSize, construction.Progress);
@@ -3996,7 +3996,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         if (TryGetVisibleImpactWave(position, out var wave))
         {
-            var arrival = wave.Kind is WaveKind.TeleportArrival;
+            var arrival = wave.Kind is WaveKind.TeleportArrival or WaveKind.NecromancyArrival;
             var size = arrival ? Math.Max(1, (int)MathF.Round(TileSize * wave.CurrentRadius))
                 : Math.Max(1, TileSize - 2 * Math.Max(0, TileSize / 5));
             var inset = (TileSize - size) / 2;
@@ -4010,6 +4010,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 (wave.Kind switch
                 {
                     WaveKind.Tsunami => new Color(45, 180, 255, 210),
+                    WaveKind.NecromancyArrival => new Color(195, 215, 125, 210),
                     WaveKind.MassTeleport or WaveKind.TeleportArrival => new Color(115, 100, 240, 210),
                     _ => new Color(255, 222, 145, 185),
                 }) * (arrival ? 1 - wave.CurrentRadius : 1));
@@ -4363,7 +4364,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private string GetToolHint(WorldTool tool) => tool switch
     {
-        WorldTool.NormalView or WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.SettlementView or WorldTool.EconomyView =>
+        WorldTool.SpecialView or WorldTool.NormalView or WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.SettlementView or WorldTool.EconomyView =>
             "F / L: next view; R: previous",
         WorldTool.Elevation => $"L raise; R lower; -/= {_terrainMagnitudeIndex / 10f:0.0}",
         WorldTool.Smoothing => $"L smooth; -/= {_terrainMagnitudeIndex / 10f:0.0}",
@@ -4461,6 +4462,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private static string GetToolName(WorldTool tool) => tool switch
     {
+        WorldTool.SpecialView => "Special View",
         WorldTool.NormalView => "Normal View",
         WorldTool.TemperatureView => "Temperature View",
         WorldTool.ElevationView => "Elevation View",
@@ -4522,6 +4524,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private enum WorldTool
     {
+        SpecialView,
         NormalView,
         TemperatureView,
         ElevationView,

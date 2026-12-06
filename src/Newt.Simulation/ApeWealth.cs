@@ -7,7 +7,6 @@ public sealed partial class SimulationWorld
     public const int ApeResidentialDistrictTax = 1;
     private readonly Dictionary<int, int> _apeVillageWealth = [];
     private readonly HashSet<int> _barracksWarriors = [];
-    private readonly HashSet<int> _villagesRecruitedLumberjack = [];
 
     public int GetApeVillageWealth(GridPosition village) =>
         _apeVillageWealth.GetValueOrDefault(GetIndex(village));
@@ -23,9 +22,6 @@ public sealed partial class SimulationWorld
             .Select(pair => GetPosition(pair.Key)).ToArray();
     }
 
-    public int GetApeLumberjackRecruitmentWealthCost(GridPosition village) =>
-        _villagesRecruitedLumberjack.Contains(GetIndex(village)) ? 1 : 0;
-
     public int GetApeVillageWages(GridPosition village) => _apeVillageHomes
         .Where(pair => pair.Value == GetIndex(village) && _critterIndicesById.ContainsKey(pair.Key))
         .Sum(pair => ApeWage(_critterIndicesById[pair.Key]));
@@ -39,16 +35,17 @@ public sealed partial class SimulationWorld
         var wage = _species[index] is CritterSpecies.ApeScholar ? 4 :
             _species[index] is CritterSpecies.ApeLumberjack ? 1 :
             _barracksWarriors.Contains(_critterIds[index].Value) &&
-            (IsApeMilitary(_species[index]) || _species[index] is CritterSpecies.ApeSailor) ? 1 : 0;
+            (IsApeMilitary(_species[index]) || _species[index] is CritterSpecies.ApeSailor)
+                ? (_species[index] is CritterSpecies.ApeRoyalGuard ? 2 : 1) : 0;
         return wage == 0 ? 0 : wage +
             (_warriorCombatKills.GetValueOrDefault(_critterIds[index].Value) >= WarriorVeteranKillThreshold ? 1 : 0);
     }
 
     internal void AddApeVillageWealth(int village, int amount)
     {
-        if (_apeStructures.GetValueOrDefault(village) is not ApeStructureKind.Village) return;
+        if (!HasResourceStorage(village)) return;
         _apeVillageWealth[village] = (int)Math.Clamp((long)_apeVillageWealth.GetValueOrDefault(village) + amount,
-            0, ApeVillageWealthCapacity);
+            0, WealthCapacity(village));
     }
 
     internal void AdvanceApeWealth()
@@ -70,9 +67,10 @@ public sealed partial class SimulationWorld
         if (journey.Destination == home)
         {
             var deposited = Math.Min(journey.CarriedWealth,
-                ApeVillageWealthCapacity - _apeVillageWealth.GetValueOrDefault(home));
+                Math.Max(0, WealthCapacity(home) - _apeVillageWealth.GetValueOrDefault(home)));
             AddApeVillageWealth(home, deposited);
             journey.CarriedWealth -= deposited;
+            journey.DeliveredWealth += deposited;
         }
         else
             journey.CarriedWealth = (int)Math.Min(int.MaxValue,

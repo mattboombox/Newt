@@ -257,6 +257,8 @@ public sealed partial class SimulationWorld
     private IEnumerable<(int Tile, int[] Span, double Cost)> RoadPathSteps(int tile, bool allowBridges)
     {
         if (!IsRoadLandTerrain(tile)) yield break;
+        foreach (var destination in LandTeleporterDestinations(tile))
+            yield return (destination, [], 1);
         var position = GetPosition(tile);
         foreach (var direction in MovementDirections)
         {
@@ -354,7 +356,7 @@ public sealed partial class SimulationWorld
     {
         // The unfolded cube map has no rectangular octile metric. Zero is a
         // conservative lower bound across its face seams.
-        if (Body is WorldBody.Planetoid) return 0;
+        if (Body is WorldBody.Planetoid || LandTeleporterRouteTiles.Length >= 2) return 0;
         var position = GetPosition(tile);
         return targets.Min(target =>
         {
@@ -425,6 +427,8 @@ public sealed partial class SimulationWorld
         {
             var from = path[i - 1];
             var to = path[i];
+            // Teleport edges are virtual; never draw or construct a road across the gap.
+            if (IsLandTeleportHop(from, to)) continue;
             if (_terrain[to] is Terrain.Mountain)
             {
                 var first = i;
@@ -533,10 +537,9 @@ public sealed partial class SimulationWorld
         var pending = new Queue<int>();
         pending.Enqueue(start);
         while (pending.TryDequeue(out var tile))
-            if (_roadLinks.TryGetValue(tile, out var neighbors))
-                foreach (var neighbor in neighbors)
-                    if (result.Add(neighbor))
-                        pending.Enqueue(neighbor);
+            foreach (var neighbor in ConnectedRoadNeighbors(tile))
+                if (result.Add(neighbor))
+                    pending.Enqueue(neighbor);
         return result;
     }
 

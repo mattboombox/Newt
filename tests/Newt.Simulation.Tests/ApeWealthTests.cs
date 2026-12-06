@@ -44,7 +44,7 @@ public sealed class ApeWealthTests
     }
 
     [Fact]
-    public void FirstLumberjackIsFreeButReplacementRequiresAndSpendsOneWealth()
+    public void LumberjackRecruitmentAndRepeatedReplacementsAreFreeButStillOweUpkeep()
     {
         var world = World();
         var home = Home.Y * world.Width + Home.X;
@@ -58,7 +58,6 @@ public sealed class ApeWealthTests
             Field<Dictionary<int, long>>(world, "_apeLumberjackRecruitmentTicks")[camp] = 0;
             typeof(SimulationWorld).GetMethod("AdvanceApeLumberjackRecruitment", Private)!.Invoke(world, [home, camp]);
         }
-        Assert.Equal(0, world.GetApeLumberjackRecruitmentWealthCost(Home));
         Assert.Equal(0d, world.GetApeVillageWoodPerMinute(Home));
         Recruit();
         var worker = Assert.Single(Enumerable.Range(0, world.CritterCount).Select(world.GetCritter),
@@ -68,17 +67,22 @@ public sealed class ApeWealthTests
         Assert.Equal(world.GetApeStructureProductionPerMinute(new(camp % world.Width, camp / world.Width)),
             world.GetApeVillageWoodPerMinute(Home));
         Assert.True(world.GetApeVillageWoodPerMinute(Home) > 0);
-        Assert.Equal(1, world.GetApeLumberjackRecruitmentWealthCost(Home));
         world.RemoveCritterAt(worker.Position);
         Assert.Equal(0d, world.GetApeVillageWoodPerMinute(Home));
         Recruit();
-        Assert.Equal(0, world.GetCritterCount(CritterSpecies.ApeLumberjack));
+        Assert.Equal(1, world.GetCritterCount(CritterSpecies.ApeLumberjack));
+        Assert.Equal(0, world.GetApeVillageWealth(Home));
+        Assert.Equal(1, world.GetApeVillageWages(Home));
+        var replacement = Assert.Single(Enumerable.Range(0, world.CritterCount).Select(world.GetCritter),
+            critter => critter.Species is CritterSpecies.ApeLumberjack);
+        world.RemoveCritterAt(replacement.Position);
         world.AddApeVillageWealth(home, 2);
         Recruit();
         Assert.Equal(1, world.GetCritterCount(CritterSpecies.ApeLumberjack));
-        Assert.Equal(1, world.GetApeVillageWealth(Home));
+        Assert.Equal(2, world.GetApeVillageWealth(Home));
+        Assert.Equal(1, world.GetApeVillageWages(Home));
         Recruit();
-        Assert.Equal(1, world.GetApeVillageWealth(Home));
+        Assert.Equal(2, world.GetApeVillageWealth(Home));
     }
 
     [Fact]
@@ -106,6 +110,20 @@ public sealed class ApeWealthTests
         Assert.Equal(50, world.GetApeVillageWealth(Home));
         world.RemoveApeStructureAt(Home);
         Assert.Equal(0, world.GetApeVillageWealth(Home));
+    }
+
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 3)]
+    public void RoyalGuardUpkeepIncludesRankAndVeteranPremium(bool veteran, int expected)
+    {
+        var world = World();
+        var id = world.AddCritter(CritterSpecies.ApeRoyalGuard, new(2, 2));
+        Field<Dictionary<int, int>>(world, "_apeVillageHomes")[id.Value] = Home.Y * world.Width + Home.X;
+        Field<HashSet<int>>(world, "_barracksWarriors").Add(id.Value);
+        if (veteran) Field<Dictionary<int, int>>(world, "_warriorCombatKills")[id.Value] = 5;
+        Assert.Equal(expected, world.GetCritterWealthUpkeep(id));
+        Assert.Equal(expected, world.GetApeVillageWages(Home));
     }
 
     [Theory]

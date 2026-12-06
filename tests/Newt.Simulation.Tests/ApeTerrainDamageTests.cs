@@ -27,7 +27,8 @@ public sealed class ApeTerrainDamageTests
 
     public static IEnumerable<object[]> ExposureCases()
     {
-        foreach (var species in Enum.GetValues<CritterSpecies>().Where(species => species.ToString().StartsWith("Ape")))
+        foreach (var species in Enum.GetValues<CritterSpecies>().Where(species =>
+            species.ToString().StartsWith("Ape") || species is CritterSpecies.UndeadApe))
         foreach (var terrain in new[] { Terrain.Mountain, Terrain.Ocean, Terrain.DeepOcean, Terrain.Plains, Terrain.Shallows })
         {
             var sailor = species is CritterSpecies.ApeFarmer or CritterSpecies.ApeSailor or CritterSpecies.ApeTraderSailor or
@@ -92,6 +93,20 @@ public sealed class ApeTerrainDamageTests
     public void ExposureCanKillAStrandedApe()
     {
         var world = CreateWorld(CritterSpecies.Ape, Terrain.Mountain);
+        var energy = (int[])typeof(SimulationWorld).GetField("_energy", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        energy[0] = 1;
+        for (var tick = 0; tick < SimulationWorld.TicksPerSecond; tick++)
+            world.AdvanceOneTick();
+        Assert.Equal(0, world.CritterCount);
+    }
+
+    [Theory]
+    [InlineData(Terrain.Mountain)]
+    [InlineData(Terrain.Ocean)]
+    [InlineData(Terrain.DeepOcean)]
+    public void ExposureCanKillAStrandedUndeadApe(Terrain terrain)
+    {
+        var world = CreateWorld(CritterSpecies.UndeadApe, terrain);
         var energy = (int[])typeof(SimulationWorld).GetField("_energy", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         energy[0] = 1;
         for (var tick = 0; tick < SimulationWorld.TicksPerSecond; tick++)

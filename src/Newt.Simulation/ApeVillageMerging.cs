@@ -110,7 +110,6 @@ public sealed partial class SimulationWorld
         var food = _apeVillageFood.GetValueOrDefault(source) + _apeVillageFood.GetValueOrDefault(destination);
         AddApeVillageWealth(destination, _apeVillageWealth.GetValueOrDefault(source));
         _apeVillageWealth.Remove(source);
-        if (_villagesRecruitedLumberjack.Remove(source)) _villagesRecruitedLumberjack.Add(destination);
         var wood = _apeVillageWood.GetValueOrDefault(source) + _apeVillageWood.GetValueOrDefault(destination);
         if (_apeVillageCultures.ContainsKey(source))
         {

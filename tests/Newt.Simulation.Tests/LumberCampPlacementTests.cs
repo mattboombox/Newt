@@ -5,11 +5,21 @@ namespace Newt.Simulation.Tests;
 
 public sealed class LumberCampPlacementTests
 {
+    [Fact]
+    public void BogLumberCampProducesAtSwampSpeed()
+    {
+        Assert.Equal(24 * SimulationWorld.TicksPerSecond,
+            SimulationWorld.GetApeLumberProductionIntervalTicks(Biome.Bog));
+        Assert.Equal(SimulationWorld.GetApeLumberProductionIntervalTicks(Biome.Swamp),
+            SimulationWorld.GetApeLumberProductionIntervalTicks(Biome.Bog));
+    }
+
     [Theory]
     [InlineData(Biome.Jungle, Biome.Forest)]
     [InlineData(Biome.Forest, Biome.Taiga)]
     [InlineData(Biome.Taiga, Biome.Swamp)]
     [InlineData(Biome.Swamp, Biome.Grassland)]
+    [InlineData(Biome.Bog, Biome.Grassland)]
     [InlineData(Biome.Grassland, Biome.Arid)]
     public void LumberCampPrefersFastestAvailableSiteEvenOutsideVillageCluster(Biome best, Biome other)
     {

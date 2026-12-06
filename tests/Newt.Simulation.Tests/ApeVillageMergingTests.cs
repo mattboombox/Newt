@@ -5,29 +5,17 @@ namespace Newt.Simulation.Tests;
 public sealed class ApeVillageMergingTests
 {
     [Fact]
-    public void TouchingCulturedTerritoriesCanVassalizePeacefullyOrGoToWar()
+    public void TouchingRivalCulturesGoToWarWithoutPeacefulAllegianceFlips()
     {
-        var peaceful = 0;
-        var wars = 0;
         for (ulong seed = 1; seed <= 32; seed++)
         {
             var world = ContactWorld(seed, cultured: true, buildingsTouch: false);
             world.MergeAdjacentApeVillages();
             Assert.Equal(2, world.ApeVillageCount);
-            if (world.GetActiveApeWars().Count > 0)
-            {
-                wars++;
-                Assert.Null(world.GetApeOverlord(new(15, 15)));
-                Assert.Null(world.GetApeOverlord(new(30, 15)));
-            }
-            else
-            {
-                peaceful++;
-                Assert.True(world.GetApeOverlord(new(15, 15)) is not null || world.GetApeOverlord(new(30, 15)) is not null);
-            }
+            Assert.Single(world.GetActiveApeWars());
+            Assert.Null(world.GetApeOverlord(new(15, 15)));
+            Assert.Null(world.GetApeOverlord(new(30, 15)));
         }
-        Assert.True(peaceful > 0);
-        Assert.True(wars > peaceful);
     }
 
     [Theory]

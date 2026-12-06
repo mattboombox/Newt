@@ -131,7 +131,18 @@ public sealed partial class SimulationWorld
     private void AdvanceLichWar(ApeWar war)
     {
         if (!IsWarVillage(war.Attacker) || !LichWarVillage(war).Any() || !LichWarArmy(war).Any())
+        {
+            var villageSurvives = IsWarVillage(war.Attacker) && LichWarVillage(war).Any();
+            var armySurvives = LichWarArmy(war).Any();
+            if (_lichCampaigns.TryGetValue(war.LichId!.Value, out var campaign) && campaign.Tile >= 0)
+            {
+                if (war.LichAttacking && !villageSurvives && armySurvives)
+                    LootWarResources(campaign.Tile, war.Attacker);
+                else if (!war.LichAttacking && villageSurvives && !armySurvives)
+                    LootWarResources(war.Attacker, campaign.Tile);
+            }
             EndApeWar(war);
+        }
         else if (Tick % TicksPerSecond == 0)
             RefreshLichWarRoutes(war);
     }
@@ -141,9 +152,9 @@ public sealed partial class SimulationWorld
         if (TryFollowMonarchDuringWar(index, reserved, out var escortPrey))
             return escortPrey;
         var current = GetIndex(_positions[index]);
-        var neighbors = RoadNeighbors(current).ToArray();
+        var neighbors = WarTravelNeighbors(current).ToArray();
         foreach (var tile in neighbors)
-            if (_occupants[tile] is var enemy && enemy >= 0 && AreLichWarEnemies(index, enemy) &&
+            if (!IsLandTeleportHop(current, tile) && _occupants[tile] is var enemy && enemy >= 0 && AreLichWarEnemies(index, enemy) &&
                 CanCritterLiveOn(index, tile) && reserved?.Contains(GetPosition(tile)) is not true)
                 return GetPosition(tile);
         var distances = IsLichArmyMember(index, war.LichId!.Value) ? war.BlueDistances : war.Distances;
@@ -152,6 +163,7 @@ public sealed partial class SimulationWorld
             reserved?.Contains(GetPosition(tile)) is not true && Distance(tile) < Distance(current))
             .OrderBy(Distance).ThenBy(tile => tile))
         {
+            if (IsLandTeleportHop(current, tile) && _occupants[tile] >= 0) continue;
             if (_occupants[tile] >= 0 && (AreLichWarEnemies(index, _occupants[tile]) ||
                 !TryShoveMovementBlocker(index, tile, reserved)))
                 continue;

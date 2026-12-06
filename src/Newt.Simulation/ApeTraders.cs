@@ -17,6 +17,8 @@ public sealed partial class SimulationWorld
         public int Step;
         public bool TradeCompleted;
         public int CarriedWealth;
+        public long DeliveredWealth;
+        public bool UsesLandTeleporters;
         public int FurthestStep;
         public long LastProgressTick;
         public long NextRecoveryTick;
@@ -127,6 +129,7 @@ public sealed partial class SimulationWorld
 
     private bool CanTraverseTraderEdge(int from, int to)
     {
+        if (IsLandTeleportHop(from, to)) return true;
         if (!_traderSeaTravelEnabled && (IsTraderWater(from) || IsTraderWater(to)))
             return false;
         if (_traderSettlementLinks.TryGetValue(from, out var districtLinks) && districtLinks.Contains(to))
@@ -141,6 +144,7 @@ public sealed partial class SimulationWorld
     private IEnumerable<int> TraderNeighbors(int tile)
     {
         var neighbors = new HashSet<int>();
+        neighbors.UnionWith(LandTeleporterDestinations(tile));
         if (_traderSettlementLinks.TryGetValue(tile, out var districts))
             neighbors.UnionWith(districts);
         if (_roadLinks.TryGetValue(tile, out var roads))
@@ -249,6 +253,9 @@ public sealed partial class SimulationWorld
     public int GetApeTraderCarriedWealth(CritterId trader) =>
         _traderJourneys.TryGetValue(trader.Value, out var journey) ? journey.CarriedWealth : 0;
 
+    public long GetApeTraderDeliveredWealth(CritterId trader) =>
+        _traderJourneys.TryGetValue(trader.Value, out var journey) ? journey.DeliveredWealth : 0;
+
     public GridPosition? GetApeTraderDestination(CritterId trader) =>
         _traderJourneys.TryGetValue(trader.Value, out var journey) ? GetPosition(journey.Tiles[^1]) : null;
 
@@ -272,12 +279,30 @@ public sealed partial class SimulationWorld
             if (_apeStructures.GetValueOrDefault(journey.Market) is not ApeStructureKind.Market ||
                 !IsRoadVillage(journey.Destination) ||
                 _apeStructures.GetValueOrDefault(journey.Tiles[^1]) is not ApeStructureKind.Market ||
-                _apeAuxiliaryVillages.GetValueOrDefault(journey.Tiles[^1], -1) != journey.Destination ||
-                (journey.ValidatedRevision != _transportRevision &&
-                 !IsTraderJourneyValid(journey)))
+                _apeAuxiliaryVillages.GetValueOrDefault(journey.Tiles[^1], -1) != journey.Destination)
                 RemoveCritterAtIndex(index);
             else
             {
+                if (journey.ValidatedRevision != _transportRevision && !IsTraderJourneyValid(journey))
+                {
+                    if (!journey.UsesLandTeleporters)
+                    {
+                        RemoveCritterAtIndex(index);
+                        continue;
+                    }
+                    var current = GetIndex(_positions[index]);
+                    var origin = _apeStructures.GetValueOrDefault(current) is ApeStructureKind.Market &&
+                        _apeAuxiliaryVillages.TryGetValue(current, out var currentVillage) ? currentVillage : journey.Origin;
+                    var path = FindTraderPath(current, origin);
+                    if (path is null) continue; // Wait for a usable route without losing the trader or cargo.
+                    journey.Origin = origin;
+                    journey.Tiles = path;
+                    journey.Destination = TraderDestinationVillage(path);
+                    journey.Step = journey.FurthestStep = 0;
+                    journey.TradeCompleted = false;
+                    journey.UsesLandTeleporters = PathUsesLandTeleporters(path);
+                    journey.LastProgressTick = Tick;
+                }
                 journey.ValidatedRevision = _transportRevision;
                 EnsureTraderWarrior(index);
                 if (Tick % TicksPerSecond == 0) FeedTraderWarriorAtSettlement(index);
@@ -328,6 +353,7 @@ public sealed partial class SimulationWorld
         _apeVillageFood[village] -= ApeTraderRecruitmentFoodCost;
         _traderJourneys[id.Value] = new(market, village, TraderDestinationVillage(path), path)
         {
+            UsesLandTeleporters = PathUsesLandTeleporters(path),
             Step = spawnStep,
             FurthestStep = spawnStep,
             LastProgressTick = Tick,
@@ -489,6 +515,7 @@ public sealed partial class SimulationWorld
             journey.Origin = journey.Destination;
             journey.Destination = TraderDestinationVillage(path);
             journey.Tiles = path;
+            journey.UsesLandTeleporters = PathUsesLandTeleporters(path);
             journey.Step = 0;
             journey.TradeCompleted = false;
             journey.FurthestStep = 0;
@@ -496,6 +523,11 @@ public sealed partial class SimulationWorld
             journey.NextRecoveryTick = Tick + ApeTraderStallTicks;
         }
         var next = journey.Tiles[journey.Step + 1];
+        if (IsLandTeleportHop(journey.Tiles[journey.Step], next))
+        {
+            if (TryRoutedTeleport(index, next, reservedPrey)) journey.Step++;
+            return null;
+        }
         if (!CanTraderWarriorFollow(index, next)) return null;
         if (reservedPrey?.Contains(GetPosition(next)) is true ||
             !CanTraverseTraderEdge(journey.Tiles[journey.Step], next))

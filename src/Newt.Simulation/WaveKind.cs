@@ -6,4 +6,5 @@ public enum WaveKind : byte
     Tsunami,
     MassTeleport,
     TeleportArrival,
+    NecromancyArrival,
 }

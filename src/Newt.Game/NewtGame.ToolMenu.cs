@@ -153,7 +153,7 @@ public sealed partial class NewtGame
         }
         else if (clicked && IsPointerOverMapViewChart(mouse) && !wasOpen)
         {
-            CycleMapView();
+            SelectMapViewTab(mouse);
         }
         else if (clicked && overHud && mouse.X < GraphicsDevice.Viewport.Width / 5 &&
             IsMapViewTool(CurrentTool) && mouse.Y >= MapViewportHeight + 25 && mouse.Y < MapViewportHeight + 42)

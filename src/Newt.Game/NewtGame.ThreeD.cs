@@ -991,21 +991,33 @@ public sealed partial class NewtGame
                     AddPatch(0, edge, edge, 1 - edge, Color.White);
                     AddPatch(1 - edge, edge, 1, 1 - edge, Color.White);
                     AddPatch(edge, edge, 1 - edge, 1 - edge, tint);
-
-                    void AddPatch(float left, float top, float rightEdge, float bottom, Color color)
-                    {
-                        VertexPositionColorTexture Vertex(float x, float y) => new(
-                            Vector3.Lerp(Vector3.Lerp(a.Position, b.Position, x),
-                                Vector3.Lerp(d.Position, c.Position, x), y),
-                            color, new Vector2(u + step * x, v + step * y));
-                        var first = Vertex(left, top);
-                        var second = Vertex(rightEdge, top);
-                        var third = Vertex(rightEdge, bottom);
-                        var fourth = Vertex(left, bottom);
-                        target.AddRange([first, second, third, first, third, fourth]);
-                    }
                 }
                 else target.AddRange([a, b, c, a, c, d]);
+                if (!MapViewActive && critter is null && !item.Ground && tint != Color.White)
+                {
+                    var name = _world.HasTeleporter(item.Tile) ? "teleporter" :
+                        _world.IsCustodianFabricator(item.Tile) ? "custodian-fabricator" : null;
+                    if (name is not null && _buildingSprites.TryGetValue(name, out var sprite) &&
+                        _buildingGlowRegions.TryGetValue(name, out var regions))
+                        foreach (var region in regions)
+                            AddPatch((float)region.Left / sprite.Width, (float)region.Top / sprite.Height,
+                                (float)region.Right / sprite.Width, (float)region.Bottom / sprite.Height, Color.White);
+                }
+
+                // These patches share the sprite's plane and atlas coordinates. White
+                // vertex tint preserves the artwork's luminous colors through night shading.
+                void AddPatch(float left, float top, float rightEdge, float bottom, Color color)
+                {
+                    VertexPositionColorTexture Vertex(float x, float y) => new(
+                        Vector3.Lerp(Vector3.Lerp(a.Position, b.Position, x),
+                            Vector3.Lerp(d.Position, c.Position, x), y),
+                        color, new Vector2(u + step * x, v + step * y));
+                    var first = Vertex(left, top);
+                    var second = Vertex(rightEdge, top);
+                    var third = Vertex(rightEdge, bottom);
+                    var fourth = Vertex(left, bottom);
+                    target.AddRange([first, second, third, first, third, fourth]);
+                }
             }
             if (surfaceQuads is not null)
                 surfaceArt.Add((page, surfaceQuads));
@@ -1115,9 +1127,10 @@ public sealed partial class NewtGame
                     AddColumn3D(new GridPosition(x, y), top + (IsIce3D(tile) ? 0.045f : 0.012f),
                         new Color(115, 96, 64), vertices: _shockwaveLightVertices3D);
                 if (hasImpactWave && TryGetVisibleImpactWave(tile, out var teleportWave) &&
-                    teleportWave.Kind is WaveKind.MassTeleport or WaveKind.TeleportArrival)
+                    teleportWave.Kind is WaveKind.MassTeleport or WaveKind.TeleportArrival or WaveKind.NecromancyArrival)
                     AddColumn3D(new GridPosition(x, y), top + (IsIce3D(tile) ? 0.045f : 0.012f),
-                        new Color(80, 65, 190) * (teleportWave.Kind is WaveKind.TeleportArrival ? 1 - teleportWave.CurrentRadius : 1),
+                        (teleportWave.Kind is WaveKind.NecromancyArrival ? new Color(95, 115, 45) : new Color(80, 65, 190)) *
+                            (teleportWave.Kind is WaveKind.TeleportArrival or WaveKind.NecromancyArrival ? 1 - teleportWave.CurrentRadius : 1),
                         vertices: _shockwaveLightVertices3D);
                 if (drawColumn || hovered == tile)
                 {

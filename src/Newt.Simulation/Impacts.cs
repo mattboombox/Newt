@@ -182,7 +182,7 @@ public static class Impacts
         float thickness = ShockFrontThickness)
     {
         ArgumentNullException.ThrowIfNull(world);
-        if (wave.Kind is WaveKind.TeleportArrival) return position == wave.Center;
+        if (wave.Kind is WaveKind.TeleportArrival or WaveKind.NecromancyArrival) return position == wave.Center;
         if (wave.Kind is WaveKind.Impact && wave.MaximumRadius <= 1)
         {
             var nearby = false;

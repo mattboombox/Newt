@@ -5,10 +5,12 @@ public sealed partial class SimulationWorld
     private sealed class ApeWar(int attacker, int defender, int[] distances, bool bloodWar)
     {
         public long Id;
+        public long RouteTransportRevision = -1;
         public int Attacker = attacker, Defender = defender;
         public int[] Distances = distances;
         public bool BloodWar = bloodWar;
         public bool BarbarianRaid;
+        public bool EmpireConflict;
         public bool CivilWar;
         public bool CulturalRevolution, Rebellion;
         public bool MergeOnEnd;
@@ -317,25 +319,40 @@ public sealed partial class SimulationWorld
             return false;
         var attacker = GetIndex(attackerPosition);
         var defender = GetIndex(defenderPosition);
+        var attackingEmpire = EmpireRoot(attacker);
+        var defendingEmpire = EmpireRoot(defender);
+        var empireConflict = attackingEmpire != defendingEmpire &&
+            _apeVillageCultures.ContainsKey(attackingEmpire) && _apeVillageCultures.ContainsKey(defendingEmpire);
+        if (empireConflict && (attacker != attackingEmpire || defender != defendingEmpire))
+            return TryStartApeWar(GetPosition(attackingEmpire), GetPosition(defendingEmpire), bloodWar);
         if (attacker == defender || SameEmpire(attacker, defender) || !IsWarVillage(attacker) || !IsWarVillage(defender) ||
             _apeWars.ContainsKey(attacker) || _apeWars.ContainsKey(defender))
             return false;
         var barbarianDefender = _barbarianVillageTiles.Contains(defender);
         bloodWar |= barbarianDefender;
-        var distances = BuildWarDistances(defender);
-        if (distances[attacker] < 0)
+        var defendingRealm = empireConflict ? _apeOverlords.Where(pair => pair.Value == defender)
+            .Select(pair => pair.Key).Prepend(defender).ToArray() : [defender];
+        var attackingRealm = empireConflict ? _apeOverlords.Where(pair => pair.Value == attacker)
+            .Select(pair => pair.Key).Prepend(attacker).ToArray() : [attacker];
+        var distances = BuildWarDistances(defendingRealm);
+        if (!attackingRealm.Any(village => distances[village] >= 0))
             return false;
         var residents = new[] { attacker, defender }.Select(village => _apeVillageHomes
             .Where(pair => pair.Value == village && _critterIndicesById.ContainsKey(pair.Key) &&
                 !IsTraderWarrior(new CritterId(pair.Key)) &&
                 !_apeSettlerTargets.ContainsKey(pair.Key))
             .Select(pair => pair.Key).Order().ToArray()).ToArray();
-        if (!residents[0].Any(id => IsBarbarianWarFighter(_critterIndicesById[id]) ||
+        var available = empireConflict ? new[] { attackingRealm, defendingRealm }.Select(realm => _apeVillageHomes
+            .Where(pair => realm.Contains(pair.Value) && _critterIndicesById.ContainsKey(pair.Key) &&
+                !IsTraderWarrior(new CritterId(pair.Key)) && !_apeSettlerTargets.ContainsKey(pair.Key))
+            .Select(pair => pair.Key).ToArray()).ToArray() : residents;
+        if (!available[0].Any(id => IsBarbarianWarFighter(_critterIndicesById[id]) ||
                 _species[_critterIndicesById[id]] is CritterSpecies.Ape or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard) ||
-            (bloodWar ? residents[1].Length == 0 : !residents[1].Any(id =>
+            (bloodWar ? available[1].Length == 0 : !available[1].Any(id =>
                 _species[_critterIndicesById[id]] is CritterSpecies.Ape or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard)))
             return false;
-        var war = new ApeWar(attacker, defender, distances, bloodWar) { Id = _nextApeWarId++ };
+        var war = new ApeWar(attacker, defender, distances, bloodWar)
+            { Id = _nextApeWarId++, EmpireConflict = empireConflict };
         if (barbarianDefender)
         {
             var standingArmy = residents[0].Where(id => IsBarbarianWarFighter(_critterIndicesById[id]) || IsApeMilitary(_species[_critterIndicesById[id]]) ||
@@ -409,6 +426,9 @@ public sealed partial class SimulationWorld
 
     private int[] BuildWarDistances(int target) => BuildWarDistances([target]);
 
+    private IEnumerable<int> GetWarMarchTargets(ApeWar war) => war.EmpireConflict
+        ? war.DefendingVassals.Prepend(war.Defender) : [war.Defender];
+
     private int[] BuildWarDistances(IEnumerable<int> targets, int maxDistance = int.MaxValue)
     {
         var distances = new int[_terrain.Length];
@@ -422,7 +442,7 @@ public sealed partial class SimulationWorld
         while (queue.TryDequeue(out var tile))
         {
             if (distances[tile] >= maxDistance) continue;
-            foreach (var next in RoadNeighbors(tile))
+            foreach (var next in WarTravelNeighbors(tile))
                 if (distances[next] < 0 && IsWarTransitTile(next))
                 {
                     distances[next] = distances[tile] + 1;
@@ -480,6 +500,7 @@ public sealed partial class SimulationWorld
         foreach (var war in _apeWars.Values.Distinct().ToArray())
         {
             if (!_apeWars.Values.Contains(war)) continue;
+            RefreshWarTransportRoutes(war);
             if (war.WolfDen)
             {
                 if (!IsRoadVillage(war.Attacker) ||
@@ -525,22 +546,14 @@ public sealed partial class SimulationWorld
                     RefreshCivilWarRoutes(war);
                 else if (!war.CivilWar && Tick % ((war.BloodWar ? 1 : 30) * TicksPerSecond) == 0)
                 {
-                    war.Distances = war.BloodWar ? BuildWarDistances(GetBloodWarTargets(war)) : BuildWarDistances(war.Defender);
+                    war.Distances = war.BloodWar ? BuildWarDistances(GetBloodWarTargets(war)) : BuildWarDistances(GetWarMarchTargets(war));
                 }
                 continue;
             }
             // Simultaneous defeat ends in a draw; there is no victor to receive spoils.
-            if (!war.CivilWar && attackerLost != defenderLost)
+            if (!war.CivilWar && !attackerLost && defenderLost)
             {
-                var loser = attackerLost ? war.Attacker : war.Defender;
-                var winner = attackerLost ? war.Defender : war.Attacker;
-                if (!attackerLost)
-                {
-                    _apeVillageFood[winner] = _apeVillageFood.GetValueOrDefault(winner) + _apeVillageFood.GetValueOrDefault(loser);
-                    _apeVillageFood[loser] = 0;
-                }
-                _apeVillageWood[winner] = _apeVillageWood.GetValueOrDefault(winner) + _apeVillageWood.GetValueOrDefault(loser);
-                _apeVillageWood[loser] = 0;
+                LootWarResources(war.Attacker, war.Defender);
             }
             var fallenCulture = war.CivilWar && defenderLost && !attackerLost &&
                 _apeVillageCultures.TryGetValue(war.Attacker, out var existingCulture)
@@ -562,7 +575,7 @@ public sealed partial class SimulationWorld
             if (fallenCulture is { } lostCulture) StartCultureSuccession(lostCulture, formerVassals);
             var loserVillage = winnerVillage == war.Attacker ? war.Defender : war.Attacker;
             if (!war.MergeOnEnd && !war.CivilWar && !war.BarbarianRaid && winnerVillage >= 0)
-                TryEstablishVassalage(EmpireRoot(winnerVillage), loserVillage);
+                TryEstablishVassalage(EmpireRoot(winnerVillage), loserVillage, conquered: true);
         }
     }
 
@@ -707,7 +720,7 @@ public sealed partial class SimulationWorld
         var seen = new HashSet<int> { current };
         queue.Enqueue((current, -1));
         while (queue.TryDequeue(out var route))
-            foreach (var next in RoadNeighbors(route.Tile))
+            foreach (var next in WarTravelNeighbors(route.Tile))
             {
                 if (!seen.Add(next) || !IsWarTransitTile(next) || _occupants[next] >= 0 ||
                     reserved?.Contains(GetPosition(next)) is true) continue;
@@ -737,9 +750,9 @@ public sealed partial class SimulationWorld
             return TryMoveLichWarMember(index, war, reserved);
         var current = GetIndex(_positions[index]);
         if (war.WolfDen && TryFinishWolfDenWar(war)) return null;
-        var neighbors = RoadNeighbors(current).ToArray();
+        var neighbors = WarTravelNeighbors(current).ToArray();
         foreach (var tile in neighbors)
-            if (_occupants[tile] is var enemy && enemy >= 0 && CanTargetWarApe(index, enemy) &&
+            if (!IsLandTeleportHop(current, tile) && _occupants[tile] is var enemy && enemy >= 0 && CanTargetWarApe(index, enemy) &&
                 CanCritterLiveOn(index, tile) && reserved?.Contains(GetPosition(tile)) is not true)
             {
                 _warArmyDetours.Remove(_critterIds[index].Value);
@@ -786,7 +799,7 @@ public sealed partial class SimulationWorld
             .OrderBy(StepScore)
             .ThenBy(_ => NextInt(8)).DefaultIfEmpty(-1).First();
         if (best < 0 && IsApeMilitary(_species[index]))
-            foreach (var tile in neighbors.Where(tile => CanCritterLiveOn(index, tile) &&
+            foreach (var tile in neighbors.Where(tile => !IsLandTeleportHop(current, tile) && CanCritterLiveOn(index, tile) &&
                          reserved?.Contains(GetPosition(tile)) is not true && Distance(tile) < Distance(current))
                          .OrderBy(StepScore).ThenBy(tile => tile))
             {
@@ -859,7 +872,7 @@ public sealed partial class SimulationWorld
         while (queue.TryDequeue(out var route))
         {
             if (route.Depth >= 4) continue;
-            foreach (var next in RoadNeighbors(route.Tile))
+            foreach (var next in WarTravelNeighbors(route.Tile))
             {
                 if (!seen.Add(next) || !CanCritterLiveOn(index, next) || _occupants[next] >= 0 ||
                     reserved?.Contains(GetPosition(next)) is true || distance(next) > baseline)

@@ -12,12 +12,17 @@ public sealed partial class NewtGame
     private bool SettlementMapView => _mapView is MapView.Settlement or MapView.Economy;
     private (MapView View, long ClimateRevision) _chunkMapViewSettings;
 
-    private static bool IsMapViewTool(WorldTool tool) => tool is WorldTool.NormalView or
+    private static bool IsMapViewTool(WorldTool tool) => tool is WorldTool.SpecialView or WorldTool.NormalView or
         WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.SettlementView or WorldTool.EconomyView;
 
     private void ActivateMapViewTool()
     {
         if (!IsMapViewTool(CurrentTool)) return;
+        if (CurrentTool is WorldTool.SpecialView)
+        {
+            CycleMapView();
+            return;
+        }
         _mapView = CurrentTool switch
         {
             WorldTool.TemperatureView => MapView.Temperature,
@@ -141,16 +146,68 @@ public sealed partial class NewtGame
     private Rectangle MapViewChartBounds => new(WarChartX,
         Math.Max(0, MapViewportHeight - WarChartHeight - 12), WarChartWidth, WarChartHeight);
 
+    private Rectangle MapViewTabBounds(MapView view)
+    {
+        var panel = MapViewChartBounds;
+        var count = Enum.GetValues<MapView>().Length;
+        var left = panel.X + (int)view * panel.Width / count;
+        var right = panel.X + ((int)view + 1) * panel.Width / count;
+        return new(left, Math.Max(0, panel.Y - 26), Math.Max(1, right - left - 2), 26);
+    }
+
+    private void SelectMapViewTab(MouseState mouse)
+    {
+        foreach (var view in Enum.GetValues<MapView>())
+            if (MapViewTabBounds(view).Contains(mouse.Position))
+            {
+                _mapView = view;
+                // Keep the regular-view click captured after its panel disappears.
+                _uiMouseCaptured = true;
+                return;
+            }
+    }
+
     private bool IsPointerOverMapViewChart(MouseState mouse) => MapViewActive &&
-        MapViewChartBounds.Contains(mouse.Position);
+        (MapViewChartBounds.Contains(mouse.Position) ||
+            Enum.GetValues<MapView>().Any(view => MapViewTabBounds(view).Contains(mouse.Position)));
 
     private void DrawMapViewChart()
     {
         if (!MapViewActive || _spriteBatch is null || _pixel is null || _hudFont is null) return;
         var bounds = MapViewChartBounds;
+        var tabMouse = Mouse.GetState();
+        foreach (var view in Enum.GetValues<MapView>())
+        {
+            var tab = MapViewTabBounds(view);
+            var active = view == _mapView;
+            var hover = tab.Contains(tabMouse.Position);
+            _spriteBatch.Draw(_pixel, tab, active ? new Color(76, 91, 102) :
+                hover ? new Color(48, 63, 73) : MenuBackgroundColor);
+            var label = view is MapView.Normal ? "R" : view.ToString()[..1];
+            var size = _hudFont.MeasureString(label);
+            // Point-sampled font strokes can disappear at half-pixel positions.
+            // Use whole pixels and the full line height for consistent tab padding.
+            var textPosition = new Vector2(
+                tab.X + (tab.Width - (int)MathF.Ceiling(size.X)) / 2,
+                tab.Y + (tab.Height - _hudFont.LineSpacing) / 2);
+            _spriteBatch.DrawString(_hudFont, label,
+                textPosition,
+                active ? Color.White : new Color(170, 193, 208));
+            if (active) _spriteBatch.Draw(_pixel, new Rectangle(tab.X, tab.Y, tab.Width, 2), Color.Gold);
+        }
         _spriteBatch.Draw(_pixel, bounds, new Color(76, 91, 102));
         _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4),
             MenuBackgroundColor);
+        if (_mapView is MapView.Economy && EconomyHoveredVillage is not null)
+        {
+            DrawEconomyHover(bounds);
+            return;
+        }
+        if (_mapView is MapView.Settlement && !_settlementHoverFromPopulationChart && _hoveredSettlement is not null)
+        {
+            DrawSettlementHover(bounds);
+            return;
+        }
         var title = $"{_mapView} view";
         DrawText(title, bounds.X + 12, bounds.Y + 8, new Color(126, 190, 213));
         var hint = "F: cycle";

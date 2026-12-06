@@ -22,12 +22,14 @@ public sealed class MassTeleportTests
         Assert.Equal(0, world.ActiveImpactWaveCount);
     }
 
-    [Fact]
-    public void TeleportArrivalPulseCoversOnlyItsDestinationTile()
+    [Theory]
+    [InlineData(WaveKind.TeleportArrival)]
+    [InlineData(WaveKind.NecromancyArrival)]
+    public void TeleportArrivalPulseCoversOnlyItsDestinationTile(WaveKind kind)
     {
         var world = new SimulationWorld(10, 10, Terrain.Plains);
         GridPosition center = new(5, 5);
-        var pulse = new ImpactWaveSnapshot(center, 0.5f, 1, 0, WaveKind.TeleportArrival);
+        var pulse = new ImpactWaveSnapshot(center, 0.5f, 1, 0, kind);
         for (var dy = -1; dy <= 1; dy++)
         for (var dx = -1; dx <= 1; dx++)
             Assert.Equal(dx == 0 && dy == 0, Impacts.IsOnShockFront(world, new(center.X + dx, center.Y + dy), pulse));

@@ -460,8 +460,7 @@ public sealed partial class SimulationWorld
     public int GetApeVillageFoodCapacity(GridPosition position)
     {
         var villageTile = GetIndex(position);
-        return _apeStructures.TryGetValue(villageTile, out var structure) &&
-            structure is ApeStructureKind.Village
+        return HasResourceStorage(villageTile)
                 ? GetApeVillageFoodCapacityByTile(villageTile)
                 : 0;
     }
@@ -517,8 +516,7 @@ public sealed partial class SimulationWorld
                 : null;
 
     public int GetApeVillageWoodCapacity(GridPosition position) =>
-        _apeStructures.TryGetValue(GetIndex(position), out var structure) &&
-            structure is ApeStructureKind.Village
+        HasResourceStorage(GetIndex(position))
                 ? GetApeVillageWoodCapacityByTile(GetIndex(position))
                 : 0;
 
@@ -596,7 +594,9 @@ public sealed partial class SimulationWorld
             return false;
 
         _destroyedTeleporterTiles.Remove(tileIndex);
-        return _teleporters.Add(tileIndex);
+        var added = _teleporters.Add(tileIndex);
+        if (added) InvalidateTransportNetwork();
+        return added;
     }
 
     private bool CanPlaceTeleporter(GridPosition position, int tileIndex) =>
@@ -614,6 +614,7 @@ public sealed partial class SimulationWorld
             return false;
         if (IsRingHabitat || Body is WorldBody.Nexus)
             _destroyedTeleporterTiles.Add(GetIndex(position));
+        InvalidateTransportNetwork();
         return true;
     }
 
@@ -1225,6 +1226,14 @@ public sealed partial class SimulationWorld
     {
         InvalidateApeBuildingCounts();
         var tileIndex = GetIndex(position);
+        if (spoilsVillage < 0 && _apeWars.TryGetValue(tileIndex, out var losingWar) && !losingWar.CivilWar)
+        {
+            if (losingWar.LichId is { } lich && losingWar.LichAttacking &&
+                _lichCampaigns.TryGetValue(lich, out var campaign) && campaign.Tile >= 0 && LichWarArmy(losingWar).Any())
+                spoilsVillage = campaign.Tile;
+            else if (losingWar.LichId is null && losingWar.Defender == tileIndex &&
+                losingWar.AttackingWarriors.Any(IsSurvivingWarrior)) spoilsVillage = losingWar.Attacker;
+        }
         if (!_apeStructures.Remove(tileIndex, out var structure))
         {
             return false;
@@ -1275,13 +1284,10 @@ public sealed partial class SimulationWorld
         var refugeeSettlers = PrepareApeRefugeeSettlers(tileIndex, displacedApes);
         if (spoilsVillage >= 0)
         {
-            _apeVillageFood[spoilsVillage] = _apeVillageFood.GetValueOrDefault(spoilsVillage) + _apeVillageFood.GetValueOrDefault(tileIndex);
-            _apeVillageWood[spoilsVillage] = _apeVillageWood.GetValueOrDefault(spoilsVillage) + _apeVillageWood.GetValueOrDefault(tileIndex);
+            LootWarResources(spoilsVillage, tileIndex);
         }
         _apeVillageFood.Remove(tileIndex);
-        if (spoilsVillage >= 0) AddApeVillageWealth(spoilsVillage, _apeVillageWealth.GetValueOrDefault(tileIndex));
         _apeVillageWealth.Remove(tileIndex);
-        _villagesRecruitedLumberjack.Remove(tileIndex);
         _apeVillageCultureChoices.Remove(tileIndex);
         _apeVillageCultureChoicesCompleted.Remove(tileIndex);
         _apeVillageManagementTicks.Remove(tileIndex);
@@ -1713,6 +1719,7 @@ public sealed partial class SimulationWorld
                 continue;
 
             var isStranded = !CanCritterRemainOnTile(index, GetIndex(_positions[index]));
+            if (_species[index] is CritterSpecies.Lich) TryRaiseDeadFromRuin(index);
             _nextMovementTicks[index] += GetCritterMovementIntervalTicks(index) *
                 (isStranded && _species[index] is not CritterSpecies.ToothedWhale
                     ? StrandedMovementIntervalMultiplier : 1);
@@ -1871,7 +1878,7 @@ public sealed partial class SimulationWorld
             // their normal movement would never choose it. Keep recovery possible,
             // but apply exposure damage independently of movement and metabolism.
             if (Tick % TicksPerSecond == 0 &&
-                (IsLivingApe(species) || species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
+                (IsLivingApe(species) || species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or CritterSpecies.UndeadApe) &&
                 (_terrain[GetIndex(_positions[index])] is Terrain.Mountain &&
                     !IsFreshwaterTile(GetIndex(_positions[index])) ||
                     HasOceans && _terrain[GetIndex(_positions[index])] is (Terrain.Ocean or Terrain.DeepOcean) &&
@@ -2420,7 +2427,7 @@ public sealed partial class SimulationWorld
             ApeStructureKind.Aquaculture => IsApeAquacultureTile(tileIndex),
             ApeStructureKind.LumberCamp =>
                 _biomes[tileIndex] is
-                    Biome.Forest or Biome.Jungle or Biome.Taiga or Biome.Swamp or Biome.Grassland or Biome.Arid &&
+                    Biome.Forest or Biome.Jungle or Biome.Taiga or Biome.Swamp or Biome.Bog or Biome.Grassland or Biome.Arid &&
                 CanLiveOn(CritterSpecies.Ape, tileIndex),
             ApeStructureKind.NavalDistrict => IsApeHarborTile(tileIndex),
             ApeStructureKind.Market or ApeStructureKind.Library or ApeStructureKind.MilitaryDistrict or ApeStructureKind.LudditeTemple or ApeStructureKind.Castle =>
@@ -2530,13 +2537,13 @@ public sealed partial class SimulationWorld
             GetApeShantyCapacity(villageTile) * GetApeStructureCount(villageTile, ApeStructureKind.Shanty);
 
     private int GetApeVillageFoodCapacityByTile(int villageTile) =>
-        _barbarianVillageTiles.Contains(villageTile)
+        _barbarianVillageTiles.Contains(villageTile) || _necropolisOwners.ContainsKey(villageTile)
             ? BarbarianVillageFoodCapacity
             : ApeVillageBaseFoodCapacity +
                 ApeFoodDistrictStorageCapacity * GetApeFoodDistrictCount(villageTile);
 
     private int GetApeVillageWoodCapacityByTile(int villageTile) =>
-        _barbarianVillageTiles.Contains(villageTile) ? 0 : ApeMaximumWood + ApeLumberCampWoodCapacity *
+        _barbarianVillageTiles.Contains(villageTile) || _necropolisOwners.ContainsKey(villageTile) ? 50 : ApeMaximumWood + ApeLumberCampWoodCapacity *
             GetApeStructureCount(villageTile, ApeStructureKind.LumberCamp);
 
     private void AddApeVillageFood(int villageTile, int amount)
@@ -3555,7 +3562,7 @@ public sealed partial class SimulationWorld
             Biome.Jungle => 10 * TicksPerSecond,
             Biome.Forest => 14 * TicksPerSecond,
             Biome.Taiga => 18 * TicksPerSecond,
-            Biome.Swamp => 24 * TicksPerSecond,
+            Biome.Swamp or Biome.Bog => 24 * TicksPerSecond,
             Biome.Grassland or Biome.Arid => 36 * TicksPerSecond,
             _ => 18 * TicksPerSecond,
         };
@@ -7579,6 +7586,11 @@ public sealed partial class SimulationWorld
     {
         if (IsCritterHeld(_critterIds[critterIndex])) return false;
         var origin = _positions[critterIndex];
+        if (!activateTeleporter && IsLandTeleportHop(GetIndex(origin), destinationIndex) &&
+            (_traderJourneys.ContainsKey(_critterIds[critterIndex].Value) || TryGetApeWar(critterIndex, out _) ||
+                _postwarReturningApes.Contains(_critterIds[critterIndex].Value) ||
+                _returningWarSailors.ContainsKey(_critterIds[critterIndex].Value)))
+            return TryRoutedTeleport(critterIndex, destinationIndex);
         // Flying custodians can cross mountain corners; the ground-unit corner
         // restriction otherwise rejects their chosen patrol step indefinitely.
         if (_species[critterIndex] is not CritterSpecies.Custodian)
@@ -7613,6 +7625,7 @@ public sealed partial class SimulationWorld
         }
         TriggerWolfDenNear(origin, _positions[critterIndex], movingSpecies);
         TryJoinSettlerVillage(critterIndex);
+        if (movingSpecies is CritterSpecies.Lich) TryRaiseDeadFromRuin(critterIndex);
         return true;
     }
 

@@ -7,19 +7,45 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private readonly Dictionary<string, Texture2D> _buildingSprites = [];
+    private readonly Dictionary<string, Rectangle[]> _buildingGlowRegions = [];
     private Rectangle _bridgeArtworkBounds;
 
     private void LoadBuildingSprites()
     {
         string[] names = ["aquaculture", "arid-farm", "barbarian-camp", "bridge", "custodian-fabricator",
             "den-empty", "den-full", "grassland-farm", "orchard", "residental-district", "residential-district",
-            "rice-paddy", "shanty", "teleporter", "tunnel-entrance", "village-center", "web-full", "web"];
+            "rice-paddy", "ruins", "shanty", "teleporter", "tunnel-entrance", "village-center", "web-full", "web",
+            "lumber-camp", "harbor", "construction-site", "market", "military-district",
+            "blighted-farm", "castle", "luddite-temple"];
         foreach (var name in names)
         {
             var path = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Buildings", name + ".png");
             if (!File.Exists(path)) continue;
             using var stream = File.OpenRead(path);
             _buildingSprites[name] = Texture2D.FromStream(GraphicsDevice, stream);
+            if (name is "teleporter" or "custodian-fabricator")
+            {
+                var sprite = _buildingSprites[name];
+                var pixels = new Color[sprite.Width * sprite.Height];
+                sprite.GetData(pixels);
+                var regions = new List<Rectangle>();
+                for (var y = 0; y < sprite.Height; y++)
+                {
+                    var start = -1;
+                    for (var x = 0; x <= sprite.Width; x++)
+                    {
+                        var pixel = x < sprite.Width ? pixels[y * sprite.Width + x] : Color.Transparent;
+                        var glowing = BuildingGlow.IsEmissive(name, pixel.R, pixel.G, pixel.B, pixel.A);
+                        if (glowing && start < 0) start = x;
+                        if (!glowing && start >= 0)
+                        {
+                            regions.Add(new(start, y, x - start, 1));
+                            start = -1;
+                        }
+                    }
+                }
+                _buildingGlowRegions[name] = regions.ToArray();
+            }
         }
         if (_buildingSprites.TryGetValue("bridge", out var bridge))
         {
@@ -34,10 +60,10 @@ public sealed partial class NewtGame
         }
     }
 
-    private bool TryDrawBuildingSprite(string name, Rectangle bounds)
+    private bool TryDrawBuildingSprite(string name, Rectangle bounds, float opacity = 1f)
     {
         if (!_buildingSprites.TryGetValue(name, out var sprite)) return false;
-        _spriteBatch!.Draw(sprite, bounds, Color.White);
+        _spriteBatch!.Draw(sprite, bounds, Color.White * opacity);
         return true;
     }
 
@@ -68,12 +94,20 @@ public sealed partial class NewtGame
         {
             ApeStructureKind.Village => barbarian ? "barbarian-camp" : "village-center",
             ApeStructureKind.Farm => arid ? "arid-farm" : "grassland-farm",
+            ApeStructureKind.BlightedFarm => "blighted-farm",
+            ApeStructureKind.Castle => "castle",
+            ApeStructureKind.LudditeTemple => "luddite-temple",
             ApeStructureKind.RicePaddy => "rice-paddy",
             ApeStructureKind.Orchard => "orchard",
             ApeStructureKind.Aquaculture => "aquaculture",
             ApeStructureKind.ResidentialDistrict => _buildingSprites.ContainsKey("residential-district")
                 ? "residential-district" : "residental-district",
             ApeStructureKind.Shanty => "shanty",
+            ApeStructureKind.Ruin => "ruins",
+            ApeStructureKind.LumberCamp => "lumber-camp",
+            ApeStructureKind.NavalDistrict => "harbor",
+            ApeStructureKind.Market => "market",
+            ApeStructureKind.MilitaryDistrict => "military-district",
             _ => "",
         };
         return name;
@@ -81,7 +115,7 @@ public sealed partial class NewtGame
 
     private bool HasBottomAlignedBuildingSprite(GridPosition tile)
     {
-        if (_world.GetApeConstructionSite(tile) is not null) return false;
+        if (_world.GetApeConstructionSite(tile) is not null) return _buildingSprites.ContainsKey("construction-site");
         if (_world.GetApeStructure(tile) is { } structure &&
             _buildingSprites.ContainsKey(ApeBuildingSpriteName(structure, _world.IsBarbarianVillage(tile),
                 _world.GetBiome(tile) is Biome.Arid))) return true;

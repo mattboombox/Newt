@@ -11,7 +11,7 @@ public sealed partial class SimulationWorld
         if (!_warArmyDetours.TryGetValue(id, out var detour)) return false;
         var current = GetIndex(_positions[index]);
         if (detour.War != war.Id || detour.ExpectedTile != current || Tick >= detour.Expires ||
-            !detour.Steps.TryPeek(out var next) || !ArePathNeighbors(current, next) ||
+            !detour.Steps.TryPeek(out var next) || !(ArePathNeighbors(current, next) || IsLandTeleportHop(current, next)) ||
             !CanCritterLiveOn(index, next) || _occupants[next] >= 0 ||
             reserved?.Contains(GetPosition(next)) is true)
         {
@@ -39,7 +39,7 @@ public sealed partial class SimulationWorld
         while (queue.TryDequeue(out var route))
         {
             if (route.Depth >= 12) continue;
-            foreach (var next in RoadNeighbors(route.Tile))
+            foreach (var next in WarTravelNeighbors(route.Tile))
             {
                 if (previous.ContainsKey(next) || !CanCritterLiveOn(index, next) ||
                     _occupants[next] >= 0 || reserved?.Contains(GetPosition(next)) is true ||

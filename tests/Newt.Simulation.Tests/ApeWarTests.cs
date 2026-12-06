@@ -787,13 +787,14 @@ public sealed class ApeWarTests
         world.RemoveCritterAt(army[8].Position);
         world.AdvanceApeWars();
         Assert.False(world.IsApeVillageAtWar(loser));
-        Assert.Equal(attackerLoses ? loserFood : 0, world.GetApeVillageFood(loser));
-        Assert.Equal(attackerLoses ? winnerFood : totalFood, world.GetApeVillageFood(winner));
-        Assert.Equal(15, world.GetApeVillageWood(winner));
-        Assert.Equal(0, world.GetApeVillageWood(loser));
+        var lootedFood = attackerLoses ? 0 : Math.Min(loserFood, world.GetApeVillageFoodCapacity(winner) - winnerFood);
+        Assert.Equal(loserFood - lootedFood, world.GetApeVillageFood(loser));
+        Assert.Equal(winnerFood + lootedFood, world.GetApeVillageFood(winner));
+        Assert.Equal(attackerLoses ? 3 : 15, world.GetApeVillageWood(winner));
+        Assert.Equal(attackerLoses ? 12 : 0, world.GetApeVillageWood(loser));
         Assert.All(Residents(world, winner), c => Assert.Equal(CritterSpecies.Ape, c.Species));
         world.AdvanceApeWars();
-        Assert.Equal(attackerLoses ? winnerFood : totalFood, world.GetApeVillageFood(winner));
+        Assert.Equal(winnerFood + lootedFood, world.GetApeVillageFood(winner));
     }
 
     [Theory]
