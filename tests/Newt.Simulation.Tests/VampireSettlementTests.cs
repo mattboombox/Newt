@@ -43,8 +43,8 @@ public sealed class VampireSettlementTests
         Assert.Equal(lair, world.GetSettlementHoverOwner(lair));
         Assert.Equal(lair, world.GetSettlementMemberHome(vampire));
         Assert.Equal(SettlementFaction.Vampire, world.GetSettlementMemberFaction(vampire));
-        Assert.NotEqual(MapViewScale.TileColor(MapView.Settlement, world, lair),
-            MapViewScale.TileColor(MapView.Settlement, world, otherLair));
+        Assert.NotEqual(MapViewScale.TileColor(MapView.Economy, world, lair),
+            MapViewScale.TileColor(MapView.Economy, world, otherLair));
         var rows = world.GetVillagePopulations();
         var row = Assert.Single(rows, row => row.Position == lair);
         Assert.True(row.IsVampireLair);

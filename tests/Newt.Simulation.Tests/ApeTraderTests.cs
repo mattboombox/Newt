@@ -252,11 +252,12 @@ public sealed class ApeTraderTests
             .GetField("_apeVillageHomes", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         for (var i = 0; i < 20; i++)
             homes[world.AddCritter(CritterSpecies.Ape, new(5 + i, 40)).Value] = Second.Y * world.Width + Second.X;
-        var expected = 1 + world.GetApeVillageResidentCount(Second) / 10;
+        world.AddApeVillageWealth(Second.Y * world.Width + Second.X, 37);
+        var expected = SimulationWorld.GetApeTradeWealthReward(world.GetApeVillageResidentCount(Second));
         trader = Arrive(world, trader, AddMarket(world, Second));
         Assert.Equal(expected, world.GetApeTraderCarriedWealth(trader.Id));
         Assert.Equal(0, world.GetApeVillageWealth(First));
-        Assert.Equal(0, world.GetApeVillageWealth(Second));
+        Assert.Equal(37, world.GetApeVillageWealth(Second));
         trader = Move(world, trader);
         Assert.Equal(expected, world.GetApeTraderCarriedWealth(trader.Id));
         world.AddApeVillageWealth(First.Y * world.Width + First.X, initialWealth);
@@ -264,9 +265,23 @@ public sealed class ApeTraderTests
         var deposited = Math.Min(expected, SimulationWorld.ApeVillageWealthCapacity - initialWealth);
         Assert.Equal(initialWealth + deposited, world.GetApeVillageWealth(First));
         Assert.Equal(expected - deposited, world.GetApeTraderCarriedWealth(trader.Id));
+        Assert.Equal(deposited, world.GetApeTraderDeliveredWealth(trader.Id));
         trader = Move(world, trader);
         Assert.Equal(initialWealth + deposited, world.GetApeVillageWealth(First));
         Assert.Equal(expected - deposited, world.GetApeTraderCarriedWealth(trader.Id));
+        Assert.Equal(37, world.GetApeVillageWealth(Second));
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(49, 1)]
+    [InlineData(50, 2)]
+    [InlineData(99, 2)]
+    [InlineData(100, 3)]
+    [InlineData(1000, 3)]
+    public void TradeRewardsGrowSlowlyWithPopulationAndAreCapped(int population, int expected)
+    {
+        Assert.Equal(expected, SimulationWorld.GetApeTradeWealthReward(population));
     }
 
     private static readonly GridPosition First = new(10, 10);
@@ -524,6 +539,143 @@ public sealed class ApeTraderTests
         for (var x = Second.X; x <= third.X; x++) world.SetTerrain(new(x, 8), Terrain.Ocean);
         Assert.True(CanTrade(world, First));
         Assert.False(CanTrade(world, third));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void NetworkPurchasesConserveGoodsAndWealthAndPublishCompletedTrades(bool food, bool sea)
+    {
+        var world = CreateWorld(sea);
+        if (!sea) Assert.True(world.TryPlaceVillageRoad(First));
+        var first = First.Y * world.Width + First.X;
+        var second = Second.Y * world.Width + Second.X;
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        Dictionary<int, int> Stores(string name) => (Dictionary<int, int>)typeof(SimulationWorld).GetField(name, flags)!.GetValue(world)!;
+        var foods = Stores("_apeVillageFood");
+        var woods = Stores("_apeVillageWood");
+        var wealth = Stores("_apeVillageWealth");
+        foods[first] = (world.GetApeVillageFoodCapacity(First) + 1) / 2;
+        foods[second] = (world.GetApeVillageFoodCapacity(Second) + 1) / 2;
+        woods[first] = woods[second] = 25;
+        var stores = food ? foods : woods;
+        var capacity = food ? world.GetApeVillageFoodCapacity(Second) : world.GetApeVillageWoodCapacity(Second);
+        stores[first] = 0;
+        stores[second] = capacity;
+        wealth[first] = 100;
+        wealth[second] = 80;
+        var trades = new List<MarketTrade>();
+        world.MarketTradeCompleted += trades.Add;
+        world.AdvanceMarketTrading();
+        var amount = Math.Min(5, capacity - (capacity * 3 + 3) / 4);
+        Assert.Equal(amount, stores[first]);
+        Assert.Equal(capacity - amount, stores[second]);
+        Assert.Equal(100 - amount, wealth[first]);
+        Assert.Equal(80 + amount, wealth[second]);
+        var trade = Assert.Single(trades);
+        Assert.Equal(First, trade.Buyer);
+        Assert.Equal(Second, trade.Seller);
+        Assert.Equal(food, trade.Food);
+        Assert.Equal(amount, trade.Amount);
+        var history = Assert.Single(world.MarketHistory);
+        Assert.Equal(trade, history.Trade);
+        Assert.Equal(world.GetApeVillageId(First), history.BuyerId);
+        Assert.Equal(world.GetApeVillageId(Second), history.SellerId);
+        Assert.Equal(world.GetApeSettlementName(First, includeOverlord: false), history.BuyerName);
+        Assert.Equal(world.GetApeSettlementName(Second, includeOverlord: false), history.SellerName);
+        Assert.Equal(AddMarket(world, First), trade.BuyerMarket);
+        Assert.Equal(2, world.GetMarketNetwork(trade.BuyerMarket)!.Value.Settlements);
+        Assert.Equal(world.GetMarketNetwork(trade.BuyerMarket), world.GetMarketNetwork(trade.SellerMarket));
+        world.RemoveApeStructureAt(trade.SellerMarket);
+        Assert.Equal(1, world.GetMarketNetwork(trade.BuyerMarket)!.Value.Settlements);
+    }
+
+    [Theory]
+    [InlineData(50, 50, 0, 0)]
+    [InlineData(51, 50, 0, 1)]
+    [InlineData(100, 23, 0, 0)]
+    [InlineData(100, 24, 0, 1)]
+    [InlineData(100, 30, 14, 1)]
+    [InlineData(100, 30, 15, 0)]
+    public void PurchasesRespectWealthReserveSellerReserveAndHalfFullTarget(int buyerWealth, int sellerWood, int buyerWood, int purchased)
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var first = First.Y * world.Width + First.X;
+        var second = Second.Y * world.Width + Second.X;
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        Dictionary<int, int> Stores(string name) => (Dictionary<int, int>)typeof(SimulationWorld).GetField(name, flags)!.GetValue(world)!;
+        var foods = Stores("_apeVillageFood");
+        foods[first] = world.GetApeVillageFoodCapacity(First);
+        foods[second] = world.GetApeVillageFoodCapacity(Second);
+        var woods = Stores("_apeVillageWood");
+        woods[first] = buyerWood;
+        woods[second] = sellerWood;
+        var wealth = Stores("_apeVillageWealth");
+        wealth[first] = buyerWealth;
+        wealth[second] = 0;
+        world.AdvanceMarketTrading();
+        Assert.Equal(buyerWood + purchased, woods[first]);
+        Assert.Equal(sellerWood - purchased, woods[second]);
+        Assert.Equal(buyerWealth - purchased, wealth[first]);
+        Assert.Equal(purchased, wealth[second]);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 100)]
+    public void TradesNeedConnectivityAndSellerTreasurySpace(bool connected, int sellerWealth)
+    {
+        var world = CreateWorld();
+        if (connected) Assert.True(world.TryPlaceVillageRoad(First));
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        Dictionary<int, int> Stores(string name) => (Dictionary<int, int>)typeof(SimulationWorld).GetField(name, flags)!.GetValue(world)!;
+        var first = First.Y * world.Width + First.X;
+        var second = Second.Y * world.Width + Second.X;
+        Stores("_apeVillageFood")[first] = 0;
+        Stores("_apeVillageFood")[second] = world.GetApeVillageFoodCapacity(Second);
+        Stores("_apeVillageWood")[first] = 0;
+        Stores("_apeVillageWood")[second] = 50;
+        Stores("_apeVillageWealth")[first] = 100;
+        Stores("_apeVillageWealth")[second] = sellerWealth;
+        world.AdvanceMarketTrading();
+        Assert.Equal(0, world.GetApeVillageFood(First));
+        Assert.Equal(0, world.GetApeVillageWood(First));
+        Assert.Equal(100, world.GetApeVillageWealth(First));
+        Assert.Empty(world.MarketHistory);
+    }
+
+    [Fact]
+    public void MarketHistoryKeepsRecentTradesAndHistoricalNamesAfterVillageDestruction()
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        Dictionary<int, int> Stores(string name) => (Dictionary<int, int>)typeof(SimulationWorld).GetField(name, flags)!.GetValue(world)!;
+        var first = First.Y * world.Width + First.X;
+        var second = Second.Y * world.Width + Second.X;
+        Stores("_apeVillageFood")[first] = world.GetApeVillageFoodCapacity(First);
+        Stores("_apeVillageFood")[second] = world.GetApeVillageFoodCapacity(Second);
+        var name = world.GetApeSettlementName(Second, includeOverlord: false);
+        var id = world.GetApeVillageId(Second);
+        for (var i = 0; i < SimulationWorld.MarketHistoryCapacity + 3; i++)
+        {
+            Stores("_apeVillageWood")[first] = 0;
+            Stores("_apeVillageWood")[second] = 30;
+            Stores("_apeVillageWealth")[first] = 100;
+            Stores("_apeVillageWealth")[second] = 0;
+            world.AdvanceMarketTrading();
+        }
+        Assert.Equal(SimulationWorld.MarketHistoryCapacity, world.MarketHistory.Count);
+        Assert.Equal(4, world.MarketHistory[0].Sequence);
+        Assert.Equal(SimulationWorld.MarketHistoryCapacity + 3, world.MarketHistory[^1].Sequence);
+        world.RemoveApeStructureAt(Second);
+        Assert.Null(world.GetApeVillageId(Second));
+        Assert.Equal(id, world.MarketHistory[^1].SellerId);
+        Assert.Equal(name, world.MarketHistory[^1].SellerName);
+        Assert.Empty(CreateWorld().MarketHistory);
     }
 
     private static SimulationWorld CreateWorld(bool sea = false, bool markets = true)

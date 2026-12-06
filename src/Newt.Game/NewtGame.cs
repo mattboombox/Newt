@@ -70,7 +70,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             WorldTool.Farm, WorldTool.LumberCamp, WorldTool.Harbor, WorldTool.ResidentialDistrict,
             WorldTool.MilitaryDistrict, WorldTool.Library, WorldTool.Market, WorldTool.Road];
     private static readonly WorldTool[] OtherToolOrder =
-        [WorldTool.SpecialView, WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.Teleport, WorldTool.MassTeleport, WorldTool.Lightning];
+        [WorldTool.SpecialView, WorldTool.PopulationChart, WorldTool.MarketHistory, WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.Teleport, WorldTool.MassTeleport, WorldTool.Lightning];
     private static readonly WorldTool[] WeaponToolOrder =
         [WorldTool.AntiMaterielRifle, WorldTool.GuidedMissiles, WorldTool.RocketPod, WorldTool.Laser];
     private static readonly WorldTool[] CultureToolOrder = [WorldTool.LudditeCulture, WorldTool.MonarchyCulture];
@@ -559,8 +559,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 {
                     if (!IsIce3D(position)) DrawMapViewWaterSheet2D(position, tileRectangle);
                     DrawMapViewWaterMarks2D(position, tileRectangle);
-                    if (SettlementMapView && !IsIce3D(position)) DrawSettlementBuildings2D(screenX, screenY, position);
-                    if (_mapView is MapView.Nutrient or MapView.Settlement or MapView.Economy) DrawSandwormSegment(screenX, screenY, position);
+                    if (EconomyMapView && !IsIce3D(position)) DrawSettlementBuildings2D(screenX, screenY, position);
+                    if (_mapView is MapView.Nutrient or MapView.Economy) DrawSandwormSegment(screenX, screenY, position);
                     continue;
                 }
                 var water = _world.GetSurfaceWater(position);
@@ -583,7 +583,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             }
         }
 
-        if (!MapViewActive || _mapView is MapView.Nutrient or MapView.Settlement or MapView.Economy)
+        if (!MapViewActive || _mapView is MapView.Nutrient or MapView.Economy)
             DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: false);
         // Ice lies above aquatic critters, with terrestrial critters and buildings on top.
         for (var screenY = 0; screenY < visibleRows && _cameraY + screenY < MapHeight2D; screenY++)
@@ -600,21 +600,21 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             {
                 DrawMapViewWaterSheet2D(position, iceBounds);
                 DrawMapViewWaterMarks2D(position, iceBounds);
-                if (SettlementMapView) DrawSettlementBuildings2D(screenX, screenY, position);
+                if (EconomyMapView) DrawSettlementBuildings2D(screenX, screenY, position);
                 continue;
             }
             var ice = GetTerrainColor(Terrain.Ice, _world.GetTemperatureBand(position));
             _spriteBatch.Draw(_pixel, iceBounds, ice * (210f / 255));
             DrawTileObjects2D(screenX, screenY, position);
         }
-        if (!MapViewActive || _mapView is MapView.Nutrient or MapView.Settlement or MapView.Economy)
+        if (!MapViewActive || _mapView is MapView.Nutrient or MapView.Economy)
             DrawVisibleCritters2D(visibleColumns, visibleRows, aboveIce: true);
-        if (!MapViewActive || SettlementMapView)
+        if (!MapViewActive || EconomyMapView)
         {
             DrawRifleShots2D();
             DrawItemDrops2D();
         }
-        if (SettlementMapView && HasVisibleImpactWave)
+        if (EconomyMapView && HasVisibleImpactWave)
             for (var screenY = 0; screenY < visibleRows; screenY++)
             for (var screenX = 0; screenX < visibleColumns; screenX++)
                 if (MapTile2D(_cameraX + screenX, _cameraY + screenY) is { } tile)
@@ -1179,7 +1179,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 outline = _warHoverOutlineTints.GetValueOrDefault(critter.Id, outline);
                 DrawSettlementHighlight(screenX, screenY, outline);
             }
-            if (SettlementMapView)
+            if (EconomyMapView)
             {
                 var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
                 var settlementTint = _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter));
@@ -1257,7 +1257,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 GetCritterMarkerSize(),
                 GetCritterMarkerSize()),
             _mapView is MapView.Nutrient ? new Color(155, 155, 155) * NutrientCritterOpacity :
-            SettlementMapView ? _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter)) *
+            EconomyMapView ? _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter)) *
                 (IsSettlementCritter(critter) ? 1f : SettlementWildlifeOpacity) :
                 WithSpriteBrightness(GetCritterColor(critter), brightness));
     }
@@ -1284,7 +1284,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         else if (WasPressed(keyboard, Keys.OemOpenBrackets))
         {
-            _populationWindowMode = (_populationWindowMode + 1) % 4;
+            CyclePopulationChart();
         }
         else if (WasPressed(keyboard, Keys.OemMinus))
         {
@@ -2027,6 +2027,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
+        if (_populationWindowMode == MarketHistoryWindowMode)
+        {
+            DrawMarketHistoryWindow();
+            return;
+        }
         if (_populationWindowMode == 3)
         {
             DrawVillagePopulationWindow();
@@ -2086,11 +2091,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4),
             MenuBackgroundColor);
 
-        _spriteBatch.DrawString(
-            _hudFont,
-            _populationWindowMode == 1 ? "CRITTER POPULATION (CONDENSED)" : "CRITTER POPULATION (DETAILED)",
-            new Vector2(bounds.X + padding, bounds.Y + 11),
-            new Color(126, 190, 213));
+        DrawPopulationTitle(bounds,
+            _populationWindowMode == 1 ? "CRITTER POPULATION (CONDENSED)" : "CRITTER POPULATION (DETAILED)", padding);
         _spriteBatch.DrawString(
             _hudFont,
             $"Total {_world.CritterCount:N0}",
@@ -2899,6 +2901,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _world.BomberDetonated += ShowBomberDetonation;
         _world.CritterTeleported += ShowTeleportArrival;
         _world.UndeadRaisedFromRuin += ShowNecromancyArrival;
+        _marketNotices.Clear();
+        _world.MarketTradeCompleted += ShowMarketTrade;
+        _marketHistoryScroll = 0;
+        _marketHistoryLastSequence = 0;
+        _marketHistoryLinks.Clear();
         _planetoidFoldAge = PlanetoidFoldSeconds;
         _world.NaturalMeteorLauncher = LaunchMeteor;
         _world.ImpactFragmentLauncher = (source, tile, radius, magnitude) => LaunchMeteorFragment(source, tile, radius, magnitude);
@@ -4364,7 +4371,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private string GetToolHint(WorldTool tool) => tool switch
     {
-        WorldTool.SpecialView or WorldTool.NormalView or WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.SettlementView or WorldTool.EconomyView =>
+        WorldTool.MarketHistory => "Select to open/close market history; click village names to focus",
+        WorldTool.PopulationChart => "Select to open population; [ / click title: cycle",
+        WorldTool.SpecialView or WorldTool.NormalView or WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.EconomyView =>
             "F / L: next view; R: previous",
         WorldTool.Elevation => $"L raise; R lower; -/= {_terrainMagnitudeIndex / 10f:0.0}",
         WorldTool.Smoothing => $"L smooth; -/= {_terrainMagnitudeIndex / 10f:0.0}",
@@ -4463,12 +4472,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static string GetToolName(WorldTool tool) => tool switch
     {
         WorldTool.SpecialView => "Special View",
+        WorldTool.MarketHistory => "Market History",
+        WorldTool.PopulationChart => "Population Chart",
         WorldTool.NormalView => "Normal View",
         WorldTool.TemperatureView => "Temperature View",
         WorldTool.ElevationView => "Elevation View",
         WorldTool.MoistureView => "Moisture View",
         WorldTool.NutrientView => "Nutrient View",
-        WorldTool.SettlementView => "Settlement View",
         WorldTool.EconomyView => "Economy View",
         WorldTool.DayNightCycle => "Day/night cycle",
         WorldTool.War => "War",
@@ -4525,12 +4535,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private enum WorldTool
     {
         SpecialView,
+        MarketHistory,
+        PopulationChart,
         NormalView,
         TemperatureView,
         ElevationView,
         MoistureView,
         NutrientView,
-        SettlementView,
         EconomyView,
         Elevation,
         Smoothing,

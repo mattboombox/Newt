@@ -85,7 +85,7 @@ public sealed partial class NewtGame
     {
         _hoveredSettlement = null;
         _settlementHoverFromPopulationChart = false;
-        if (_mapView is not (MapView.Normal or MapView.Settlement or MapView.Economy) || _setupMenuOpen) return;
+        if (_mapView is not (MapView.Normal or MapView.Economy) || _setupMenuOpen) return;
         var mouse = Mouse.GetState();
         if (mouse.Y >= MapViewportHeight || IsPointerOverMapViewChart(mouse) || IsPointerOverWarCharts(mouse) ||
             (!_hudHidden && _toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position))) ||
@@ -102,14 +102,13 @@ public sealed partial class NewtGame
                     }
             return;
         }
-        if (SettlementMapView && ScreenToWorld(mouse.X, mouse.Y) is { } tile)
+        if (EconomyMapView && ScreenToWorld(mouse.X, mouse.Y) is { } tile)
             _hoveredSettlement = _world.GetSettlementHoverOwner(tile);
     }
 
     private void DrawSettlementHover(Rectangle bounds)
     {
-        if (_mapView is MapView.Economy) return;
-        if (!SettlementMapView || _settlementHoverFromPopulationChart || _hoveredSettlement is not { } owner ||
+        if (!EconomyMapView || _settlementHoverFromPopulationChart || _hoveredSettlement is not { } owner ||
             _spriteBatch is null || _pixel is null || _hudFont is null) return;
         var label = _world.IsWolfDenAtWar(owner) ? "Wolf den" :
             _world.GetVampireLairId(owner) is { } lair ? $"Vampire lair #{lair}" :

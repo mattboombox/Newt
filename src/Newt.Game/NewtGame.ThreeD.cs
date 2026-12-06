@@ -732,7 +732,7 @@ public sealed partial class NewtGame
         PrepareTerrainChunks3D(frustum, bounds);
         foreach (var chunk in _visibleChunks3D)
             CollectTerrainDetails3D(chunk.Tiles, frustum, hovered, elapsedSeconds);
-        for (var i = 0; (!MapViewActive || _mapView is MapView.Nutrient or MapView.Settlement or MapView.Economy) && i < _world.CritterCount; i++)
+        for (var i = 0; (!MapViewActive || _mapView is MapView.Nutrient or MapView.Economy) && i < _world.CritterCount; i++)
         {
             var critter = _world.GetCritter(i);
             if (critter.IsHeld || critter.Species is CritterSpecies.Sandworm) continue;
@@ -884,7 +884,7 @@ public sealed partial class NewtGame
         if (MapViewActive)
         {
             // Data colors stay on the bed, beneath translucent water and ice.
-            if (_mapView is not (MapView.Nutrient or MapView.Settlement or MapView.Economy))
+            if (_mapView is not (MapView.Nutrient or MapView.Economy))
             {
                 DrawWaterSurfaces3D();
                 GraphicsDevice.Viewport = originalViewport;
@@ -919,7 +919,7 @@ public sealed partial class NewtGame
                 var step = 1f / AtlasColumns3D;
                 var p = _cutouts3D[i].Position;
                 var critter = item.Critter >= 0 ? _world.GetCritter(item.Critter) : (CritterSnapshot?)null;
-                if (SettlementMapView &&
+                if (EconomyMapView &&
                     (item.Critter is not (SandwormCutout3D or ImpactWaveCutout3D) &&
                         (item.Ground || critter is null && !IsSettlementBuilding(item.Tile)))) continue;
                 if (critter is { } offsetCritter)
@@ -976,7 +976,7 @@ public sealed partial class NewtGame
                     d.Position = WorldPoint3D(p + new Vector3(-halfSize, 0, halfSize), item.Tile);
                 }
                 var target = _mapView is MapView.Nutrient ||
-                    SettlementMapView && (item.Critter is ShipwreckCutout3D or SandwormCutout3D or ImpactWaveCutout3D ||
+                    EconomyMapView && (item.Critter is ShipwreckCutout3D or SandwormCutout3D or ImpactWaveCutout3D ||
                         critter is { } wildlife && !IsSettlementCritter(wildlife)) ? translucentQuads ??= []
                     : item.Critter == WaterSurfaceArtCutout3D ? surfaceQuads ??= []
                     : critter is { Species: CritterSpecies.Jellyfish, IsDamageFlashing: false }
@@ -1025,13 +1025,13 @@ public sealed partial class NewtGame
                 translucentCritters.Add((page, translucentQuads));
             DrawCutoutPage(page, quads);
         }
-        if (_mapView is MapView.Nutrient or MapView.Settlement or MapView.Economy)
+        if (_mapView is MapView.Nutrient or MapView.Economy)
         {
             DrawBlendedCutouts(translucentCritters);
-            if (SettlementMapView)
+            if (EconomyMapView)
                 DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: true);
             DrawWaterSurfaces3D();
-            if (SettlementMapView)
+            if (EconomyMapView)
             {
                 DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: false);
                 DrawShockwaveLighting3D(view, projection);
@@ -1113,7 +1113,7 @@ public sealed partial class NewtGame
                     (GetRiverMouths(tile) != RiverConnection.None || BeachwardDirection(tile) != Vector2.Zero);
                 var hasSandworm = _world.TryGetSandwormSegment(tile, out _);
                 var hasTunnel = _world.GetRoadTunnelEntrances(tile).Count > 0;
-                var infrastructure = SettlementMapView ? InfrastructureAt(tile) : default;
+                var infrastructure = EconomyMapView ? InfrastructureAt(tile) : default;
                 if (!drawColumn && hovered != tile && !whaleFall && !hasGroundArt && !hasStructure &&
                     !hasWaterSurfaceArt && !hasSandworm && !shipwreck && !hasTunnel &&
                     infrastructure == default)
@@ -1150,7 +1150,7 @@ public sealed partial class NewtGame
 
                 if (MapViewActive)
                 {
-                    if (SettlementMapView)
+                    if (EconomyMapView)
                     {
                         if (hasImpactWave && TryGetVisibleImpactWave(tile, out _))
                             _cutouts3D.Add((new Vector3(x + 0.5f, top + 0.06f, y + 0.5f), tile, ImpactWaveCutout3D, true));
@@ -1164,7 +1164,7 @@ public sealed partial class NewtGame
                         if (IsSettlementBuilding(tile))
                             _cutouts3D.Add((new Vector3(x + 0.5f, top + StructureTileLift3D, y + 0.5f), tile, -1, false));
                     }
-                    if ((_mapView is MapView.Nutrient or MapView.Settlement or MapView.Economy) && hasSandworm)
+                    if ((_mapView is MapView.Nutrient or MapView.Economy) && hasSandworm)
                         _cutouts3D.Add((new Vector3(x + 0.5f, top + 0.06f, y + 0.5f), tile, SandwormCutout3D, true));
                     continue;
                 }

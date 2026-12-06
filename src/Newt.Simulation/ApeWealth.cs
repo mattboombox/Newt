@@ -73,7 +73,10 @@ public sealed partial class SimulationWorld
             journey.DeliveredWealth += deposited;
         }
         else
+            // Trade creates new wealth; the visited village never pays this reward.
             journey.CarriedWealth = (int)Math.Min(int.MaxValue,
-                (long)journey.CarriedWealth + 1 + GetApeVillageResidentCountByTile(journey.Destination) / 10);
+                (long)journey.CarriedWealth + GetApeTradeWealthReward(GetApeVillageResidentCountByTile(journey.Destination)));
     }
+
+    internal static int GetApeTradeWealthReward(int population) => 1 + Math.Clamp(population / 50, 0, 2);
 }

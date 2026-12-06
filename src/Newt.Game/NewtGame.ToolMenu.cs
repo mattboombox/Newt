@@ -134,10 +134,17 @@ public sealed partial class NewtGame
             {
                 if (clicked && mouse.ScrollWheelValue == _previousMouse.ScrollWheelValue)
                 {
-                    if (_populationWindowMode == 3) HandleVillagePopulationClick(mouse);
+                    if (_populationWindowMode != MarketHistoryWindowMode && _populationTitleBounds.Contains(mouse.Position))
+                    {
+                        CyclePopulationChart();
+                        _uiMouseCaptured = true;
+                    }
+                    else if (_populationWindowMode == MarketHistoryWindowMode) HandleMarketHistoryClick(mouse);
+                    else if (_populationWindowMode == 3) HandleVillagePopulationClick(mouse);
                     else HandlePopulationClick(mouse);
                 }
                 if (_populationWindowMode == 3) ScrollVillagePopulation(mouse);
+                else if (_populationWindowMode == MarketHistoryWindowMode) ScrollMarketHistory(mouse);
             }
         }
         if ((_controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) ||
@@ -243,7 +250,7 @@ public sealed partial class NewtGame
         var size = Math.Min(bounds.Width, bounds.Height);
         var x = bounds.X;
         var y = bounds.Y;
-        if (tool is WorldTool.SettlementView or WorldTool.EconomyView)
+        if (tool is WorldTool.EconomyView)
         {
             _spriteBatch!.Draw(_pixel!, new Rectangle(x, y, size / 2, size), SettlementViewColor(SettlementFaction.Monarchy));
             _spriteBatch.Draw(_pixel!, new Rectangle(x + size / 2, y, size - size / 2, size), SettlementViewColor(SettlementFaction.Luddite));

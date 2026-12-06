@@ -2,6 +2,9 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
+    // Paused until routed arrivals have queueing and a reliable way to clear exits.
+    // Ordinary building teleportation is independent of these virtual route edges.
+    private static bool LandTeleporterRoutingEnabled => false;
     private long _landTeleporterRouteRevision = -1;
     private int[] _landTeleporterRouteTiles = [];
 
@@ -17,7 +20,7 @@ public sealed partial class SimulationWorld
             return _landTeleporterRouteTiles;
         }
     }
-    private bool IsLandRouteTeleporter(int tile) => _teleporters.Contains(tile) && IsRoadLandTerrain(tile) &&
+    private bool IsLandRouteTeleporter(int tile) => LandTeleporterRoutingEnabled && _teleporters.Contains(tile) && IsRoadLandTerrain(tile) &&
         _surfaceWater[tile] is SurfaceWaterKind.None &&
         _terrain[tile] is not (Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice);
 

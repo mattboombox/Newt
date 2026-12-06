@@ -464,7 +464,7 @@ public sealed class ApeEmpireTests
         var lich = w.GetNecropolis(necropolis)!.Lich;
         Assert.Equal(SettlementFaction.Necropolis, w.GetSettlementMemberFaction(lich));
         Assert.Equal(necropolis, w.GetSettlementMemberHome(lich));
-        Assert.Equal(((byte)195, (byte)215, (byte)125), MapViewScale.TileColor(MapView.Settlement, w, necropolis));
+        Assert.Equal(((byte)195, (byte)215, (byte)125), MapViewScale.TileColor(MapView.Economy, w, necropolis));
         Assert.True(w.TryStartApeWar(Lord, necropolis));
         var undeadWar = Assert.Single(w.GetActiveApeWars());
         Assert.Contains(w.GetApeWarParticipants(undeadWar.Id, false), member => member.Id == lich);
@@ -499,7 +499,7 @@ public sealed class ApeEmpireTests
         ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeAuxiliaryVillages", Private)!.GetValue(w)!)
             [buildingTile] = Tile(w, Vassal);
         var touchingTile = new GridPosition(Lord.X + 1, Lord.Y);
-        Assert.Equal(MapViewScale.TileColor(MapView.Settlement, w, touchingTile), MapViewScale.TileColor(MapView.Settlement, w, building));
+        Assert.Equal(MapViewScale.TileColor(MapView.Economy, w, touchingTile), MapViewScale.TileColor(MapView.Economy, w, building));
         Assert.Equal(RiverConnection.East, w.GetSettlementTerritoryEdges(touchingTile));
         Assert.Equal(RiverConnection.West, w.GetSettlementTerritoryEdges(building));
         Assert.Equal(RiverConnection.None, w.GetSettlementTerritoryEdges(Lord));
@@ -561,7 +561,7 @@ public sealed class ApeEmpireTests
         Assert.Null(w.GetSettlementTerritoryOwner(perimeter));
         Assert.Equal(SettlementFaction.None, w.GetSettlementTerritoryFaction(perimeter));
         Assert.NotEqual(MapViewScale.SettlementColor(SettlementFaction.Monarchy),
-            MapViewScale.TileColor(MapView.Settlement, w, perimeter));
+            MapViewScale.TileColor(MapView.Economy, w, perimeter));
         w.SetTerrain(perimeter, Terrain.Plains);
         Assert.Equal(Vassal, w.GetSettlementTerritoryOwner(perimeter));
     }
@@ -574,12 +574,12 @@ public sealed class ApeEmpireTests
         var second = new GridPosition(60, 55);
         Assert.True(w.TrySpawnBarbarianApeVillage(first));
         Assert.True(w.TrySpawnBarbarianApeVillage(second));
-        var color = MapViewScale.TileColor(MapView.Settlement, w, first);
-        Assert.NotEqual(color, MapViewScale.TileColor(MapView.Settlement, w, second));
-        Assert.Equal(color, MapViewScale.TileColor(MapView.Settlement, w, new(first.X + 1, first.Y)));
+        var color = MapViewScale.TileColor(MapView.Economy, w, first);
+        Assert.NotEqual(color, MapViewScale.TileColor(MapView.Economy, w, second));
+        Assert.Equal(color, MapViewScale.TileColor(MapView.Economy, w, new(first.X + 1, first.Y)));
         Assert.Equal(color, MapViewScale.SettlementColor(SettlementFaction.Barbarian, w.GetApeVillageId(first)!.Value));
         Assert.True(w.RemoveApeStructureAt(second));
-        Assert.Equal(color, MapViewScale.TileColor(MapView.Settlement, w, first));
+        Assert.Equal(color, MapViewScale.TileColor(MapView.Economy, w, first));
     }
 
     [Fact]
@@ -589,7 +589,7 @@ public sealed class ApeEmpireTests
         Assert.Equal(SettlementFaction.Monarchy, w.GetSettlementBuildingFaction(Vassal));
         Assert.Equal(SettlementFaction.Monarchy, w.GetSettlementTerritoryFaction(new(Vassal.X + 1, Vassal.Y)));
         Assert.Equal(Vassal, w.GetSettlementTerritoryOwner(new(Vassal.X + 1, Vassal.Y)));
-        Assert.Equal(MapViewScale.SettlementColor(SettlementFaction.Monarchy), MapViewScale.TileColor(MapView.Settlement, w, Vassal));
+        Assert.Equal(MapViewScale.SettlementColor(SettlementFaction.Monarchy), MapViewScale.TileColor(MapView.Economy, w, Vassal));
         foreach (var c in Residents(w, Vassal)) Assert.Equal(SettlementFaction.Monarchy, w.GetSettlementMemberFaction(c.Id));
         Assert.Equal(SettlementFaction.Village, w.GetSettlementBuildingFaction(Rival));
         Assert.True(w.RemoveApeStructureAt(Lord));

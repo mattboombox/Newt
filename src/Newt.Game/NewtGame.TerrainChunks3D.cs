@@ -177,7 +177,7 @@ public sealed partial class NewtGame
     {
         EnsureTerrainChunks3D();
         var mapViewSettings = (_mapView,
-            SettlementMapView ? _world.TransportRevision :
+            EconomyMapView ? _world.TransportRevision :
             _mapView is MapView.Temperature or MapView.Moisture ? _world.ClimateRevision : 0L);
         if (_chunkMapViewSettings != mapViewSettings)
         {

@@ -7,6 +7,25 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
+    private Rectangle _populationTitleBounds;
+
+    private void CyclePopulationChart()
+    {
+        _populationWindowMode = (_populationWindowMode + 1) % 4;
+    }
+
+    private void DrawPopulationTitle(Rectangle bounds, string title, int padding)
+    {
+        _populationTitleBounds = new(bounds.X + padding, bounds.Y + 6, bounds.Width - padding * 2, 23);
+        const string hint = "[: cycle";
+        var hintWidth = _hudFont!.MeasureString(hint).X;
+        var available = Math.Max(1, _populationTitleBounds.Width - hintWidth - 16);
+        var scale = Math.Min(1, available / Math.Max(1, _hudFont.MeasureString(title).X));
+        _spriteBatch!.DrawString(_hudFont, title, new Vector2(bounds.X + padding, bounds.Y + 11),
+            new Color(126, 190, 213), 0, Vector2.Zero, scale, SpriteEffects.None, 0);
+        _spriteBatch.DrawString(_hudFont, hint, new Vector2(bounds.Right - padding - hintWidth, bounds.Y + 11),
+            new Color(190, 198, 204));
+    }
     private readonly Dictionary<(int Village, CritterSpecies? Species), List<int>> _villagePopulationHistory = [];
     private readonly List<(Rectangle Bounds, int VillageId, GridPosition Position, CritterSpecies? Species)> _villagePopulationLinks = [];
     private readonly List<(Rectangle Bounds, CritterSpecies Species, PopulationCounts.Selection Selection)> _populationLinks = [];
@@ -109,7 +128,7 @@ public sealed partial class NewtGame
             (_toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position)));
         var hoveredTile = overOverlay ? null : ScreenToWorld(mouse.X, mouse.Y);
         var hoveredVillageId = hoveredTile is { } tile
-            ? SettlementMapView && _world.GetSettlementHoverOwner(tile) is { } owner
+            ? EconomyMapView && _world.GetSettlementHoverOwner(tile) is { } owner
                 ? _world.GetPopulationSettlementId(owner) : _world.GetPopulationSettlementId(tile)
             : null;
         if (hoveredVillageId is { } villageId)
@@ -123,7 +142,7 @@ public sealed partial class NewtGame
         _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4), MenuBackgroundColor);
         var textColor = new Color(220, 225, 228);
         var titleColor = new Color(126, 190, 213);
-        _spriteBatch.DrawString(_hudFont!, "POPULATION BY SETTLEMENT", new Vector2(bounds.X + padding, bounds.Y + 11), titleColor);
+        DrawPopulationTitle(bounds, "POPULATION BY SETTLEMENT", padding);
         _spriteBatch.DrawString(_hudFont!, $"{villages.Count} settlements   {villages.Sum(village => village.ApeCount):N0} residents",
             new Vector2(bounds.X + padding, bounds.Y + 31), textColor);
         var sortWidth = Math.Max(1, (bounds.Width - padding * 2 - 8) / 2);

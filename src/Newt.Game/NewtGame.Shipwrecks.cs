@@ -40,7 +40,7 @@ public sealed partial class NewtGame
             center.Y -= (1 - ShipwreckSinkProgress(tile)) * TileSize * 0.35f;
         var rotation = RemainsOrientation.QuarterTurns(_world.Seed, tile, shipwreck) * MathHelper.PiOver2;
         var tint = Color.White;
-        if (shipwreck && SettlementMapView)
+        if (shipwreck && EconomyMapView)
         {
             var appearance = _world.GetShipwreckSettlementAppearance(tile);
             sprite = NutrientCritterSprite(sprite);

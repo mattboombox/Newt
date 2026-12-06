@@ -9,6 +9,49 @@ public sealed partial class NewtGame
     private static readonly Color EconomyFoodColor = new(110, 210, 110);
     private static readonly Color EconomyWoodColor = new(190, 135, 80);
     private static readonly Color EconomyUpkeepColor = new(240, 95, 85);
+    private sealed record MarketNotice(GridPosition Market, string First, string Second,
+        bool Food, bool Buying, int Amount, double BornAt);
+    private readonly List<MarketNotice> _marketNotices = [];
+
+    private void ShowMarketTrade(MarketTrade trade)
+    {
+        if (_mapView is not MapView.Economy) return;
+        Add(trade.BuyerMarket, trade.Buyer, trade.Seller, true);
+        Add(trade.SellerMarket, trade.Seller, trade.Buyer, false);
+        void Add(GridPosition market, GridPosition first, GridPosition second, bool buying)
+        {
+            _marketNotices.RemoveAll(notice => _teleportEffectSeconds - notice.BornAt >= 6);
+            var tag = _world.GetMarketSettlementTag(first);
+            var partner = _world.GetMarketSettlementTag(second);
+            var previous = _marketNotices.FindIndex(notice => notice.Market == market &&
+                notice.Second == partner && notice.Food == trade.Food && notice.Buying == buying);
+            var amount = trade.Amount;
+            if (previous >= 0)
+            {
+                amount += _marketNotices[previous].Amount;
+                _marketNotices.RemoveAt(previous);
+            }
+            if (_marketNotices.Count >= 512) _marketNotices.RemoveAt(0);
+            _marketNotices.Add(new(market, tag, partner, trade.Food, buying, amount, _teleportEffectSeconds));
+        }
+    }
+
+    private bool DrawEconomyRouteHover(Rectangle bounds)
+    {
+        if (_mapView is not MapView.Economy || _spriteBatch is null || _hudFont is null) return false;
+        var mouse = Mouse.GetState();
+        if (ScreenToWorld(mouse.X, mouse.Y) is not { } tile ||
+            _world.GetApeStructure(tile) is not null) return false;
+        var seaRoute = InfrastructureAt(tile).Sea != RiverConnection.None;
+        if (!seaRoute && _world.GetRoadConnections(tile) == RiverConnection.None) return false;
+        var network = _world.GetMarketNetwork(tile);
+        var lines = network is { } market
+            ? new[] { $"Market network #{market.Id}", $"{market.Settlements} connected settlements", "Food 1W   Timber 1W" }
+            : new[] { seaRoute ? "Sea route" : "Road", "No connected market" };
+        for (var row = 0; row < lines.Length; row++)
+            _spriteBatch.DrawString(_hudFont, lines[row], new Vector2(bounds.X + 12, bounds.Y + 8 + row * 20), Color.Gold);
+        return true;
+    }
     private GridPosition? EconomyHoveredVillage => _mapView is MapView.Economy &&
         !_settlementHoverFromPopulationChart && _hoveredSettlement is { } owner &&
         _world.GetApeStructure(owner) is ApeStructureKind.Village ? owner : null;
@@ -19,10 +62,13 @@ public sealed partial class NewtGame
             _hudFont is null || FoldingPlanetoid) return;
         var village = EconomyHoveredVillage;
         var matrices = _view3D ? Matrices3D() : default;
-        var labels = new List<(GridPosition Tile, string Text, Color Tint, bool Background)>();
+        var showTraderWealth = _view3D
+            ? _distance3D <= ThreeDGeometry.OverheadDistance(MapViewportHeight, 16)
+            : TileSize >= 16;
+        var labels = new List<(GridPosition Tile, string Text, Color Tint, bool Background, float Alpha)>();
         if (village is { } hoveredVillage)
             foreach (var district in _world.GetApeVillageResidentialDistricts(hoveredVillage))
-                labels.Add((district, $"+{SimulationWorld.ApeResidentialDistrictTax}", Color.Gold, true));
+                labels.Add((district, $"+{SimulationWorld.ApeResidentialDistrictTax}", Color.Gold, true, 1));
         for (var index = 0; index < _world.CritterCount; index++)
         {
             var critter = _world.GetCritter(index);
@@ -30,13 +76,24 @@ public sealed partial class NewtGame
             var highlighted = village is not null && _world.GetSettlementMemberHome(critter.Id) == village;
             if (critter.Species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor)
             {
-                labels.Add((critter.Position, _world.GetApeTraderCarriedWealth(critter.Id).ToString(), Color.Gold, highlighted));
+                if (showTraderWealth)
+                    labels.Add((critter.Position, _world.GetApeTraderCarriedWealth(critter.Id).ToString(), Color.Gold, highlighted, 1));
                 continue;
             }
             if (!highlighted) continue;
             var upkeep = _world.GetCritterWealthUpkeep(critter.Id);
             if (upkeep == 0) continue;
-            labels.Add((critter.Position, $"-{upkeep}", EconomyUpkeepColor, true));
+            labels.Add((critter.Position, $"-{upkeep}", EconomyUpkeepColor, true, 1));
+        }
+        _marketNotices.RemoveAll(notice => _teleportEffectSeconds - notice.BornAt >= 6);
+        foreach (var group in _marketNotices.GroupBy(notice => notice.Market))
+        foreach (var notice in group.TakeLast(4))
+        {
+            var resource = notice.Food ? "F" : "T";
+            var gain = notice.Buying ? $"+{notice.Amount}{resource}" : $"+{notice.Amount}W";
+            var loss = notice.Buying ? $"-{notice.Amount}W" : $"-{notice.Amount}{resource}";
+            var alpha = Math.Clamp((float)(6 - (_teleportEffectSeconds - notice.BornAt)) / 2, 0, 1);
+            labels.Add((notice.Market, $"{notice.First} <> {notice.Second} |{gain} |{loss}", Color.White, true, alpha));
         }
         var labelRows = new Dictionary<GridPosition, int>();
         foreach (var label in labels)
@@ -69,15 +126,21 @@ public sealed partial class NewtGame
             if (position.X < 0 || position.X >= GraphicsDevice.Viewport.Width ||
                 position.Y < 0 || position.Y >= MapViewportHeight) continue;
             var text = label.Text;
-            var size = _hudFont.MeasureString(text);
+            var size = _hudFont.MeasureString(text.Replace("|", ""));
             var row = labelRows.GetValueOrDefault(label.Tile);
             labelRows[label.Tile] = row + 1;
             var origin = position - new Vector2(size.X / 2, size.Y + row * (_hudFont.LineSpacing + 3));
             origin = new Vector2(MathF.Round(origin.X), MathF.Round(origin.Y));
             if (label.Background)
                 _spriteBatch.Draw(_pixel, new Rectangle((int)origin.X - 3, (int)origin.Y - 1,
-                    (int)MathF.Ceiling(size.X) + 6, (int)MathF.Ceiling(size.Y) + 2), MenuBackgroundColor * 0.9f);
-            _spriteBatch.DrawString(_hudFont, text, origin, label.Tint);
+                    (int)MathF.Ceiling(size.X) + 6, (int)MathF.Ceiling(size.Y) + 2), MenuBackgroundColor * (0.9f * label.Alpha));
+            var parts = text.Split('|');
+            for (var part = 0; part < parts.Length; part++)
+            {
+                var tint = part switch { 1 => EconomyFoodColor, 2 => EconomyUpkeepColor, _ => label.Tint };
+                _spriteBatch.DrawString(_hudFont, parts[part], origin, tint * label.Alpha);
+                origin.X += _hudFont.MeasureString(parts[part]).X;
+            }
         }
     }
 
@@ -88,7 +151,7 @@ public sealed partial class NewtGame
         var wages = _world.GetApeVillageWages(village);
         string[] lines =
         [
-            _world.GetApeSettlementName(village),
+            $"{_world.GetApeSettlementName(village)}   {_world.GetSettlementPopulation(village):N0} residents",
             $"Food {_world.GetApeVillageFood(village)}/{_world.GetApeVillageFoodCapacity(village)}   Production +{_world.GetApeVillageFoodPerMinute(village):0.#}/min",
             $"Wood {_world.GetApeVillageWood(village)}/{_world.GetApeVillageWoodCapacity(village)}   Production +{_world.GetApeVillageWoodPerMinute(village):0.#}/min",
             $"Wealth {_world.GetApeVillageWealth(village)}/{_world.GetApeVillageWealthCapacity(village)}   Net {taxes - wages:+0;-0;0}/min",

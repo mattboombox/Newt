@@ -9,14 +9,25 @@ public sealed partial class NewtGame
 {
     private MapView _mapView;
     private bool MapViewActive => _mapView is not MapView.Normal;
-    private bool SettlementMapView => _mapView is MapView.Settlement or MapView.Economy;
+    private bool EconomyMapView => _mapView is MapView.Economy;
     private (MapView View, long ClimateRevision) _chunkMapViewSettings;
 
     private static bool IsMapViewTool(WorldTool tool) => tool is WorldTool.SpecialView or WorldTool.NormalView or
-        WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.SettlementView or WorldTool.EconomyView;
+        WorldTool.TemperatureView or WorldTool.ElevationView or WorldTool.MoistureView or WorldTool.NutrientView or WorldTool.EconomyView;
 
     private void ActivateMapViewTool()
     {
+        if (CurrentTool is WorldTool.PopulationChart)
+        {
+            if (_populationWindowMode is not (1 or 2 or 3)) _populationWindowMode = 1;
+            _hudHidden = false;
+            return;
+        }
+        if (CurrentTool is WorldTool.MarketHistory)
+        {
+            ToggleMarketHistory();
+            return;
+        }
         if (!IsMapViewTool(CurrentTool)) return;
         if (CurrentTool is WorldTool.SpecialView)
         {
@@ -29,7 +40,6 @@ public sealed partial class NewtGame
             WorldTool.ElevationView => MapView.Elevation,
             WorldTool.MoistureView => MapView.Moisture,
             WorldTool.NutrientView => MapView.Nutrient,
-            WorldTool.SettlementView => MapView.Settlement,
             WorldTool.EconomyView => MapView.Economy,
             _ => MapView.Normal,
         };
@@ -115,7 +125,7 @@ public sealed partial class NewtGame
         if ((edges & RiverConnection.West) != 0) Quad(x, y, x + thickness, y + 1);
         if ((edges & RiverConnection.East) != 0) Quad(x + 1 - thickness, y, x + 1, y + 1);
 
-        if (SettlementMapView)
+        if (EconomyMapView)
         {
             var boundary = _world.GetSettlementTerritoryEdges(tile);
             var color = SettlementBorderColor(tile);
@@ -183,7 +193,7 @@ public sealed partial class NewtGame
             var hover = tab.Contains(tabMouse.Position);
             _spriteBatch.Draw(_pixel, tab, active ? new Color(76, 91, 102) :
                 hover ? new Color(48, 63, 73) : MenuBackgroundColor);
-            var label = view is MapView.Normal ? "R" : view.ToString()[..1];
+            var label = view is MapView.Normal ? "Exit" : view.ToString()[..1];
             var size = _hudFont.MeasureString(label);
             // Point-sampled font strokes can disappear at half-pixel positions.
             // Use whole pixels and the full line height for consistent tab padding.
@@ -198,12 +208,13 @@ public sealed partial class NewtGame
         _spriteBatch.Draw(_pixel, bounds, new Color(76, 91, 102));
         _spriteBatch.Draw(_pixel, new Rectangle(bounds.X + 2, bounds.Y + 2, bounds.Width - 4, bounds.Height - 4),
             MenuBackgroundColor);
+        if (DrawEconomyRouteHover(bounds)) return;
         if (_mapView is MapView.Economy && EconomyHoveredVillage is not null)
         {
             DrawEconomyHover(bounds);
             return;
         }
-        if (_mapView is MapView.Settlement && !_settlementHoverFromPopulationChart && _hoveredSettlement is not null)
+        if (_mapView is MapView.Economy && !_settlementHoverFromPopulationChart && _hoveredSettlement is not null)
         {
             DrawSettlementHover(bounds);
             return;
@@ -223,14 +234,6 @@ public sealed partial class NewtGame
             DrawText("Wealth: taxes", bounds.X + 12, bounds.Y + 74, Color.Gold);
             DrawText(" - upkeep", bounds.X + 12 + _hudFont.MeasureString("Wealth: taxes").X,
                 bounds.Y + 74, EconomyUpkeepColor);
-            return;
-        }
-        if (SettlementMapView)
-        {
-            DrawText("Roads / bridges", bounds.X + 12, bounds.Y + 34, InfrastructureRoadColor);
-            DrawText("Sea trade routes", bounds.X + 190, bounds.Y + 34, InfrastructureSeaColor);
-            DrawText("Tunnels", bounds.X + 12, bounds.Y + 57, InfrastructureTunnelColor);
-            DrawText("Rivers / shores", bounds.X + 190, bounds.Y + 57, new Color(170, 193, 208));
             return;
         }
         var graph = new Rectangle(bounds.X + 12, bounds.Y + 36, bounds.Width - 24,

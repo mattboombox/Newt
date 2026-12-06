@@ -75,7 +75,7 @@ public sealed class MapViewTests
         foreach (var view in Enum.GetValues<MapView>().Where(view => view is not MapView.Normal))
         foreach (var amount in new[] { 0f, 0.5f, 1f })
         {
-            var field = view is MapView.Settlement
+            var field = view is MapView.Economy
                 ? MapViewScale.SettlementColor(SettlementFaction.Barbarian, 5)
                 : MapViewScale.Color(view, amount);
             foreach (var ice in new[] { false, true })
@@ -312,22 +312,21 @@ public sealed class MapViewTests
         Assert.Equal(MapView.Elevation, MapViewScale.Next(MapView.Temperature));
         Assert.Equal(MapView.Moisture, MapViewScale.Next(MapView.Elevation));
         Assert.Equal(MapView.Nutrient, MapViewScale.Next(MapView.Moisture));
-        Assert.Equal(MapView.Settlement, MapViewScale.Next(MapView.Nutrient));
-        Assert.Equal(MapView.Economy, MapViewScale.Next(MapView.Settlement));
+        Assert.Equal(MapView.Economy, MapViewScale.Next(MapView.Nutrient));
         Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Economy));
         foreach (var view in Enum.GetValues<MapView>())
             Assert.Equal(view, MapViewScale.Next(MapViewScale.Next(view), -1));
     }
 
     [Fact]
-    public void EconomyViewUsesSettlementTerrainAndWaterColors()
+    public void EconomyViewUsesDarkerMountainsAndWalls()
     {
         var world = new SimulationWorld(4, 4, Terrain.Plains);
         GridPosition tile = new(1, 1);
-        foreach (var terrain in new[] { Terrain.Plains, Terrain.Mountain, Terrain.MegaWall, Terrain.Ocean })
+        foreach (var terrain in new[] { Terrain.Mountain, Terrain.MegaWall })
         {
             world.SetTerrain(tile, terrain);
-            Assert.Equal(MapViewScale.TileColor(MapView.Settlement, world, tile),
+            Assert.Equal(((byte)90, (byte)90, (byte)90),
                 MapViewScale.TileColor(MapView.Economy, world, tile));
         }
     }
@@ -337,14 +336,14 @@ public sealed class MapViewTests
     {
         var world = new SimulationWorld(4, 4, Terrain.Plains);
         GridPosition tile = new(1, 1);
-        var land = MapViewScale.TileColor(MapView.Settlement, world, tile);
+        var land = MapViewScale.TileColor(MapView.Economy, world, tile);
         world.SetSurfaceWater(tile, SurfaceWaterKind.FreshwaterLake);
-        var lake = MapViewScale.TileColor(MapView.Settlement, world, tile);
+        var lake = MapViewScale.TileColor(MapView.Economy, world, tile);
         Assert.True(lake.R + lake.G + lake.B < land.R + land.G + land.B);
         Assert.True(lake.B > lake.R);
         world.SetSurfaceWater(tile, SurfaceWaterKind.None);
         world.SetTerrain(tile, Terrain.Ocean);
-        Assert.Equal(lake, MapViewScale.TileColor(MapView.Settlement, world, tile));
+        Assert.Equal(lake, MapViewScale.TileColor(MapView.Economy, world, tile));
     }
 
     [Fact]

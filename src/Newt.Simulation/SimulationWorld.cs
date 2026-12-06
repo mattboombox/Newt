@@ -1665,6 +1665,7 @@ public sealed partial class SimulationWorld
         AdvanceCustodianFabricator();
         AdvanceApeVillages();
         AdvanceApeWealth();
+        AdvanceMarketTrading();
         AdvanceVampireColonies();
         AdvanceNecropolises();
         AdvanceLichEscortRecall();
