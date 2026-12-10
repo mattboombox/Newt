@@ -115,6 +115,8 @@ public sealed partial class NewtGame
         var pages = (_planetoidFoldCritters.Length + AtlasCapacity3D - 1) / AtlasCapacity3D;
         while (_atlasPages3D.Count < pages)
             _atlasPages3D.Add(new RenderTarget2D(GraphicsDevice, AtlasSize3D, AtlasSize3D));
+        var sceneTargets = GraphicsDevice.GetRenderTargets();
+        var sceneViewport = GraphicsDevice.Viewport;
         _drawing3DAtlas = true;
         try
         {
@@ -135,7 +137,8 @@ public sealed partial class NewtGame
         finally
         {
             _drawing3DAtlas = false;
-            GraphicsDevice.SetRenderTarget(null);
+            GraphicsDevice.SetRenderTargets(sceneTargets);
+            GraphicsDevice.Viewport = sceneViewport;
         }
         _planetoidFoldAtlasPending = false;
     }

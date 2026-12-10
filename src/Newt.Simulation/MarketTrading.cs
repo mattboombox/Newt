@@ -1,7 +1,12 @@
 namespace Newt.Simulation;
 
 public readonly record struct MarketTrade(GridPosition Buyer, GridPosition Seller,
-    GridPosition BuyerMarket, GridPosition SellerMarket, bool Food, int Amount);
+    GridPosition BuyerMarket, GridPosition SellerMarket, bool Food, int Amount)
+{
+    public int RouteTiles { get; init; }
+    public int DeliveryFee { get; init; }
+    public int TotalPrice => Amount + DeliveryFee;
+}
 public readonly record struct MarketNetworkInfo(int Id, int Settlements);
 public readonly record struct MarketHistoryEntry(long Sequence, long Year, MarketTrade Trade,
     int BuyerId, int SellerId, string BuyerName, string SellerName);
@@ -23,6 +28,7 @@ public sealed partial class SimulationWorld
         RebuildTraderSettlementLinks();
         if (_marketNetworkRevision == _transportRevision) return;
         _marketNetworks.Clear();
+        _marketDeliveryDistances.Clear();
         var markets = _apeAuxiliaryVillages.Where(pair =>
             _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.Market && IsRoadVillage(pair.Value))
             .OrderBy(pair => pair.Key).ToArray();
@@ -84,23 +90,33 @@ public sealed partial class SimulationWorld
 
                 void Buy(Dictionary<int, int> stores, int target, bool food)
                 {
-                    foreach (var seller in villages.Where(tile => tile != buyer)
-                        .OrderByDescending(tile => stores.GetValueOrDefault(tile) - Reserve(tile))
-                        .ThenBy(tile => tile))
+                    if (target <= stores.GetValueOrDefault(buyer) || budget <= 0) return;
+                    var offers = villages.Where(tile => tile != buyer && stores.GetValueOrDefault(tile) > Reserve(tile) &&
+                            _apeVillageWealth.GetValueOrDefault(tile) < WealthCapacity(tile))
+                        .Select(seller => (Seller: seller, Quote: GetMarketDeliveryQuote(GetPosition(network.Markets[buyer]), GetPosition(network.Markets[seller]))))
+                        .Where(offer => offer.Quote is not null)
+                        .OrderBy(offer => offer.Quote!.Value.Fee)
+                        .ThenByDescending(offer => stores.GetValueOrDefault(offer.Seller) - Reserve(offer.Seller))
+                        .ThenBy(offer => offer.Quote!.Value.RouteTiles).ThenBy(offer => offer.Seller).ToArray();
+                    foreach (var offer in offers)
                     {
+                        var seller = offer.Seller;
+                        var quote = offer.Quote!.Value;
                         var need = target - stores.GetValueOrDefault(buyer);
                         if (need <= 0 || budget <= 0) break;
                         var surplus = stores.GetValueOrDefault(seller) - Reserve(seller);
-                        var amount = Math.Min(Math.Min(need, budget), Math.Min(surplus,
+                        var amount = Math.Min(Math.Min(need, budget - quote.Fee), Math.Min(surplus,
                             WealthCapacity(seller) - _apeVillageWealth.GetValueOrDefault(seller)));
                         if (amount <= 0) continue;
                         stores[buyer] = stores.GetValueOrDefault(buyer) + amount;
                         stores[seller] -= amount;
-                        _apeVillageWealth[buyer] -= amount;
+                        var totalPrice = amount + quote.Fee;
+                        _apeVillageWealth[buyer] -= totalPrice;
                         _apeVillageWealth[seller] = _apeVillageWealth.GetValueOrDefault(seller) + amount;
-                        budget -= amount;
+                        budget -= totalPrice;
                         var trade = new MarketTrade(GetPosition(buyer), GetPosition(seller),
-                            GetPosition(network.Markets[buyer]), GetPosition(network.Markets[seller]), food, amount);
+                            GetPosition(network.Markets[buyer]), GetPosition(network.Markets[seller]), food, amount)
+                            { RouteTiles = quote.RouteTiles, DeliveryFee = quote.Fee };
                         if (_marketHistory.Count == MarketHistoryCapacity) _marketHistory.RemoveAt(0);
                         _marketHistory.Add(new(++_nextMarketHistorySequence, Year, trade,
                             _apeVillageIds[buyer], _apeVillageIds[seller],

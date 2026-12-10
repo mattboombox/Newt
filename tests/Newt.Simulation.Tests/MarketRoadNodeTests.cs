@@ -5,6 +5,23 @@ namespace Newt.Simulation.Tests;
 
 public sealed class MarketRoadNodeTests
 {
+    [Theory]
+    [InlineData(0.05f, false)]
+    [InlineData(0.08f, false)]
+    [InlineData(0.10f, true)]
+    [InlineData(0.50f, true)]
+    public void HarborRaisesShallowsOnlyWhenSubmergedByMoreThanAThirdOfSprite(float depth, bool raised)
+    {
+        var world = World();
+        var harbor = new GridPosition(22, 20);
+        world.SetTerrain(harbor, Terrain.Shallows);
+        world.SetElevation(harbor, world.SeaLevel - depth);
+        typeof(SimulationWorld).GetMethod("SetApeStructure", Private)!.Invoke(world,
+            [harbor.Y * world.Width + harbor.X, ApeStructureKind.NavalDistrict]);
+        Assert.Equal(world.SeaLevel - (raised ? 0.025f : depth), world.GetElevation(harbor), 5);
+        Assert.Equal(Terrain.Shallows, world.GetTerrain(harbor));
+    }
+
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private static SimulationWorld World()
     {

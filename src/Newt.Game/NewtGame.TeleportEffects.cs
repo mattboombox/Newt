@@ -17,7 +17,7 @@ public sealed partial class NewtGame
 
     private void UpdateTeleportArrivalEffects(float seconds)
     {
-        if (_paused || !IsActive) return;
+        if (_paused) return;
         _teleportEffectSeconds += seconds;
         _expiredTeleportArrivals.Clear();
         foreach (var (tile, arrival) in _teleportArrivals)

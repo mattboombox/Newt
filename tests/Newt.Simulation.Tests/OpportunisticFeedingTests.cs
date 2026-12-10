@@ -29,22 +29,23 @@ public sealed class OpportunisticFeedingTests
         Assert.Equal(Math.Min(8, energy + 1), fed.Energy);
     }
 
-    [Fact]
-    public void MonkeysEatSnailsAndDoNotHuntNewts()
+    [Theory]
+    [InlineData(CritterSpecies.Snail)]
+    [InlineData(CritterSpecies.Crab)]
+    public void MonkeysDoNotEatAdjacentSnailsOrCrabs(CritterSpecies prey)
     {
-        Assert.True(SimulationWorld.CanPursuePreyAtDistance(CritterSpecies.Monkey, CritterSpecies.Snail, 1));
-        Assert.False(SimulationWorld.CanPursuePreyAtDistance(CritterSpecies.Monkey, CritterSpecies.Snail, 2));
+        Assert.False(SimulationWorld.CanPursuePreyAtDistance(CritterSpecies.Monkey, prey, 1));
+        Assert.False(SimulationWorld.CanPursuePreyAtDistance(CritterSpecies.Monkey, prey, 2));
         Assert.False(SimulationWorld.CanEat(CritterSpecies.Monkey, CritterSpecies.Newt));
         var world = new SimulationWorld(10, 1, Terrain.Plains, seed: 17);
         var monkey = world.AddCritter(CritterSpecies.Monkey, new(0, 0));
-        var snail = world.AddCritter(CritterSpecies.Snail, new(1, 0));
-        var destination = (GridPosition?)typeof(SimulationWorld).GetMethod("TryMoveMonkey", Private)!
-            .Invoke(world, [0, null]);
-        Assert.Equal(new GridPosition(1, 0), destination);
-        world.CommitEncounter(new(0, 0), destination!.Value);
-        Assert.False(world.TryGetCritter(snail, out _));
+        var initialEnergy = world.GetCritter(0).Energy;
+        var snail = world.AddCritter(prey, new(1, 0));
+        Assert.Null(world.FindHunterPrey(0, CritterSpecies.Monkey, 4, null));
+        world.CommitEncounter(new(0, 0), new(1, 0));
+        Assert.True(world.TryGetCritter(snail, out _));
         Assert.True(world.TryGetCritter(monkey, out var fed));
-        Assert.Equal(5, fed.Energy);
+        Assert.Equal(initialEnergy, fed.Energy);
     }
 
     [Theory]

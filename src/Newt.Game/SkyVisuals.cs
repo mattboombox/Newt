@@ -1,0 +1,33 @@
+using System.Numerics;
+
+namespace Newt.Game;
+
+internal static class SkyVisuals
+{
+    internal static Vector3 SkyWorldTint(Vector3 sky)
+    {
+        var brightness = Math.Max(sky.X, Math.Max(sky.Y, sky.Z));
+        var daylight = Math.Clamp((brightness - 0.25f) / 0.4f, 0, 1);
+        daylight = daylight * daylight * (3 - 2 * daylight);
+        return Vector3.Lerp(Vector3.One, sky, daylight * 0.16f);
+    }
+
+    internal static float TravelDaylight(float progress, bool visiting)
+    {
+        var amount = visiting ? (progress - 0.55f) / 0.45f : 1 - progress / 0.2f;
+        amount = Math.Clamp(amount, 0, 1);
+        return amount * amount * (3 - 2 * amount);
+    }
+
+    internal static Vector3 StarTint(int index, bool large)
+    {
+        var tint = (index % 4) switch
+        {
+            0 => new Vector3(236, 244, 255),
+            1 => new Vector3(255, 238, 237),
+            2 => new Vector3(255, 252, 235),
+            _ => new Vector3(255, 245, 233),
+        } / 255;
+        return Vector3.Lerp(Vector3.One, tint, large ? 0.65f : 0.2f);
+    }
+}

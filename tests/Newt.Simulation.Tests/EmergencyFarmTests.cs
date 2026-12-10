@@ -101,11 +101,12 @@ public sealed class EmergencyFarmTests
         Assert.True(world.TrySpawnTestApeVillage(village));
         var extra = world.AddCritter(CritterSpecies.Ape, new(15, 15));
         Assert.True(world.TryAssignApeToVillage(extra, village));
-        for (var tick = 0; tick <= 30 * SimulationWorld.TicksPerSecond; tick++)
+        Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.Ape, new(15, 16)), village));
+        for (var tick = 0; tick <= 40 * SimulationWorld.TicksPerSecond; tick++)
             world.AdvanceOneTick();
         Assert.Equal(1, world.GetApeVillageFarmCount(village));
         Assert.Equal(1, world.GetCritterCount(CritterSpecies.ApeFarmer));
-        Assert.Equal(1, world.GetCritterCount(CritterSpecies.Ape));
+        Assert.Equal(3, world.GetCritterCount(CritterSpecies.Ape));
         var tile = village.Y * world.Width + village.X;
         // Isolate the shortage decision after the recruitment/harvest grace period.
         var stores = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageFood",
@@ -122,7 +123,8 @@ public sealed class EmergencyFarmTests
         var wood = world.GetApeVillageWood(village);
         typeof(SimulationWorld).GetMethod("AdvanceApeVillages", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(world, null);
+        ConstructionTestSetup.Finish(world, village);
         Assert.Equal(builds ? 2 : 1, world.GetApeVillageFarmCount(village));
-        Assert.Equal(wood - (builds ? 2 : 0), world.GetApeVillageWood(village));
+        Assert.Equal(wood - (builds ? SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.Farm) : 0), world.GetApeVillageWood(village));
     }
 }

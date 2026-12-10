@@ -163,8 +163,8 @@ public sealed partial class NewtGame
     }
 
     private Rectangle MapViewChartBounds => PositionViewPanel(ViewPanel.Special, new Rectangle(WarChartX,
-        Math.Max(0, MapViewportHeight - WarChartHeight - (_mapView is MapView.Economy ? 24 : 0) - 12),
-        WarChartWidth, WarChartHeight + (_mapView is MapView.Economy ? 24 : 0)));
+        Math.Max(0, MapViewportHeight - WarChartHeight - (_mapView is MapView.Economy ? 42 : 0) - 12),
+        WarChartWidth, WarChartHeight + (_mapView is MapView.Economy ? 42 : 0)));
 
     private Rectangle MapViewTabBounds(MapView? view)
     {

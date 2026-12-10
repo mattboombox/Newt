@@ -7,6 +7,36 @@ Newt's north star is an autonomous living terrarium: species evolve and establis
 themselves, civilizations rise and fall, and player control remains an optional
 way to inhabit the simulation. Read the full [product vision](docs/vision.md).
 
+## System view
+
+Press **M**, click the world name in the HUD, or choose **System (Save/Load)**
+from the view menu. The starting world occupies the temperate orbit. Click an
+empty orbit marker to create a world; select an occupied world for **Visit**,
+**Rename**, or **Destroy**. Double-click a world to visit directly. Three extra
+outward wheel steps at maximum zoom also open the system view.
+
+The sun, worlds, orbit paths, and sky images use one shared 3D scene. A camera
+travels from the active world to a fixed-distance, sun-centered overview and back.
+Celestial positions are projected directly through that camera, with overlap
+ordered by distance. Day/night motion rotates the shared celestial frame relative
+to the world; zooming never separately moves the sun or planets.
+
+Only the visited world's simulation runs. Other worlds retain their state in
+memory and appear as transparent full-shape previews. Visits use a default world
+camera. Rotate freely around the sun using arrow keys or middle-mouse dragging.
+Enter applies a rename and Escape cancels editing. Regular tools, views, and the
+HUD are unavailable in the system view.
+
+Orbit lines, squares, and labels fade in after departure and fade out early
+during Visit. Other worlds remain visible through both zoom directions. Their
+previews are captured at full brightness, with subtle sky tint when seen in
+daylight and original colors at night. Daylight fades in during approach and fades out faster when
+leaving. Crossing a habitat boundary fades the sky over time while the sun keeps
+moving. The shared star field has subtle blue, red, yellow, and orange tints.
+
+Disk saving and orbit climate offsets are still pending; worlds currently last
+only for the running session.
+
 ## Prerequisites
 
 - .NET SDK 10.0.300 or newer (including newer major versions and prerelease SDKs)
@@ -79,6 +109,13 @@ overhead, north up, with a view scale based on the current 2D zoom.
 Returning to 2D centers on the terrain under the 3D screen center and selects
 the nearest supported zoom based on projected tile size, including tilted views.
 The simulation retains its world's original topology when changing views.
+
+Choose **Other → Screen Shot** to save a PNG from the current camera to
+**Desktop/Newt Screenshots**. Use **+ / -** to select a resolution (720p through
+8K, including the default **3840 × 1240** Steam hero size), then left-click to
+capture. The image renders at the selected size regardless of monitor resolution.
+The tool hides the first-person crosshair; capturing hides the HUD, and **H**
+brings it back.
 
 Press **F** to cycle map charts, including **Infrastructure**.
 Gold lines show roads and bridges,

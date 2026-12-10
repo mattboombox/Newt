@@ -4,7 +4,57 @@ namespace Newt.Simulation.Tests;
 
 public sealed class PlayerVillagePlacementTests
 {
+    [Theory]
+    [InlineData(Biome.Arid, 2, 1)]
+    [InlineData(Biome.Forest, 3, 5)]
+    [InlineData(Biome.Taiga, 4, 5)]
+    [InlineData(Biome.Jungle, 4, 4)]
+    public void BuildingToolBaseOutputUsesBiomeAndFullLumberYield(Biome biome, double food, double wood)
+    {
+        var world = new SimulationWorld(1, 1, Terrain.Plains);
+        var tile = new GridPosition(0, 0);
+        world.SetBiome(tile, biome);
+        Assert.Equal(food, world.GetPlayerBuildingBaseOutputPerMinute(ApeStructureKind.Farm, tile), 6);
+        Assert.Equal(wood, world.GetPlayerBuildingBaseOutputPerMinute(ApeStructureKind.LumberCamp, tile), 6);
+        Assert.Equal(2, world.GetPlayerBuildingBaseOutputPerMinute(ApeStructureKind.Market, tile));
+        Assert.Equal(1, world.GetPlayerBuildingBaseOutputPerMinute(ApeStructureKind.ResidentialDistrict, tile));
+        Assert.Equal(0, world.GetPlayerBuildingBaseOutputPerMinute(ApeStructureKind.Library, tile));
+    }
+
     private static readonly GridPosition Village = new(10, 10);
+
+    [Fact]
+    public void StaffedOrchardProducesThreeFoodAndOneWoodPerMinute()
+    {
+        var world = CreateWorld();
+        var orchard = new GridPosition(11, 10);
+        world.SetBiome(orchard, Biome.Forest);
+        Assert.True(world.TryPlaceApeBuilding(orchard, ApeStructureKind.Farm));
+        var farmer = world.AddCritter(CritterSpecies.Ape, new(20, 10));
+        Assert.True(world.TryAssignApeToVillage(farmer, Village));
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var home = Village.Y * world.Width + Village.X;
+        var tile = orchard.Y * world.Width + orchard.X;
+        typeof(SimulationWorld).GetMethod("AssignApeFarmer", flags)!.Invoke(world, [farmer.Value, tile]);
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageFood", flags)!.GetValue(world)!;
+        var wood = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", flags)!.GetValue(world)!;
+        food[home] = wood[home] = 0;
+        for (var harvest = 1; harvest <= 8; harvest++)
+        {
+            typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, (long)harvest * 15 * SimulationWorld.TicksPerSecond);
+            typeof(SimulationWorld).GetMethod("AdvanceApeFoodDistrict", flags)!.Invoke(world, [home, tile, ApeStructureKind.Orchard]);
+        }
+        Assert.Equal(6, world.GetApeVillageFood(Village));
+        Assert.Equal(2, world.GetApeVillageWood(Village));
+        Assert.Equal(3, world.GetApeVillageFoodPerMinute(Village));
+        Assert.Equal(1, world.GetApeVillageWoodPerMinute(Village));
+        world.SetBiome(orchard, Biome.Grassland);
+        Assert.Equal(0, world.GetApeVillageWoodPerMinute(Village));
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, 180L * SimulationWorld.TicksPerSecond);
+        typeof(SimulationWorld).GetMethod("AdvanceApeFoodDistrict", flags)!.Invoke(world, [home, tile, ApeStructureKind.Orchard]);
+        Assert.Equal(6, world.GetApeVillageFood(Village));
+        Assert.Equal(2, world.GetApeVillageWood(Village));
+    }
 
     private static SimulationWorld CreateWorld()
     {
@@ -38,7 +88,7 @@ public sealed class PlayerVillagePlacementTests
         Assert.True(world.TryPlaceApeBuilding(target, ApeStructureKind.Farm));
         Assert.Equal(expected, world.GetApeStructure(target));
         if (expected is not ApeStructureKind.Aquaculture)
-            Assert.Equal(biome is Biome.Arid ? 2d : 4d, world.GetApeStructureProductionPerMinute(target));
+            Assert.Equal(biome is Biome.Arid ? 2d : biome is Biome.Forest ? 3d : 4d, world.GetApeStructureProductionPerMinute(target));
         Assert.Equal(Village, world.GetApeStructureVillage(target));
         Assert.Equal(Math.Max(0, wood - SimulationWorld.GetApeStructureWoodCost(expected)),
             world.GetApeVillageWood(Village));
@@ -48,9 +98,9 @@ public sealed class PlayerVillagePlacementTests
 
     [Theory]
     [InlineData(0.9f, 3, 2d)]
-    [InlineData(0.5f, 4, 3d)]
-    [InlineData(0.2f, 5, 4d)]
-    [InlineData(0.0f, 6, 5d)]
+    [InlineData(0.5f, 4, 2d)]
+    [InlineData(0.2f, 5, 3d)]
+    [InlineData(0.0f, 6, 4d)]
     public void AquacultureUsesItsTilesNaturalNutritionCapacity(float temperature, int capacity, double rate)
     {
         var world = CreateWorld();

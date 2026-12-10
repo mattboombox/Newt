@@ -41,6 +41,29 @@ public sealed class BarbarianRaidTests
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Theory]
+    [InlineData(false, 0)]
+    [InlineData(false, 25)]
+    [InlineData(true, 0)]
+    [InlineData(true, 25)]
+    public void OverflowBirthAttemptsConflictWhetherOrNotSettlerCanBeFunded(bool campTarget, int food)
+    {
+        var (world, camp, target) = Setup(campTarget);
+        world.StoreApeVillageFood(camp, food);
+        var newborn = world.AddCritter(CritterSpecies.Ape, new(5, 5));
+        var indices = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterIndicesById", Private)!.GetValue(world)!;
+        typeof(SimulationWorld).GetMethod("HandleBarbarianCampOverflow", Private)!.Invoke(world,
+            [indices[newborn.Value], camp.Y * world.Width + camp.X, true]);
+        var war = Assert.Single(world.GetActiveApeWars());
+        Assert.Equal(camp, war.AttackerPosition);
+        Assert.Equal(target, war.DefenderPosition);
+        Assert.Equal(campTarget ? "Clan War" : "Raid", war.WarType);
+        Assert.Null(world.GetApeHomeVillage(newborn));
+        Assert.True(world.TryGetCritter(newborn, out var ape));
+        Assert.Equal(food >= 25, ape.IsColonist);
+        Assert.Equal(0, world.GetApeVillageFood(camp));
+    }
+
+    [Theory]
     [InlineData(29)]
     [InlineData(30)]
     [InlineData(60)]
@@ -56,7 +79,8 @@ public sealed class BarbarianRaidTests
             var id = world.AddCritter(CritterSpecies.Ape, new(1 + i, 20));
             homes[id.Value] = village.Y * world.Width + village.X;
         }
-        Assert.True(world.TryStartBarbarianRaid(camp.Y * world.Width + camp.X));
+        // Force this deliberately outnumbered raid; automatic camps now avoid it.
+        Assert.True(world.TryStartApeWar(camp, village, bloodWar: true));
         var war = Assert.Single(world.GetActiveApeWars());
         foreach (var raider in world.GetApeWarParticipants(war.Id, true).Skip(1))
             world.RemoveCritterAt(raider.Position);
@@ -255,6 +279,8 @@ public sealed class BarbarianRaidTests
         GridPosition camp = new(10, 10), village = new(35, 10);
         Assert.True(world.TrySpawnBarbarianApeVillage(camp));
         Assert.True(campTarget ? world.TrySpawnBarbarianApeVillage(village) : world.TrySpawnTestApeVillage(village));
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[village.Y * world.Width + village.X] = 100;
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWealth", Private)!.GetValue(world)!)[village.Y * world.Width + village.X] = 100;
         for (var i = 0; i < 5; i++)
             Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.ApeWarrior, new(20 + i, 15)), camp));
         return (world, camp, village);

@@ -34,6 +34,8 @@ public sealed partial class SimulationWorld
     {
         var traderId = _critterIds[trader].Value;
         if (_traderWarriors.ContainsKey(traderId)) return;
+        if (!_traderJourneys.TryGetValue(traderId, out var journey) ||
+            !_apeAuxiliaryVillages.TryGetValue(journey.Market, out var home) || !CanPayTraderRecruitment(home)) return;
         var position = _positions[trader];
         if (_tradersPreviouslyGuarded.Contains(traderId) && GetApeStructureVillage(position) is null) return;
         foreach (var direction in MovementDirections)
@@ -46,6 +48,7 @@ public sealed partial class SimulationWorld
             // Military movement supports both land and sailor habitat. The checks
             // above validate that union, including lakes on hills and mountains.
             var id = AddCritterUnchecked(CritterSpecies.ApeWarrior, tile, index);
+            PayTraderRecruitment(home);
             _energy[_critterIndicesById[id.Value]] = CritterNutritions.Get(CritterSpecies.ApeWarrior).MaximumEnergy;
             _traderWarriors[traderId] = id.Value;
             _warriorTraders[id.Value] = traderId;

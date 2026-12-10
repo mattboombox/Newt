@@ -246,8 +246,8 @@ public sealed partial class NewtGame
             var red = WarArmyColor(attacking, true,
                 war.AttackerPosition is { } attackerTile && _world.IsBarbarianVillage(attackerTile));
             var blue = WarArmyColor(defending, false, war.DefenderPosition is { } defenderTile && _world.IsBarbarianVillage(defenderTile));
-            DrawLegend(attacking, "Attack", red, bounds.X + 12, true);
-            DrawLegend(defending, "Defend", blue, bounds.X + bounds.Width / 2, false);
+            DrawLegend(attacking, war.WarType == "Unification War" ? "Village" : "Attack", red, bounds.X + 12, true);
+            DrawLegend(defending, war.WarType == "Unification War" ? "Village" : "Defend", blue, bounds.X + bounds.Width / 2, false);
 
             var graph = new Rectangle(bounds.X + 12, bounds.Y + 46, bounds.Width - 24, 46);
             var maximum = Math.Max(1, new[] { attacking.StartingFighters, defending.StartingFighters,

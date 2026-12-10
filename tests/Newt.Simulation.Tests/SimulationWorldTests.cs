@@ -2986,11 +2986,11 @@ public sealed class SimulationWorldTests
     }
 
     [Fact]
-    public void MonkeyHuntsOnlySnailsAndCrabs()
+    public void MonkeyDoesNotEatAnimalPrey()
     {
         foreach (var prey in Enum.GetValues<CritterSpecies>())
         {
-            Assert.Equal(prey is CritterSpecies.Snail or CritterSpecies.Crab, SimulationWorld.CanEat(CritterSpecies.Monkey, prey));
+            Assert.False(SimulationWorld.CanEat(CritterSpecies.Monkey, prey));
         }
     }
 

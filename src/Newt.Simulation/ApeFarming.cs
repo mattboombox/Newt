@@ -3,6 +3,7 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     private readonly Dictionary<int, int> _apeFarmers = [];
+    private readonly Dictionary<int, int> _apeOrchardHarvests = [];
     private readonly Dictionary<int, long> _apeFarmerRecruitmentTicks = [];
     private readonly Dictionary<int, long> _apeFoodExpansionTicks = [];
     private readonly HashSet<int> _apeVillagesWithMultipleResidents = [];
@@ -16,7 +17,13 @@ public sealed partial class SimulationWorld
     {
         var storageTooSmall = GetApeVillageFoodCapacityByTile(village) <
             (long)VillageFoodPerResident * VillageFoodPopulation(village) + CritterNutritions.Get(CritterSpecies.Ape).ReproductionThreshold;
-        if (!storageTooSmall && _apeVillageFood.GetValueOrDefault(village) >= VillageFoodReserve(village) ||
+        var foodTarget = Math.Min(GetApeVillageFoodCapacityByTile(village),
+            VillageFoodReserve(village) + NextVillageGrowthMeal(village));
+        var shortage = foodTarget - _apeVillageFood.GetValueOrDefault(village);
+        var position = GetPosition(village);
+        var foodIncome = GetApeVillageFoodPerMinute(position) + GetApeVillageTributePerMinute(position).Food;
+        var productionTooLow = foodIncome <= GetApeVillageExpectedFoodConsumptionPerMinute(position) + 1e-9;
+        if (!storageTooSmall && !productionTooLow && shortage <= VillageProductionTradeBudget(village, wood: false) ||
             Tick < _apeFoodExpansionTicks.GetValueOrDefault(village))
             return false;
         var available = _apeVillageHomes.Count(pair => pair.Value == village &&
@@ -94,6 +101,7 @@ public sealed partial class SimulationWorld
         var recruitId = _apeVillageHomes.Where(pair => pair.Value == villageTile &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 _species[index] is CritterSpecies.Ape && !_plagues.ContainsKey(pair.Key) &&
+                CanRecruitApe(index) && !_apeWorkplaces.ContainsKey(pair.Key) &&
                 !_apeSettlerTargets.ContainsKey(pair.Key) && !_apeCarriedFood.ContainsKey(pair.Key))
             .OrderBy(pair => WrappedManhattanDistance(
                 _positions[_critterIndicesById[pair.Key]], GetPosition(farmTile)))

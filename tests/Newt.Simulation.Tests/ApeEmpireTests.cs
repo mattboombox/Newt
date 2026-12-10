@@ -21,6 +21,8 @@ public sealed class ApeEmpireTests
         {
             Assert.True(w.TrySpawnTestApeVillage(home));
             Add(w, home, 12);
+            ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(w)!)[Tile(w, home)] = 100;
+            ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWealth", Private)!.GetValue(w)!)[Tile(w, home)] = 100;
         }
         return w;
     }
@@ -142,8 +144,8 @@ public sealed class ApeEmpireTests
         var culturalWar = Assert.Single(revolution.GetActiveApeWars());
         Assert.Equal("Cultural Revolution", culturalWar.WarType);
         Assert.True(culturalWar.IsCivilWar);
-        Assert.Null(culturalWar.Armies.Attacking.Culture);
-        Assert.Equal(ApeCulture.Monarchy, culturalWar.Armies.Defending.Culture);
+        Assert.Equal(ApeCulture.Monarchy, culturalWar.Armies.Attacking.Culture);
+        Assert.Null(culturalWar.Armies.Defending.Culture);
 
         var rebellion = World(); FormEmpire(rebellion);
         Assert.True(rebellion.TryStartApeCivilWar(Vassal));
@@ -268,6 +270,16 @@ public sealed class ApeEmpireTests
         }
         var baron = Assert.Single(Residents(w, Vassal), c => w.IsApeBaron(c.Id));
         Assert.Equal(CritterSpecies.ApeChieftain, baron.Species);
+        var barbarians = w.GetBarbarianPopulationBySpecies();
+        var barons = PopulationCounts.BaronTotal(w);
+        Assert.True(barons > 0);
+        Assert.Equal(w.GetCritterCount(CritterSpecies.ApeChieftain),
+            PopulationCounts.DetailedSpeciesTotal(w, CritterSpecies.ApeChieftain, barbarians) +
+            barbarians[(int)CritterSpecies.ApeChieftain] + barons);
+        Assert.True(w.IsApeBaron(PopulationCounts.FindCritter(w, CritterSpecies.ApeChieftain,
+            PopulationCounts.Selection.Barons)!.Value.Id));
+        var chief = PopulationCounts.FindCritter(w, CritterSpecies.ApeChieftain);
+        Assert.True(chief is null || !w.IsApeBaron(chief.Value.Id));
         Assert.False(w.TryEstablishVassalage(Tile(w, Vassal), Tile(w, Other)));
         Assert.False(w.TryStartApeWar(Lord, Vassal));
     }
@@ -322,12 +334,12 @@ public sealed class ApeEmpireTests
     }
 
     [Fact]
-    public void VassalLocalWarsDoNotMobilizeOverlordOrSibling()
+    public void VassalLocalWarsMobilizeOverlordButNotSibling()
     {
         var w = World(); FormEmpire(w);
         Assert.True(w.TryEstablishVassalage(Tile(w, Lord), Tile(w, Other)));
         Assert.True(w.TryStartApeWar(Vassal, Rival));
-        Assert.False(w.IsApeVillageAtWar(Lord)); Assert.False(w.IsApeVillageAtWar(Other));
+        Assert.True(w.IsApeVillageAtWar(Lord)); Assert.False(w.IsApeVillageAtWar(Other));
         Assert.True(w.IsApeVillageAtWar(Vassal));
     }
 
@@ -340,7 +352,7 @@ public sealed class ApeEmpireTests
     {
         var w = World(); FormEmpire(w, culture);
         Assert.True(w.TryStartApeWar(defending ? Rival : Vassal, defending ? Vassal : Rival));
-        Assert.False(w.IsApeVillageAtWar(Lord));
+        Assert.True(w.IsApeVillageAtWar(Lord));
         foreach (var member in Residents(w, Rival).Where(c =>
             c.Species is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber).ToArray())
             w.RemoveCritterAt(member.Position);
@@ -417,15 +429,15 @@ public sealed class ApeEmpireTests
     }
 
     [Fact]
-    public void OverlordsCallEndsVassalsLocalWarBeforeMobilizingIt()
+    public void OverlordAlreadySupportingVassalCannotStartAnotherWar()
     {
         var w = World(); FormEmpire(w);
         Assert.True(w.TryStartApeWar(Vassal, Rival));
-        Assert.True(w.TryStartApeWar(Lord, Other));
+        Assert.False(w.TryStartApeWar(Lord, Other));
         Assert.True(w.IsApeVillageAtWar(Lord));
         Assert.True(w.IsApeVillageAtWar(Vassal));
-        Assert.True(w.IsApeVillageAtWar(Other));
-        Assert.False(w.IsApeVillageAtWar(Rival));
+        Assert.False(w.IsApeVillageAtWar(Other));
+        Assert.True(w.IsApeVillageAtWar(Rival));
     }
 
     [Fact]

@@ -33,10 +33,10 @@ public sealed partial class SimulationWorld
         DetachApeFromVillage(id, countedAsResident: true);
         if (_species[index] is not CritterSpecies.Ape)
             ChangeCritterSpecies(index, CritterSpecies.Ape, preserveEnergy: true);
-        if (TryFundNewbornApeSettler(index, camp)) return true;
-        BeginApeRefugee(index, camp, new Dictionary<int, int>());
+        var funded = TryFundNewbornApeSettler(index, camp);
+        if (!funded) BeginApeRefugee(index, camp, new Dictionary<int, int>());
         if (allowRaid) TryStartBarbarianRaid(camp);
-        return false;
+        return funded;
     }
 
     private void EnforceBarbarianCampPopulation(int camp)
@@ -63,14 +63,13 @@ public sealed partial class SimulationWorld
             if (war.Defender == camp || war.LichId is not null)
                 war.StartingTargetPopulation = Math.Max(0, war.StartingTargetPopulation - overflow.Length);
         }
-        var hasFleeingApes = false;
         foreach (var id in overflow)
         {
-            hasFleeingApes |= !HandleBarbarianCampOverflow(_critterIndicesById[id], camp, allowRaid: false);
+            HandleBarbarianCampOverflow(_critterIndicesById[id], camp, allowRaid: false);
         }
         // Mobilize only after excess residents leave, so they are not recorded
         // as instant army casualties when an oversized old camp is capped.
-        if (hasFleeingApes) TryStartBarbarianRaid(camp);
+        if (overflow.Length > 0) TryStartBarbarianRaid(camp);
     }
 
     private bool IsProtectedCampOverflow(int first, int second) =>

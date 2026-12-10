@@ -39,6 +39,10 @@
     <Compile Include="..\..\src\Newt.Game\ItemDropMotion.cs" Link="ItemDropMotion.cs" />
     <Compile Include="..\..\src\Newt.Game\GuidedMissileFlight.cs" Link="GuidedMissileFlight.cs" />
     <Compile Include="..\..\src\Newt.Game\CloudPerforations.cs" Link="CloudPerforations.cs" />
+    <Compile Include="..\..\src\Newt.Game\SkyBoundaryFade.cs" Link="SkyBoundaryFade.cs" />
+    <Compile Include="..\..\src\Newt.Game\SystemOrbitGeometry.cs" Link="SystemOrbitGeometry.cs" />
+    <Compile Include="..\..\src\Newt.Game\SkyVisuals.cs" Link="SkyVisuals.cs" />
+    <Compile Include="..\..\src\Newt.Game\SystemSceneGeometry.cs" Link="SystemSceneGeometry.cs" />
   </ItemGroup>
 
 </Project>

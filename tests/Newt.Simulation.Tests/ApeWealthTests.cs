@@ -129,7 +129,7 @@ public sealed class ApeWealthTests
     [Theory]
     [InlineData(CritterSpecies.ApeWarrior)]
     [InlineData(CritterSpecies.ApeSailor)]
-    public void WagesChargeOnlyBarracksWarriorsAndScholarsAndNeverRemoveUnpaidUnits(CritterSpecies veteranForm)
+    public void WagesChargeBarracksAndLumberjacksButNotScholarsAndNeverRemoveUnpaidUnits(CritterSpecies veteranForm)
     {
         var world = World();
         var home = Home.Y * world.Width + Home.X;
@@ -146,7 +146,7 @@ public sealed class ApeWealthTests
             if (i < 2) paid.Add(id.Value);
             if (i is 1 or 2) kills[id.Value] = 5;
         }
-        Assert.Equal(8, world.GetApeVillageWages(Home));
+        Assert.Equal(4, world.GetApeVillageWages(Home));
         Assert.Equal(world.GetApeVillageWages(Home), homes.Where(pair => pair.Value == home)
             .Sum(pair => world.GetCritterWealthUpkeep(new CritterId(pair.Key))));
         var count = world.CritterCount;
@@ -154,6 +154,6 @@ public sealed class ApeWealthTests
         world.AdvanceApeWealth();
         Assert.Equal(0, world.GetApeVillageWealth(Home));
         Assert.Equal(count, world.CritterCount);
-        Assert.Equal(8, world.GetApeVillageWages(Home));
+        Assert.Equal(4, world.GetApeVillageWages(Home));
     }
 }

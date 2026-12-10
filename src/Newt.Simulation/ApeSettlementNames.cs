@@ -12,11 +12,15 @@ public static class ApeSettlementNames
 
 public sealed partial class SimulationWorld
 {
+    private bool HasUnresolvedCulturalRevolution(int village) =>
+        _apeWars.TryGetValue(village, out var war) && war.CulturalRevolution && war.Attacker == village;
+
     public string GetApeSettlementName(GridPosition position, bool includeOverlord = true)
     {
         var center = GetApeStructureVillage(position) ?? position;
-        var kind = ApeSettlementNames.Kind(IsBarbarianVillage(center), GetApeVillageCulture(center));
-        if (_apeOverlords.ContainsKey(GetIndex(center)))
+        var unresolved = HasUnresolvedCulturalRevolution(GetIndex(center));
+        var kind = ApeSettlementNames.Kind(IsBarbarianVillage(center), unresolved ? null : GetApeVillageCulture(center));
+        if (!unresolved && _apeOverlords.ContainsKey(GetIndex(center)))
             kind = GetApeVillageCulture(center) is ApeCulture.Monarchy ? "Barony" : "Vassal Sanctum";
         var id = GetApeVillageId(center);
         if (includeOverlord && id is { } vassalId && _apeOverlords.TryGetValue(GetIndex(center), out var lord))

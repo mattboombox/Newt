@@ -77,7 +77,7 @@ public sealed partial class NewtGame
                     else if (row == 3) ToggleWarHistory();
                     else if (row == 4) ToggleWorldSettings();
                     else if (_setupMenuOpen) CancelMapSelector();
-                    else OpenMapSelector();
+                    else OpenSystemView();
                     _uiMouseCaptured = true;
                 }
                 return true;
@@ -150,7 +150,7 @@ public sealed partial class NewtGame
         for (var row = 0; row < 3; row++)
             _spriteBatch.Draw(_pixel, new Rectangle(icon.X + 6, icon.Y + 6 + row * 7, 18, 2), UiAccent);
         if (!_viewMenuOpen) return;
-        string[] names = ["Special View", "Population Chart", "Market History", "War History", "World Tools", "New World"];
+        string[] names = ["Special View", "Population Chart", "Market History", "War History", "World Tools", "System (Save/Load)"];
         bool[] open = [_specialViewOpen, _populationWindowMode is 1 or 2 or 3,
             _marketHistoryOpen, _warHistoryOpen, _worldSettingsOpen, _setupMenuOpen];
         var bounds = ViewMenuBounds;

@@ -276,12 +276,13 @@ public sealed class ApeTests
         var village = FindStructure(world, ApeStructureKind.Village);
         AddAssignedResidents(world, village, 4);
         world.AdvanceOneTick();
+        ConstructionTestSetup.Finish(world, village);
         var farm = FindStructure(world, ApeStructureKind.Farm);
         Assert.False(world.IsApeStructureOperational(farm));
         Assert.Equal(1, world.GetApeVillageFarmCount(village));
         Assert.Equal(0, world.GetApeVillageFoodPerMinute(village));
         Assert.Equal(0, world.GetCritterCount(CritterSpecies.ApeFarmer));
-        for (var tick = 0; tick < 30 * SimulationWorld.TicksPerSecond; tick++)
+        for (var tick = 0; tick <= 30 * SimulationWorld.TicksPerSecond; tick++)
             world.AdvanceOneTick();
         Assert.True(world.IsApeStructureOperational(farm));
         Assert.Equal(world.GetApeStructureProductionPerMinute(farm)!.Value,
@@ -549,9 +550,9 @@ public sealed class ApeTests
     [Theory]
     [InlineData(CritterSpecies.Ape)]
     [InlineData(CritterSpecies.ApeSailor)]
-    public void SpontaneousPlagueRequiresAtLeastTwoHundredAssignedResidents(CritterSpecies extraSpecies)
+    public void SpontaneousPlagueRequiresAtLeastOneHundredAssignedResidents(CritterSpecies extraSpecies)
     {
-        var (world, village) = CreateVillageForPlague(199);
+        var (world, village) = CreateVillageForPlague(99);
         var villageTile = village.Y * world.Width + village.X;
         // A large world population must not substitute for this village's residents.
         var unassignedPosition = AllPositions(world).First(position =>
@@ -566,7 +567,7 @@ public sealed class ApeTests
             critter => Assert.Equal(PlagueKind.None, critter.Plague));
 
         Assert.True(world.TryAssignApeToVillage(extraApe, village));
-        Assert.Equal(200, world.GetApeVillageResidentCount(village));
+        Assert.Equal(100, world.GetApeVillageResidentCount(village));
         var missedRolls = 0;
         while (missedRolls < 1000 && !world.TryStartVillagePlague(villageTile))
         {
@@ -881,6 +882,7 @@ public sealed class ApeTests
 
         AddAssignedResidents(world, village, 4);
         world.AdvanceOneTick();
+        ConstructionTestSetup.Finish(world, village);
         var farm = FindStructure(world, ApeStructureKind.Farm);
 
         Assert.Equal(village, world.GetApeStructureVillage(farm));
@@ -923,6 +925,7 @@ public sealed class ApeTests
         var initialWood = world.GetApeVillageWood(village);
 
         world.AdvanceOneTick();
+        ConstructionTestSetup.Finish(world, village);
 
         Assert.Equal(1, CountStructures(world, ApeStructureKind.Farm));
         Assert.Equal(initialWood - 2, world.GetApeVillageWood(village));
@@ -939,12 +942,14 @@ public sealed class ApeTests
         RemoveAllExcept(world, CritterSpecies.Ape);
         AddAssignedResidents(world, village, 1);
         world.AdvanceOneTick();
+        ConstructionTestSetup.Finish(world, village);
         Assert.Equal(1, CountStructures(world, ApeStructureKind.Farm));
 
         world.StoreApeVillageFood(village, 5);
+        var foodBeforeHousing = world.GetApeVillageFood(village);
         var villageTile = village.Y * world.Width + village.X;
         Assert.True(world.TryPurchaseApeStructure(villageTile, ApeStructureKind.ResidentialDistrict));
-        Assert.Equal(0, world.GetApeVillageFood(village));
+        Assert.Equal(foodBeforeHousing, world.GetApeVillageFood(village));
 
         world.AdvanceOneTick();
 
@@ -955,7 +960,7 @@ public sealed class ApeTests
 
 
     [Fact]
-    public void FiveResidentsBuildFarmAndHousingAddsThreeCapacity()
+    public void FoodDemandBuildsFarmAndHousingAddsThreeCapacity()
     {
         var world = CreateFedApeWorld(hasGrassland: true);
         NaturalEvents.SetEnabled(world, false);
@@ -964,7 +969,7 @@ public sealed class ApeTests
         AddAssignedResidents(world, village, 4);
 
         world.AdvanceOneTick();
-
+        ConstructionTestSetup.Finish(world, village);
         Assert.Equal(1, CountStructures(world, ApeStructureKind.Farm));
         Assert.Equal(5, world.GetApeVillagePopulationCapacity(village));
         AddPreyToEmptyTiles(world, 8);
@@ -990,6 +995,7 @@ public sealed class ApeTests
         var village = FindStructure(world, ApeStructureKind.Village);
         AddAssignedResidents(world, village, 4);
         world.AdvanceOneTick();
+        ConstructionTestSetup.Finish(world, village);
         var farm = FindStructure(world, ApeStructureKind.Farm);
         var civilian = Enumerable.Range(0, world.CritterCount)
             .Select(world.GetCritter)
@@ -1080,10 +1086,12 @@ public sealed class ApeTests
         AddAssignedResidents(world, village, 4);
 
         world.AdvanceOneTick();
+        ConstructionTestSetup.Finish(world, village);
 
         Assert.Equal(1, CountStructures(world, expectedStructure));
         var district = FindStructure(world, expectedStructure);
-        Assert.Equal(60d / productionSeconds, world.GetApeStructureProductionPerMinute(district));
+        Assert.Equal(60d / productionSeconds * (expectedStructure is ApeStructureKind.Orchard ? 0.75 : 1),
+            world.GetApeStructureProductionPerMinute(district));
         var startingFood = world.GetApeVillageFood(village);
         Assert.False(world.IsApeStructureOperational(district));
         for (var tick = 0; tick < (productionSeconds + 45) * SimulationWorld.TicksPerSecond &&
@@ -1099,10 +1107,10 @@ public sealed class ApeTests
     [Theory]
     [InlineData(0, 30)]
     [InlineData(3, 30)]
-    [InlineData(4, 20)]
-    [InlineData(5, 15)]
-    [InlineData(6, 12)]
-    [InlineData(7, 12)]
+    [InlineData(4, 30)]
+    [InlineData(5, 20)]
+    [InlineData(6, 15)]
+    [InlineData(7, 15)]
     public void AquacultureProductionRateScalesWithNutritionCapacity(
         int nutritionCapacity,
         int expectedSeconds)
@@ -1110,7 +1118,7 @@ public sealed class ApeTests
         var interval = SimulationWorld.GetApeAquacultureProductionIntervalTicks(nutritionCapacity);
 
         Assert.Equal(expectedSeconds * SimulationWorld.TicksPerSecond, interval);
-        Assert.InRange(60 * SimulationWorld.TicksPerSecond / interval, 2, 5);
+        Assert.InRange(60 * SimulationWorld.TicksPerSecond / interval, 2, 4);
     }
 
     [Theory]
@@ -1167,6 +1175,7 @@ public sealed class ApeTests
         AddAssignedResidents(world, village, 4);
 
         world.AdvanceOneTick();
+        ConstructionTestSetup.Finish(world, village);
 
         Assert.Equal(15, world.GetApeVillageFoodCapacity(village));
         Assert.Equal(1, CountStructures(world, ApeStructureKind.Farm));
@@ -1180,7 +1189,7 @@ public sealed class ApeTests
     [InlineData(Biome.Swamp, 24)]
     [InlineData(Biome.Grassland, 36)]
     [InlineData(Biome.Arid, 36)]
-    public void LumberCampUsesFoodToBootstrapAndProducesWood(
+    public void LumberCampBootstrapsWithoutFoodAndProducesWood(
         Biome biome,
         int productionSeconds)
     {
@@ -1214,13 +1223,13 @@ public sealed class ApeTests
         Assert.Equal(1, CountStructures(world, ApeStructureKind.LumberCamp));
         Assert.Equal(18, world.GetApeVillageWood(village)); // First food district costs two wood.
         var camp = FindStructure(world, ApeStructureKind.LumberCamp);
-        Assert.False(world.IsApeStructureOperational(camp));
+        Assert.True(world.IsApeStructureOperational(camp));
         // Keep this production check independent of wetland foraging and village expansion.
         foreach (var position in AllPositions(world).Where(position => position != camp))
             world.SetBiome(position, Biome.None);
         var startingWood = world.GetApeVillageWood(village);
 
-        for (var tick = 0; tick < (productionSeconds + 30) * SimulationWorld.TicksPerSecond; tick++)
+        for (var tick = 0; tick < productionSeconds * SimulationWorld.TicksPerSecond; tick++)
         {
             world.AdvanceOneTick();
         }
@@ -1233,21 +1242,19 @@ public sealed class ApeTests
         Assert.True(world.RemoveCritterAt(lumberjack.Position));
         Assert.False(world.IsApeStructureOperational(camp));
         var woodAfterDeath = world.GetApeVillageWood(village);
-        for (var tick = 0; tick < 30 * SimulationWorld.TicksPerSecond; tick++)
+        for (var tick = 0; tick < 2 * SimulationWorld.TicksPerSecond && !world.IsApeStructureOperational(camp); tick++)
             world.AdvanceOneTick();
-        Assert.False(world.IsApeStructureOperational(camp));
-        Assert.Equal(woodAfterDeath, world.GetApeVillageWood(village));
-        world.AdvanceOneTick();
         Assert.True(world.IsApeStructureOperational(camp));
+        Assert.Equal(woodAfterDeath, world.GetApeVillageWood(village));
     }
 
     [Theory]
-    [InlineData(Biome.Jungle, 10)]
-    [InlineData(Biome.Forest, 14)]
-    [InlineData(Biome.Taiga, 18)]
-    [InlineData(Biome.Swamp, 24)]
-    [InlineData(Biome.Grassland, 36)]
-    [InlineData(Biome.Arid, 36)]
+    [InlineData(Biome.Jungle, 30)]
+    [InlineData(Biome.Forest, 24)]
+    [InlineData(Biome.Taiga, 24)]
+    [InlineData(Biome.Swamp, 60)]
+    [InlineData(Biome.Grassland, 120)]
+    [InlineData(Biome.Arid, 120)]
     public void LumberProductionRateDependsOnBiome(Biome biome, int expectedSeconds)
     {
         Assert.Equal(
@@ -1305,7 +1312,7 @@ public sealed class ApeTests
     public void ApeBuildingResourceCostsAvoidBootstrapDeadlocks()
     {
         Assert.Equal(0, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.LumberCamp));
-        Assert.Equal(3, SimulationWorld.GetApeStructureFoodCost(ApeStructureKind.LumberCamp));
+        Assert.Equal(2, SimulationWorld.GetApeStructureFoodCost(ApeStructureKind.LumberCamp));
         Assert.Equal(4, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.ResidentialDistrict));
         Assert.Equal(0, SimulationWorld.GetApeStructureFoodCost(ApeStructureKind.ResidentialDistrict));
         Assert.Equal(6, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.NavalDistrict));
@@ -1324,6 +1331,7 @@ public sealed class ApeTests
         var village = FindStructure(world, ApeStructureKind.Village);
         AddAssignedResidents(world, village, 4);
         world.AdvanceOneTick();
+        ConstructionTestSetup.Finish(world, village);
         var civilian = Enumerable.Range(0, world.CritterCount)
             .Select(world.GetCritter)
             .First(critter => critter.Species is CritterSpecies.Ape);
@@ -1375,7 +1383,7 @@ public sealed class ApeTests
     }
 
     [Fact]
-    public void CappedGrasslandVillageAlternatesHousingWithAdditionalFarms()
+    public void HousingExpansionDoesNotForceAnAdditionalFarm()
     {
         var world = CreateFedApeWorld(hasGrassland: true);
         AdvanceUntilVillage(world);
@@ -1396,7 +1404,7 @@ public sealed class ApeTests
 
         world.AdvanceOneTick();
 
-        Assert.Equal(2, CountStructures(world, ApeStructureKind.Farm));
+        Assert.Equal(1, CountStructures(world, ApeStructureKind.Farm));
         Assert.Equal(1, CountStructures(world, ApeStructureKind.ResidentialDistrict));
         Assert.Equal(8, world.GetApeVillagePopulationCapacity(village));
     }
@@ -1677,21 +1685,6 @@ public sealed class ApeTests
     }
 
     [Theory]
-    [InlineData(0, 1)]
-    [InlineData(49, 1)]
-    [InlineData(50, 1)]
-    [InlineData(99, 1)]
-    [InlineData(100, 1)]
-    [InlineData(101, 2)]
-    [InlineData(150, 2)]
-    [InlineData(200, 2)]
-    [InlineData(201, 3)]
-    public void LumberCampLimitAllowsOnePerHundredResidents(int population, int expectedLimit)
-    {
-        Assert.Equal(expectedLimit, SimulationWorld.GetApeLumberCampLimitForPopulation(population));
-    }
-
-    [Theory]
     [InlineData(0, 0)]
     [InlineData(1, 4)]
     [InlineData(2, 8)]
@@ -1880,6 +1873,7 @@ public sealed class ApeTests
         var village = FindStructure(world, ApeStructureKind.Village);
         AddAssignedResidents(world, village, 4);
         world.AdvanceOneTick();
+        ConstructionTestSetup.Finish(world, village);
         Assert.Equal(1, CountStructures(world, ApeStructureKind.Farm));
 
         var beach = Enumerable.Range(0, world.Width * world.Height)
@@ -2480,13 +2474,12 @@ public sealed class ApeTests
 
         for (var tick = 0;
             tick < 4 * 60 * SimulationWorld.TicksPerSecond &&
-                world.GetCritterCount(CritterSpecies.Ape) < 2;
+                world.GetApeVillageResidentCount(village) < 2;
             tick++)
         {
             world.AdvanceOneTick();
         }
 
-        Assert.Equal(2, world.GetCritterCount(CritterSpecies.Ape));
         Assert.Equal(2, world.GetApeVillageResidentCount(village));
     }
 

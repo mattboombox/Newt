@@ -87,6 +87,7 @@ public sealed partial class NewtGame
         }
         _heldCritterSprite ??= new RenderTarget2D(GraphicsDevice, 32, 32);
         var viewport = GraphicsDevice.Viewport;
+        var sceneTargets = GraphicsDevice.GetRenderTargets();
         GraphicsDevice.SetRenderTarget(_heldCritterSprite);
         GraphicsDevice.Clear(Color.Transparent);
         var wasDrawingAtlas = _drawing3DAtlas;
@@ -104,7 +105,7 @@ public sealed partial class NewtGame
         finally
         {
             _drawing3DAtlas = wasDrawingAtlas;
-            GraphicsDevice.SetRenderTarget(null);
+            GraphicsDevice.SetRenderTargets(sceneTargets);
             GraphicsDevice.Viewport = viewport;
         }
     }

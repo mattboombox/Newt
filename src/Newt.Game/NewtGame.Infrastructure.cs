@@ -6,6 +6,10 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
+    private RiverConnection VisibleRoadConnections(GridPosition tile) =>
+        _world.GetApeStructure(tile) is ApeStructureKind.NavalDistrict
+            ? RiverConnection.None : _world.GetRoadConnections(tile);
+
     private static readonly Color InfrastructureRoadColor = new(255, 217, 95);
     private static readonly Color InfrastructureBridgeColor = new(190, 153, 61);
     private static readonly Color InfrastructureSeaColor = new(72, 217, 247);
@@ -52,7 +56,7 @@ public sealed partial class NewtGame
     {
         var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
         var connections = InfrastructureAt(tile);
-        Draw(_world.GetRoadConnections(tile), InfrastructureRoadTint(tile));
+        Draw(VisibleRoadConnections(tile), InfrastructureRoadTint(tile));
         Draw(connections.Sea, InfrastructureSeaColor);
         Draw(connections.Tunnel, InfrastructureTunnelTint(tile));
 
@@ -70,11 +74,14 @@ public sealed partial class NewtGame
     private void AddInfrastructure3D(GridPosition tile, int x, int y, float height)
     {
         var connections = InfrastructureAt(tile);
-        Draw(_world.GetRoadConnections(tile), InfrastructureRoadTint(tile));
+        Draw(VisibleRoadConnections(tile), InfrastructureRoadTint(tile));
         Draw(connections.Sea, InfrastructureSeaColor);
         var tunnelTint = InfrastructureTunnelTint(tile);
         Draw(connections.Tunnel, tunnelTint);
-        AddConnectionSides3D(x, y, height + 0.065f, connections.Tunnel, tunnelTint, road: true);
+        // The route crosses the mountain top, but must not spill down the
+        // entrance face and cover the arch or its opening.
+        if (_world.GetRoadTunnelEntrances(tile).Count == 0)
+            AddConnectionSides3D(x, y, height + 0.065f, connections.Tunnel, tunnelTint, road: true);
 
         void Draw(RiverConnection directions, Color color)
         {

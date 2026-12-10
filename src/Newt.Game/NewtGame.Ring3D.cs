@@ -110,8 +110,9 @@ public sealed partial class NewtGame
         var eye = target + east * offset.X + up * offset.Y + south * offset.Z;
         // Keep the camera above the local terrain as the surface curves underneath it.
         var stripEye = LocalPoint3D(eye);
+        var exteriorOrbit = IsRing3D && _distance3D > Math.Max(6, RingGeometry.Radius(_world.Width) - 15);
         var eyeTile = MapTile3D((int)stripEye.X, (int)MathF.Floor(stripEye.Z));
-        if ((!IsPlanetoid3D || ContainsTile3D(eyeTile.X, (int)MathF.Floor(stripEye.Z))) &&
+        if (!exteriorOrbit && (!IsPlanetoid3D || ContainsTile3D(eyeTile.X, (int)MathF.Floor(stripEye.Z))) &&
             stripEye.Y < TileHeight3D(eyeTile) + 1.5f)
         {
             stripEye.Y = TileHeight3D(eyeTile) + 1.5f;
@@ -121,10 +122,15 @@ public sealed partial class NewtGame
         if (_pitch3D < 0.25f) target = eye + CameraLookDirection3D(east, up, south) * _distance3D;
         var cameraUp = east * (-MathF.Sin(_yaw3D) * MathF.Sin(_pitch3D)) +
             up * MathF.Cos(_pitch3D) - south * (MathF.Cos(_yaw3D) * MathF.Sin(_pitch3D));
+        var far = RenderDistance3D(Math.Max(ThreeDGeometry.FarClipDistance(_distance3D),
+            RingGeometry.Radius(_world.Width) * 2.2f), cameraDistance);
+        if (exteriorOrbit)
+            far = Math.Max(far, ThreeDGeometry.FullWorldRenderDistance(_world.Width, _world.Height,
+                cylindrical: true, cameraDistance));
+        if (IsPlanetoid3D && _distance3D > PlanetoidGeometry.Radius(_world.Width) * 3)
+            far = Math.Max(far, cameraDistance + 2 * (PlanetoidGeometry.Radius(_world.Width) + 32));
         return (Matrix.CreateLookAt(eye, target, cameraUp),
-            Matrix.CreatePerspectiveFieldOfView(ViewFieldOfView3D, Viewport3D().AspectRatio, 0.1f,
-                RenderDistance3D(Math.Max(ThreeDGeometry.FarClipDistance(_distance3D),
-                    RingGeometry.Radius(_world.Width) * 2.2f), cameraDistance)));
+            Matrix.CreatePerspectiveFieldOfView(ViewFieldOfView3D, Viewport3D().AspectRatio, 0.1f, far));
     }
 
     private float? CurvedColumnHit3D(Ray ray, int x, int y, float height)

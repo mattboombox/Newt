@@ -5,6 +5,42 @@ namespace Newt.Game;
 /// <summary>Shared finite-map geometry, independent of the graphics device.</summary>
 internal static class ThreeDGeometry
 {
+    internal const float TunnelHeight = 1f;
+
+    internal static GridPosition Neighbor(SimulationWorld world, GridPosition tile, GridPosition direction) =>
+        world.Body is WorldBody.Planetoid
+            ? PlanetoidLayout.Offset(tile, direction.X, direction.Y, PlanetoidLayout.FaceSize(world.Width))
+            : new(world.Body is WorldBody.Nexus ? tile.X + direction.X :
+                WrapTile(tile.X + direction.X, world.Width), tile.Y + direction.Y);
+
+    internal static GridPosition DirectionToNeighbor(SimulationWorld world, GridPosition tile, GridPosition neighbor) =>
+        new GridPosition[] { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) }
+            .First(direction => Neighbor(world, tile, direction) == neighbor);
+
+    internal static GridPosition[] TunnelRoute(SimulationWorld world, RoadTunnelEntrance mouth)
+    {
+        if (world.GetRoadTunnelExit(mouth.Road, mouth.Mountain) != mouth.Exit) return [];
+        var route = new List<GridPosition> { mouth.Road, mouth.Mountain };
+        while (route.Count <= mouth.Length + 1)
+        {
+            var current = route[^1];
+            var next = new GridPosition[] { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) }
+                .Select(direction => Neighbor(world, current, direction))
+                .Where(world.Contains).Where(tile => tile != route[^2])
+                .Where(tile => tile == mouth.Exit || world.GetRoadTunnelPathEntrances(tile)
+                    .Any(entry => entry.Road == mouth.Road && entry.Exit == mouth.Exit)).ToArray();
+            if (next.Length != 1) return [];
+            route.Add(next[0]);
+            if (next[0] == mouth.Exit) return route.ToArray();
+        }
+        return [];
+    }
+
+    internal static float TunnelFloor(SimulationWorld world, RoadTunnelEntrance mouth, float progress) =>
+        ColumnHeight(world.GetElevation(mouth.Road)) +
+        (ColumnHeight(world.GetElevation(mouth.Exit)) - ColumnHeight(world.GetElevation(mouth.Road))) *
+            Math.Clamp(progress, 0, 1) + 0.01f;
+
     internal static GridPosition TunnelOpeningDirection(SimulationWorld world, RoadTunnelEntrance mouth)
     {
         foreach (var direction in new GridPosition[] { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) })
@@ -41,6 +77,9 @@ internal static class ThreeDGeometry
     internal const float CritterSpriteScale = 0.729f;
     internal const float PlayerFallAcceleration = 40f;
     internal const float PlayerTerminalFallSpeed = 24f;
+
+    internal static float HarborHeight(float bedHeight, float? waterElevation) => waterElevation is { } water
+        ? Math.Max(bedHeight, ColumnHeight(water) + 0.035f) : bedHeight;
 
     internal static float ShipwreckHeight(float bedHeight, float? waterElevation, float sinkProgress)
     {
@@ -130,13 +169,16 @@ internal static class ThreeDGeometry
         }
     }
 
+    internal static float TunnelOpeningHeight(SimulationWorld world, GridPosition mountain, float floor) =>
+        TunnelHeight;
+
     internal static float TunnelPathHeight(SimulationWorld world, GridPosition tile)
     {
         var height = ColumnHeight(world.GetElevation(tile));
         foreach (var mouth in world.GetRoadTunnelPathEntrances(tile))
         {
             height = Math.Max(height, ColumnHeight(world.GetElevation(mouth.Mountain)));
-            height = Math.Max(height, ColumnHeight(world.GetElevation(mouth.Road)) + 1.03f);
+            height = Math.Max(height, ColumnHeight(world.GetElevation(mouth.Road)) + TunnelHeight + 0.03f);
         }
         return height;
     }
@@ -164,6 +206,11 @@ internal static class ThreeDGeometry
         var progress = Math.Clamp((eyeHeight - fadeStart) / (BlackSkyHeight - fadeStart), 0, 1);
         return progress * progress * (3 - 2 * progress);
     }
+
+    internal static bool NexusSpaceView(SimulationWorld world, float x, float height, float z) =>
+        world.Body is WorldBody.Nexus && (height < 0 ||
+            !NexusLayout.Contains(world, new GridPosition((int)MathF.Floor(x), (int)MathF.Floor(z))) ||
+            SkyBlackBlend(height, WorldBody.Nexus) >= 1);
 
     internal static float NexusMaximumPetalLift(float radius) => radius * 0.08f;
 
@@ -353,6 +400,13 @@ internal static class ThreeDGeometry
     internal static float MaximumZoomDistance(int viewportHeight, int minimumPixelsPerTile) =>
         Math.Max(180, OverheadDistance(viewportHeight, minimumPixelsPerTile));
 
+    internal static float MaximumWorldOrbitDistance(SimulationWorld world)
+    {
+        if (world.IsRingHabitat) return RingGeometry.MaximumOrbitDistance(world.Width, world.Height);
+        if (world.Body is WorldBody.Planetoid) return Math.Max(180, (PlanetoidGeometry.Radius(world.Width) + 14) * 8);
+        return Math.Max(180, 4 * MathF.Sqrt((float)world.Width * world.Width + (float)world.Height * world.Height));
+    }
+
     internal static float FarClipDistance(float cameraDistance) => Math.Max(180, cameraDistance) * 2.2f;
 
     internal const int RenderDistanceLevels = 4;
@@ -465,7 +519,7 @@ internal static class ThreeDGeometry
         !surfaceSailor && !StandsOnIce(habitat) && (bridge || ice && clearance < 1f);
 
     internal static bool IsSurfaceSailor(CritterSpecies species, bool colonist, bool pirate, bool veteran) =>
-        colonist || pirate || veteran || species is CritterSpecies.Custodian or CritterSpecies.ApeFarmer or CritterSpecies.ApeSailor or
+        colonist || pirate || veteran || species is CritterSpecies.Custodian or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeSailor or
             CritterSpecies.ApeTraderSailor or CritterSpecies.ApeWarrior or CritterSpecies.ApeChieftain or
             CritterSpecies.ApeBomber or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeRoyalGuard;
 

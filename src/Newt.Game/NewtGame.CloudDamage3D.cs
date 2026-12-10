@@ -10,6 +10,62 @@ public sealed partial class NewtGame
     private Vector3? _previousCloudTraveller3D;
     private PlayerView _previousCloudTravellerView3D;
 
+    private void PunchImpactClouds3D()
+    {
+        if (_clouds3D.Count == 0 || _world.ActiveImpactWaveCount == 0) return;
+        var circumference = IsPlanetoid3D ? MathHelper.TwoPi * PlanetoidGeometry.Radius(_world.Width) : _world.Width;
+        var drift = (float)(_environmentAnimationSeconds * CloudDriftTilesPerSecond % circumference);
+        var angle = MathHelper.TwoPi * drift / circumference;
+        var rotation = Matrix.Identity;
+        if (IsPlanetoid3D) rotation = Matrix.CreateRotationY(angle);
+        else if (IsRing3D)
+        {
+            var axis = new Vector3(0, RingGeometry.Radius(_world.Width), 0);
+            rotation = Matrix.CreateTranslation(-axis) * Matrix.CreateRotationZ(angle) * Matrix.CreateTranslation(axis);
+        }
+        var height = CloudBaseHeight3D + CloudThickness3D * 0.5f;
+        for (var i = 0; i < _world.ActiveImpactWaveCount; i++)
+        {
+            var wave = _world.GetImpactWave(i);
+            if (wave.Kind != WaveKind.Impact) continue;
+            var center = ProjectileTarget3D(wave.Center);
+            foreach (var patch in _clouds3D)
+            {
+                var cells = patch.Cells;
+                // A conservative bound avoids scanning distant patches, including
+                // patches on the back of a curved world.
+                var middle = Point(cells.Center.X, cells.Center.Y, patch.Face);
+                var bound = (cells.Width * _cloudCellWidth3D + cells.Height * _cloudCellHeight3D) *
+                    (IsPlanetoid3D ? 4 : 1) + CloudThickness3D;
+                if (DistanceSquared(middle, center) > MathF.Pow(wave.CurrentRadius + bound, 2)) continue;
+                for (var y = cells.Top; y < cells.Bottom; y++)
+                for (var x = cells.Left; x < cells.Right; x++)
+                {
+                    var point = Point(x + 0.5f, y + 0.5f, patch.Face);
+                    // Clear the reached volume, so fast simulation never leaves
+                    // gaps between successive positions of the shock front.
+                    if (DistanceSquared(point, center) <= wave.CurrentRadius * wave.CurrentRadius)
+                        _cloudPerforations3D.Punch((x, y, patch.Face));
+                }
+            }
+        }
+
+        Vector3 Point(float x, float y, int face)
+        {
+            var point = Vector3.Transform(CloudPatchPoint3D(x, y, height, face), rotation);
+            if (!IsPlanetoid3D && !IsRing3D) point.X += drift;
+            return point;
+        }
+
+        float DistanceSquared(Vector3 a, Vector3 b)
+        {
+            var delta = a - b;
+            if (!IsPlanetoid3D && !IsRing3D && WrapsMapX)
+                delta.X -= MathF.Round(delta.X / _world.Width) * _world.Width;
+            return delta.LengthSquared();
+        }
+    }
+
     private void PunchCameraClouds3D(Matrix view)
     {
         const float minimumFallSpeed = 12f;

@@ -1,34 +1,48 @@
 namespace Newt.Simulation;
 
-public readonly record struct ApeConstructionTask(GridPosition Site, ApeStructureKind Structure, int Workers, float Progress);
+public readonly record struct ApeConstructionTask(GridPosition Site, ApeStructureKind Structure, int Workers, float Progress)
+{
+    public CritterId? Lumberjack { get; init; }
+}
 
 public sealed partial class SimulationWorld
 {
-    internal const int ApeConstructionWorkTicks = 5 * TicksPerSecond;
+    internal const int ApeConstructionWorkTicks = 10 * TicksPerSecond;
     private sealed class ApeConstruction(int village, int identity, int site, ApeStructureKind kind, ApeCulture? culture)
     {
-        public int Village = village, Identity = identity, Site = site, Food, Wood, Work;
+        public int Village = village, Identity = identity, Site = site, Food, Wood, Wealth, Work;
+        public int StaffRecruit;
+        public int[] StaffRecruits = [];
         public ApeStructureKind Kind = kind;
         public ApeCulture? Culture = culture;
         public bool Replacement, ReplacedShanty;
         public long LastProgressTick;
         public readonly Dictionary<int, int> Workers = [];
     }
+    // Sites identify jobs; a village can own any number of paid projects.
     private readonly Dictionary<int, ApeConstruction> _apeConstructionJobs = [];
     private readonly Dictionary<int, int> _apeConstructionSites = [];
     private readonly Dictionary<int, int> _apeConstructionWorkers = [];
     private readonly Dictionary<int, List<int>> _constructionLumberjacks = [];
     private long _constructionRosterTick = -1;
 
+    private static ApeConstructionTask ConstructionTask(ApeConstruction job, int width) =>
+        new(new(job.Site % width, job.Site / width), job.Kind, job.Workers.Count, job.Work / (float)ApeConstructionWorkTicks)
+            { Lumberjack = job.Workers.Count > 0 ? new CritterId(job.Workers.Keys.First()) : null };
+    public ApeConstructionTask[] GetApeVillageConstructions(GridPosition village) => !Contains(village) ? [] :
+        _apeConstructionJobs.Values.Where(job => job.Village == GetIndex(village)).OrderBy(job => job.Site)
+            .Select(job => ConstructionTask(job, Width)).ToArray();
     public ApeConstructionTask? GetApeVillageConstruction(GridPosition village) =>
-        Contains(village) && _apeConstructionJobs.TryGetValue(GetIndex(village), out var job)
-            ? new(GetPosition(job.Site), job.Kind, job.Workers.Count, job.Work / (float)ApeConstructionWorkTicks) : null;
+        GetApeVillageConstructions(village).Select(task => (ApeConstructionTask?)task).FirstOrDefault();
     public ApeConstructionTask? GetApeConstructionSite(GridPosition site) =>
-        Contains(site) && _apeConstructionSites.TryGetValue(GetIndex(site), out var village)
-            ? GetApeVillageConstruction(GetPosition(village)) : null;
+        Contains(site) && _apeConstructionJobs.TryGetValue(GetIndex(site), out var job)
+            ? ConstructionTask(job, Width) : null;
     public ApeConstructionTask? GetApeLumberjackConstruction(CritterId worker) =>
-        _apeConstructionWorkers.TryGetValue(worker.Value, out var village)
-            ? GetApeVillageConstruction(GetPosition(village)) : null;
+        _apeConstructionWorkers.TryGetValue(worker.Value, out var site)
+            ? GetApeConstructionSite(GetPosition(site)) : null;
+
+    private bool HasPendingApeConstruction(int village, ApeStructureKind kind) =>
+        _apeConstructionJobs.Values.Any(job => job.Village == village && job.Kind == kind);
 
     private IEnumerable<int> VillageConstructionLumberjacks(int village)
     {
@@ -56,14 +70,24 @@ public sealed partial class SimulationWorld
 
     private bool TryStartApeConstruction(int village, int site, ApeStructureKind kind, ApeCulture? culture = null)
     {
-        if (_apeConstructionJobs.ContainsKey(village) || _apeConstructionSites.ContainsKey(site) ||
+        if (_apeConstructionSites.ContainsKey(site) ||
             !HasVillageLumberjack(village)) return false;
+        var builders = VillageConstructionLumberjacks(village).Count(id => IsAvailableConstructionWorker(id, village));
+        if (_apeConstructionJobs.Values.Count(job => job.Village == village) >= builders) return false;
+        if (kind is ApeStructureKind.Market or ApeStructureKind.Library or ApeStructureKind.NavalDistrict or
+            ApeStructureKind.Castle or ApeStructureKind.LudditeTemple && HasPendingApeConstruction(village, kind)) return false;
+        if (!CanStaffNewApeBuilding(village, kind)) return false;
         var job = new ApeConstruction(village, _apeVillageIds[village], site, kind, culture)
         {
             LastProgressTick = Tick,
             Replacement = _apeBuildingRebuilds.ContainsKey((village, kind)),
+            StaffRecruits = AvailableBuildingRecruits(village, kind),
         };
-        _apeConstructionJobs[village] = job;
+        AssignApeConstructionWorkers(job);
+        if (job.Workers.Count == 0) return false;
+        job.StaffRecruit = job.StaffRecruits.FirstOrDefault();
+        _apeBuildingStaffReservations.UnionWith(job.StaffRecruits);
+        _apeConstructionJobs[site] = job;
         _apeConstructionSites[site] = village;
         if (kind is ApeStructureKind.ResidentialDistrict &&
             _apeStructures.GetValueOrDefault(site) is ApeStructureKind.Shanty)
@@ -73,7 +97,6 @@ public sealed partial class SimulationWorld
             // The construction site replaces the demolished shanty's rubble.
             RemoveApeStructureAt(GetPosition(site));
         }
-        AssignApeConstructionWorkers(job);
         return true;
     }
 
@@ -99,6 +122,7 @@ public sealed partial class SimulationWorld
             .OrderBy(id => WrappedManhattanDistance(_positions[_critterIndicesById[id]], GetPosition(job.Site)))
             .ThenBy(id => id))
         {
+            if (job.Workers.Count >= 1) break;
             var index = _critterIndicesById[id];
             var work = new[] { job.Site }.Concat(RoadNeighbors(job.Site)).Distinct()
                 .Where(tile => CanCritterLiveOn(index, tile) && !job.Workers.ContainsValue(tile) &&
@@ -110,7 +134,7 @@ public sealed partial class SimulationWorld
             if (work < 0) continue;
             job.Workers[id] = work;
             job.LastProgressTick = Tick;
-            _apeConstructionWorkers[id] = job.Village;
+            _apeConstructionWorkers[id] = job.Site;
             _apeWorkerPaths.Remove(id);
             _apeWorkerPathFailures.Remove(id);
             _apeWorkerSearches.Remove(id);
@@ -120,6 +144,7 @@ public sealed partial class SimulationWorld
 
     private bool IsApeConstructionValid(ApeConstruction job)
     {
+        if (job.StaffRecruits.Any(id => !IsHealthyUnemployedBuildingRecruit(id, job.Village))) return false;
         if (!IsRoadVillage(job.Village) || _apeVillageIds.GetValueOrDefault(job.Village) != job.Identity ||
             !IsValidApeAuxiliaryTile(job.Site, job.Kind) || _teleporters.Contains(job.Site) ||
             _wolfDenCharges.ContainsKey(job.Site) || _necropolisOwners.ContainsKey(job.Site) ||
@@ -144,7 +169,15 @@ public sealed partial class SimulationWorld
 
     private void CancelApeConstruction(int village, bool refund = true, bool reschedule = true)
     {
-        if (!_apeConstructionJobs.Remove(village, out var job)) return;
+        foreach (var job in _apeConstructionJobs.Values.Where(job => job.Village == village).ToArray())
+            CancelApeConstructionSite(job.Site, refund, reschedule);
+    }
+
+    private void CancelApeConstructionSite(int site, bool refund = true, bool reschedule = true)
+    {
+        if (!_apeConstructionJobs.Remove(site, out var job)) return;
+        var village = job.Village;
+        _apeBuildingStaffReservations.ExceptWith(job.StaffRecruits);
         _apeConstructionSites.Remove(job.Site);
         foreach (var id in job.Workers.Keys.ToArray()) ReleaseApeConstructionWorker(job, id);
         if (refund && job.ReplacedShanty && !_apeStructures.ContainsKey(job.Site)) AddApeRuin(job.Site);
@@ -153,13 +186,14 @@ public sealed partial class SimulationWorld
             _apeBuildingRebuilds[(village, job.Kind)] = (Tick, job.Identity);
         _apeVillageFood[village] = Math.Min(GetApeVillageFoodCapacityByTile(village), _apeVillageFood[village] + job.Food);
         _apeVillageWood[village] = Math.Min(GetApeVillageWoodCapacityByTile(village), _apeVillageWood.GetValueOrDefault(village) + job.Wood);
+        AddApeVillageWealth(village, job.Wealth);
     }
 
     private void AdvanceApeConstructionJobs()
     {
         foreach (var job in _apeConstructionJobs.Values.ToArray())
         {
-            if (!IsApeConstructionValid(job)) { CancelApeConstruction(job.Village); continue; }
+            if (!IsApeConstructionValid(job)) { CancelApeConstructionSite(job.Site); continue; }
             AssignApeConstructionWorkers(job);
             foreach (var (id, work) in job.Workers)
                 if (job.Work < ApeConstructionWorkTicks && _critterIndicesById.TryGetValue(id, out var index) && GetIndex(_positions[index]) == work)
@@ -176,7 +210,7 @@ public sealed partial class SimulationWorld
                     continue;
                 }
             }
-            if (Tick - job.LastProgressTick > 60 * TicksPerSecond) CancelApeConstruction(job.Village);
+            if (job.Workers.Count > 0 && Tick - job.LastProgressTick > 60 * TicksPerSecond) CancelApeConstructionSite(job.Site);
         }
     }
 
@@ -186,7 +220,7 @@ public sealed partial class SimulationWorld
         var site = job.Site;
         var kind = job.Kind;
         var culture = job.Culture;
-        CancelApeConstruction(village, refund: false);
+        CancelApeConstructionSite(site, refund: false);
         if (culture is { } choice)
         {
             if (TryAssignApeCultureAt(GetPosition(village), choice, false, site) && NextInt(100) < 50)
@@ -195,6 +229,7 @@ public sealed partial class SimulationWorld
         else
         {
             BuildApeStructureAt(village, site, kind);
+            StaffCompletedProductionBuilding(village, site, kind, job.StaffRecruit);
             if (kind is ApeStructureKind.Market) ReconnectVillageMarket(village, site);
         }
     }
@@ -202,8 +237,8 @@ public sealed partial class SimulationWorld
     private bool TryMoveApeConstructionWorker(int index, IReadOnlySet<GridPosition>? reserved)
     {
         var id = _critterIds[index].Value;
-        if (!_apeConstructionWorkers.TryGetValue(id, out var village) || !_apeConstructionJobs.TryGetValue(village, out var job)) return false;
-        if (!IsApeConstructionValid(job)) { CancelApeConstruction(village); return false; }
+        if (!_apeConstructionWorkers.TryGetValue(id, out var site) || !_apeConstructionJobs.TryGetValue(site, out var job)) return false;
+        if (!IsApeConstructionValid(job)) { CancelApeConstructionSite(site); return false; }
         _preyTargets[index] = -1;
         var current = GetIndex(_positions[index]);
         var target = job.Workers[id];
@@ -247,8 +282,8 @@ public sealed partial class SimulationWorld
 
     private bool HasConstructionSiteTrafficPriority(int mover, int blocker) =>
         _species[mover] is CritterSpecies.ApeLumberjack &&
-        _apeConstructionWorkers.TryGetValue(_critterIds[mover].Value, out var village) &&
-        _apeConstructionJobs.TryGetValue(village, out var job) &&
+        _apeConstructionWorkers.TryGetValue(_critterIds[mover].Value, out var site) &&
+        _apeConstructionJobs.TryGetValue(site, out var job) &&
         GetIndex(_positions[blocker]) == job.Site &&
         !IsCritterHeld(_critterIds[blocker]) && !IsCaughtInMegaSpiderWeb(blocker) &&
         !AreWarEnemies(mover, blocker) && !AreRivalApeFactions(mover, blocker);

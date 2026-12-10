@@ -83,8 +83,7 @@ public sealed partial class NewtGame
         }
         else if (_world.HasVampireLair(position))
         {
-            _spriteBatch!.Draw(_pixel!, new Rectangle(x, y + size / 3, size, size * 2 / 3), new Color(150, 150, 150));
-            _spriteBatch.Draw(_pixel!, new Rectangle(x + size / 4, y, size / 2, size / 2), new Color(85, 85, 85));
+            DrawVampireDenSprite(bounds);
         }
         else if (_world.GetVolcanoState(position) is { } state)
         {

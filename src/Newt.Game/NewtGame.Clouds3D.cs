@@ -411,6 +411,7 @@ public sealed partial class NewtGame
     {
         _cloudColorTime3D = elapsedSeconds;
         PunchCameraClouds3D(view);
+        PunchImpactClouds3D();
         InvalidatePuncturedCloudPatches3D();
         _precipitationEmitters3D.Clear();
         var isNexus = _world.Body is WorldBody.Nexus;

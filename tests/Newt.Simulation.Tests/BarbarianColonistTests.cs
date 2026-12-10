@@ -133,7 +133,7 @@ public sealed class BarbarianColonistTests
     [InlineData(23)]
     [InlineData(25)]
     [InlineData(50)]
-    public void NaturalCampSettlersDependOnFoodWithoutPopulationOrTimeGate(int food)
+    public void RoutineCampUpdatesNeverCreateSettlersWithoutBirths(int food)
     {
         var world = CreateWorld();
         world.StoreApeVillageFood(Camp, food);
@@ -141,18 +141,12 @@ public sealed class BarbarianColonistTests
         var advance = typeof(SimulationWorld).GetMethod("AdvanceApeVillages", PrivateInstance)!;
         for (var roll = 0; roll < 5000 && !Residents(world).Any(critter => critter.IsColonist); roll++)
             advance.Invoke(world, null);
-        if (food < 25)
-        {
-            Assert.DoesNotContain(Residents(world), critter => critter.IsColonist);
-            Assert.Equal(food, world.GetApeVillageFood(Camp));
-            return;
-        }
-        var colonist = Assert.Single(Residents(world), critter => critter.IsColonist);
-        Assert.Equal(CritterSpecies.Ape, colonist.Species);
-        Assert.False(world.IsBarbarianApe(colonist.Id));
-        Assert.Equal(food - 25, world.GetApeVillageFood(Camp));
-        Assert.NotNull(colonist.ColonistDestination);
-        Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy + 25, colonist.Energy);
+        Assert.DoesNotContain(Residents(world), critter => critter.IsColonist);
+        Assert.Equal(food, world.GetApeVillageFood(Camp));
+        FillCamp(world);
+        for (var roll = 0; roll < 100; roll++) advance.Invoke(world, null);
+        Assert.DoesNotContain(Residents(world), critter => critter.IsColonist);
+        Assert.Equal(food, world.GetApeVillageFood(Camp));
     }
 
     [Theory]

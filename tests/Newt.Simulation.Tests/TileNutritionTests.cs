@@ -4,6 +4,23 @@ namespace Newt.Simulation.Tests;
 
 public sealed class TileNutritionTests
 {
+    [Theory]
+    [InlineData(CritterSpecies.Deer, Biome.Forest, 4)]
+    [InlineData(CritterSpecies.Deer, Biome.Grassland, 3)]
+    [InlineData(CritterSpecies.Monkey, Biome.Taiga, 3)]
+    public void DeerAndMonkeysCanConsumeTheirFullSupportedTileNutrition(CritterSpecies species, Biome biome, int capacity)
+    {
+        var world = new SimulationWorld(1, 1, Terrain.Plains);
+        var tile = new GridPosition(0, 0);
+        world.SetBiome(tile, biome);
+        var consume = typeof(SimulationWorld).GetMethod("TryConsumeEnvironmentalNutrition",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.Equal(capacity, world.GetTileNutrition(tile));
+        for (var i = 0; i < capacity; i++) Assert.True((bool)consume.Invoke(world, [species, 0])!);
+        Assert.Equal(0, world.GetTileNutrition(tile));
+        Assert.False((bool)consume.Invoke(world, [species, 0])!);
+    }
+
     [Fact]
     public void GrowingLakeIsFullRegardlessOfWhichTilesWereInspectedEarlier()
     {

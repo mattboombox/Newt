@@ -1,0 +1,566 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
+using Newt.Simulation;
+
+namespace Newt.Game;
+
+public sealed partial class NewtGame
+{
+    // Worlds remain in memory during this first system-view step. Only the visited
+    // world is assigned to the simulation loop; nothing advances in this view.
+    private sealed class SystemWorld(SimulationWorld world, WorldPreset preset, ulong seed,
+        WorldMapType type, WorldMapShape shape, Action restore)
+    {
+        public readonly SimulationWorld World = world;
+        public readonly WorldPreset Preset = preset;
+        public readonly ulong Seed = seed;
+        public readonly WorldMapType Type = type;
+        public readonly WorldMapShape Shape = shape;
+        public readonly Action Restore = restore;
+        public int Number;
+        public string? Name;
+        public Texture2D? Preview;
+    }
+
+    private readonly SystemWorld?[] _systemWorlds = new SystemWorld?[4];
+    private readonly float[] _systemOrbitAngles = Enumerable.Range(0, 4)
+        .Select(_ => Random.Shared.NextSingle() * MathHelper.TwoPi).ToArray();
+    private static readonly string[] SystemOrbitNames = ["Hot", "Temperate", "Cold", "Freezing"];
+    private bool _systemViewOpen, _systemCapturePending;
+    private bool _capturingSystemPreview;
+    private float _systemCameraYaw, _systemCameraPitch = 1.05f;
+    private int _systemRenameSlot = -1, _systemVisitingSlot = -1;
+    private string _systemRenameText = "";
+    private float _systemVisitProgress;
+    private float _systemOrbitLineFade;
+    private float SystemOrbitLineOpacity => MathHelper.SmoothStep(0, 1, _systemOrbitLineFade) *
+        (_systemVisitingSlot >= 0 ? 1 - MathHelper.SmoothStep(0, 1, Math.Min(1, _systemVisitProgress / 0.1f)) : 1);
+    private int _systemActiveSlot = 1, _systemSelectedSlot = -1, _systemCreatingSlot = -1;
+    private float _systemTransition;
+    private double _systemOrbitSeconds;
+    private RenderTarget2D? _systemDepartureImage;
+    private int _systemNextWorldNumber = 1;
+    private int _systemLastClickedSlot = -1;
+    private double _systemInputSeconds, _systemLastClickSeconds = -1;
+    private Point _systemLastClickPosition;
+    private bool _drawingSystemDeparture;
+    private Matrix _systemDepartureStartView;
+    private float _systemDepartureStartDistance;
+    private float _systemDepartureStartFov;
+    private int _systemZoomOutWheelUnits;
+    private Vector3 _systemTravelSunDirection;
+    private Color _systemTravelSky;
+    private Vector3 _systemTravelSkyUp;
+    private float _systemTravelTwilight, _systemTravelDawn;
+    private float SystemTravelDaylight => !SystemCameraTraveling ? 0 : SkyVisuals.TravelDaylight(
+        _systemVisitingSlot >= 0 ? _systemVisitProgress : _systemTransition, _systemVisitingSlot >= 0);
+
+    private bool SystemCameraTraveling => _systemVisitingSlot >= 0 || _systemTransition < 1;
+    private float SystemTravelProgress => _systemVisitingSlot >= 0 ? 1 - Math.Min(1, _systemVisitProgress) : _systemTransition;
+    private float SystemTravelBlend => MathHelper.SmoothStep(0, 1, SystemTravelProgress);
+    private void SetSystemTravelWorldCamera(bool useVisibleSky = false)
+    {
+        _systemDepartureStartView = (_view3D ? Matrices3D() : SystemPreviewMatrices()).View;
+        _systemDepartureStartDistance = IsWalkingCamera ? 1 : Math.Max(1, _distance3D);
+        _systemDepartureStartFov = ViewFieldOfView3D;
+        var eye = Matrix.Invert(_systemDepartureStartView).Translation;
+        var localEye = LocalPoint3D(eye);
+        var sky = SkyAtCamera3D(eye);
+        _systemTravelSunDirection = sky.Sun;
+        _systemTravelSkyUp = IsPlanetoid3D ? Vector3.Normalize(eye) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
+        var outside = ThreeDGeometry.NexusSpaceView(_world, localEye.X, localEye.Y, localEye.Z) ||
+            IsRing3D && (localEye.Z < 0 || localEye.Z > _world.Height || localEye.Y < 0);
+        var blend = outside ? 1 : ThreeDGeometry.SkyBlackBlend(localEye.Y, _world.Body);
+        _systemTravelSky = Color.Lerp(sky.Sky, Color.Black, blend);
+        if (useVisibleSky && _skyBoundaryFade.CurrentSky is { } visibleSky)
+            _systemTravelSky = new Color(Framework(visibleSky));
+        _systemTravelTwilight = TwilightStrength3D(Vector3.Dot(sky.Sun, _systemTravelSkyUp), blend);
+        _systemTravelDawn = sky.Dawn;
+    }
+
+    private void OpenSystemView()
+    {
+        if (_systemViewOpen) return;
+        _systemZoomOutWheelUnits = 0;
+        EnsureSystemSceneFrame();
+        StoreSystemWorld();
+        SetSystemTravelWorldCamera(useVisibleSky: true);
+        _systemLastClickedSlot = -1;
+        _systemViewOpen = true;
+        _systemCapturePending = true;
+        _systemTransition = 0;
+        _systemOrbitLineFade = 0;
+        AlignSystemOrbitToWorldSun();
+        _systemSelectedSlot = _systemActiveSlot;
+        _toolMenuOpen = _viewMenuOpen = _worldSettingsOpen = _controlsWindowOpen = false;
+        _specialViewOpen = _marketHistoryOpen = _warHistoryOpen = false;
+        _populationWindowMode = 0;
+        _mapView = MapView.Normal;
+        _screenShotRequested = false;
+        ResetToolRepeat();
+        CancelChartCameraPan();
+        IsMouseVisible = true;
+        _firstPersonMouseReady = false;
+        _accumulator = TimeSpan.Zero;
+    }
+
+    private bool TryOpenSystemFromZoom(bool atMaximumZoomOut, int wheelDelta, bool allowMouseInput)
+    {
+        if (!allowMouseInput || !atMaximumZoomOut || wheelDelta > 0)
+        {
+            _systemZoomOutWheelUnits = 0;
+            return false;
+        }
+        if (wheelDelta >= 0) return false;
+        _systemZoomOutWheelUnits -= wheelDelta;
+        if (_systemZoomOutWheelUnits < 3 * 120) return false;
+        OpenSystemView();
+        return true;
+    }
+
+    private void StoreSystemWorld()
+    {
+        if (_systemActiveSlot < 0) return;
+        var previous = _systemWorlds[_systemActiveSlot];
+        var shots = _rifleShots.ToArray(); var drops = _itemDrops.ToArray();
+        var arrivals = _teleportArrivals.ToArray(); var teleportSeconds = _teleportEffectSeconds;
+        var lightning3D = _lightningBolts3D.ToArray(); var lightning2D = _lightningBolts2D.ToArray();
+        var held = _heldCritterId; var animation = _environmentAnimationSeconds;
+        var life = _lifeEnabled; var sentience = _sentienceEnabled;
+        var solarEast = _systemSolarEast; var solarSouth = _systemSolarSouth;
+        var solarAxis = _systemSunRotationAxis; var solarTick = _systemSunAlignmentTick;
+        var solarValid = _systemSkyFrameValid;
+        var slot = new SystemWorld(_world, _preset, _seed, _mapType, _mapShape, () =>
+        {
+            _rifleShots.Clear(); _rifleShots.AddRange(shots);
+            _itemDrops.Clear(); _itemDrops.AddRange(drops);
+            _teleportArrivals.Clear(); foreach (var pair in arrivals) _teleportArrivals.Add(pair.Key, pair.Value);
+            _teleportEffectSeconds = teleportSeconds;
+            _lightningBolts3D.Clear(); _lightningBolts3D.AddRange(lightning3D);
+            _lightningBolts2D.Clear(); _lightningBolts2D.AddRange(lightning2D);
+            _heldCritterId = held; _environmentAnimationSeconds = animation;
+            _lifeEnabled = life; _sentienceEnabled = sentience;
+            _systemSolarEast = solarEast; _systemSolarSouth = solarSouth;
+            _systemSunRotationAxis = solarAxis; _systemSunAlignmentTick = solarTick;
+            _systemSkyFrameValid = _systemSunAligned = solarValid;
+        }) { Preview = previous?.Preview, Number = previous?.Number ?? _systemNextWorldNumber++, Name = previous?.Name };
+        _systemWorlds[_systemActiveSlot] = slot;
+    }
+
+    private void VisitSystemWorld(int slot)
+    {
+        if (_systemWorlds[slot] is null || _systemVisitingSlot >= 0) return;
+        EnterSystemWorld(slot);
+        _skyBoundaryFade = new SkyBoundaryFade();
+        ResetSystemWorldCamera();
+        AlignSystemWorldSun(slot);
+        StoreSystemWorld();
+        SetSystemTravelWorldCamera();
+        _systemViewOpen = true;
+        _systemCapturePending = false;
+        _systemTransition = 1;
+        _systemVisitingSlot = slot;
+        _systemVisitProgress = 0;
+        IsMouseVisible = true;
+    }
+
+    private void ResetSystemWorldCamera()
+    {
+        _view3D = true; _playerView = PlayerView.FreeCamera;
+        _focus3D = new Vector2(_world.Width / 2f, _world.Height / 2f);
+        if (_world.Body is WorldBody.Nexus)
+        {
+            var focus = ThreeDGeometry.PlayerSpawnPosition(_world, new System.Numerics.Vector2(_focus3D.X, _focus3D.Y));
+            _focus3D = new Vector2(focus.X, focus.Y);
+        }
+        _yaw3D = MathHelper.PiOver4; _pitch3D = 0.85f; _distance3D = 28;
+        _viewZoomStep3D = 0; _cameraX = _cameraY = 0;
+        _firstPersonFlying = _firstPersonUnderIce = false;
+        _firstPersonFallVelocity = 0;
+        _playerTunnelRoute = [];
+        _firstPersonMouseReady = false;
+    }
+
+    private void EnterSystemWorld(int slot)
+    {
+        if (_systemWorlds[slot] is not { } saved) return;
+        if (slot != _systemActiveSlot)
+        {
+            _preset = saved.Preset; _seed = saved.Seed; _mapType = saved.Type; _mapShape = saved.Shape;
+            GenerateWorld(saved.World);
+            saved.Restore();
+        }
+        _systemActiveSlot = slot;
+        _systemViewOpen = false;
+        _systemSelectedSlot = -1;
+        _setupMenuOpen = false;
+        _accumulator = TimeSpan.Zero;
+        _firstPersonMouseReady = false;
+        _waitingForInputRelease = true;
+        IsMouseVisible = !IsWalkingCamera || _playerCursorFree;
+    }
+
+    private void DestroySystemWorld(int slot)
+    {
+        _systemWorlds[slot]?.Preview?.Dispose();
+        _systemWorlds[slot] = null;
+        if (_systemActiveSlot == slot) _systemActiveSlot = -1;
+        _systemSelectedSlot = -1;
+        _systemDepartureImage?.Dispose(); _systemDepartureImage = null;
+        _systemTransition = 1;
+    }
+
+    private void CreateSystemWorld(int slot)
+    {
+        _systemCreatingSlot = slot;
+        OpenMapSelector();
+        _seed = CreateRandomSeed();
+        FinishSeedTyping();
+    }
+
+    private void CompleteSystemWorldCreation()
+    {
+        _systemActiveSlot = _systemCreatingSlot;
+        _systemCreatingSlot = -1;
+        _heldCritterId = default;
+        _lightningBolts2D.Clear(); _lightningBolts3D.Clear();
+        StoreSystemWorld();
+        VisitSystemWorld(_systemActiveSlot);
+        _systemCapturePending = true;
+    }
+
+    private Vector2 SystemScreenCenter => new(GraphicsDevice.Viewport.Width / 2f, GraphicsDevice.Viewport.Height / 2f);
+    private Vector2 SystemSunCenter => SystemSunAppearance().Position;
+    private Vector2 SystemOrbitPosition(int slot)
+    {
+        var (view, projection) = SharedSystemMatrices();
+        ProjectCelestial(SystemScenePoint(SystemCanonicalWorld(slot)), view, projection, out var screen, out _);
+        return screen;
+    }
+    private Vector2 SystemProjectOrbit(float radius, float angle)
+    {
+        var (view, projection) = SharedSystemMatrices();
+        ProjectCelestial(SystemScenePoint(new Vector3(MathF.Cos(angle) * radius, 0, MathF.Sin(angle) * radius)),
+            view, projection, out var screen, out _);
+        return screen;
+    }
+    private Rectangle SystemWorldBounds(int slot)
+    {
+        var point = SystemOrbitPosition(slot);
+        const int size = 28;
+        return new((int)point.X - size / 2, (int)point.Y - size / 2, size, size);
+    }
+    private Rectangle SystemSelectionBounds => new(16, GraphicsDevice.Viewport.Height - 106,
+        Math.Min(640, GraphicsDevice.Viewport.Width - 32), 90);
+    private Rectangle SystemVisitBounds => new(SystemSelectionBounds.Right - 296, SystemSelectionBounds.Y + 46, 88, 28);
+    private Rectangle SystemRenameBounds => new(SystemSelectionBounds.Right - 200, SystemSelectionBounds.Y + 46, 88, 28);
+    private Rectangle SystemDestroyBounds => new(SystemSelectionBounds.Right - 104, SystemSelectionBounds.Y + 46, 88, 28);
+
+    private void UpdateSystemView(GameTime time, KeyboardState keyboard, MouseState mouse, bool acceptInput)
+    {
+        _systemInputSeconds += time.ElapsedGameTime.TotalSeconds;
+        if (_systemVisitingSlot >= 0)
+        {
+            if (IsActive) _systemVisitProgress += (float)time.ElapsedGameTime.TotalSeconds / 1.8f;
+            if (_systemVisitProgress >= 1)
+            {
+                _systemVisitingSlot = -1;
+                _systemViewOpen = false;
+                _waitingForInputRelease = true;
+                IsMouseVisible = !IsWalkingCamera || _playerCursorFree;
+            }
+            return;
+        }
+        if (IsActive)
+        {
+            if (_systemTransition >= 1)
+            {
+                _systemOrbitSeconds += time.ElapsedGameTime.TotalSeconds;
+                _systemOrbitLineFade = Math.Min(1, _systemOrbitLineFade + (float)time.ElapsedGameTime.TotalSeconds / 0.35f);
+            }
+            _systemTransition = Math.Min(1, _systemTransition + (float)time.ElapsedGameTime.TotalSeconds / 1.8f);
+        }
+        ResetToolMenuKeyRepeat(); ResetToolRepeat();
+        _accumulator = TimeSpan.Zero;
+        if (!acceptInput) return;
+        if (_setupMenuOpen) { HandleSetupMenu(keyboard, mouse); return; }
+        if (_systemRenameSlot >= 0)
+        {
+            if (WasPressed(keyboard, Keys.Escape)) _systemRenameSlot = -1;
+            else if (WasPressed(keyboard, Keys.Enter) || mouse.LeftButton == ButtonState.Pressed &&
+                _previousMouse.LeftButton == ButtonState.Released && SystemRenameBounds.Contains(mouse.Position))
+                FinishSystemRename();
+            return;
+        }
+        if (_systemTransition >= 1)
+        {
+            var rotation = (float)time.ElapsedGameTime.TotalSeconds * 1.2f;
+            if (keyboard.IsKeyDown(Keys.Left)) _systemCameraYaw -= rotation;
+            if (keyboard.IsKeyDown(Keys.Right)) _systemCameraYaw += rotation;
+            if (keyboard.IsKeyDown(Keys.Up)) _systemCameraPitch += rotation;
+            if (keyboard.IsKeyDown(Keys.Down)) _systemCameraPitch -= rotation;
+            if (mouse.MiddleButton == ButtonState.Pressed && _previousMouse.MiddleButton == ButtonState.Pressed)
+            {
+                _systemCameraYaw += (mouse.X - _previousMouse.X) * 0.006f;
+                _systemCameraPitch += (mouse.Y - _previousMouse.Y) * 0.006f;
+            }
+            // Wrap complete turns rather than stopping at the orbital plane or poles.
+            _systemCameraPitch = MathHelper.WrapAngle(_systemCameraPitch);
+            _systemCameraYaw = MathHelper.WrapAngle(_systemCameraYaw);
+            if (mouse.MiddleButton == ButtonState.Pressed) return;
+        }
+        if (WasPressed(keyboard, Keys.Escape) || WasPressed(keyboard, Keys.M))
+        {
+            if (_systemActiveSlot >= 0) VisitSystemWorld(_systemActiveSlot);
+            return;
+        }
+        if (_systemTransition < 1 || mouse.LeftButton != ButtonState.Pressed || _previousMouse.LeftButton != ButtonState.Released) return;
+        if (_systemSelectedSlot >= 0 && _systemWorlds[_systemSelectedSlot] is not null)
+        {
+            if (SystemVisitBounds.Contains(mouse.Position)) { VisitSystemWorld(_systemSelectedSlot); return; }
+            if (SystemRenameBounds.Contains(mouse.Position))
+            {
+                _systemRenameSlot = _systemSelectedSlot;
+                _systemRenameText = _systemWorlds[_systemSelectedSlot]!.Name ?? SystemOrbitNames[_systemSelectedSlot];
+                return;
+            }
+            if (SystemDestroyBounds.Contains(mouse.Position)) { DestroySystemWorld(_systemSelectedSlot); return; }
+            if (SystemSelectionBounds.Contains(mouse.Position)) return;
+        }
+        for (var slot = 0; slot < 4; slot++)
+            if (SystemWorldBounds(slot).Contains(mouse.Position))
+            {
+                if (_systemWorlds[slot] is null) CreateSystemWorld(slot);
+                else
+                {
+                    var delta = mouse.Position - _systemLastClickPosition;
+                    if (_systemLastClickedSlot == slot && _systemInputSeconds - _systemLastClickSeconds <= 0.45 &&
+                        delta.X * delta.X + delta.Y * delta.Y <= 100)
+                    {
+                        _systemLastClickedSlot = -1;
+                        VisitSystemWorld(slot);
+                    }
+                    else
+                    {
+                        _systemSelectedSlot = slot;
+                        _systemLastClickedSlot = slot;
+                        _systemLastClickSeconds = _systemInputSeconds;
+                        _systemLastClickPosition = mouse.Position;
+                    }
+                }
+                return;
+            }
+        _systemSelectedSlot = -1;
+    }
+
+    private void CaptureSystemDeparture(GameTime time)
+    {
+        _systemCapturePending = false;
+        _systemDepartureImage?.Dispose();
+        var viewport = GraphicsDevice.Viewport;
+        var targets = GraphicsDevice.GetRenderTargets();
+        var image = new RenderTarget2D(GraphicsDevice, viewport.Width, viewport.Height, false,
+            SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
+        _systemDepartureImage = image;
+        if (_systemActiveSlot >= 0 && _systemWorlds[_systemActiveSlot] is { } slot)
+        {
+            slot.Preview?.Dispose();
+            using var isolated = new RenderTarget2D(GraphicsDevice, viewport.Width, viewport.Height, false,
+                SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
+            var previousView = _view3D;
+            var previousPlayerView = _playerView;
+            _view3D = true; _playerView = PlayerView.FreeCamera;
+            _systemViewOpen = false; _capturingScreenShot = true; _capturingSystemPreview = true;
+            try
+            {
+                GraphicsDevice.SetRenderTarget(isolated);
+                DrawFrame(time);
+            }
+            finally
+            {
+                GraphicsDevice.SetRenderTargets(targets); GraphicsDevice.Viewport = viewport;
+                _systemViewOpen = true; _capturingScreenShot = false; _capturingSystemPreview = false;
+                _view3D = previousView; _playerView = previousPlayerView;
+            }
+            var pixels = new Color[isolated.Width * isolated.Height];
+            isolated.GetData(pixels);
+            var left = isolated.Width; var top = isolated.Height; var right = -1; var bottom = -1;
+            for (var y = 0; y < isolated.Height; y++)
+            for (var x = 0; x < isolated.Width; x++)
+            {
+                if (pixels[y * isolated.Width + x].A == 0) continue;
+                left = Math.Min(left, x); top = Math.Min(top, y);
+                right = Math.Max(right, x); bottom = Math.Max(bottom, y);
+            }
+            var source = right >= left ? new Rectangle(left, top, right - left + 1, bottom - top + 1) : isolated.Bounds;
+            const int width = 256, height = 256;
+            var preview = new RenderTarget2D(GraphicsDevice, width, height);
+            GraphicsDevice.SetRenderTarget(preview); GraphicsDevice.Clear(Color.Transparent);
+            _spriteBatch!.Begin(samplerState: SamplerState.PointClamp);
+            var scale = Math.Min(248f / source.Width, 248f / source.Height);
+            var imageWidth = Math.Max(1, (int)(source.Width * scale));
+            var imageHeight = Math.Max(1, (int)(source.Height * scale));
+            _spriteBatch.Draw(isolated, new Rectangle((width - imageWidth) / 2, (height - imageHeight) / 2,
+                imageWidth, imageHeight), source, Color.White);
+            _spriteBatch.End(); GraphicsDevice.SetRenderTargets(targets); GraphicsDevice.Viewport = viewport;
+            slot.Preview = preview;
+        }
+    }
+
+    private void AcceptSystemNameCharacter(char character)
+    {
+        if (!_systemViewOpen || _systemRenameSlot < 0) return;
+        if (character == '\b')
+        {
+            if (_systemRenameText.Length > 0) _systemRenameText = _systemRenameText[..^1];
+        }
+        else if (!char.IsControl(character) && _systemRenameText.Length < 40)
+            _systemRenameText += character;
+    }
+
+    private void FinishSystemRename()
+    {
+        if (_systemRenameSlot >= 0 && _systemWorlds[_systemRenameSlot] is { } world &&
+            !string.IsNullOrWhiteSpace(_systemRenameText)) world.Name = _systemRenameText.Trim();
+        _systemRenameSlot = -1;
+    }
+
+    private (Vector3 Center, float Radius) SystemWorldSphere()
+    {
+        Vector3 center;
+        float radius;
+        if (IsPlanetoid3D)
+        {
+            center = Vector3.Zero;
+            radius = PlanetoidGeometry.Radius(_world.Width) + 14;
+        }
+        else if (IsRing3D)
+        {
+            var ringRadius = RingGeometry.Radius(_world.Width);
+            center = new Vector3(0, ringRadius, 0);
+            radius = MathF.Sqrt((ringRadius + 14) * (ringRadius + 14) + _world.Height * _world.Height / 4f);
+        }
+        else
+        {
+            var lift = _world.Body is WorldBody.Nexus ? ThreeDGeometry.NexusMaximumPetalLift(NexusLayout.Radius(_world)) : 0;
+            center = new Vector3(_world.Width / 2f, lift / 2, _world.Height / 2f);
+            radius = MathF.Sqrt((float)_world.Width * _world.Width + (float)_world.Height * _world.Height + lift * lift) / 2 + 14;
+        }
+        return (center, radius);
+    }
+
+    private (Matrix View, Matrix Projection) SystemPreviewMatrices()
+    {
+        var (center, radius) = SystemWorldSphere();
+        var eye = center + Vector3.Normalize(new Vector3(1, 0.9f, 1.4f)) * radius * 3;
+        var span = radius * 2.15f;
+        return (Matrix.CreateLookAt(eye, center, Vector3.Up),
+            Matrix.CreateOrthographic(span * GraphicsDevice.Viewport.AspectRatio, span, 0.1f, radius * 6));
+    }
+
+    private (Matrix View, Matrix Projection) SystemDepartureMatrices() => SharedSystemMatrices();
+
+    private void DrawSystemDepartureScene()
+    {
+        var viewport = GraphicsDevice.Viewport;
+        if (_systemDepartureImage is null || _systemDepartureImage.Width != viewport.Width || _systemDepartureImage.Height != viewport.Height)
+        {
+            _systemDepartureImage?.Dispose();
+            _systemDepartureImage = new RenderTarget2D(GraphicsDevice, viewport.Width, viewport.Height, false,
+                SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
+        }
+        var targets = GraphicsDevice.GetRenderTargets();
+        var playerView = _playerView;
+        _playerView = PlayerView.FreeCamera;
+        _drawingSystemDeparture = true; _capturingScreenShot = true;
+        try
+        {
+            GraphicsDevice.SetRenderTarget(_systemDepartureImage);
+            DrawWorld3D(_environmentAnimationSeconds);
+        }
+        finally
+        {
+            GraphicsDevice.SetRenderTargets(targets); GraphicsDevice.Viewport = viewport;
+            _playerView = playerView;
+            _drawingSystemDeparture = false; _capturingScreenShot = false;
+        }
+    }
+
+    private void DrawSystemView(GameTime time)
+    {
+        if (_systemCapturePending) CaptureSystemDeparture(time);
+        if (SystemCameraTraveling && _systemActiveSlot >= 0) DrawSystemDepartureScene();
+        var daylight = SystemTravelDaylight;
+        var transitionSky = Color.Lerp(Color.Black, _systemTravelSky, daylight);
+        _worldCelestialSkyTint = new Color(Framework(SkyVisuals.SkyWorldTint(Numerics(transitionSky.ToVector3()))));
+        GraphicsDevice.Clear(transitionSky);
+        var viewport = GraphicsDevice.Viewport;
+        var (skyView, skyProjection) = SharedSystemMatrices();
+        if (SystemCameraTraveling && _systemTravelTwilight > 0 && daylight > 0)
+        {
+            var (worldView, worldProjection) = SystemDepartureMatrices();
+            DrawTwilight3D(worldView, worldProjection, transitionSky, _systemTravelSunDirection,
+                _systemTravelSkyUp, _systemTravelTwilight * daylight, _systemTravelDawn);
+        }
+        DrawStars3D(skyView * skyProjection, transitionSky, Vector3.Up, Vector3.Up, 0, 0, SystemStarOrientation());
+        _spriteBatch!.Begin(samplerState: SamplerState.PointClamp);
+        var center = SystemSunCenter;
+        var orbitOpacity = SystemOrbitLineOpacity;
+        for (var slot = 0; slot < 4; slot++)
+        {
+            var radius = slot + 1;
+            var last = SystemProjectOrbit(radius, 0);
+            for (var segment = 1; segment <= 128 && SystemOrbitLineOpacity > 0; segment++)
+            {
+                var angle = segment * MathHelper.TwoPi / 128;
+                var next = SystemProjectOrbit(radius, angle);
+                DrawSystemLine(last, next, new Color(45, 60, 76) * SystemOrbitLineOpacity); last = next;
+            }
+            var bounds = SystemWorldBounds(slot);
+            if (_systemWorlds[slot] is null)
+                _spriteBatch.DrawString(_hudFont!, "+", new Vector2(bounds.X + 10, bounds.Y + 6), UiAccent * orbitOpacity);
+            if (orbitOpacity > 0)
+            {
+                DrawSystemLine(new(bounds.Left, bounds.Top), new(bounds.Right, bounds.Top), UiMuted * orbitOpacity);
+                DrawSystemLine(new(bounds.Right, bounds.Top), new(bounds.Right, bounds.Bottom), UiMuted * orbitOpacity);
+                DrawSystemLine(new(bounds.Right, bounds.Bottom), new(bounds.Left, bounds.Bottom), UiMuted * orbitOpacity);
+                DrawSystemLine(new(bounds.Left, bounds.Bottom), new(bounds.Left, bounds.Top), UiMuted * orbitOpacity);
+                _spriteBatch.DrawString(_hudFont!, _systemWorlds[slot]?.Name ?? SystemOrbitNames[slot],
+                    new Vector2(bounds.Right + 7, bounds.Y), UiMuted * orbitOpacity);
+            }
+        }
+        DrawSystemCelestials();
+        DrawUiPanel(new Rectangle(12, 12, 340, 92));
+        _spriteBatch.DrawString(_hudFont!, "SYSTEM", new Vector2(24, 22), UiAccent);
+        _spriteBatch.DrawString(_hudFont!, "Empty slot: new world", new Vector2(24, 46), UiText);
+        _spriteBatch.DrawString(_hudFont!, "Arrows / middle drag: orbit", new Vector2(24, 65), UiMuted);
+        if (_systemActiveSlot >= 0)
+            _spriteBatch.DrawString(_hudFont!, "M / Esc: return", new Vector2(195, 46), UiMuted);
+        if (_systemSelectedSlot >= 0 && _systemWorlds[_systemSelectedSlot] is { } selected)
+        {
+            DrawUiPanel(SystemSelectionBounds);
+            var name = _systemRenameSlot >= 0 ? $"Name: {_systemRenameText}_" : selected.Name ??
+                $"{GetMapShapeName(selected.Shape)} / {GetWorldSizeName(selected.Preset)} / {GetMapTypeName(selected.Type)} / {selected.Number}";
+            _spriteBatch.DrawString(_hudFont!, name, new Vector2(SystemSelectionBounds.X + 12, SystemSelectionBounds.Y + 12), UiText);
+            _spriteBatch.DrawString(_hudFont!, SystemOrbitNames[_systemSelectedSlot], new Vector2(SystemSelectionBounds.X + 12, SystemSelectionBounds.Y + 51), UiMuted);
+            DrawSystemButton(SystemVisitBounds, "Visit");
+            DrawSystemButton(SystemRenameBounds, _systemRenameSlot >= 0 ? "Done" : "Rename");
+            DrawSystemButton(SystemDestroyBounds, "Destroy");
+        }
+        if (_setupMenuOpen) DrawSetupMenu();
+        _spriteBatch.End();
+    }
+
+    private void DrawSystemLine(Vector2 from, Vector2 to, Color color)
+    {
+        var delta = to - from;
+        _spriteBatch!.Draw(_pixel!, from, null, color, MathF.Atan2(delta.Y, delta.X), Vector2.Zero,
+            new Vector2(Math.Max(1, delta.Length()), 1), SpriteEffects.None, 0);
+    }
+    private void DrawSystemButton(Rectangle bounds, string text)
+    {
+        _spriteBatch!.Draw(_pixel!, bounds, bounds.Contains(Mouse.GetState().Position) ? UiHover : UiButton);
+        _spriteBatch.DrawString(_hudFont!, text, new Vector2(bounds.X + 12, bounds.Y + 6), UiText);
+    }
+}

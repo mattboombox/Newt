@@ -16,6 +16,8 @@ public sealed class WolfDenWarTests
         for (var y = 0; y < world.Height; y++)
         for (var x = 0; x < world.Width; x++) world.SetBiome(new(x, y), Biome.Grassland);
         Assert.True(world.TrySpawnTestApeVillage(Village));
+        Field(world, "_apeVillageWood")[Village.Y * world.Width + Village.X] = 100;
+        Field(world, "_apeVillageWealth")[Village.Y * world.Width + Village.X] = 100;
         Assert.True(world.TryPlaceWolfDen(Den));
         Assert.True(world.TryPlaceWolfDen(new(65, 15)));
         var home = world.AddCritter(CritterSpecies.Wolf, new(19, 13));

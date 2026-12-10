@@ -12,22 +12,29 @@ public sealed partial class SimulationWorld
         (_barbarianVillageTiles.Contains(tile) || _necropolisOwners.ContainsKey(tile) ? 50 : ApeVillageWealthCapacity) +
         100 * (GetApeStructureCount(tile, ApeStructureKind.LudditeTemple) + GetApeStructureCount(tile, ApeStructureKind.Castle));
 
-    private void LootWarResources(int winner, int defender)
+    private (int Food, int Wood, int Wealth) LootWarResources(int winner, int defender)
     {
-        if (winner == defender || !HasResourceStorage(winner)) return;
-        Transfer(_apeVillageFood, GetApeVillageFoodCapacityByTile(winner));
-        Transfer(_apeVillageWood, GetApeVillageWoodCapacityByTile(winner));
-        Transfer(_apeVillageWealth, WealthCapacity(winner));
+        if (winner == defender || !HasResourceStorage(winner)) return (0, 0, 0);
+        return (Transfer(_apeVillageFood, GetApeVillageFoodCapacityByTile(winner)),
+            Transfer(_apeVillageWood, GetApeVillageWoodCapacityByTile(winner)),
+            Transfer(_apeVillageWealth, WealthCapacity(winner)));
 
-        void Transfer(Dictionary<int, int> stores, int capacity)
+        int Transfer(Dictionary<int, int> stores, int capacity)
         {
             var available = stores.GetValueOrDefault(defender);
             var current = stores.GetValueOrDefault(winner);
             var taken = Math.Min(available, Math.Max(0, capacity - current));
-            if (taken == 0) return;
+            if (taken == 0) return 0;
             stores[winner] = current + taken;
             stores[defender] = available - taken;
+            return taken;
         }
+    }
+
+    private void SeizeWarResources(ApeWar war, int winner, int defender)
+    {
+        var gained = LootWarResources(winner, defender);
+        RecordWarSpoils(war, winner, gained.Food, gained.Wood, gained.Wealth);
     }
 
     private void ClearNecropolisResources(int tile)

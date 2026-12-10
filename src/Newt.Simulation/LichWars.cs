@@ -104,14 +104,15 @@ public sealed partial class SimulationWorld
             foreach (var id in unemployed)
             {
                 if (!lichAttacking && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
-                ChangeCritterSpecies(_critterIndicesById[id], CritterSpecies.ApeWarrior, true, true);
+                if (lichAttacking && !TryPayWarRecruitment(war, id)) continue;
+                ChangeCritterSpecies(_critterIndicesById[id], WarRecruitSpecies(war, id), true, true);
                 war.Levies.Add(id);
             }
         }
         war.AttackingWarriors.UnionWith(_apeVillageHomes.Where(pair => pair.Value == village &&
             !IsTraderWarrior(new CritterId(pair.Key)) &&
             _critterIndicesById.TryGetValue(pair.Key, out var index) &&
-            (IsBarbarianWarFighter(index) || _species[index] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard))
+            (IsBarbarianWarFighter(index) || IsApeMilitary(_species[index]) && TryPayWarRecruitment(war, pair.Key)))
             .Select(pair => pair.Key));
         _apeWars[village] = _lichWars[lich] = war;
         MobilizeNecropolis(lich);
@@ -139,9 +140,9 @@ public sealed partial class SimulationWorld
             if (_lichCampaigns.TryGetValue(war.LichId!.Value, out var campaign) && campaign.Tile >= 0)
             {
                 if (war.LichAttacking && !villageSurvives && armySurvives)
-                    LootWarResources(campaign.Tile, war.Attacker);
+                    SeizeWarResources(war, campaign.Tile, war.Attacker);
                 else if (!war.LichAttacking && villageSurvives && !armySurvives)
-                    LootWarResources(war.Attacker, campaign.Tile);
+                    SeizeWarResources(war, war.Attacker, campaign.Tile);
             }
             EndApeWar(war, result: villageSurvives == armySurvives ? "Draw" :
                 villageSurvives != war.LichAttacking ? "Attackers won" : "Defenders won");
@@ -152,6 +153,7 @@ public sealed partial class SimulationWorld
 
     private GridPosition? TryMoveLichWarMember(int index, ApeWar war, IReadOnlySet<GridPosition>? reserved)
     {
+        if (IsLichArmyMember(index, war.LichId!.Value)) return null;
         if (TryFollowMonarchDuringWar(index, reserved, out var escortPrey))
             return escortPrey;
         var current = GetIndex(_positions[index]);
@@ -179,3 +181,4 @@ public sealed partial class SimulationWorld
         return null;
     }
 }
+

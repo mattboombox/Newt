@@ -5,6 +5,118 @@ namespace Newt.Simulation.Tests;
 
 public sealed class ApeConstructionTests
 {
+    [Fact]
+    public void VillageOnlyStartsAsManySitesAsItHasAvailableBuilders()
+    {
+        var world = World();
+        var workers = new[] { AddWorker(world), AddWorker(world) };
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[Home(world)] = 30;
+        for (var i = 0; i < 2; i++)
+            Assert.True(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.ResidentialDistrict));
+        Assert.False(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.ResidentialDistrict));
+        var sites = world.GetApeVillageConstructions(Village);
+        Assert.Equal(2, sites.Length);
+        Assert.Equal(2, sites.Select(task => task.Site).Distinct().Count());
+        Assert.Equal(2, sites.Count(task => task.Workers == 1));
+        Assert.DoesNotContain(sites, task => task.Workers == 0);
+        Assert.Equal(10, world.GetApeVillageWood(Village));
+        Assert.NotEqual(world.GetApeLumberjackConstruction(workers[0])!.Value.Site,
+            world.GetApeLumberjackConstruction(workers[1])!.Value.Site);
+        Assert.Equal(workers[0], world.GetApeLumberjackConstruction(workers[0])!.Value.Lumberjack);
+        Assert.Equal(workers[1], world.GetApeLumberjackConstruction(workers[1])!.Value.Lumberjack);
+        for (var tick = 0; tick < 1500 && world.GetApeVillageConstruction(Village) is not null; tick++)
+            Step(world, workers);
+        Assert.Empty(world.GetApeVillageConstructions(Village));
+        Assert.All(sites, task => Assert.Equal(ApeStructureKind.ResidentialDistrict, world.GetApeStructure(task.Site)));
+        Assert.True(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.ResidentialDistrict));
+        Assert.Equal(0, world.GetApeVillageWood(Village));
+        Assert.Equal(1, Assert.Single(world.GetApeVillageConstructions(Village)).Workers);
+    }
+
+    [Fact]
+    public void InvalidatingOneSiteOnlyRefundsAndCancelsThatSite()
+    {
+        var world = World();
+        var worker = AddWorker(world);
+        var secondWorker = AddWorker(world);
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[Home(world)] = 30;
+        Assert.True(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.ResidentialDistrict));
+        Assert.True(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.ResidentialDistrict));
+        var sites = world.GetApeVillageConstructions(Village);
+        var jobs = (System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeConstructionJobs", Private)!.GetValue(world)!;
+        var invalid = jobs[sites[0].Site.Y * world.Width + sites[0].Site.X]!;
+        invalid.GetType().GetField("Identity")!.SetValue(invalid, -1);
+        Step(world, [worker, secondWorker]);
+        Assert.Null(world.GetApeConstructionSite(sites[0].Site));
+        Assert.NotNull(world.GetApeConstructionSite(sites[1].Site));
+        Assert.Equal(20, world.GetApeVillageWood(Village));
+    }
+
+    [Fact]
+    public void ConstructionRequiresTenSecondsOfWorkAfterBuilderArrives()
+    {
+        var world = World();
+        var worker = AddWorker(world);
+        Assert.True(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.ResidentialDistrict));
+        for (var tick = 0; tick < 300 && world.GetApeVillageConstruction(Village)!.Value.Progress == 0; tick++)
+            Step(world, [worker]);
+        var site = world.GetApeVillageConstruction(Village)!.Value.Site;
+        Assert.Equal(1f / (10 * SimulationWorld.TicksPerSecond), world.GetApeConstructionSite(site)!.Value.Progress);
+        for (var tick = 0; tick < 10 * SimulationWorld.TicksPerSecond - 2; tick++) Step(world, [worker], move: false);
+        Assert.NotNull(world.GetApeConstructionSite(site));
+        Step(world, [worker], move: false);
+        Assert.Null(world.GetApeConstructionSite(site));
+        Assert.Equal(ApeStructureKind.ResidentialDistrict, world.GetApeStructure(site));
+    }
+
+    [Fact]
+    public void BuildingCostsMatchMaterialAndWealthRules()
+    {
+        foreach (var kind in Enum.GetValues<ApeStructureKind>())
+            Assert.Equal(kind is ApeStructureKind.LumberCamp ? 2 : 0, SimulationWorld.GetApeStructureFoodCost(kind));
+        Assert.Equal(5, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.Farm));
+        Assert.Equal(5, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.Orchard));
+        Assert.Equal(5, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.RicePaddy));
+        Assert.Equal(5, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.Aquaculture));
+        Assert.Equal(10, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.Market));
+        Assert.Equal(10, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.ResidentialDistrict));
+        Assert.Equal(10, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.LudditeTemple));
+        Assert.Equal(10, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.Castle));
+        Assert.Equal(10, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.NavalDistrict));
+        Assert.Equal(10, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.MilitaryDistrict));
+        Assert.Equal(10, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.Library));
+        Assert.Equal(10, SimulationWorld.GetApeStructureWealthCost(ApeStructureKind.Library));
+    }
+
+    [Fact]
+    public void LibraryRequiresUpfrontWealthRefundsCancellationAndChargesFlatUpkeep()
+    {
+        var world = World();
+        AddWorker(world);
+        var home = Home(world);
+        foreach (var position in Positions(world).Where(tile => tile.X >= 30 && tile.Y >= 25 && !world.IsOccupied(tile)).Take(200).ToArray())
+            Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.Ape, position), Village));
+        world.AddApeVillageWealth(home, 9);
+        Assert.False(world.TryPurchaseApeStructure(home, ApeStructureKind.Library));
+        world.AddApeVillageWealth(home, 1);
+        Assert.True(world.TryPurchaseApeStructure(home, ApeStructureKind.Library));
+        Assert.Equal(0, world.GetApeVillageWealth(Village));
+        typeof(SimulationWorld).GetMethod("CancelApeConstruction", Private)!.Invoke(world, [home, true, true]);
+        Assert.Equal(10, world.GetApeVillageWealth(Village));
+        Assert.True(world.TryPurchaseApeStructure(home, ApeStructureKind.Library));
+        ConstructionTestSetup.Finish(world, Village);
+        Assert.Equal(world.GetApeVillageWages(Village) + 4, world.GetApeVillageWealthUpkeep(Village));
+        Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.ApeScholar, new(50, 40)), Village));
+        Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.ApeScholar, new(51, 40)), Village));
+        Assert.Equal(world.GetApeVillageWages(Village) + 4, world.GetApeVillageWealthUpkeep(Village));
+        world.AddApeVillageWealth(home, 50);
+        var balance = world.GetApeVillageWealth(Village);
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, (long)SimulationWorld.ApeWealthIntervalTicks);
+        world.AdvanceApeWealth();
+        Assert.Equal(balance + world.GetApeVillageWealthIncome(Village) - world.GetApeVillageWealthUpkeep(Village),
+            world.GetApeVillageWealth(Village));
+    }
+
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly GridPosition Village = new(10, 10);
     private static SimulationWorld World()
@@ -76,7 +188,7 @@ public sealed class ApeConstructionTests
         Assert.True(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.ResidentialDistrict));
         var site = world.GetApeVillageConstruction(Village)!.Value.Site;
         var jobs = (System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeConstructionJobs", Private)!.GetValue(world)!;
-        var job = jobs[Home(world)]!;
+        var job = jobs.Values.Cast<object>().Single();
         var work = new[] { new GridPosition(site.X + 1, site.Y), new(site.X - 1, site.Y),
             new(site.X, site.Y + 1), new(site.X, site.Y - 1) }.First(tile => !world.IsOccupied(tile));
         var index = Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == worker);
@@ -101,7 +213,7 @@ public sealed class ApeConstructionTests
         var worker = AddWorker(world);
         Assert.True(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.ResidentialDistrict));
         var jobs = (System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeConstructionJobs", Private)!.GetValue(world)!;
-        var job = jobs[Home(world)]!;
+        var job = jobs.Values.Cast<object>().Single();
         var workers = (Dictionary<int, int>)job.GetType().GetField("Workers")!.GetValue(job)!;
         var originalTarget = workers[worker.Value];
         Assert.True(world.TryGetCritter(worker, out var critter));
@@ -153,7 +265,7 @@ public sealed class ApeConstructionTests
         ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[Home(world)] = 11;
         Assert.True((bool)typeof(SimulationWorld).GetMethod("TryUpgradeApeShanty", Private)!.Invoke(world, [Home(world)])!);
         Assert.Equal(0, world.GetApeVillageFood(Village));
-        Assert.Equal(7, world.GetApeVillageWood(Village));
+        Assert.Equal(1, world.GetApeVillageWood(Village));
         Assert.Equal(shanty, world.GetApeVillageConstruction(Village)!.Value.Site);
         for (var tick = 0; tick < 600 && world.GetApeVillageConstruction(Village) is not null; tick++)
             Step(world, [worker]);
@@ -184,7 +296,7 @@ public sealed class ApeConstructionTests
         Assert.Equal(ApeStructureKind.ResidentialDistrict, task.Structure);
         Assert.Null(world.GetApeStructure(shanty));
         Assert.NotNull(world.GetApeLumberjackConstruction(worker));
-        Assert.Equal(7, world.GetApeVillageWood(Village));
+        Assert.Equal(1, world.GetApeVillageWood(Village));
     }
 
     [Theory]
@@ -261,20 +373,20 @@ public sealed class ApeConstructionTests
     }
 
     [Fact]
-    public void MultipleLumberjacksShareConstructionAndFinishSooner()
+    public void ExtraLumberjacksDoNotAccelerateOneSite()
     {
         int Finish(int count)
         {
             var world = World();
             var workers = Enumerable.Range(0, count).Select(_ => AddWorker(world)).ToArray();
             Assert.True(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.MilitaryDistrict));
-            Assert.Equal(count, world.GetApeVillageConstruction(Village)!.Value.Workers);
+            Assert.Equal(1, world.GetApeVillageConstruction(Village)!.Value.Workers);
             var ticks = 0;
             while (world.GetApeVillageConstruction(Village) is not null && ticks++ < 400) Step(world, workers);
             Assert.Null(world.GetApeVillageConstruction(Village));
             return ticks;
         }
-        Assert.True(Finish(2) < Finish(1));
+        Assert.InRange(Math.Abs(Finish(1) - Finish(2)), 0, 1);
     }
 
     [Fact]
@@ -350,7 +462,7 @@ public sealed class ApeConstructionTests
     [Theory]
     [InlineData(SurfaceWaterKind.River)]
     [InlineData(SurfaceWaterKind.FreshwaterLake)]
-    public void LumberjackBuildsWaterHarborFromAdjacentHabitableTile(SurfaceWaterKind water)
+    public void LumberjackCanBuildHarborWhileStandingOnTheWaterSite(SurfaceWaterKind water)
     {
         var world = World();
         var worker = AddWorker(world);
@@ -362,10 +474,20 @@ public sealed class ApeConstructionTests
         world.SetSurfaceWater(site, water);
         Assert.True(world.TryPurchaseApeStructure(Home(world), ApeStructureKind.NavalDistrict));
         Assert.Equal(site, world.GetApeVillageConstruction(Village)!.Value.Site);
-        for (var tick = 0; tick < 400 && world.GetApeVillageConstruction(Village) is not null; tick++) Step(world, [worker]);
+        // Exercise the water work position rather than the optional shore slots.
+        var jobs = (System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeConstructionJobs", Private)!.GetValue(world)!;
+        var job = jobs.Values.Cast<object>().Single();
+        var slots = (Dictionary<int, int>)job.GetType().GetField("Workers")!.GetValue(job)!;
+        slots[worker.Value] = site.Y * world.Width + site.X;
+        var workedOnWater = false;
+        for (var tick = 0; tick < 400 && world.GetApeVillageConstruction(Village) is not null; tick++)
+        {
+            Step(world, [worker]);
+            if (world.TryGetCritter(worker, out var travelling)) workedOnWater |= travelling.Position == site;
+        }
         Assert.Equal(ApeStructureKind.NavalDistrict, world.GetApeStructure(site));
-        Assert.True(world.TryGetCritter(worker, out var builder));
-        Assert.NotEqual(site, builder.Position);
+        Assert.True(world.TryGetCritter(worker, out _));
+        Assert.True(workedOnWater);
     }
 
     [Theory]
@@ -390,7 +512,13 @@ public sealed class ApeConstructionTests
             Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.Ape, position), Village));
         }
         ((Dictionary<int, ApeCulture>)typeof(SimulationWorld).GetField("_apeVillageCultureChoices", Private)!.GetValue(world)!)[Home(world)] = culture;
+        var wood = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!;
+        wood[Home(world)] = 9;
         Assert.False(world.TryDevelopApeCulture(Home(world)));
+        Assert.Null(world.GetApeVillageConstruction(Village));
+        wood[Home(world)] = 10;
+        Assert.False(world.TryDevelopApeCulture(Home(world)));
+        Assert.Equal(0, world.GetApeVillageWood(Village));
         var task = world.GetApeVillageConstruction(Village)!.Value;
         Assert.Equal(building, task.Structure);
         if (replacesLibrary)
@@ -404,3 +532,4 @@ public sealed class ApeConstructionTests
         Assert.Equal(culture, world.GetApeVillageCulture(Village));
     }
 }
+

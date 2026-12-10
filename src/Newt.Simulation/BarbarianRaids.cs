@@ -16,7 +16,7 @@ public sealed partial class SimulationWorld
             .Where(tile => WrappedManhattanDistance(GetPosition(camp), GetPosition(tile)) <= 60)
             .OrderBy(tile => WrappedManhattanDistance(GetPosition(camp), GetPosition(tile))))
         {
-            if (!TryStartApeWar(GetPosition(camp), GetPosition(target), bloodWar: true)) continue;
+            if (!TryStartAutomaticApeWar(GetPosition(camp), GetPosition(target), bloodWar: true)) continue;
             return true;
         }
         return false;

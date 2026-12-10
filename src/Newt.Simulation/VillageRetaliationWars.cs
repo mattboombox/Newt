@@ -28,6 +28,6 @@ public sealed partial class SimulationWorld
 
         return Tick >= _villageWarCooldowns.GetValueOrDefault(target) &&
             NextInt(100) < VillageRetaliationChancePercent &&
-            TryStartApeWar(GetPosition(village), GetPosition(target));
+            TryStartAutomaticApeWar(GetPosition(village), GetPosition(target));
     }
 }

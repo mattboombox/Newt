@@ -265,7 +265,7 @@ public sealed partial class SimulationWorld
         if (_species[index] is CritterSpecies.Lich)
         {
             UpdateNecropolisRetreat(index, state);
-            if (!state.Retreating && _lichWars.ContainsKey(lich)) return false;
+            // Wars do not override the normal home and escort movement.
             // Peaceful liches return all the way onto their structure and remain
             // there instead of resuming ordinary hunting after recovering.
             if (GetIndex(_positions[index]) != state.Tile)
@@ -341,10 +341,11 @@ public sealed partial class SimulationWorld
         if (_lichCampaigns.Remove(lich, out var state) && state.Tile >= 0)
         {
             if (_lichWars.TryGetValue(lich, out var war) && !war.LichAttacking &&
-                LichWarVillage(war).Any()) LootWarResources(war.Attacker, state.Tile);
+                LichWarVillage(war).Any()) SeizeWarResources(war, war.Attacker, state.Tile);
             _necropolisOwners.Remove(state.Tile);
             ClearNecropolisResources(state.Tile);
             InvalidateTransportNetwork();
         }
     }
 }
+

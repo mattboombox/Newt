@@ -6,6 +6,9 @@ public sealed partial class SimulationWorld
     {
         public long Id;
         public WarHistoryEntry? History;
+        public Dictionary<(int Village, bool Attacking), WarVillageLedger> HistoryVillages = [];
+        public Dictionary<int, WarVillageLedger> HistoryMembers = [];
+        public HashSet<int> HistoryDeaths = [];
         public int Casualties;
         public long RouteTransportRevision = -1;
         public int Attacker = attacker, Defender = defender;
@@ -14,6 +17,7 @@ public sealed partial class SimulationWorld
         public bool Jihad;
         public int? AttackerLimit;
         public HashSet<int> RecruitedAttackers = [];
+        public HashSet<int> PaidRecruits = [], PlannedBombers = [], BomberPlanVillages = [];
         public bool BarbarianRaid;
         public bool EmpireConflict;
         public bool CivilWar;
@@ -92,13 +96,9 @@ public sealed partial class SimulationWorld
             _villageWarCooldowns[village] = Tick + VillageWarCooldownTicks;
             return true;
         }
-        // Compare recruitable unemployed residents, rather than population or standing armies.
-        // Raids return above, lich targets are appended below, and border wars use their own path.
-        var potentialWarriors = FindHealthyUnemployedCultureRecruits(village).Count();
         var opponents = _apeStructures.Where(pair => pair.Key != village &&
                 pair.Value == ApeStructureKind.Village &&
-                Eligible(pair.Key, minimum) &&
-                FindHealthyUnemployedCultureRecruits(pair.Key).Count() < potentialWarriors)
+                Eligible(pair.Key, minimum))
             .Select(pair => pair.Key)
             .Concat(Enumerable.Range(0, _count).Where(index => _species[index] is CritterSpecies.Lich &&
                 !_lichWars.ContainsKey(_critterIds[index].Value) &&
@@ -108,7 +108,7 @@ public sealed partial class SimulationWorld
         // Favor nearby targets without letting an unreachable neighbor block other candidates.
         foreach (var opponent in OrderNaturalWarTargets(village, opponents))
         {
-            if (TryStartApeWar(GetPosition(village), GetPosition(opponent), bloodWar: variant == 1))
+            if (TryStartAutomaticApeWar(GetPosition(village), GetPosition(opponent), bloodWar: variant == 1))
                 return true;
         }
         return false;
@@ -187,7 +187,10 @@ public sealed partial class SimulationWorld
 
     public bool IsCulturelessCivilWarAttacker(CritterId id) =>
         _critterIndicesById.TryGetValue(id.Value, out var index) && TryGetApeWar(index, out var war) &&
-        war.CivilWar && war.AttackingWarriors.Contains(id.Value);
+        war.CivilWar && !war.CulturalRevolution && war.AttackingWarriors.Contains(id.Value);
+
+    private static HashSet<int> CivilWarCulturalArmy(ApeWar war) =>
+        war.CulturalRevolution ? war.AttackingWarriors : war.DefendingWarriors;
 
     public IReadOnlyList<ActiveApeWar> GetActiveApeWars() => _apeWars.Values.Distinct()
         .OrderBy(war => war.Id).Select(war =>
@@ -213,7 +216,7 @@ public sealed partial class SimulationWorld
     {
         if (war.WolfDen) return "Predator Cull";
         if (war.CivilWar) return war.Succession is not null ? "Succession War" :
-            war.Rebellion ? "Rebellion" : war.CulturalRevolution ? "Cultural Revolution" : "Civil War";
+            war.CulturalRevolution ? "Cultural Revolution" : war.Rebellion ? "Rebellion" : "Civil War";
         if (war.MergeOnEnd) return "Unification War";
         if (_barbarianVillageTiles.Contains(war.Attacker))
             return _barbarianVillageTiles.Contains(war.Defender) ? "Clan War" : "Raid";
@@ -229,7 +232,7 @@ public sealed partial class SimulationWorld
 
     private ApeWarStatus GetApeWarStatus(ApeWar war)
     {
-        ApeCulture? Culture(int village, bool attacking) => war.CivilWar && attacking
+        ApeCulture? Culture(int village, bool attacking) => war.CivilWar && attacking != war.CulturalRevolution
             ? null : war.Succession?.Culture ?? EffectiveApeCulture(village);
         if (war.LichId is not null)
         {
@@ -277,7 +280,8 @@ public sealed partial class SimulationWorld
         var war = new ApeWar(village, village, [], false)
         {
             Id = _nextApeWarId++, CivilWar = true,
-            CulturalRevolution = culturalRevolution, Rebellion = _apeOverlords.ContainsKey(village),
+            CulturalRevolution = culturalRevolution && EffectiveApeCulture(village) is not null,
+            Rebellion = _apeOverlords.ContainsKey(village),
         };
         var culturalDefenders = residents.Where(id => IsApeCulturalCombatUnit(village, _species[_critterIndicesById[id]]) ||
             GetApeCultureDefinition(village) is { } culture && IsCultureLeader(culture, _species[_critterIndicesById[id]])).ToHashSet();
@@ -293,7 +297,12 @@ public sealed partial class SimulationWorld
             if (_species[index] is not (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen))
                 ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, preserveEnergy: true, preserveApeVillage: true);
         }
+        // New cultures challenge the cultureless village. Later civil wars
+        // instead put cultureless rebels against the established culture.
+        if (war.CulturalRevolution)
+            (war.AttackingWarriors, war.DefendingWarriors) = (war.DefendingWarriors, war.AttackingWarriors);
         _apeWars[village] = war;
+        if (war.CulturalRevolution) TerrainGeometryChanged?.Invoke(null);
         RecruitApeCultureBombers(war, village);
         MobilizeVassalCivilWarDefenders(war);
         RefreshCivilWarRoutes(war);
@@ -339,8 +348,7 @@ public sealed partial class SimulationWorld
         bloodWar |= barbarianDefender;
         var defendingRealm = empireConflict ? _apeOverlords.Where(pair => pair.Value == defender)
             .Select(pair => pair.Key).Prepend(defender).ToArray() : [defender];
-        var attackingRealm = empireConflict ? _apeOverlords.Where(pair => pair.Value == attacker)
-            .Select(pair => pair.Key).Prepend(attacker).ToArray() : [attacker];
+        var attackingRealm = AttackingWarVillages(attacker, defender).ToArray();
         var distances = BuildWarDistances(defendingRealm);
         if (!attackingRealm.Any(village => distances[village] >= 0))
             return false;
@@ -349,10 +357,10 @@ public sealed partial class SimulationWorld
                 !IsTraderWarrior(new CritterId(pair.Key)) &&
                 !_apeSettlerTargets.ContainsKey(pair.Key))
             .Select(pair => pair.Key).Order().ToArray()).ToArray();
-        var available = empireConflict ? new[] { attackingRealm, defendingRealm }.Select(realm => _apeVillageHomes
+        var available = new[] { attackingRealm, defendingRealm }.Select(realm => _apeVillageHomes
             .Where(pair => realm.Contains(pair.Value) && _critterIndicesById.ContainsKey(pair.Key) &&
                 !IsTraderWarrior(new CritterId(pair.Key)) && !_apeSettlerTargets.ContainsKey(pair.Key))
-            .Select(pair => pair.Key).ToArray()).ToArray() : residents;
+            .Select(pair => pair.Key).ToArray()).ToArray();
         if (!available[0].Any(id => IsBarbarianWarFighter(_critterIndicesById[id]) ||
                 _species[_critterIndicesById[id]] is CritterSpecies.Ape or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard) ||
             (bloodWar ? available[1].Length == 0 : !available[1].Any(id =>
@@ -398,34 +406,35 @@ public sealed partial class SimulationWorld
                         GetApeCultureDefinition(side == 0 ? attacker : defender)?.Units.Any(unit =>
                             unit.Species == _species[index] && !unit.Combatant) is true)
                         continue;
+                    if (!TryPayWarRecruitment(war, id)) continue;
                     war.OriginalRoles[id] = _species[index];
-                    ChangeCritterSpecies(index, CritterSpecies.ApeWarrior,
+                    ChangeCritterSpecies(index, WarRecruitSpecies(war, id),
                         preserveEnergy: true, preserveApeVillage: true);
                 }
                 war.DefendingWarriors.UnionWith(residents[side].Where(id =>
-                    _species[_critterIndicesById[id]] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard));
+                    IsApeMilitary(_species[_critterIndicesById[id]]) && TryPayWarRecruitment(war, id)));
                 continue;
             }
             var unemployed = residents[side].Where(id => _species[_critterIndicesById[id]] is CritterSpecies.Ape && CanRecruitApe(_critterIndicesById[id])).ToArray();
             foreach (var id in unemployed)
             {
                 if (side == 0 && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
-                ChangeCritterSpecies(_critterIndicesById[id], CritterSpecies.ApeWarrior,
+                if (side == 1 && !TryPayWarRecruitment(war, id)) continue;
+                ChangeCritterSpecies(_critterIndicesById[id], WarRecruitSpecies(war, id),
                     preserveEnergy: true, preserveApeVillage: true);
                 war.Levies.Add(id);
             }
             var army = side == 0 ? war.AttackingWarriors : war.DefendingWarriors;
             army.UnionWith(residents[side].Where(id =>
                 (side != 0 || war.AttackingParticipants is null || war.AttackingParticipants.Contains(id)) &&
-                _species[_critterIndicesById[id]] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard));
+                IsApeMilitary(_species[_critterIndicesById[id]]) &&
+                (side == 0 ? TryAdmitWarAttacker(war, id, recruit: false) : TryPayWarRecruitment(war, id))));
         }
         _apeWars[attacker] = _apeWars[defender] = war;
         RecruitApeCultureBombers(war, attacker);
         RecruitApeCultureBombers(war, defender);
         war.BarbarianRaid = bloodWar && _barbarianVillageTiles.Contains(attacker);
-        // Raids and reprisals remain local even when the target has an empire.
-        if (!_barbarianVillageTiles.Contains(attacker) && !_barbarianVillageTiles.Contains(defender))
-            MobilizeApeVassals(war);
+        MobilizeApeVassals(war);
         if (bloodWar) war.Distances = BuildWarDistances(GetBloodWarTargets(war));
         war.StartingTargetPopulation = bloodWar ? GetBloodWarTargets(war).Count() : 0;
         RecordWarStarted(war);
@@ -478,6 +487,8 @@ public sealed partial class SimulationWorld
         war = null!;
         return _apeVillageHomes.TryGetValue(_critterIds[index].Value, out var village) &&
             _apeWars.TryGetValue(village, out war!) &&
+            (!IsApeMilitary(_species[index]) || war.AttackingWarriors.Contains(_critterIds[index].Value) ||
+                war.DefendingWarriors.Contains(_critterIds[index].Value)) &&
             (!WarAttackingVillage(war, village) || war.AttackingParticipants is null ||
                 war.AttackingParticipants.Contains(_critterIds[index].Value)) && (!war.CivilWar ||
                 war.OriginalRoles.ContainsKey(_critterIds[index].Value));
@@ -538,10 +549,11 @@ public sealed partial class SimulationWorld
                 continue;
             }
             if (TrySurrenderWarDefender(war)) continue;
-            if (!war.CivilWar && Tick >= war.NextLevyTick)
+            if ((!war.CivilWar || war.CulturalRevolution) && Tick >= war.NextLevyTick)
             {
                 war.NextLevyTick = Tick + TicksPerSecond;
-                RecruitUnemployedWarApes(war);
+                if (war.CulturalRevolution) RecruitUnemployedRevolutionApes(war);
+                else RecruitUnemployedWarApes(war);
             }
             bool Surviving(int id) => war.CivilWar
                 ? IsSurvivingCivilWarFighter(id)
@@ -567,13 +579,14 @@ public sealed partial class SimulationWorld
             // Simultaneous defeat ends in a draw; there is no victor to receive spoils.
             if (!war.CivilWar && !attackerLost && defenderLost)
             {
-                LootWarResources(war.Attacker, war.Defender);
+                SeizeWarResources(war, war.Attacker, war.Defender);
             }
-            var fallenCulture = war.CivilWar && defenderLost && !attackerLost &&
+            var cultureLost = war.CivilWar && (war.CulturalRevolution ? attackerLost : defenderLost);
+            var fallenCulture = cultureLost && attackerLost != defenderLost &&
                 _apeVillageCultures.TryGetValue(war.Attacker, out var existingCulture)
                 ? existingCulture : (ApeCulture?)null;
             var formerVassals = fallenCulture is not null ? ReleaseApeVassals(war.Attacker) : [];
-            if (war.CivilWar && defenderLost)
+            if (cultureLost)
             {
                 var inheritedCulture = EffectiveApeCulture(war.Attacker);
                 if (_apeOverlords.Remove(war.Attacker))
@@ -594,6 +607,26 @@ public sealed partial class SimulationWorld
         }
     }
 
+    private void RecruitUnemployedRevolutionApes(ApeWar war)
+    {
+        var recruited = false;
+        foreach (var id in _apeVillageHomes.Where(pair => pair.Value == war.Attacker).Select(pair => pair.Key).Order().ToArray())
+        {
+            if (!_critterIndicesById.TryGetValue(id, out var index) || _species[index] is not CritterSpecies.Ape ||
+                !CanRecruitApe(index) || _apeWorkplaces.ContainsKey(id) || war.OriginalRoles.ContainsKey(id)) continue;
+            var attacking = war.AttackingWarriors.Count(IsSurvivingCivilWarFighter) <
+                war.DefendingWarriors.Count(IsSurvivingCivilWarFighter);
+            war.OriginalRoles[id] = CritterSpecies.Ape;
+            (attacking ? war.AttackingWarriors : war.DefendingWarriors).Add(id);
+            ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, preserveEnergy: true, preserveApeVillage: true);
+            RecordWarParticipant(war, id, attacking);
+            recruited = true;
+        }
+        if (!recruited) return;
+        RecruitApeCultureBombers(war, war.Attacker);
+        RefreshCivilWarRoutes(war);
+    }
+
     private void RecruitUnemployedWarApes(ApeWar war)
     {
         foreach (var (id, home) in _apeVillageHomes.Where(pair =>
@@ -605,9 +638,10 @@ public sealed partial class SimulationWorld
             var army = WarAttackingVillage(war, home) ? war.AttackingWarriors : war.DefendingWarriors;
             if (army.Contains(id)) continue;
             if (WarAttackingVillage(war, home) && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
+            if (!WarAttackingVillage(war, home) && !TryPayWarRecruitment(war, id)) continue;
             if (!_barbarianVillageTiles.Contains(home))
             {
-                ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, preserveEnergy: true, preserveApeVillage: true);
+                ChangeCritterSpecies(index, WarRecruitSpecies(war, id), preserveEnergy: true, preserveApeVillage: true);
                 war.Levies.Add(id);
             }
             army.Add(id);
@@ -660,6 +694,7 @@ public sealed partial class SimulationWorld
             _villageWarCooldowns[village] = Tick + VillageWarCooldownTicks;
             _apeWars.Remove(village);
         }
+        if (war.CulturalRevolution) TerrainGeometryChanged?.Invoke(null);
         foreach (var pair in _apeVillageHomes)
             if (WarIncludesVillage(war, pair.Value))
                 _chieftainAttackTargets.Remove(pair.Key);
@@ -901,3 +936,4 @@ public sealed partial class SimulationWorld
         return -1;
     }
 }
+

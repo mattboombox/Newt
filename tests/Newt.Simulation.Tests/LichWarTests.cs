@@ -77,6 +77,8 @@ public sealed class LichWarTests
         for (var y = 0; y < world.Height; y++)
         for (var x = 0; x < world.Width; x++) world.SetBiome(new(x, y), Biome.Grassland);
         Assert.True(barbarian ? world.TrySpawnBarbarianApeVillage(Village) : world.TrySpawnTestApeVillage(Village));
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[Village.Y * world.Width + Village.X] = 100;
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWealth", Private)!.GetValue(world)!)[Village.Y * world.Width + Village.X] = 100;
         world.AddCritter(CritterSpecies.Lich, LichTile);
         return world;
     }
@@ -197,9 +199,7 @@ public sealed class LichWarTests
         var before = world.GetCritter(Index(world, soldier)).Position;
         typeof(SimulationWorld).GetMethod("TryMoveWarApe", Private)!.Invoke(world, [Index(world, soldier), null]);
         var after = world.GetCritter(Index(world, soldier)).Position;
-        int Distance(GridPosition point) => Math.Min(Math.Abs(point.X - Village.X),
-            world.Width - Math.Abs(point.X - Village.X)) + Math.Abs(point.Y - Village.Y);
-        Assert.True(Distance(after) < Distance(before));
+        Assert.Equal(before, after); // War does not dispatch undead toward the village.
         world.AdvanceApeWars();
         Assert.True(world.IsApeVillageAtWar(Village));
         Assert.True(world.TryStopApeWar(lichAttacking ? Village : LichTile));

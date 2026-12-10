@@ -38,6 +38,8 @@ public sealed partial class NewtGame
     private readonly PopulationCounts.ClickCycle _populationClickCycle = new();
     private int _villagePopulationScroll;
     private int _villagePopulationMaximumScroll;
+    private int? _expandedPopulationSettlement;
+    private SimulationWorld? _populationExpansionWorld;
     private const int VillagePopulationRowHeight = 24;
     private PopulationCounts.VillageSort _villagePopulationSort;
     private bool _villagePopulationSortReverse;
@@ -68,7 +70,6 @@ public sealed partial class NewtGame
 
     private void HandleVillagePopulationClick(MouseState mouse)
     {
-        if (IsWalkingCamera) return;
         if (_villageAgeSortBounds.Contains(mouse.Position) || _villageCountSortBounds.Contains(mouse.Position))
         {
             var sort = _villageAgeSortBounds.Contains(mouse.Position)
@@ -81,6 +82,9 @@ public sealed partial class NewtGame
         foreach (var link in _villagePopulationLinks)
             if (link.Bounds.Contains(mouse.Position) && _world.GetPopulationSettlementId(link.Position) == link.VillageId)
             {
+                if (link.Species is null)
+                    _expandedPopulationSettlement = _expandedPopulationSettlement == link.VillageId ? null : link.VillageId;
+                if (IsWalkingCamera) return;
                 var target = link.Species is { } species
                     ? _populationClickCycle.Find(_world, species, village: link.Position) : null;
                 MoveCameraFromChart(target?.Position ?? link.Position);
@@ -111,10 +115,17 @@ public sealed partial class NewtGame
     {
         _villagePopulationLinks.Clear();
         var villages = PopulationCounts.SortVillages(_world.GetVillagePopulations(), _villagePopulationSort, _villagePopulationSortReverse);
+        if (_populationExpansionWorld != _world)
+        {
+            _populationExpansionWorld = _world;
+            _expandedPopulationSettlement = null;
+        }
+        if (!villages.Any(village => village.Id == _expandedPopulationSettlement)) _expandedPopulationSettlement = null;
         var rows = new List<(VillagePopulationSnapshot Village, CritterSpecies? Species, int Count)>();
         foreach (var village in villages)
         {
             rows.Add((village, null, village.ApeCount));
+            if (village.Id != _expandedPopulationSettlement) continue;
             foreach (var entry in PopulationCounts.VillageRows(village)
                 .OrderBy(entry => GetCritterDisplayName(entry.Key), StringComparer.OrdinalIgnoreCase))
                 rows.Add((village, entry.Key, entry.Value));
@@ -178,11 +189,18 @@ public sealed partial class NewtGame
                 var hovered = !IsPointerOverToolMenu(mouse) && (linkBounds.Contains(mouse.Position) || row.Village.Id == hoveredVillageId);
                 _spriteBatch.Draw(_pixel!, linkBounds, hovered ? UiSelected : UiSelected);
                 if (row.Village.IsVampireLair)
-                    DrawCritterIcon(CritterSpecies.Vampire, new Rectangle(x + 3, y + 3, 18, 18));
-                else DrawBuildingMenuIcon(row.Village.IsNecropolis ? WorldTool.Necropolis :
-                    row.Village.Barbarian ? WorldTool.BarbarianApeVillage : WorldTool.ApeVillage,
+                    DrawVampireDenSprite(new Rectangle(x + 3, y + 3, 18, 18));
+                else if (!row.Village.IsNecropolis && !row.Village.Barbarian)
+                    TryDrawApeBuildingSprite(_world.GetSettlementBuildingFaction(row.Village.Position) switch
+                        {
+                            SettlementFaction.Luddite => ApeStructureKind.LudditeTemple,
+                            SettlementFaction.Monarchy => ApeStructureKind.Castle,
+                            _ => ApeStructureKind.Village,
+                        },
+                        new Rectangle(x + 3, y + 3, 18, 18), barbarian: false, arid: false);
+                else DrawBuildingMenuIcon(row.Village.IsNecropolis ? WorldTool.Necropolis : WorldTool.BarbarianApeVillage,
                     new Rectangle(x + 3, y + 3, 18, 18));
-                label = $"{row.Village.SettlementName}  {row.Village.Position.X}, {row.Village.Position.Y}";
+                label = $"{(_expandedPopulationSettlement == row.Village.Id ? "-" : "+")} {row.Village.SettlementName}  {row.Village.Position.X}, {row.Village.Position.Y}";
             }
             else
             {
@@ -241,7 +259,7 @@ public sealed partial class NewtGame
         }
         _spriteBatch.DrawString(_hudFont!, _villagePopulationMaximumScroll > 0
                 ? $"Wheel to scroll ({_villagePopulationScroll + 1}-{Math.Min(rows.Count, _villagePopulationScroll + visibleRows)} / {rows.Count})"
-                : "",
+                : "Click a settlement to show or hide its composition.",
             new Vector2(bounds.X + padding, bounds.Bottom - 23), UiMuted);
 
         void DrawSortButton(Rectangle button, PopulationCounts.VillageSort sort, string label)

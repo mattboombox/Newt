@@ -51,6 +51,8 @@ public sealed class VillageFeedingTests
             var farm = new GridPosition(11, 10);
             world.RemoveCritterAt(farm);
             Assert.True(world.TryPlaceApeBuilding(farm, ApeStructureKind.Farm));
+            // Isolate feeding targets from the separate first-camp bootstrap.
+            Assert.True(world.TryBuildApeStructure(Village.Y * world.Width + Village.X, ApeStructureKind.LumberCamp));
         }
         return world;
     }
@@ -170,7 +172,7 @@ public sealed class VillageFeedingTests
         var colonist = world.AddCritter(CritterSpecies.Ape, new(13, 10));
         foreach (var id in new[] { sick, scholar, colonist }) Assert.True(world.TryAssignApeToVillage(id, Village));
         world.AddCritter(CritterSpecies.Ape, new(30, 20));
-        Assert.True(world.TryInfectApeAt(new(10, 10), PlagueKind.Plague));
+        Assert.True(world.TryInfectApeAt(new(10, 10), PlagueKind.Plague, (sick.Value + 1) % 2));
         var routes = (Dictionary<int, (int, int)>)typeof(SimulationWorld).GetField("_apeSettlerTargets", Private)!.GetValue(world)!;
         routes[colonist.Value] = (410, 800);
         Energy(world, 6);

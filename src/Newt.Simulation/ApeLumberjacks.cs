@@ -7,11 +7,42 @@ public sealed partial class SimulationWorld
 
     private void TryRecoverMissingApeLumberCamp(int village, int population)
     {
-        if (population < 2 || _apeVillageWood.GetValueOrDefault(village) >= ApeFoodDistrictWoodCost ||
-            HasApeStructure(village, ApeStructureKind.LumberCamp)) return;
-        // A missing wood supply must not require a food surplus or five residents
-        // to restart. Normal terrain, free-space, and connection rules still apply.
-        TryBuildApeStructure(village, ApeStructureKind.LumberCamp);
+        if (population < 2) return;
+        var camps = _apeAuxiliaryVillages.Where(pair => pair.Value == village &&
+                _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.LumberCamp)
+            .Select(pair => pair.Key).Order().ToArray();
+        var woodShortage = _apeVillageWood.GetValueOrDefault(village) < GetApeStructureWoodCost(ApeStructureKind.Market);
+        // Bootstrap supply without wood, but pay the camp's food cost.
+        if (NeedsAdditionalApeLumberCamp(village) &&
+            CanStaffNewApeBuilding(village, ApeStructureKind.LumberCamp) &&
+            !HasPendingApeConstruction(village, ApeStructureKind.LumberCamp) &&
+            _apeVillageFood.GetValueOrDefault(village) >= GetApeStructureFoodCost(ApeStructureKind.LumberCamp) &&
+            TryBuildApeStructure(village, ApeStructureKind.LumberCamp))
+        {
+            _apeVillageFood[village] -= GetApeStructureFoodCost(ApeStructureKind.LumberCamp);
+            camps = _apeAuxiliaryVillages.Where(pair => pair.Value == village &&
+                    _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.LumberCamp)
+                .Select(pair => pair.Key).Order().ToArray();
+        }
+        if (camps.Length == 0 || camps.All(HasApeLumberjack) || !woodShortage && camps.Any(HasApeLumberjack)) return;
+        var camp = camps.First(tile => !HasApeLumberjack(tile));
+        // A first lumberjack must not lose the last civilian to other recruitment
+        // while waiting for the usual replacement-worker cooldown.
+        var recruit = FindVillageLumberRecruit(village, camp);
+        if (recruit == 0 && !_apeWars.ContainsKey(village) && woodShortage)
+        {
+            var farmers = _apeFarmers.Where(pair => _apeAuxiliaryVillages.GetValueOrDefault(pair.Key, -1) == village &&
+                HasApeFarmer(pair.Key)).Select(pair => pair.Value).ToHashSet();
+            recruit = _apeVillageHomes.Where(pair => pair.Value == village &&
+                    _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApe(index) &&
+                    !IsCritterHeld(_critterIds[index]) && !_apeSettlerTargets.ContainsKey(pair.Key) &&
+                    !_apeCarriedFood.ContainsKey(pair.Key) &&
+                    (_species[index] is CritterSpecies.ApeWarrior && !IsVeteranWarrior(index) ||
+                     farmers.Count > 1 && farmers.Contains(pair.Key)))
+                .OrderBy(pair => _species[_critterIndicesById[pair.Key]] is CritterSpecies.ApeWarrior ? 0 : 1)
+                .ThenBy(pair => pair.Key).Select(pair => pair.Key).FirstOrDefault();
+        }
+        if (recruit != 0) AssignApeLumberjack(recruit, camp);
     }
 
     private bool HasApeLumberjack(int campTile) =>
@@ -36,15 +67,23 @@ public sealed partial class SimulationWorld
         if (Tick < due)
             return;
         _apeLumberjackRecruitmentTicks[campTile] = Tick + 30 * TicksPerSecond;
-        var recruitId = _apeVillageHomes.Where(pair => pair.Value == villageTile &&
+        var recruitId = FindVillageLumberRecruit(villageTile, campTile);
+        if (recruitId != 0) AssignApeLumberjack(recruitId, campTile);
+    }
+
+    private int FindVillageLumberRecruit(int villageTile, int campTile) =>
+        _apeVillageHomes.Where(pair => pair.Value == villageTile &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 !IsCritterHeld(_critterIds[index]) && _species[index] is CritterSpecies.Ape && !_plagues.ContainsKey(pair.Key) &&
+                CanRecruitApe(index) && !_apeWorkplaces.ContainsKey(pair.Key) &&
                 !_apeSettlerTargets.ContainsKey(pair.Key) && !_apeCarriedFood.ContainsKey(pair.Key))
             .OrderBy(pair => WrappedManhattanDistance(
                 _positions[_critterIndicesById[pair.Key]], GetPosition(campTile)))
             .ThenBy(pair => pair.Key).Select(pair => pair.Key).FirstOrDefault();
-        if (recruitId == 0)
-            return;
+
+    private void AssignApeLumberjack(int recruitId, int campTile)
+    {
+        DetachApeWorker(recruitId);
         ChangeCritterSpecies(_critterIndicesById[recruitId], CritterSpecies.ApeLumberjack,
             preserveEnergy: true, preserveApeVillage: true);
         _apeLumberjacks[campTile] = recruitId;

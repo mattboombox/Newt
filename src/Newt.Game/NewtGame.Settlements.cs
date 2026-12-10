@@ -11,10 +11,10 @@ public sealed partial class NewtGame
     private bool _settlementHoverFromPopulationChart;
 
     private bool IsHighlightedSettlementCenter(GridPosition tile) =>
-        _hoveredSettlement == tile || _hoveredWarCenters.Contains(tile);
+        !_capturingScreenShot && (_hoveredSettlement == tile || _hoveredWarCenters.Contains(tile));
 
     private bool IsHoveredSettlementMember(CritterSnapshot critter) =>
-        _hoveredSettlement is { } owner && _world.GetSettlementMemberHome(critter.Id) == owner;
+        !_capturingScreenShot && _hoveredSettlement is { } owner && _world.GetSettlementMemberHome(critter.Id) == owner;
 
     private static Color SettlementViewColor(SettlementFaction faction, int settlementId = 0)
     {

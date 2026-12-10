@@ -15,7 +15,7 @@ internal static class PopulationCounts
             : reverse ? villages.OrderByDescending(village => village.FoundedTick) : villages.OrderBy(village => village.FoundedTick);
         return ordered.ThenBy(village => village.IsNecropolis).ThenBy(village => Math.Abs(village.Id)).ToArray();
     }
-    internal enum Selection { Species, CondensedApes, Barbarians, BarbarianChiefs, SickApes, Colonists }
+    internal enum Selection { Species, CondensedApes, Barbarians, BarbarianChiefs, SickApes, Colonists, Barons }
 
     internal sealed class ClickCycle
     {
@@ -83,11 +83,12 @@ internal static class PopulationCounts
             {
                 Selection.CondensedApes => IsCondensedApe(critter.Species),
                 Selection.Barbarians => barbarian && IsApe(critter.Species) && critter.Species != CritterSpecies.ApeChieftain,
+                Selection.Barons => world.IsApeBaron(critter.Id),
                 Selection.BarbarianChiefs => barbarian && critter.Species == CritterSpecies.ApeChieftain,
                 Selection.SickApes => IsCondensedApe(critter.Species) && critter.Plague != PlagueKind.None,
                 Selection.Colonists => critter.Species == CritterSpecies.Ape && critter.IsColonist,
                 _ => ChartSpecies(critter.Species) == ChartSpecies(species) && (!IsApe(species) || !barbarian) &&
-                    !(critter.Species == CritterSpecies.Ape && critter.IsColonist),
+                    !(critter.Species == CritterSpecies.Ape && critter.IsColonist) && !world.IsApeBaron(critter.Id),
             };
             if (matches) Sample(critter, ref match, ref wrapMatch, ref matchCount);
         }
@@ -133,11 +134,13 @@ internal static class PopulationCounts
         ApeSpecies.Sum(species => barbarians[(int)species]);
 
     // Barbarians and colonists get separate detailed rows; camp dogs remain in Dogs.
+    internal static int BaronTotal(SimulationWorld world) => Enumerable.Range(0, world.CritterCount).Count(i => world.IsApeBaron(world.GetCritter(i).Id));
+
     internal static int DetailedSpeciesTotal(SimulationWorld world, CritterSpecies species,
         IReadOnlyList<int> barbarians) =>
         species == CritterSpecies.ApeTraderSailor ? 0 :
         world.GetCritterCount(species) - (IsApe(species) ? barbarians[(int)species] : 0) -
-        (species == CritterSpecies.Ape ? world.ApeColonistCount : 0) +
+        (species == CritterSpecies.Ape ? world.ApeColonistCount : species == CritterSpecies.ApeChieftain ? BaronTotal(world) : 0) +
         (species == CritterSpecies.ApeTrader
             ? world.GetCritterCount(CritterSpecies.ApeTraderSailor) - barbarians[(int)CritterSpecies.ApeTraderSailor] : 0);
 }

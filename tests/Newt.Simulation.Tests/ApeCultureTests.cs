@@ -5,6 +5,111 @@ namespace Newt.Simulation.Tests;
 
 public sealed class ApeCultureTests
 {
+    [Theory]
+    [InlineData(ApeCulture.Luddite)]
+    [InlineData(ApeCulture.Monarchy)]
+    public void RevolutionCiviliansStayGrayWhileCulturalRolesKeepTheirFaction(ApeCulture culture)
+    {
+        var world = World();
+        Add(world, First, CritterSpecies.ApeWarrior, 12);
+        Assert.True(world.TryAssignApeCulture(First, culture, true));
+        Add(world, First, CritterSpecies.ApeFarmer, 2);
+        Add(world, First, CritterSpecies.ApeLumberjack, 2);
+        var civilians = Residents(world, First).Where(ape => ape.Species is CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack).ToArray();
+        Assert.True(world.TryStartApeCivilWar(First, culturalRevolution: true));
+        Assert.All(civilians, ape => Assert.Equal(SettlementFaction.Village, world.GetSettlementMemberFaction(ape.Id)));
+        var roles = Residents(world, First).Where(ape => ape.Species is CritterSpecies.ApeLudditePriest or CritterSpecies.ApeKing or
+            CritterSpecies.ApeQueen or CritterSpecies.ApeBishop or CritterSpecies.ApeRoyalGuard).ToArray();
+        Assert.NotEmpty(roles);
+        var faction = culture is ApeCulture.Monarchy ? SettlementFaction.Monarchy : SettlementFaction.Luddite;
+        Assert.All(roles, ape => Assert.Equal(faction, world.GetSettlementMemberFaction(ape.Id)));
+        Assert.True(world.TryStopApeWar(First));
+        Assert.All(civilians, ape => Assert.Equal(faction, world.GetSettlementMemberFaction(ape.Id)));
+    }
+
+    [Theory]
+    [InlineData(ApeCulture.Luddite)]
+    [InlineData(ApeCulture.Monarchy)]
+    public void RevolutionRecruitsAllUnemployedApesIncludingLaterArrivalsForFree(ApeCulture culture)
+    {
+        var world = World();
+        Add(world, First, CritterSpecies.Ape, 20);
+        Assert.True(world.TryAssignApeCulture(First, culture, true));
+        var unemployed = Residents(world, First).Where(ape => ape.Species is CritterSpecies.Ape).ToArray();
+        Assert.True(world.TryStartApeCivilWar(First, culturalRevolution: true));
+        Assert.All(unemployed, ape => Assert.True(world.TryGetApeWarSide(ape.Id, out _)));
+        var original = Residents(world, First).Select(ape => ape.Id).ToHashSet();
+        Add(world, First, CritterSpecies.Ape, 4);
+        var arrivals = Residents(world, First).Where(ape => !original.Contains(ape.Id)).ToArray();
+        world.AdvanceApeWars();
+        Assert.Equal(4, arrivals.Length);
+        Assert.All(arrivals, ape =>
+        {
+            Assert.True(world.TryGetCritter(ape.Id, out var recruited));
+            Assert.True(recruited.Species is CritterSpecies.ApeWarrior or CritterSpecies.ApeBomber);
+            Assert.True(world.TryGetApeWarSide(ape.Id, out _));
+        });
+        Assert.DoesNotContain(Residents(world, First), ape => ape.Species is CritterSpecies.Ape);
+        Assert.All(Assert.Single(world.WarHistory).Villages, village =>
+        {
+            Assert.Equal(0, village.RecruitmentWood);
+            Assert.Equal(0, village.RecruitmentWealth);
+        });
+    }
+
+    [Theory]
+    [InlineData(ApeCulture.Luddite, true, true)]
+    [InlineData(ApeCulture.Luddite, true, false)]
+    [InlineData(ApeCulture.Monarchy, true, true)]
+    [InlineData(ApeCulture.Monarchy, true, false)]
+    [InlineData(ApeCulture.Luddite, false, true)]
+    [InlineData(ApeCulture.Luddite, false, false)]
+    [InlineData(ApeCulture.Monarchy, false, true)]
+    [InlineData(ApeCulture.Monarchy, false, false)]
+    public void RevolutionAttacksCulturelessVillageWhileCivilWarDefendsEstablishedCulture(
+        ApeCulture culture, bool revolution, bool cultureWins)
+    {
+        var w = World();
+        Add(w, First, CritterSpecies.ApeWarrior, 12);
+        Assert.True(w.TryAssignApeCulture(First, culture, true));
+        Assert.True(w.TryStartApeCivilWar(First, culturalRevolution: revolution));
+        var active = Assert.Single(w.GetActiveApeWars());
+        var label = revolution ? "Cultural Revolution" : "Civil War";
+        Assert.Equal(label, active.WarType);
+        Assert.Equal(label, Assert.Single(w.WarHistory).Conflict);
+        Assert.Equal(revolution ? culture : (ApeCulture?)null, active.Armies.Attacking.Culture);
+        Assert.Equal(revolution ? (ApeCulture?)null : culture, active.Armies.Defending.Culture);
+        var culturalFaction = culture is ApeCulture.Monarchy ? SettlementFaction.Monarchy : SettlementFaction.Luddite;
+        Assert.Equal(revolution ? SettlementFaction.Village : culturalFaction, w.GetSettlementTerritoryFaction(First));
+        Assert.Equal(revolution ? SettlementFaction.Village : culturalFaction, w.GetSettlementBuildingFaction(First));
+        Assert.StartsWith(revolution ? "Village #" : culture is ApeCulture.Monarchy ? "Kingdom #" : "Sanctum #",
+            w.GetApeSettlementName(First));
+        var fighters = Residents(w, First).Where(c => w.TryGetApeWarSide(c.Id, out _)).ToArray();
+        foreach (var fighter in fighters)
+        {
+            Assert.True(w.TryGetApeWarSide(fighter.Id, out var attacking));
+            var cultured = attacking == revolution;
+            Assert.Equal(cultured ? culture is ApeCulture.Monarchy ? SettlementFaction.Monarchy : SettlementFaction.Luddite
+                : SettlementFaction.Village, w.GetSettlementMemberFaction(fighter.Id));
+            if (fighter.Species is CritterSpecies.ApeWarrior)
+                Assert.Equal(cultured, culture is ApeCulture.Luddite
+                    ? w.UsesLudditeWarriorAppearance(fighter.Id) : w.UsesMonarchyWarriorAppearance(fighter.Id));
+        }
+        foreach (var fighter in fighters)
+        {
+            w.TryGetApeWarSide(fighter.Id, out var attacking);
+            if ((attacking == revolution) != cultureWins) w.RemoveCritterAt(fighter.Position);
+        }
+        w.AdvanceApeWars();
+        Assert.False(w.IsApeVillageAtWar(First));
+        Assert.Equal(cultureWins ? culture : (ApeCulture?)null, w.GetApeVillageCulture(First));
+        Assert.Equal(cultureWins ? culturalFaction : SettlementFaction.Village, w.GetSettlementTerritoryFaction(First));
+        Assert.StartsWith(cultureWins ? culture is ApeCulture.Monarchy ? "Kingdom #" : "Sanctum #" : "Village #",
+            w.GetApeSettlementName(First));
+        Assert.Equal(label, Assert.Single(w.WarHistory).Conflict);
+        Assert.NotNull(Assert.Single(w.WarHistory).EndYear);
+    }
+
     [Fact]
     public void ExistingCultureSurvivesPopulationDipAndRegrowthWithoutAnotherEvent()
     {
@@ -105,6 +210,7 @@ public sealed class ApeCultureTests
             ConstructionTestSetup.EnsureLumberjack(w, First);
             Add(w, First, CritterSpecies.Ape, 250 - Residents(w, First).Length);
             var population = w.CritterCount;
+            ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(w)!)[Tile(w, First)] = 6;
             w.TryDevelopApeCulture(Tile(w, First));
             ConstructionTestSetup.Finish(w, First);
             var culture = w.GetApeVillageCulture(First);
@@ -292,7 +398,8 @@ public sealed class ApeCultureTests
     [Fact]
     public void TempleRecruitsReplacementPriestsWithoutDuplicates()
     {
-        var w = World(); Add(w, First, CritterSpecies.Ape, 1); Convert(w, First);
+        // Keep a spare civilian for the village's essential first lumberjack.
+        var w = World(); Add(w, First, CritterSpecies.Ape, 2); Convert(w, First);
         var priest = Residents(w, First).First(c => c.Species == CritterSpecies.ApeLudditePriest);
         w.RemoveCritterAt(priest.Position);
         for (var i = 0; i < 2 * SimulationWorld.TicksPerSecond; i++) w.AdvanceOneTick();

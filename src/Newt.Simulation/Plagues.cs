@@ -4,7 +4,7 @@ public sealed partial class SimulationWorld
 {
     public const int PlagueSpreadIntervalTicks = TicksPerSecond;
     public const int PlagueDrainIntervalTicks = 10 * TicksPerSecond;
-    public const int VillagePlaguePopulationThreshold = 200;
+    public const int VillagePlaguePopulationThreshold = 100;
     public const int VillagePlagueCheckIntervalTicks = 60 * TicksPerSecond;
     public const int VillagePlagueChancePercent = 1;
 
@@ -14,7 +14,7 @@ public sealed partial class SimulationWorld
 
     public int SickCritterCount => _plagues.Count;
     /// <summary>Infected living apes and specialists; excludes undead and vampires.</summary>
-    public int SickApeCount => _plagues.Keys.Count(id => _critterIndicesById.TryGetValue(id, out var index) && IsLivingApe(_species[index]));
+    public int SickApeCount => _plagues.Keys.Count(id => _critterIndicesById.TryGetValue(id, out var index) && (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor));
 
     /// <summary>Seeds an outbreak with a random immune ID remainder, protecting about half of apes.</summary>
     public bool TryInfectApeAt(GridPosition position, PlagueKind kind) =>
@@ -31,16 +31,16 @@ public sealed partial class SimulationWorld
     {
         if (kind is PlagueKind.Blight)
             return TryBlightFarmAt(position);
-        if (kind is not (PlagueKind.Plague or PlagueKind.Zombie or PlagueKind.Vampire) || !Contains(position))
+        if (kind is not (PlagueKind.Plague or PlagueKind.Zombie or PlagueKind.Vampire or PlagueKind.Mega) || !Contains(position))
         {
             return false;
         }
         if (kind is PlagueKind.Zombie && lichOrigin is { } origin)
             immuneRemainder = GetOrCreatePlagueImmunityRemainder(origin, immuneRemainder);
         var index = _occupants[GetIndex(position)];
-        if (index < 0 || _critterIds[index].Value % 2 == immuneRemainder ||
-            (!(IsLivingApe(_species[index]) || kind is PlagueKind.Zombie && _species[index] is CritterSpecies.Dog or CritterSpecies.Wolf) ||
-                _species[index] is CritterSpecies.ApeSailor))
+        if (index < 0 || (kind is not PlagueKind.Mega && _critterIds[index].Value % 2 == immuneRemainder) ||
+            (!(IsLivingApe(_species[index]) || kind is PlagueKind.Mega && _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor || kind is PlagueKind.Zombie && _species[index] is CritterSpecies.Dog or CritterSpecies.Wolf) ||
+                _species[index] is CritterSpecies.ApeSailor && kind is not PlagueKind.Mega))
         {
             return false;
         }
@@ -50,7 +50,7 @@ public sealed partial class SimulationWorld
         {
             // Stronger strains supersede ordinary plague without resetting its damage clock.
             if (kind == infection.Kind ||
-                (infection.Kind is PlagueKind.Vampire || kind is PlagueKind.Plague))
+                (infection.Kind is PlagueKind.Mega || kind is not PlagueKind.Mega && (infection.Kind is PlagueKind.Vampire || kind is PlagueKind.Plague)))
             {
                 return false;
             }
@@ -83,7 +83,8 @@ public sealed partial class SimulationWorld
             CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or CritterSpecies.ApeBomber;
 
     private bool CanRecruitApe(int index) =>
-        !IsCritterHeld(_critterIds[index]) && IsLivingApe(_species[index]) && !_plagues.ContainsKey(_critterIds[index].Value) &&
+        !IsCritterHeld(_critterIds[index]) && !_apeBuildingStaffReservations.Contains(_critterIds[index].Value) &&
+        IsLivingApe(_species[index]) && !_plagues.ContainsKey(_critterIds[index].Value) &&
         !_apeSettlerTargets.ContainsKey(_critterIds[index].Value);
 
     internal void AdvanceVillagePlagueOutbreaks()

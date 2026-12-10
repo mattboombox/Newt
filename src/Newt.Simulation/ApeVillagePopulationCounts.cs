@@ -2,6 +2,14 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
+    public int GetApeVillageUnemployedCount(GridPosition village)
+    {
+        if (!Contains(village)) return 0;
+        var home = GetIndex(village);
+        return _apeVillageHomes.Count(pair => pair.Value == home &&
+            _critterIndicesById.TryGetValue(pair.Key, out var index) && IsUnemployedResidentApe(index));
+    }
+
     private readonly Dictionary<int, (int Residents, int Sustaining, int Dogs)> _apePopulationCounts = [];
     private readonly Dictionary<int, (int Home, CritterSpecies Species)> _apePopulationMembers = [];
     private long _apePopulationCountsTick = -1;

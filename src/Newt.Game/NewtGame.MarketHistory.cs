@@ -72,9 +72,9 @@ public sealed partial class NewtGame
             var entry = history[history.Count - 1 - row - _marketHistoryScroll];
             var trade = entry.Trade;
             var y = bounds.Y + header + row * rowHeight;
-            var detail = $" bought {trade.Amount} {(trade.Food ? "food" : "wood")} for {trade.Amount} wealth";
+            var detail = $" bought {trade.Amount} {(trade.Food ? "food" : "wood")}: {trade.Amount}$ + {trade.DeliveryFee}$ delivery = {trade.TotalPrice}$";
             Line(entry.BuyerName, "", detail, trade.Buyer, entry.BuyerId, y);
-            Line(entry.SellerName, "from ", $". Year {entry.Year}.", trade.Seller, entry.SellerId, y + 19);
+            Line(entry.SellerName, "from ", $". Year {entry.Year}. {trade.RouteTiles} route tiles.", trade.Seller, entry.SellerId, y + 19);
         }
         Draw("Click a settlement name to focus. Scroll for older trades.",
             new(bounds.X + 14, bounds.Bottom - 22), UiMuted,

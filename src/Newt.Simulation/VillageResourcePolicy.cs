@@ -30,23 +30,31 @@ public sealed partial class SimulationWorld
         var protectedFood = Math.Min(foodCapacity, food + constructionFood);
         var growthTarget = Math.Min(foodCapacity, protectedFood + NextVillageGrowthMeal(tile));
         var wood = building is { } planned ? GetApeStructureWoodCost(planned) : 0;
+        wood = Math.Max(wood, PendingApeCultureWoodCost(tile));
+        var traderCosts = VillageTraderRecruitmentDemand(tile);
+        wood = Math.Max(wood, traderCosts.Wood);
         return new(protectedFood,
             growthTarget,
             Math.Max(growthTarget, (int)Math.Min(foodCapacity, 3L * VillageFoodPopulation(tile))),
             Math.Min(GetApeVillageWoodCapacityByTile(tile), wood),
             Math.Min(GetApeVillageWoodCapacityByTile(tile), wood + VillageWoodBuffer),
-            (int)Math.Min(WealthCapacity(tile), (long)VillageWageReserveMinutes * GetApeVillageWages(village)), building);
+            (int)Math.Min(WealthCapacity(tile), (long)VillageWageReserveMinutes * GetApeVillageWealthUpkeep(village) +
+                (building is { } next ? GetApeStructureWealthCost(next) : 0) + traderCosts.Wealth), building);
     }
 
     // Select without looking at current stocks: trade and construction must save
     // for the same project rather than substituting a cheaper one each delivery.
-    private ApeStructureKind? PlannedVillageBuilding(int village)
+    private ApeStructureKind? PlannedVillageBuilding(int village) => PlanVillageBuilding(village, includeProduction: true);
+
+    private ApeStructureKind? PlanVillageBuilding(int village, bool includeProduction)
     {
-        if (!IsRoadVillage(village) || _barbarianVillageTiles.Contains(village) ||
-            _apeConstructionJobs.ContainsKey(village)) return null;
+        if (!IsRoadVillage(village) || _barbarianVillageTiles.Contains(village)) return null;
         var population = GetApeVillageResidentCountByTile(village);
         foreach (var kind in Candidates())
         {
+            if (kind is ApeStructureKind.Market or ApeStructureKind.Library or ApeStructureKind.NavalDistrict &&
+                HasPendingApeConstruction(village, kind)) continue;
+            if (!CanStaffNewApeBuilding(village, kind)) continue;
             if (!IsApeBuildingTechnologyUnlocked(village, kind) ||
                 ConstructionNeedsLumberjack(village, kind) && !HasVillageLumberjack(village)) continue;
             if (_apeBuildingRebuilds.TryGetValue((village, kind), out var pending) && Tick < pending.Due) continue;
@@ -57,26 +65,26 @@ public sealed partial class SimulationWorld
 
         IEnumerable<ApeStructureKind> Candidates()
         {
-            if (NeedsEmergencyApeFarm(village))
+            if (includeProduction && NeedsEmergencyApeFarm(village))
                 foreach (var kind in FoodDistricts()) yield return kind;
+            if (includeProduction && NeedsAdditionalApeLumberCamp(village))
+                yield return ApeStructureKind.LumberCamp;
             foreach (var kind in RecoverableApeBuildings)
-                if (_apeBuildingRebuilds.TryGetValue((village, kind), out var pending) &&
+                if ((includeProduction || kind is not ApeStructureKind.LumberCamp && !IsApeFoodDistrict(kind)) &&
+                    _apeBuildingRebuilds.TryGetValue((village, kind), out var pending) &&
                     pending.VillageId == _apeVillageIds.GetValueOrDefault(village) && !HasApeStructure(village, kind) &&
                     (kind is not ApeStructureKind.Market || CanBuildApeMarket(GetPosition(village)))) yield return kind;
-            if (GetApeStructureCount(village, ApeStructureKind.MilitaryDistrict) < GetApeMilitaryDistrictLimitForPopulation(population))
-                yield return ApeStructureKind.MilitaryDistrict;
+            // Once basic production is covered, establish trade before optional
+            // military and housing projects consume each small wood delivery.
+            if (CanBuildApeMarket(GetPosition(village))) yield return ApeStructureKind.Market;
+            // Upgrade existing temporary housing before optional military expansion.
             if (HasApeStructure(village, ApeStructureKind.Shanty)) yield return ApeStructureKind.ResidentialDistrict;
+            if (GetApeStructureCount(village, ApeStructureKind.MilitaryDistrict) +
+                _apeConstructionJobs.Values.Count(job => job.Village == village && job.Kind is ApeStructureKind.MilitaryDistrict) <
+                GetApeMilitaryDistrictLimitForPopulation(population))
+                yield return ApeStructureKind.MilitaryDistrict;
             if (population >= ApeLibraryPopulationThreshold && !HasApeStructure(village, ApeStructureKind.Library))
                 yield return ApeStructureKind.Library;
-            if (population >= 2 && !HasApeFoodDistrict(village))
-            {
-                foreach (var kind in FoodDistricts()) yield return kind;
-                if (!HasApeStructure(village, ApeStructureKind.NavalDistrict)) yield return ApeStructureKind.NavalDistrict;
-            }
-            if (population >= ApeFoodDistrictPopulationThreshold &&
-                GetApeStructureCount(village, ApeStructureKind.LumberCamp) < GetApeLumberCampLimitForPopulation(population))
-                yield return ApeStructureKind.LumberCamp;
-            if (CanBuildApeMarket(GetPosition(village))) yield return ApeStructureKind.Market;
             if (population >= ApeFoodDistrictPopulationThreshold && !HasApeStructure(village, ApeStructureKind.NavalDistrict))
                 yield return ApeStructureKind.NavalDistrict;
             if (population >= GetApeVillagePopulationCapacityByTile(village))

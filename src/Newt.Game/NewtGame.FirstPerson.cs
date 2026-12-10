@@ -19,7 +19,7 @@ public sealed partial class NewtGame
     private float _ringCameraTurnRemaining;
     private float _ringCameraTurnStartOffset;
     private const float RingCameraTurnDuration = 0.4f;
-    private const float FirstPersonEyeOffset = 1.2f;
+    private const float FirstPersonEyeOffset = SpriteScale3D * WalkingSpriteScale3D * 0.85f;
     private const float FirstPersonRenderDistance = 96f;
     private const float FirstPersonMaximumFlightHeight = 32f;
 
@@ -31,6 +31,8 @@ public sealed partial class NewtGame
         var tile = MapTile3D((int)MathF.Floor(position.X), (int)MathF.Floor(position.Y));
         // Open air has no floor; mega walls use their visible top as solid ground.
         if (ThreeDGeometry.PlayerUsesOpenAirMovement(_world, tile))
+            return _firstPersonEyeHeight - FirstPersonEyeOffset;
+        if (_playerTunnelRoute.Length > 0)
             return _firstPersonEyeHeight - FirstPersonEyeOffset;
         var ground = TileHeight3D(tile);
         // Solid ice and bridge decks support the walker above the water.
@@ -64,6 +66,7 @@ public sealed partial class NewtGame
 
     private void PlacePlayerOnMap3D()
     {
+        _playerTunnelRoute = [];
         WrapCamera3D();
         var spawn = ThreeDGeometry.PlayerSpawnPosition(_world, new(_focus3D.X, _focus3D.Y));
         _focus3D = new Vector2(spawn.X, spawn.Y);
@@ -115,6 +118,7 @@ public sealed partial class NewtGame
         _pitch3D = Math.Clamp(_pitch3D, -MathHelper.PiOver2 + 0.02f, MathHelper.PiOver2 - 0.02f);
         if (allowMouseInput) Mouse.SetPosition(centerX, centerY);
         _firstPersonMouseReady = allowMouseInput;
+        if (AdvancePlayerTunnelTravel(seconds)) return;
         var forward = (keyboard.IsKeyDown(Keys.W) ? 1 : 0) - (keyboard.IsKeyDown(Keys.S) ? 1 : 0);
         var right = (keyboard.IsKeyDown(Keys.D) ? 1 : 0) - (keyboard.IsKeyDown(Keys.A) ? 1 : 0);
         var running = keyboard.IsKeyDown(Keys.LeftShift);
@@ -136,12 +140,8 @@ public sealed partial class NewtGame
             WrapCamera3D();
             var to = MapTile3D((int)MathF.Floor(_focus3D.X), (int)MathF.Floor(_focus3D.Y));
             if (ThreeDGeometry.PlayerTunnelTravel(_world, from, to, _firstPersonEyeHeight,
-                walkingEyeHeight, _firstPersonFlying, _yaw3D) is not { } travel) continue;
-            _focus3D = new Vector2(travel.Exit.X + 0.5f, travel.Exit.Y + 0.5f);
-            _yaw3D = travel.Yaw;
-            _firstPersonEyeHeight = InitialFirstPersonEyeHeight(_focus3D);
-            ShowTeleportArrival(travel.Exit);
-            break;
+                walkingEyeHeight, _firstPersonFlying, _yaw3D) is null) continue;
+            if (StartPlayerTunnelTravel(from, to)) return;
         }
         var destination = new GridPosition((int)MathF.Floor(_focus3D.X), (int)MathF.Floor(_focus3D.Y));
         var canEnter = _world.Body == WorldBody.Nexus
@@ -261,7 +261,8 @@ public sealed partial class NewtGame
 
     private void DrawFirstPersonCrosshair()
     {
-        if (!IsWalkingCamera || _setupMenuOpen || _controlsWindowOpen) return;
+        if (!IsWalkingCamera || _setupMenuOpen || _controlsWindowOpen ||
+            _capturingScreenShot || CurrentTool is WorldTool.ScreenShot) return;
         var x = GraphicsDevice.Viewport.Width / 2;
         var y = MapViewportHeight / 2;
         _spriteBatch!.Draw(_pixel, new Rectangle(x - 4, y, 9, 1), Color.White * 0.8f);

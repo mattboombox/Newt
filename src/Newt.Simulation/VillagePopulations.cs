@@ -56,7 +56,7 @@ public sealed partial class SimulationWorld
             GetApeVillageCulture(GetPosition(pair.Key)), GetApeVillageDisplayedPopulationCapacityByTile(pair.Key), pair.Value)
                 { FoundedTick = _apeVillageFoundedTicks.GetValueOrDefault(pair.Key),
                     Overlord = _apeOverlords.TryGetValue(pair.Key, out var lord) ? GetPosition(lord) : null })
-            .Concat(liches.Select(pair =>
+            .Concat(liches.Where(pair => GetNecropolisPopulationHome(new CritterId(pair.Key)) is not null).Select(pair =>
             {
                 var home = GetNecropolisPopulationHome(new CritterId(pair.Key));
                 return new VillagePopulationSnapshot(-pair.Key,

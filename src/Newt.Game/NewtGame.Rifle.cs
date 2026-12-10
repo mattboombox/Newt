@@ -214,7 +214,8 @@ public sealed partial class NewtGame
         _rocketPodCooldownRemaining = Math.Max(0, _rocketPodCooldownRemaining - seconds);
         _laserCooldownRemaining = Math.Max(0, _laserCooldownRemaining - seconds);
         var mouse = Microsoft.Xna.Framework.Input.Mouse.GetState();
-        var hovered = CurrentTool is WorldTool.GuidedMissiles && !IsPointerOverWarCharts(mouse)
+        var hovered = IsActive && !_waitingForInputRelease &&
+            CurrentTool is WorldTool.GuidedMissiles && !IsPointerOverWarCharts(mouse)
             ? ScreenToWorld(mouse.X, mouse.Y) : null;
         for (var i = _rifleShots.Count - 1; i >= 0; i--)
         {

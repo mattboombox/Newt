@@ -1,0 +1,39 @@
+using Newt.Game;
+using System.Numerics;
+
+namespace Newt.Simulation.Tests;
+
+public sealed class SystemOrbitGeometryTests
+{
+    [Fact]
+    public void OrbitDistancesDistinguishNearAndFarSunTransits()
+    {
+        var observer = SystemOrbitGeometry.Position(0, 2, 0);
+        var near = SystemOrbitGeometry.Position(0, 0, 0);
+        var far = SystemOrbitGeometry.Position(MathF.PI, 1, 0);
+        var towardSun = Vector3.Normalize(-observer);
+        Assert.InRange(Vector3.Distance(Vector3.Normalize(near - observer), towardSun), 0, 0.00001f);
+        Assert.InRange(Vector3.Distance(Vector3.Normalize(far - observer), towardSun), 0, 0.00001f);
+        Assert.True(Vector3.Distance(observer, near) < observer.Length());
+        Assert.True(Vector3.Distance(observer, far) > observer.Length());
+    }
+
+    [Fact]
+    public void MoreDistantWorldImagesAreSmaller()
+    {
+        Assert.True(SystemSceneGeometry.ImagePixels(0.12f, 2, 2.4f, 900) > SystemSceneGeometry.ImagePixels(0.12f, 5, 2.4f, 900));
+        Assert.InRange(SystemSceneGeometry.ImagePixels(0.12f, 10000, 2.4f, 900), 0, 1);
+    }
+
+    [Fact]
+    public void OrbitalCoordinatesAdvanceAtDifferentRatesWithoutChangingRadius()
+    {
+        var inner = SystemOrbitGeometry.Position(0, 0, 60);
+        var outer = SystemOrbitGeometry.Position(0, 3, 60);
+        Assert.InRange(inner.Length(), 0.99999f, 1.00001f);
+        Assert.InRange(outer.Length(), 3.99999f, 4.00001f);
+        Assert.NotEqual(new Vector3(1, 0, 0), inner);
+        Assert.NotEqual(new Vector3(4, 0, 0), outer);
+        Assert.Equal(SystemOrbitGeometry.Angle(0, 0, 60) / 4, SystemOrbitGeometry.Angle(0, 3, 60), 5);
+    }
+}

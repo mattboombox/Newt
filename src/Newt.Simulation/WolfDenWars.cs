@@ -51,7 +51,7 @@ public sealed partial class SimulationWorld
             if (!TryAdmitWarAttacker(war, id, recruit: _species[index] is CritterSpecies.Ape)) continue;
             if (_species[index] is CritterSpecies.Ape)
             {
-                ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
+                ChangeCritterSpecies(index, WarRecruitSpecies(war, id), true, true);
                 war.Levies.Add(id);
             }
             if (IsApeMilitary(_species[index])) war.AttackingWarriors.Add(id);

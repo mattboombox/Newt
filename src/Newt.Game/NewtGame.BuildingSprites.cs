@@ -16,13 +16,14 @@ public sealed partial class NewtGame
             "den-empty", "den-full", "grassland-farm", "orchard", "residental-district", "residential-district",
             "rice-paddy", "ruins", "shanty", "teleporter", "tunnel-entrance", "village-center", "web-full", "web",
             "lumber-camp", "harbor", "construction-site", "market", "military-district",
-            "blighted-farm", "castle", "luddite-temple"];
+            "blighted-farm", "castle", "luddite-temple", "library", "necropolis", "vampire-den"];
         foreach (var name in names)
         {
             var path = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Buildings", name + ".png");
             if (!File.Exists(path)) continue;
             using var stream = File.OpenRead(path);
             _buildingSprites[name] = Texture2D.FromStream(GraphicsDevice, stream);
+            if (name is "tunnel-entrance") PrepareOpenTunnelSprite3D(_buildingSprites[name]);
             if (name is "teleporter" or "custodian-fabricator")
             {
                 var sprite = _buildingSprites[name];
@@ -67,6 +68,15 @@ public sealed partial class NewtGame
         return true;
     }
 
+    private void DrawVampireDenSprite(Rectangle bounds)
+    {
+        if (TryDrawBuildingSprite("vampire-den", bounds)) return;
+        _spriteBatch!.Draw(_pixel!, new Rectangle(bounds.X, bounds.Y + bounds.Height / 3,
+            bounds.Width, Math.Max(1, bounds.Height * 2 / 3)), new Color(150, 150, 150));
+        _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X + bounds.Width / 4, bounds.Y,
+            Math.Max(1, bounds.Width / 2), Math.Max(1, bounds.Height / 2)), new Color(85, 85, 85));
+    }
+
     private bool TryDrawApeBuildingSprite(ApeStructureKind structure, Rectangle bounds, bool barbarian, bool arid,
         GridPosition? tile = null)
     {
@@ -108,6 +118,7 @@ public sealed partial class NewtGame
             ApeStructureKind.NavalDistrict => "harbor",
             ApeStructureKind.Market => "market",
             ApeStructureKind.MilitaryDistrict => "military-district",
+            ApeStructureKind.Library => "library",
             _ => "",
         };
         return name;
@@ -119,7 +130,9 @@ public sealed partial class NewtGame
         if (_world.GetApeStructure(tile) is { } structure &&
             _buildingSprites.ContainsKey(ApeBuildingSpriteName(structure, _world.IsBarbarianVillage(tile),
                 _world.GetBiome(tile) is Biome.Arid))) return true;
-        return _world.HasTeleporter(tile) && _buildingSprites.ContainsKey("teleporter") ||
+        return _world.HasNecropolis(tile) && _buildingSprites.ContainsKey("necropolis") ||
+            _world.HasVampireLair(tile) && _buildingSprites.ContainsKey("vampire-den") ||
+            _world.HasTeleporter(tile) && _buildingSprites.ContainsKey("teleporter") ||
             _world.IsCustodianFabricator(tile) && _buildingSprites.ContainsKey("custodian-fabricator") ||
             _world.GetWolfDenCharges(tile) is { } charges && _buildingSprites.ContainsKey(charges > 0 ? "den-full" : "den-empty") ||
             _world.GetMegaSpiderWebFood(tile) is { } food && _buildingSprites.ContainsKey(food > 0 ? "web-full" : "web");

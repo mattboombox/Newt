@@ -7,6 +7,19 @@ namespace Newt.Simulation.Tests;
 public sealed class RingGeometryTests
 {
     [Theory]
+    [InlineData(288, 192)]
+    [InlineData(1280, 320)]
+    [InlineData(5120, 1280)]
+    [InlineData(256, 2048)]
+    public void OrbitZoomCanFrameTheEntireHabitat(int circumference, int length)
+    {
+        var diameter = 2 * RingGeometry.Radius(circumference);
+        var span = MathF.Sqrt(diameter * diameter + (float)length * length);
+        Assert.True(RingGeometry.MaximumOrbitDistance(circumference, length) >= span * 4);
+        Assert.True(RingGeometry.MaximumOrbitDistance(circumference, length) > diameter);
+    }
+
+    [Theory]
     [InlineData(1280)]
     [InlineData(2560)]
     [InlineData(5120)]

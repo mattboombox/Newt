@@ -43,7 +43,8 @@ public sealed partial class NewtGame
         foreach (var mouth in _world.GetRoadTunnelEntrances(tile))
         {
             var direction = TunnelFaceDirection(mouth);
-            var floor = TileHeight3D(mouth.Road) + 0.01f;
+            var floor = ThreeDGeometry.TunnelFloor(_world, mouth, 0.5f / (mouth.Length + 1));
+            var openingHeight = ThreeDGeometry.TunnelOpeningHeight(_world, mouth.Mountain, floor);
             if (_buildingSprites.ContainsKey("tunnel-entrance"))
             {
                 var a = new VertexPositionColorTexture(Point(0, 0, 0.01f), Color.White, new(0, 1));
@@ -78,8 +79,8 @@ public sealed partial class NewtGame
             Vector3 Point(float across, float up, float offset)
             {
                 var point = direction.X != 0
-                    ? new Vector3(x + (direction.X > 0 ? 1 + offset : -offset), floor + up, y + across)
-                    : new Vector3(x + across, floor + up, y + (direction.Y > 0 ? 1 + offset : -offset));
+                    ? new Vector3(x + (direction.X > 0 ? 1 + offset : -offset), floor + up * openingHeight, y + across)
+                    : new Vector3(x + across, floor + up * openingHeight, y + (direction.Y > 0 ? 1 + offset : -offset));
                 return WorldPoint3D(point, new(x, y));
             }
         }
@@ -88,7 +89,7 @@ public sealed partial class NewtGame
     private void DrawTunnelSprites3D(float brightness, Vector3 sunDirection)
     {
         if (!_buildingSprites.TryGetValue("tunnel-entrance", out var sprite) || _cutoutEffect3D is null) return;
-        _cutoutEffect3D.Texture = sprite;
+        _cutoutEffect3D.Texture = _openTunnelSprite3D ?? sprite;
         foreach (var face in _tunnelSpriteFaces3D)
         {
             _cutoutEffect3D.DiffuseColor = MapViewActive ? Vector3.One : new Vector3(

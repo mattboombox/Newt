@@ -3,7 +3,29 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     internal const int ApeMarketRecruitmentIntervalTicks = 30 * TicksPerSecond;
-    internal const int ApeTraderRecruitmentFoodCost = 3;
+    internal const int ApeTraderRecruitmentFoodCost = 0;
+    public const int ApeTraderRecruitmentWoodCost = 2;
+    public const int ApeTraderRecruitmentWealthCost = 1;
+
+    private bool CanPayTraderRecruitment(int village) =>
+        _apeVillageWood.GetValueOrDefault(village) >= ApeTraderRecruitmentWoodCost &&
+        _apeVillageWealth.GetValueOrDefault(village) >= ApeTraderRecruitmentWealthCost;
+
+    private void PayTraderRecruitment(int village)
+    {
+        _apeVillageWood[village] -= ApeTraderRecruitmentWoodCost;
+        AddApeVillageWealth(village, -ApeTraderRecruitmentWealthCost);
+    }
+
+    private (int Wood, int Wealth) VillageTraderRecruitmentDemand(int village)
+    {
+        var market = _apeAuxiliaryVillages.FirstOrDefault(pair => pair.Value == village &&
+            _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.Market, new(-1, -1)).Key;
+        if (market < 0) return (0, 0);
+        var trader = _traderJourneys.FirstOrDefault(pair => pair.Value.Market == market);
+        var units = trader.Value is null ? 2 : GetTraderWarrior(new(trader.Key)) is null ? 1 : 0;
+        return (units * ApeTraderRecruitmentWoodCost, units * ApeTraderRecruitmentWealthCost);
+    }
     internal const int ApeTraderStallTicks = 30 * TicksPerSecond;
     internal const int ApeTraderRecoveryRetryTicks = 10 * TicksPerSecond;
     internal const int ApeTraderRecoverySteps = 5;
@@ -339,6 +361,7 @@ public sealed partial class SimulationWorld
         if (!LifeEnabled || _apeStructures.GetValueOrDefault(market) is not ApeStructureKind.Market ||
             !_apeAuxiliaryVillages.TryGetValue(market, out var village) || !IsRoadVillage(village) ||
             GetApeMarketTraderCount(GetPosition(market)) >= 1 ||
+            !CanPayTraderRecruitment(village) ||
             _apeVillageFood.GetValueOrDefault(village) < ApeTraderRecruitmentFoodCost)
             return false;
         RebuildTraderSettlementLinks();
@@ -351,6 +374,7 @@ public sealed partial class SimulationWorld
         var id = AddCritter(CritterSpecies.ApeTrader, GetPosition(path[spawnStep]));
         var index = _critterIndicesById[id.Value];
         _apeVillageFood[village] -= ApeTraderRecruitmentFoodCost;
+        PayTraderRecruitment(village);
         _traderJourneys[id.Value] = new(market, village, TraderDestinationVillage(path), path)
         {
             UsesLandTeleporters = PathUsesLandTeleporters(path),

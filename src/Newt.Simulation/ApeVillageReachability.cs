@@ -11,6 +11,7 @@ public sealed partial class SimulationWorld
 
     private bool IsUnemployedResidentApe(int index) =>
         _species[index] is CritterSpecies.Ape &&
+        !_apeBuildingStaffReservations.Contains(_critterIds[index].Value) &&
         !_apeWorkplaces.ContainsKey(_critterIds[index].Value) &&
         !_apeSettlerTargets.ContainsKey(_critterIds[index].Value) &&
         !IsBarbarianApe(index);

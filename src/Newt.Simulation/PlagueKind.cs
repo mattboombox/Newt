@@ -7,4 +7,5 @@ public enum PlagueKind : byte
     Zombie,
     Vampire,
     Blight,
+    Mega,
 }

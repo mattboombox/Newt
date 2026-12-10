@@ -37,10 +37,13 @@ public sealed partial class SimulationWorld
         _apeVillageHomes.ContainsKey(id.Value) && _critterIndicesById.TryGetValue(id.Value, out var index)
             ? ApeWage(index) : 0;
 
+    public const int ApeLibraryUpkeepPerMinute = 4;
+    public int GetApeVillageWealthUpkeep(GridPosition village) => GetApeVillageWages(village) +
+        ApeLibraryUpkeepPerMinute * GetApeStructureCount(GetIndex(village), ApeStructureKind.Library);
+
     private int ApeWage(int index)
     {
-        var wage = _species[index] is CritterSpecies.ApeScholar ? 4 :
-            _species[index] is CritterSpecies.ApeLumberjack ? 1 :
+        var wage = _species[index] is CritterSpecies.ApeLumberjack ? 1 :
             _barracksWarriors.Contains(_critterIds[index].Value) &&
             (IsApeMilitary(_species[index]) || _species[index] is CritterSpecies.ApeSailor)
                 ? (_species[index] is CritterSpecies.ApeRoyalGuard ? 2 : 1) : 0;
@@ -58,11 +61,17 @@ public sealed partial class SimulationWorld
     internal void AdvanceApeWealth()
     {
         if (!LifeEnabled || Tick % ApeWealthIntervalTicks != 0) return;
-        foreach (var village in _apeVillageFood.Keys)
+        var villages = _apeVillageFood.Keys.Order().ToArray();
+        // Own income fills an overlord's treasury before tribute is offered.
+        // All upkeep follows income, independent of village creation order.
+        foreach (var village in villages.Where(village => !_apeOverlords.ContainsKey(village)))
+            CreditVillageIncome(village, GetApeVillageWealthIncome(GetPosition(village)), VillageIncomeResource.Wealth);
+        foreach (var village in villages.Where(_apeOverlords.ContainsKey))
+            DepositVillageIncome(village, GetApeVillageWealthIncome(GetPosition(village)), VillageIncomeResource.Wealth);
+        foreach (var village in villages)
         {
-            AddApeVillageWealth(village, GetApeVillageWealthIncome(GetPosition(village)));
             // Missed wages neither remove units nor create debt.
-            AddApeVillageWealth(village, -GetApeVillageWages(GetPosition(village)));
+            AddApeVillageWealth(village, -GetApeVillageWealthUpkeep(GetPosition(village)));
         }
     }
 
@@ -73,9 +82,8 @@ public sealed partial class SimulationWorld
         if (!_apeAuxiliaryVillages.TryGetValue(journey.Market, out var home)) return;
         if (journey.Destination == home)
         {
-            var deposited = Math.Min(journey.CarriedWealth,
-                Math.Max(0, WealthCapacity(home) - _apeVillageWealth.GetValueOrDefault(home)));
-            AddApeVillageWealth(home, deposited);
+            var deposited = Math.Min(journey.CarriedWealth, VillageIncomeRoom(home, VillageIncomeResource.Wealth));
+            DepositVillageIncome(home, deposited, VillageIncomeResource.Wealth);
             journey.CarriedWealth -= deposited;
             journey.DeliveredWealth += deposited;
         }

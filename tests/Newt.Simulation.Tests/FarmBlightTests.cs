@@ -5,6 +5,43 @@ namespace Newt.Simulation.Tests;
 
 public sealed class FarmBlightTests
 {
+    [Fact]
+    public void HundredResidentVillageCanRollAllFourNaturalDiseases()
+    {
+        var world = CreateWorld();
+        AddFarm(world, Farm);
+        var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes", Private)!.GetValue(world)!;
+        var village = Village.Y * world.Width + Village.X;
+        for (var tile = 0; world.GetApeVillageResidentCount(Village) < 100; tile++)
+        {
+            var position = new GridPosition(tile % world.Width, tile / world.Width);
+            if (world.IsOccupied(position) || world.GetApeStructure(position) is not null) continue;
+            homes[world.AddCritter(CritterSpecies.Ape, position).Value] = village;
+        }
+        NaturalEvents.SetEnabled(world, true);
+        var infections = (Dictionary<int, (PlagueKind Kind, long, long)>)typeof(SimulationWorld).GetField("_plagues", Private)!.GetValue(world)!;
+        var outcomes = new HashSet<PlagueKind>();
+        for (var outbreak = 0; outbreak < 120; outbreak++)
+        {
+            var started = false;
+            for (var attempt = 0; attempt < 10000 && !started; attempt++) started = world.TryStartVillagePlague(village);
+            Assert.True(started);
+            if (world.GetApeStructure(Farm) is ApeStructureKind.BlightedFarm)
+            {
+                outcomes.Add(PlagueKind.Blight);
+                typeof(SimulationWorld).GetMethod("SetApeStructure", Private)!.Invoke(world,
+                    [Farm.Y * world.Width + Farm.X, ApeStructureKind.Farm]);
+            }
+            else outcomes.Add(Assert.Single(infections.Values).Kind);
+            infections.Clear();
+        }
+        Assert.Equal(4, outcomes.Count);
+        Assert.Contains(PlagueKind.Plague, outcomes);
+        Assert.Contains(PlagueKind.Zombie, outcomes);
+        Assert.Contains(PlagueKind.Vampire, outcomes);
+        Assert.Contains(PlagueKind.Blight, outcomes);
+    }
+
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly GridPosition Village = new(10, 10);
     private static readonly GridPosition Farm = new(11, 10);

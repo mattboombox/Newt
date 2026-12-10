@@ -97,6 +97,7 @@ public sealed partial class SimulationWorld
         if ((IsLivingApe(_species[index]) || _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
             _roadConnections.ContainsKey(tile))
             interval = Math.Max(1, interval / 2);
+        if (UsesSlowUnemployedApeMovement(index)) interval *= UnemployedApeMovementMultiplier;
         return interval;
     }
     private static bool IsLichUndead(CritterSpecies species) =>

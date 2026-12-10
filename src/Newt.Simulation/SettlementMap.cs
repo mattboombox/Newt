@@ -8,9 +8,10 @@ public sealed partial class SimulationWorld
     private int[]? _settlementTerritoryOwners;
     private readonly List<(int First, int Second)> _settlementBorderContacts = [];
 
-    private SettlementFaction VillageFaction(int village)
+    private SettlementFaction VillageFaction(int village, bool neutralDuringRevolution = true)
     {
         if (_barbarianVillageTiles.Contains(village)) return SettlementFaction.Barbarian;
+        if (neutralDuringRevolution && HasUnresolvedCulturalRevolution(village)) return SettlementFaction.Village;
         var culture = EffectiveApeCulture(village);
         if (culture is null && _apeWars.TryGetValue(village, out var war) && war.CivilWar)
             culture = war.Succession?.Culture;
@@ -42,9 +43,17 @@ public sealed partial class SimulationWorld
         if (IsLichUndead(_species[index]))
             return SettlementFaction.Necropolis;
         if (GetApeHomeVillage(id) is not { } village || !IsWarVillage(GetIndex(village))) return SettlementFaction.None;
-        if (_apeWars.TryGetValue(GetIndex(village), out var war) && war.CivilWar && war.AttackingWarriors.Contains(id.Value))
+        if (HasUnresolvedCulturalRevolution(GetIndex(village)) &&
+            _apeWars.TryGetValue(GetIndex(village), out var revolution) &&
+            !CivilWarCulturalArmy(revolution).Contains(id.Value) &&
+            _species[index] is not (CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or
+                CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeRoyalGuard) &&
+            !IsApeBaron(_critterIds[index])) return SettlementFaction.Village;
+        if (_apeWars.TryGetValue(GetIndex(village), out var war) && war.CivilWar &&
+            (war.AttackingWarriors.Contains(id.Value) || war.DefendingWarriors.Contains(id.Value)) &&
+            !CivilWarCulturalArmy(war).Contains(id.Value))
             return SettlementFaction.Village;
-        return VillageFaction(GetIndex(village));
+        return VillageFaction(GetIndex(village), neutralDuringRevolution: false);
     }
 
     public GridPosition? GetSettlementMemberHome(CritterId id)

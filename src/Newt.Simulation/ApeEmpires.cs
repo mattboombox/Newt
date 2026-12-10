@@ -70,6 +70,7 @@ public sealed partial class SimulationWorld
         ReleaseApeVassals(village);
         RemoveApeCulture(village);
         _apeOverlords[village] = overlord;
+        ClearVassalIncomeRemainders(village);
         NormalizeVassalRoles(village);
         InvalidateTransportNetwork();
         _apeVillageMergeCheckNeeded = true;
@@ -85,6 +86,7 @@ public sealed partial class SimulationWorld
                 (war.AttackingVassals.Contains(village) || war.DefendingVassals.Contains(village)))
                 WithdrawWarVassal(war, village);
             _apeOverlords.Remove(village);
+            ClearVassalIncomeRemainders(village);
             foreach (var id in _apeVillageHomes.Where(pair => pair.Value == village).Select(pair => pair.Key).ToArray())
                 if (_critterIndicesById.TryGetValue(id, out var index) &&
                     _species[index] is CritterSpecies.ApeBishop or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeRoyalGuard)
@@ -178,13 +180,22 @@ public sealed partial class SimulationWorld
 
     private void MobilizeApeVassals(ApeWar war)
     {
-        if (war.CivilWar || war.BarbarianRaid) return;
-        foreach (var (village, overlord) in _apeOverlords.ToArray())
+        if (war.CivilWar) return;
+        var allies = _apeOverlords.Where(pair => !war.BarbarianRaid &&
+                !_barbarianVillageTiles.Contains(war.Defender) &&
+                (pair.Value == war.Attacker || pair.Value == war.Defender))
+            .Select(pair => (Village: pair.Key, Attacking: pair.Value == war.Attacker)).ToList();
+        if (_apeOverlords.TryGetValue(war.Attacker, out var attackingLord)) allies.Add((attackingLord, true));
+        if (_apeOverlords.TryGetValue(war.Defender, out var defendingLord)) allies.Add((defendingLord, false));
+        foreach (var (village, attacking) in allies.Distinct())
         {
-            if (overlord != war.Attacker && overlord != war.Defender || !IsRoadVillage(village)) continue;
+            if (village == war.Attacker || village == war.Defender || !IsRoadVillage(village)) continue;
             // An overlord's call supersedes a vassal's local war.
-            if (_apeWars.TryGetValue(village, out var local) && local != war) EndApeWar(local);
-            var attacking = overlord == war.Attacker;
+            if (_apeWars.TryGetValue(village, out var local) && local != war)
+            {
+                if (village == attackingLord || village == defendingLord) continue;
+                EndApeWar(local);
+            }
             (attacking ? war.AttackingVassals : war.DefendingVassals).Add(village);
             _apeWars[village] = war;
             foreach (var id in _apeVillageHomes.Where(pair => pair.Value == village).Select(pair => pair.Key).ToArray())
@@ -193,12 +204,14 @@ public sealed partial class SimulationWorld
                 if (_species[index] is CritterSpecies.Ape && CanRecruitApe(index) && !_apeWorkplaces.ContainsKey(id))
                 {
                     if (attacking && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
-                    ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
+                    if (!attacking && !TryPayWarRecruitment(war, id)) continue;
+                    ChangeCritterSpecies(index, WarRecruitSpecies(war, id), true, true);
                     war.Levies.Add(id);
                 }
                 if (IsApeMilitary(_species[index]))
                 {
                     if (attacking && !TryAdmitWarAttacker(war, id, recruit: false)) continue;
+                    if (!attacking && !TryPayWarRecruitment(war, id)) continue;
                     (attacking ? war.AttackingWarriors : war.DefendingWarriors).Add(id);
                     if (attacking) war.AttackingParticipants?.Add(id);
                 }

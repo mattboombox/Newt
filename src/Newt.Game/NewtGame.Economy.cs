@@ -11,7 +11,7 @@ public sealed partial class NewtGame
     private static readonly Color EconomyUpkeepColor = new(240, 95, 85);
     private const double MarketNoticeLifetimeSeconds = 24;
     private sealed record MarketNotice(GridPosition Market, string First, string Second,
-        bool Food, bool Buying, int Amount, double BornAt);
+        bool Food, bool Buying, int Amount, int Price, double BornAt);
     private readonly List<MarketNotice> _marketNotices = [];
 
     private void ShowMarketTrade(MarketTrade trade)
@@ -27,13 +27,15 @@ public sealed partial class NewtGame
             var previous = _marketNotices.FindIndex(notice => notice.Market == market &&
                 notice.Second == partner && notice.Food == trade.Food && notice.Buying == buying);
             var amount = trade.Amount;
+            var price = buying ? trade.TotalPrice : trade.Amount;
             if (previous >= 0)
             {
                 amount += _marketNotices[previous].Amount;
+                price += _marketNotices[previous].Price;
                 _marketNotices.RemoveAt(previous);
             }
             if (_marketNotices.Count >= 512) _marketNotices.RemoveAt(0);
-            _marketNotices.Add(new(market, tag, partner, trade.Food, buying, amount, _teleportEffectSeconds));
+            _marketNotices.Add(new(market, tag, partner, trade.Food, buying, amount, price, _teleportEffectSeconds));
         }
     }
 
@@ -46,7 +48,7 @@ public sealed partial class NewtGame
         if (!seaRoute && _world.GetRoadConnections(tile) == RiverConnection.None) return;
         var network = _world.GetMarketNetwork(tile);
         var line = network is { } market
-            ? $"Market #{market.Id}: {market.Settlements} settlements | Food 1$ / Wood 1$"
+            ? $"Market #{market.Id}: {market.Settlements} settlements | 1$/unit + 1$/25 route tiles delivery"
             : $"{(seaRoute ? "Sea route" : "Road")}: No connected market";
         var scale = Math.Min(1f, (bounds.Width - 24) / Math.Max(1f, _hudFont.MeasureString(line).X));
         _spriteBatch.DrawString(_hudFont, line, new Vector2(bounds.X + 12, bounds.Bottom - 24), UiAccent,
@@ -67,8 +69,25 @@ public sealed partial class NewtGame
             : TileSize >= 16;
         var labels = new List<(GridPosition Tile, string Text, Color Tint, bool Background, float Alpha)>();
         if (village is { } hoveredVillage)
+        {
             foreach (var district in _world.GetApeVillageResidentialDistricts(hoveredVillage))
-                labels.Add((district, $"+{SimulationWorld.ApeResidentialDistrictTax}", Color.Gold, true, 1));
+                labels.Add((district, $"+{SimulationWorld.ApeResidentialDistrictTax}$", Color.Gold, true, 1));
+            foreach (var building in _world.GetApeVillageProductionBuildings(hoveredVillage))
+            {
+                var kind = _world.GetApeStructure(building);
+                var active = _world.IsApeStructureOperational(building);
+                if (kind is not ApeStructureKind.LumberCamp)
+                {
+                    var food = active ? _world.GetApeStructureProductionPerMinute(building) ?? 0 : 0;
+                    labels.Add((building, $"+{food:0.#}F", EconomyFoodColor, true, 1));
+                }
+                if (kind is ApeStructureKind.LumberCamp or ApeStructureKind.Orchard)
+                {
+                    var wood = active ? _world.GetApeStructureWoodProductionPerMinute(building) : 0;
+                    labels.Add((building, $"+{wood:0.#}W", EconomyWoodColor, true, 1));
+                }
+            }
+        }
         for (var index = 0; index < _world.CritterCount; index++)
         {
             var critter = _world.GetCritter(index);
@@ -77,21 +96,21 @@ public sealed partial class NewtGame
             if (critter.Species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor)
             {
                 if (showTraderWealth)
-                    labels.Add((critter.Position, _world.GetApeTraderCarriedWealth(critter.Id).ToString(), Color.Gold, highlighted, 1));
+                    labels.Add((critter.Position, $"{_world.GetApeTraderCarriedWealth(critter.Id)}$", Color.Gold, highlighted, 1));
                 continue;
             }
             if (!highlighted) continue;
             var upkeep = _world.GetCritterWealthUpkeep(critter.Id);
             if (upkeep == 0) continue;
-            labels.Add((critter.Position, $"-{upkeep}", EconomyUpkeepColor, true, 1));
+            labels.Add((critter.Position, $"-{upkeep}$", EconomyUpkeepColor, true, 1));
         }
         _marketNotices.RemoveAll(notice => _teleportEffectSeconds - notice.BornAt >= MarketNoticeLifetimeSeconds);
         foreach (var group in _marketNotices.GroupBy(notice => notice.Market))
         foreach (var notice in group.TakeLast(4))
         {
             var resource = notice.Food ? "F" : "W";
-            var gain = notice.Buying ? $"+{notice.Amount}{resource}" : $"+{notice.Amount}$";
-            var loss = notice.Buying ? $"-{notice.Amount}$" : $"-{notice.Amount}{resource}";
+            var gain = notice.Buying ? $"+{notice.Amount}{resource}" : $"+{notice.Price}$";
+            var loss = notice.Buying ? $"-{notice.Price}$" : $"-{notice.Amount}{resource}";
             var alpha = Math.Clamp((float)(MarketNoticeLifetimeSeconds - (_teleportEffectSeconds - notice.BornAt)) / 2, 0, 1);
             labels.Add((notice.Market, $"{notice.First} |{gain} |{loss}| <> {notice.Second}", Color.White, true, alpha));
         }
@@ -149,13 +168,17 @@ public sealed partial class NewtGame
         if (EconomyHoveredVillage is not { } village || _spriteBatch is null || _pixel is null || _hudFont is null) return;
         var taxes = _world.GetApeVillageTaxIncome(village);
         var marketIncome = _world.GetApeVillageMarketIncome(village);
-        var wages = _world.GetApeVillageWages(village);
+        var wages = _world.GetApeVillageWealthUpkeep(village);
+        var tribute = _world.GetApeVillageTributePerMinute(village);
+        var showsTribute = _world.GetApeOverlord(village) is not null || _world.GetApeVassals(village).Count > 0;
+        string Tribute(double amount) => showsTribute ? $"   Tribute {amount:+0.#;-0.#;0}/min" : "";
         string[] lines =
         [
-            $"{_world.GetApeSettlementName(village)}   {_world.GetSettlementPopulation(village):N0} residents",
-            $"Food {_world.GetApeVillageFood(village)}/{_world.GetApeVillageFoodCapacity(village)}   Production +{_world.GetApeVillageFoodPerMinute(village):0.#}/min",
-            $"Wood {_world.GetApeVillageWood(village)}/{_world.GetApeVillageWoodCapacity(village)}   Production +{_world.GetApeVillageWoodPerMinute(village):0.#}/min",
-            $"Wealth {_world.GetApeVillageWealth(village)}/{_world.GetApeVillageWealthCapacity(village)}   Net {taxes + marketIncome - wages:+0;-0;0}/min",
+            $"{_world.GetApeSettlementName(village)}   {_world.GetSettlementPopulation(village):N0} residents   {_world.GetApeVillageUnemployedCount(village):N0} unemployed",
+            $"Food {_world.GetApeVillageFood(village)}/{_world.GetApeVillageFoodCapacity(village)}   Production +{_world.GetApeVillageFoodPerMinute(village):0.#}/min{Tribute(tribute.Food)}",
+            $"Expected food consumption -{_world.GetApeVillageExpectedFoodConsumptionPerMinute(village):0.#}/min",
+            $"Wood {_world.GetApeVillageWood(village)}/{_world.GetApeVillageWoodCapacity(village)}   Production +{_world.GetApeVillageWoodPerMinute(village):0.#}/min{Tribute(tribute.Wood)}",
+            $"Wealth {_world.GetApeVillageWealth(village)}/{_world.GetApeVillageWealthCapacity(village)}   Net {taxes + marketIncome + tribute.Wealth - wages:+0.#;-0.#;0}/min{Tribute(tribute.Wealth)}",
             $"Taxes +{taxes}   Market +{marketIncome}   Upkeep -{wages}/min",
         ];
         _spriteBatch.Draw(_pixel, new Rectangle(bounds.X, bounds.Y, bounds.Width, 2), UiAccent);
@@ -163,7 +186,7 @@ public sealed partial class NewtGame
         {
             var position = new Vector2(bounds.X + 12, bounds.Y + 8 + row * 18);
             var scale = Math.Min(1f, (bounds.Width - 24) / Math.Max(1f, _hudFont.MeasureString(lines[row]).X));
-            if (row == 4)
+            if (row == 5)
             {
                 var taxText = $"Taxes +{taxes}   Market +{marketIncome}   ";
                 _spriteBatch.DrawString(_hudFont, taxText, position, Color.Gold,
@@ -174,7 +197,7 @@ public sealed partial class NewtGame
                 continue;
             }
             _spriteBatch.DrawString(_hudFont, lines[row], position,
-                row switch { 1 => EconomyFoodColor, 2 => EconomyWoodColor, 3 => Color.Gold, _ => Color.White },
+                row switch { 1 => EconomyFoodColor, 2 => EconomyUpkeepColor, 3 => EconomyWoodColor, 4 => Color.Gold, _ => Color.White },
                 0, Vector2.Zero, scale, Microsoft.Xna.Framework.Graphics.SpriteEffects.None, 0);
         }
     }

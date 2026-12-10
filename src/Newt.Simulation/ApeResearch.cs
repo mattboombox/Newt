@@ -82,6 +82,7 @@ public sealed partial class SimulationWorld
         var civilians = _apeVillageHomes.Where(pair => pair.Value == villageTile &&
             _critterIndicesById.TryGetValue(pair.Key, out var index) &&
             _species[index] is CritterSpecies.Ape && !_apeCarriedFood.ContainsKey(pair.Key) &&
+            CanRecruitApe(index) && !_apeWorkplaces.ContainsKey(pair.Key) &&
             !_plagues.ContainsKey(pair.Key)).Select(pair => pair.Key).ToArray();
         if (civilians.Length <= 1)
             return;

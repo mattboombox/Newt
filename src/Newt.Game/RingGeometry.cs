@@ -7,6 +7,12 @@ internal static class RingGeometry
 {
     internal static float Radius(int circumference) => circumference / MathF.Tau;
 
+    internal static float MaximumOrbitDistance(int circumference, int length)
+    {
+        var diameter = 2 * Radius(circumference);
+        return Math.Max(180, 4 * MathF.Sqrt(diameter * diameter + (float)length * length));
+    }
+
     internal static (Vector3 East, Vector3 Up) Frame(float x, int circumference)
     {
         var angle = ThreeDGeometry.WrapCamera(x, circumference) / circumference * MathF.Tau;

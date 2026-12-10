@@ -10,12 +10,17 @@ public sealed partial class SimulationWorld
     private void RecruitApeCultureBombers(ApeWar war, int village)
     {
         if (EffectiveApeCulture(village) is not ApeCulture.Luddite) return;
+        PlanWarBombers(war, village);
         var warriors = _apeVillageHomes.Where(pair => pair.Value == village &&
             _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApe(index) && _species[index] is CritterSpecies.ApeWarrior &&
-            (!war.CivilWar || war.DefendingWarriors.Contains(pair.Key)) &&
+            (!war.CivilWar || CivilWarCulturalArmy(war).Contains(pair.Key)) &&
             (!WarAttackingVillage(war, village) || war.AttackingParticipants is null || war.AttackingParticipants.Contains(pair.Key)))
             .Select(pair => pair.Key).Order().ToArray();
-        foreach (var id in warriors.Take((warriors.Length + 3) / 4))
+        var existingBombers = war.CivilWar ? war.Bombers.Count(id =>
+            _apeVillageHomes.GetValueOrDefault(id, -1) == village && CivilWarCulturalArmy(war).Contains(id) &&
+            _critterIndicesById.TryGetValue(id, out var index) && _species[index] is CritterSpecies.ApeBomber) : 0;
+        foreach (var id in war.CivilWar ? warriors.Take(Math.Max(0, (warriors.Length + existingBombers + 3) / 4 - existingBombers)) :
+            warriors.Where(war.PlannedBombers.Contains))
         {
             war.Bombers.Add(id);
             ChangeCritterSpecies(_critterIndicesById[id], CritterSpecies.ApeBomber, true, true);
@@ -78,6 +83,8 @@ public sealed partial class SimulationWorld
             }
         }
         BuildApeStructureAt(village, site, definition.Building);
+        if (constructionSite is null)
+            _apeVillageWood[village] = Math.Max(0, _apeVillageWood.GetValueOrDefault(village) - GetApeStructureWoodCost(definition.Building));
         RecruitApeCultureLeader(village);
         RecruitApeCultureUnits(village);
         _apeVillageCultureChoicesCompleted.Add(village);
@@ -108,20 +115,32 @@ public sealed partial class SimulationWorld
         // Keep the same choice if construction must wait for an available site.
         if (!_apeVillageCultures.TryGetValue(village, out var currentCulture) || currentCulture != choice)
         {
-            if (_apeConstructionJobs.ContainsKey(village) || !HasVillageLumberjack(village)) return false;
+            if (_apeConstructionJobs.Values.Any(job => job.Village == village && job.Culture is not null) ||
+                !HasVillageLumberjack(village)) return false;
             var definition = ApeCultures.Get(choice);
             var library = definition.BlocksTechnology ? _apeAuxiliaryVillages.Where(pair => pair.Value == village &&
                 _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.Library).Select(pair => pair.Key).Order().FirstOrDefault(-1) : -1;
             var site = library >= 0 ? library : FindApeConstructionSite(village, definition.Building);
             if (site < 0) return false;
+            var woodCost = GetApeStructureWoodCost(definition.Building);
+            if (_apeVillageWood.GetValueOrDefault(village) < woodCost) return false;
             RemoveApeCulture(village);
-            TryStartApeConstruction(village, site, definition.Building, choice);
+            if (TryStartApeConstruction(village, site, definition.Building, choice))
+            {
+                _apeVillageWood[village] -= woodCost;
+                _apeConstructionJobs[site].Wood = woodCost;
+            }
             return false;
         }
         _apeVillageCultureChoicesCompleted.Add(village);
         if (NextInt(100) < 50) TryStartApeCivilWar(GetPosition(village), culturalRevolution: true);
         return true;
     }
+
+    private int PendingApeCultureWoodCost(int village) => !_apeVillageCultures.ContainsKey(village) &&
+        !_apeVillageCultureChoicesCompleted.Contains(village) &&
+        _apeVillageCultureChoices.TryGetValue(village, out var choice)
+            ? GetApeStructureWoodCost(ApeCultures.Get(choice).Building) : 0;
 
     private IEnumerable<int> FindCultureRecruitmentTiles(int building)
     {
@@ -245,5 +264,5 @@ public sealed partial class SimulationWorld
         _critterIndicesById.TryGetValue(id.Value, out var index) && CanRecruitApe(index) && _species[index] is CritterSpecies.ApeWarrior &&
         _apeVillageHomes.TryGetValue(id.Value, out var village) &&
         EffectiveApeCulture(village) == culture &&
-        TryGetApeWar(index, out var war) && (!war.CivilWar || war.DefendingWarriors.Contains(id.Value));
+        TryGetApeWar(index, out var war) && (!war.CivilWar || CivilWarCulturalArmy(war).Contains(id.Value));
 }

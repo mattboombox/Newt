@@ -120,6 +120,7 @@ public sealed class SimulationSpeedGuardTests
     }
 
     [Theory]
+    [InlineData(0.125)]
     [InlineData(0.25)]
     [InlineData(1)]
     [InlineData(32)]

@@ -1,0 +1,59 @@
+using Microsoft.Xna.Framework;
+using Newt.Simulation;
+
+namespace Newt.Game;
+
+public sealed partial class NewtGame
+{
+    private bool _systemSunAligned;
+    private Vector3 _systemSunRotationAxis;
+    private long _systemSunAlignmentTick;
+
+    private void EnsureSystemSceneFrame()
+    {
+        if (_systemSkyFrameValid || _systemActiveSlot < 0) return;
+        var camera = Matrix.Invert(Matrices3D().View);
+        var sun = Vector3.Normalize(SkyAtCamera3D(camera.Translation).Sun);
+        var up = IsPlanetoid3D ? Vector3.Normalize(camera.Translation) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
+        var normal = up - sun * Vector3.Dot(up, sun);
+        if (normal.LengthSquared() < 0.0001f) normal = camera.Right - sun * Vector3.Dot(camera.Right, sun);
+        normal.Normalize();
+        var tangent = Vector3.Normalize(Vector3.Cross(sun, normal));
+        var angle = SystemOrbitGeometry.Angle(_systemOrbitAngles[_systemActiveSlot], _systemActiveSlot, SystemSceneSeconds);
+        _systemSolarEast = -sun * MathF.Cos(angle) + tangent * MathF.Sin(angle);
+        _systemSolarSouth = -sun * MathF.Sin(angle) - tangent * MathF.Cos(angle);
+        var spin = Vector3.Cross(up, sun);
+        _systemSunRotationAxis = spin.LengthSquared() > 0.0001f ? Vector3.Normalize(spin) : camera.Right;
+        _systemSunAlignmentTick = _world.Tick;
+        _systemSkyFrameValid = _systemSunAligned = true;
+    }
+
+    private void AlignSystemOrbitToWorldSun()
+    {
+        var position = SystemCanonicalWorld(_systemActiveSlot);
+        _systemCameraYaw = MathF.Atan2(position.X, position.Z);
+        _systemCameraPitch = 0.85f;
+    }
+
+    private (Vector2 Position, int PixelSize) SystemSunAppearance()
+    {
+        var (view, projection) = SharedSystemMatrices();
+        if (!ProjectCelestial(SystemScenePoint(Vector3.Zero), view, projection, out var screen, out var depth)) return (screen, 1);
+        var pixels = CelestialImagePixels(SystemSceneGeometry.SunRadius * SystemSceneScale, depth, projection);
+        return (screen, Math.Clamp((int)MathF.Round(pixels / 15), 1, 64));
+    }
+
+    private void AlignSystemWorldSun(int slot) => EnsureSystemSceneFrame();
+
+    private Vector3 AlignedSystemSunDirection() => Vector3.Normalize(SystemScenePoint(Vector3.Zero) - SystemWorldSphere().Center);
+
+    private (Color Sky, Vector3 Sun, float Dawn) AlignedSystemSkyAtCamera(Vector3 eye, bool nexusSpace)
+    {
+        var sun = AlignedSystemSunDirection();
+        if (nexusSpace) return (Color.Black, sun, 0);
+        var up = IsPlanetoid3D ? Vector3.Normalize(eye) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
+        var afternoon = Vector3.Dot(up, Vector3.Cross(_systemSunRotationAxis, sun)) < 0;
+        var phase = ThreeDGeometry.PlanetoidSkyPhase(Math.Clamp(Vector3.Dot(up, sun), -1, 1), afternoon);
+        return (GetDayNightSkyColor3D(phase), sun, afternoon ? 0 : 1);
+    }
+}

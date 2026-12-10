@@ -9,6 +9,7 @@ public sealed partial class NewtGame
 {
     private bool _toolMenuOpen;
     private bool _toolMenuKeyboardSelection;
+    private Rectangle? _megaPlagueIconSource;
 
     private static readonly Keys[] ToolNavigationKeys = [Keys.Q, Keys.E, Keys.R, Keys.T];
     private Keys _repeatingToolMenuKey = Keys.None;
@@ -160,7 +161,7 @@ public sealed partial class NewtGame
         }
         if (clicked && !_hudHidden && WorldNameHudBounds.Contains(mouse.Position))
         {
-            OpenMapSelector();
+            OpenSystemView();
         }
         else if (clicked && IsPointerOverMapViewChart(mouse) && !wasOpen)
         {
@@ -231,7 +232,7 @@ public sealed partial class NewtGame
             DrawToolMenuRow(row, GetToolName(tools[i]), (!_toolMenuKeyboardSelection && row.Contains(mouse.Position)) ||
                 (_toolCategoryIndex == _menuCategoryIndex && _toolIndex == i), category == ToolCategory.CritterTools ? GetCritterSpecies(tools[i]) : null,
                 category == ToolCategory.BuildingTools ? tools[i] : null,
-                tools[i] is WorldTool.Plague or WorldTool.ZombiePlague or WorldTool.VampirePlague or WorldTool.Blight or
+                tools[i] is WorldTool.MegaPlague or WorldTool.Plague or WorldTool.ZombiePlague or WorldTool.VampirePlague or WorldTool.Blight or
                     WorldTool.River or WorldTool.Volcano or WorldTool.Stone or WorldTool.LudditeCulture or WorldTool.MonarchyCulture
                     ? tools[i] : null);
         }
@@ -262,6 +263,40 @@ public sealed partial class NewtGame
         {
             case WorldTool.Plague:
                 DrawCritterIcon(CritterSpecies.Ape, bounds, _sickApeSprite);
+                break;
+            case WorldTool.MegaPlague:
+                if (_itemSprites.TryGetValue("skull", out var skull))
+                {
+                    if (_megaPlagueIconSource is null)
+                    {
+                        // Item sprites include padding for their world placement.
+                        // Fit the visible skull to the same menu slot as other icons.
+                        var pixels = new Color[skull.Width * skull.Height];
+                        skull.GetData(pixels);
+                        var left = skull.Width;
+                        var top = skull.Height;
+                        var right = -1;
+                        var bottom = -1;
+                        for (var y = 0; y < skull.Height; y++)
+                        for (var x = 0; x < skull.Width; x++)
+                        {
+                            if (pixels[y * skull.Width + x].A == 0) continue;
+                            left = Math.Min(left, x);
+                            top = Math.Min(top, y);
+                            right = Math.Max(right, x);
+                            bottom = Math.Max(bottom, y);
+                        }
+                        _megaPlagueIconSource = right >= left
+                            ? new Rectangle(left, top, right - left + 1, bottom - top + 1)
+                            : skull.Bounds;
+                    }
+                    var source = _megaPlagueIconSource.Value;
+                    var scale = Math.Min((float)bounds.Width / source.Width, (float)bounds.Height / source.Height);
+                    var width = Math.Max(1, (int)(source.Width * scale));
+                    var height = Math.Max(1, (int)(source.Height * scale));
+                    _spriteBatch!.Draw(skull, new Rectangle(bounds.X + (bounds.Width - width) / 2,
+                        bounds.Y + (bounds.Height - height) / 2, width, height), source, Color.White);
+                }
                 break;
             case WorldTool.ZombiePlague:
                 DrawCritterIcon(CritterSpecies.UndeadApe, bounds);

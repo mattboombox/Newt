@@ -6,6 +6,27 @@ namespace Newt.Simulation.Tests;
 public sealed class VillageResourcePolicyTests
 {
     [Theory]
+    [InlineData(0, true)]
+    [InlineData(100, false)]
+    public void FoodShortageAddsFarmOnlyWhenTradeCannotAffordIt(int wealth, bool expand)
+    {
+        var world = Create();
+        FarmStorage(world, First, 1000, 3);
+        for (var tile = 1000; tile < 1003; tile++)
+        {
+            var farmer = AddResident(world, CritterSpecies.Ape, First);
+            typeof(SimulationWorld).GetMethod("AssignApeFarmer", Private)!.Invoke(world, [farmer.Value, tile]);
+        }
+        var home = Tile(world, First);
+        Stores(world, "_apeVillageFood")[home] = 0;
+        Stores(world, "_apeVillageWealth")[home] = wealth;
+        Assert.Equal(expand, (bool)typeof(SimulationWorld).GetMethod("NeedsEmergencyApeFarm", Private)!.Invoke(world, [home])!);
+        // An existing empty farm must get its worker before another is added.
+        typeof(SimulationWorld).GetMethod("RemoveApeFarmStaff", Private)!.Invoke(world, [1000]);
+        Assert.False((bool)typeof(SimulationWorld).GetMethod("NeedsEmergencyApeFarm", Private)!.Invoke(world, [home])!);
+    }
+
+    [Theory]
     [InlineData(ApeStructureKind.LudditeTemple)]
     [InlineData(ApeStructureKind.Castle)]
     public void CulturalBuildingsAddOneHundredTreasuryCapacityAndRemovalClampsIt(ApeStructureKind kind)
@@ -88,15 +109,16 @@ public sealed class VillageResourcePolicyTests
         FarmStorage(world, First, 1000, 10);
         while (world.GetApeVillageResidentCount(First) < 20) AddResident(world, CritterSpecies.Ape, First);
         ConstructionTestSetup.EnsureLumberjack(world, First);
+        Assert.True(world.TryBuildApeStructure(Tile(world, First), ApeStructureKind.LumberCamp));
         var targets = world.GetVillageResourceTargets(First);
-        Assert.Equal(ApeStructureKind.MilitaryDistrict, targets.PlannedBuilding);
-        Assert.Equal(6, targets.WoodTarget);
-        Assert.Equal(8, targets.WoodSaleReserve);
+        Assert.Equal(ApeStructureKind.ResidentialDistrict, targets.PlannedBuilding);
+        Assert.Equal(4, targets.WoodTarget);
+        Assert.Equal(6, targets.WoodSaleReserve);
         var home = Tile(world, First);
-        Stores(world, "_apeVillageWood")[home] = 5;
-        Assert.False(world.TryPurchaseApeStructure(home, ApeStructureKind.MilitaryDistrict));
-        Stores(world, "_apeVillageWood")[home] = 6;
-        Assert.True(world.TryPurchaseApeStructure(home, ApeStructureKind.MilitaryDistrict));
+        Stores(world, "_apeVillageWood")[home] = 3;
+        Assert.False(world.TryPurchaseApeStructure(home, ApeStructureKind.ResidentialDistrict));
+        Stores(world, "_apeVillageWood")[home] = 4;
+        Assert.True(world.TryPurchaseApeStructure(home, ApeStructureKind.ResidentialDistrict));
         Assert.Equal(0, world.GetApeVillageWood(First));
         Assert.Equal(0, world.GetVillageResourceTargets(First).WoodTarget);
     }
@@ -109,11 +131,12 @@ public sealed class VillageResourcePolicyTests
         FarmStorage(world, Second, 1100, 20);
         while (world.GetApeVillageResidentCount(First) < 20) AddResident(world, CritterSpecies.Ape, First);
         ConstructionTestSetup.EnsureLumberjack(world, First);
+        Assert.True(world.TryBuildApeStructure(Tile(world, First), ApeStructureKind.LumberCamp));
         var first = Tile(world, First);
         var second = Tile(world, Second);
         var targets = world.GetVillageResourceTargets(First);
         Assert.Equal(42, targets.FoodReserve);
-        Assert.Equal(6, targets.WoodTarget);
+        Assert.Equal(4, targets.WoodTarget);
         Assert.Equal(2, targets.WealthReserve);
         Stores(world, "_apeVillageFood")[first] = 0;
         Stores(world, "_apeVillageFood")[second] = world.GetApeVillageFoodCapacity(Second);
@@ -122,24 +145,24 @@ public sealed class VillageResourcePolicyTests
         Stores(world, "_apeVillageWealth")[first] = 52;
         Stores(world, "_apeVillageWealth")[second] = 0;
         world.AdvanceMarketTrading();
-        Assert.Equal(44, world.GetApeVillageFood(First));
-        Assert.Equal(6, world.GetApeVillageWood(First));
+        Assert.Equal(46, world.GetApeVillageFood(First));
+        Assert.Equal(4, world.GetApeVillageWood(First));
         Assert.Equal(2, world.GetApeVillageWealth(First));
         Assert.Equal(new[] { true, false, true }, world.MarketHistory.Select(entry => entry.Trade.Food));
-        Assert.Equal(new[] { 42, 6, 2 }, world.MarketHistory.Select(entry => entry.Trade.Amount));
+        Assert.Equal(new[] { 42, 4, 4 }, world.MarketHistory.Select(entry => entry.Trade.Amount));
     }
 
     [Fact]
-    public void FoodConstructionCannotSpendTheMaintenanceReserve()
+    public void LumberCampRequiresAndSpendsTwoFood()
     {
         var world = Create();
         FarmStorage(world, First, 1000, 3);
         var home = Tile(world, First);
-        Stores(world, "_apeVillageFood")[home] = 6;
+        Stores(world, "_apeVillageFood")[home] = 0;
         Assert.False(world.TryPurchaseApeStructure(home, ApeStructureKind.LumberCamp));
-        Stores(world, "_apeVillageFood")[home] = 7;
+        Stores(world, "_apeVillageFood")[home] = 2;
         Assert.True(world.TryPurchaseApeStructure(home, ApeStructureKind.LumberCamp));
-        Assert.Equal(4, world.GetApeVillageFood(First));
+        Assert.Equal(0, world.GetApeVillageFood(First));
     }
 
     [Fact]

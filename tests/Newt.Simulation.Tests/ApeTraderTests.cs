@@ -5,6 +5,72 @@ namespace Newt.Simulation.Tests;
 
 public sealed class ApeTraderTests
 {
+    [Fact]
+    public void DeliveryQuoteCountsTheConnectedSeaRouteBetweenMarkets()
+    {
+        var world = CreateWorld(sea: true);
+        var first = AddMarket(world, First); var second = AddMarket(world, Second);
+        var path = (List<int>)typeof(SimulationWorld).GetMethod("FindTraderPath", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(world, [first.Y * world.Width + first.X, First.Y * world.Width + First.X, -1, false])!;
+        Assert.Contains(path, tile => world.GetTerrain(new(tile % world.Width, tile / world.Width)) is Terrain.Ocean);
+        var quote = world.GetMarketDeliveryQuote(first, second);
+        Assert.NotNull(quote);
+        Assert.Equal(path.Count - 1, quote.Value.RouteTiles);
+        Assert.Equal((path.Count - 1) / 25, quote.Value.Fee);
+    }
+
+    [Fact]
+    public void MarketRecruitsTraderWithZeroStoredFood()
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var market = AddMarket(world, First);
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageFood",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        food[First.Y * world.Width + First.X] = 0;
+        var wood = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        var wealth = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWealth",
+            BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        wood[First.Y * world.Width + First.X] = 4;
+        wealth[First.Y * world.Width + First.X] = 2;
+        Assert.True(world.TryRecruitApeMarketTrader(market.Y * world.Width + market.X));
+        Assert.Equal(0, world.GetApeVillageFood(First));
+        Assert.Equal(1, world.GetApeMarketTraderCount(market));
+        Assert.Equal(0, world.GetApeVillageWood(First));
+        Assert.Equal(0, world.GetApeVillageWealth(First));
+        var trader = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+            .Single(critter => critter.Species is CritterSpecies.ApeTrader);
+        Assert.NotNull(world.GetTraderWarrior(trader.Id));
+    }
+
+    [Theory]
+    [InlineData(1, 100, false, false)]
+    [InlineData(100, 0, false, false)]
+    [InlineData(2, 1, true, false)]
+    [InlineData(4, 2, true, true)]
+    public void TraderAndEscortEachRequireTwoWoodAndOneWealth(int wood, int wealth, bool recruit, bool escort)
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var market = AddMarket(world, First);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var woodStore = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", flags)!.GetValue(world)!;
+        var wealthStore = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWealth", flags)!.GetValue(world)!;
+        var home = First.Y * world.Width + First.X;
+        woodStore[home] = wood; wealthStore[home] = wealth;
+        Assert.Equal(recruit, world.TryRecruitApeMarketTrader(market.Y * world.Width + market.X));
+        var paidUnits = recruit ? escort ? 2 : 1 : 0;
+        Assert.Equal(wood - paidUnits * 2, world.GetApeVillageWood(First));
+        Assert.Equal(wealth - paidUnits, world.GetApeVillageWealth(First));
+        if (recruit)
+        {
+            var trader = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
+                .Single(critter => critter.Species is CritterSpecies.ApeTrader);
+            Assert.Equal(escort, world.GetTraderWarrior(trader.Id) is not null);
+        }
+    }
+
     [Theory]
     [InlineData(Terrain.Hills, SurfaceWaterKind.None)]
     [InlineData(Terrain.Hills, SurfaceWaterKind.FreshwaterLake)]
@@ -1334,15 +1400,12 @@ public sealed class ApeTraderTests
     }
 
     [Fact]
-    public void RecruitmentRequiresFoodAndWaitsForInterval()
+    public void AutomaticTraderRecruitmentWaitsForInterval()
     {
         var world = CreateWorld();
         Assert.True(world.TryPlaceVillageRoad(First));
         var market = AddMarket(world, First);
         AddMarket(world, Second);
-        var tile = market.Y * world.Width + market.X;
-        Assert.False(world.TryRecruitApeMarketTrader(tile));
-        world.StoreApeVillageFood(First, 3);
         world.AdvanceApeTraders();
         Assert.Equal(0, world.GetApeMarketTraderCount(market));
         // Keep residents so the village remains alive while its recruitment clock runs.

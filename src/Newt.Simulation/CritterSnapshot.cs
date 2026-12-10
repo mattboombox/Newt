@@ -26,5 +26,5 @@ public readonly record struct CritterSnapshot(
     public bool IsHeld { get; init; }
 
     /// <summary>Species immunity to ape plagues.</summary>
-    public bool IsPlagueImmune => Species is CritterSpecies.ApeSailor or CritterSpecies.Vampire;
+    public bool IsPlagueImmune => Plague is not PlagueKind.Mega && Species is CritterSpecies.ApeSailor or CritterSpecies.Vampire;
 }

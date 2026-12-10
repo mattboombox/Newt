@@ -44,7 +44,8 @@ public sealed partial class NewtGame
         var (east, up, south) = SurfaceFrame3D(cameraX, _focus3D.Y);
         // The walker's eye eases up after a step. Keep the lower chase target
         // above the new ground/deck during that transition too.
-        var targetHeight = Math.Max(_firstPersonEyeHeight - 0.45f, WalkingSurfaceHeight(_focus3D) + 0.15f);
+        var targetHeight = Math.Max(_firstPersonEyeHeight - FirstPersonEyeOffset +
+            SpriteScale3D * WalkingSpriteScale3D * 0.55f, WalkingSurfaceHeight(_focus3D) + 0.15f);
         var target = WorldPoint3D(new Vector3(cameraX, targetHeight, _focus3D.Y));
         return Framework(ThreeDGeometry.ThirdPersonCameraPosition(Numerics(target),
             Numerics(CameraLookDirection3D(east, up, south)), _thirdPersonDistance, point =>
@@ -61,6 +62,7 @@ public sealed partial class NewtGame
                 var tile = MapTile3D(x, y);
                 if (ThreeDGeometry.PlayerUsesOpenAirMovement(_world, tile)) return false;
                 const float clearance = 0.15f;
+                if (InsideTunnel3D(local, clearance)) return false;
                 if (local.Y < TileHeight3D(tile) + clearance) return true;
                 // Water is transparent; ice and bridge decks obstruct the camera
                 // on either side, including while the shared walker swims below.

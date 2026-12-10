@@ -8,14 +8,14 @@ public sealed class LumberCampPlacementTests
     [Fact]
     public void BogLumberCampProducesAtSwampSpeed()
     {
-        Assert.Equal(24 * SimulationWorld.TicksPerSecond,
+        Assert.Equal(60 * SimulationWorld.TicksPerSecond,
             SimulationWorld.GetApeLumberProductionIntervalTicks(Biome.Bog));
         Assert.Equal(SimulationWorld.GetApeLumberProductionIntervalTicks(Biome.Swamp),
             SimulationWorld.GetApeLumberProductionIntervalTicks(Biome.Bog));
     }
 
     [Theory]
-    [InlineData(Biome.Jungle, Biome.Forest)]
+    [InlineData(Biome.Forest, Biome.Jungle)]
     [InlineData(Biome.Forest, Biome.Taiga)]
     [InlineData(Biome.Taiga, Biome.Swamp)]
     [InlineData(Biome.Swamp, Biome.Grassland)]

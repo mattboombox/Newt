@@ -6,6 +6,45 @@ namespace Newt.Simulation.Tests;
 public sealed class MountainTunnelTests
 {
     [Theory]
+    [InlineData(0.1f)]
+    [InlineData(1f)]
+    [InlineData(2f)]
+    public void TunnelOpeningStaysOneTileHighRegardlessOfMountainHeight(float elevation)
+    {
+        var (world, first, second) = Corridor(3);
+        Assert.True(world.TryConnectVillageRoad(first, second, out _));
+        var mountain = new GridPosition(5, 3);
+        world.SetElevation(mountain, elevation);
+        var mouth = world.GetRoadTunnelEntrances(mountain)[0];
+        var floor = Newt.Game.ThreeDGeometry.TunnelFloor(world, mouth, 0.5f / (mouth.Length + 1));
+        var height = Newt.Game.ThreeDGeometry.TunnelOpeningHeight(world, mountain, floor);
+        Assert.Equal(1f, height);
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(7, false)]
+    [InlineData(7, true)]
+    public void AnimatedTunnelRouteIncludesEveryMountainAndBothRoads(int length, bool reverse)
+    {
+        var (world, first, second) = Corridor(length);
+        Assert.True(world.TryConnectVillageRoad(first, second, out _));
+        var mouth = world.GetRoadTunnelPathEntrances(new(5, 3))[reverse ? 1 : 0];
+        var route = Newt.Game.ThreeDGeometry.TunnelRoute(world, mouth);
+        Assert.Equal(length + 2, route.Length);
+        Assert.Equal(mouth.Road, route[0]);
+        Assert.Equal(mouth.Exit, route[^1]);
+        Assert.Equal(length, route.Skip(1).SkipLast(1).Count(tile => world.GetTerrain(tile) is Terrain.Mountain));
+        for (var i = 1; i < route.Length; i++)
+        {
+            var direction = Newt.Game.ThreeDGeometry.DirectionToNeighbor(world, route[i - 1], route[i]);
+            Assert.Equal(route[i], Newt.Game.ThreeDGeometry.Neighbor(world, route[i - 1], direction));
+        }
+        world.RemoveVillageRoadAt(mouth.Road);
+        Assert.Empty(Newt.Game.ThreeDGeometry.TunnelRoute(world, mouth));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void WalkingPlayerUsesTunnelFromEitherOpeningAndFacesOutward(bool reverse)
@@ -39,7 +78,7 @@ public sealed class MountainTunnelTests
         var changed = new HashSet<GridPosition>();
         world.TerrainGeometryChanged += tile => { if (tile is { } position) changed.Add(position); };
         Assert.True(world.TryConnectVillageRoad(first, second, out _));
-        var expected = Newt.Game.ThreeDGeometry.ColumnHeight(0.2f) + 1.03f;
+        var expected = Newt.Game.ThreeDGeometry.ColumnHeight(0.2f) + Newt.Game.ThreeDGeometry.TunnelHeight + 0.03f;
         for (var x = 5; x < 10; x++)
         {
             GridPosition tile = new(x, 3);
@@ -264,6 +303,8 @@ public sealed class MountainTunnelTests
         Assert.Equal(1, world.RoadTunnelCount);
         Assert.Equal(second, world.GetRoadTunnelExit(first, mountains[0]));
         Assert.Equal(first, world.GetRoadTunnelExit(second, mountains[^1]));
+        var mouth = Assert.Single(world.GetRoadTunnelEntrances(mountains[0]), entry => entry.Road == first);
+        Assert.Equal(new[] { first }.Concat(mountains).Append(second), Newt.Game.ThreeDGeometry.TunnelRoute(world, mouth));
         Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(first));
         Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(second));
     }

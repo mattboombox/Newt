@@ -14,6 +14,8 @@ public sealed class NecropolisTests
     {
         var world = World(out var lich);
         Assert.True(world.TrySpawnTestApeVillage(Village));
+        foreach (var name in new[] { "_apeVillageWood", "_apeVillageWealth" })
+            ((Dictionary<int, int>)typeof(SimulationWorld).GetField(name, Private)!.GetValue(world)!)[Village.Y * world.Width + Village.X] = 100;
         Earn(world, lich, 100);
         Advance(world);
         Assert.True(lichAttacking ? world.TryStartApeWar(Origin, Village) : world.TryStartApeWar(Village, Origin));
@@ -23,7 +25,7 @@ public sealed class NecropolisTests
         Assert.True(MoveMember(world, lich));
         Assert.True(world.IsApeVillageAtWar(Village));
         Move(world, lich, Origin);
-        Assert.Equal(lichAttacking || reserve < 10, MoveMember(world, lich));
+        Assert.True(MoveMember(world, lich));
         world.AdvanceApeWars();
         Assert.Equal(!lichAttacking, world.IsApeVillageAtWar(Village));
         Assert.Equal(!lichAttacking, world.GetLichNecropolis(lich)!.AtWar);
@@ -174,16 +176,16 @@ public sealed class NecropolisTests
     }
 
     [Fact]
-    public void HealthyLichAtWarCanLeaveItsNecropolisAndReturnsWhenWarEnds()
+    public void HealthyLichKeepsItsNormalHomeBehaviorDuringWar()
     {
         var world = World(out var lich);
         Assert.True(world.TrySpawnTestApeVillage(Village));
         Earn(world, lich, 100);
         Advance(world);
         Assert.True(world.TryStartApeWar(Origin, Village));
-        Assert.False(MoveMember(world, lich));
+        Assert.True(MoveMember(world, lich));
         Move(world, lich, new(40, 12));
-        Assert.False(MoveMember(world, lich));
+        Assert.True(MoveMember(world, lich));
         Assert.True(world.TryStopApeWar(Village));
         Assert.True(MoveMember(world, lich));
         Assert.True(Snapshot(world, lich).Position.X < 40);

@@ -6,6 +6,58 @@ namespace Newt.Simulation.Tests;
 public sealed class ThreeDGeometryTests
 {
     [Fact]
+    public void NexusSpaceStartsBeyondItsWallsBelowItsFloorAndAtHighAltitude()
+    {
+        var world = new SimulationWorld(96, 96, Terrain.Plains) { Body = WorldBody.Nexus };
+        var inside = NexusLayout.ArmPosition(world, 0);
+        Assert.True(NexusLayout.Contains(world, inside));
+        Assert.False(ThreeDGeometry.NexusSpaceView(world, inside.X, 5, inside.Y));
+        Assert.True(ThreeDGeometry.NexusSpaceView(world, inside.X, -0.01f, inside.Y));
+        Assert.True(ThreeDGeometry.NexusSpaceView(world, inside.X, ThreeDGeometry.BlackSkyHeight, inside.Y));
+        Assert.True(ThreeDGeometry.NexusSpaceView(world, -1, 5, inside.Y));
+        var center = NexusLayout.Center(world);
+        Assert.True(ThreeDGeometry.NexusSpaceView(world, center.X, 5, center.Y));
+        var gap = Enumerable.Range(0, world.Width).SelectMany(x => Enumerable.Range(0, world.Height)
+            .Select(y => new GridPosition(x, y))).First(p => NexusLayout.ContainsAirspace(world, p) &&
+                !NexusLayout.Contains(world, p) && p != center);
+        Assert.True(ThreeDGeometry.NexusSpaceView(world, gap.X, 5, gap.Y));
+        world.Body = WorldBody.Terrarium;
+        Assert.False(ThreeDGeometry.NexusSpaceView(world, -1, -1, -1));
+    }
+
+    [Theory]
+    [InlineData(WorldBody.Terrarium)]
+    [InlineData(WorldBody.Nexus)]
+    [InlineData(WorldBody.Planetoid)]
+    [InlineData(WorldBody.RingWorld)]
+    [InlineData(WorldBody.ONeillCylinder)]
+    [InlineData(WorldBody.Earth)]
+    public void EveryWorldShapeAllowsDistantWholeWorldOrbit(WorldBody body)
+    {
+        var world = new SimulationWorld(288, 192, Terrain.Plains) { Body = body };
+        var distance = ThreeDGeometry.MaximumWorldOrbitDistance(world);
+        var span = body is WorldBody.Planetoid ? 2 * PlanetoidGeometry.Radius(world.Width) :
+            body is WorldBody.RingWorld or WorldBody.ONeillCylinder ?
+                MathF.Sqrt(MathF.Pow(2 * RingGeometry.Radius(world.Width), 2) + world.Height * world.Height) :
+                MathF.Sqrt(world.Width * world.Width + world.Height * world.Height);
+        Assert.True(distance >= span * 4);
+    }
+
+    [Theory]
+    [InlineData(-0.8f, 0f)]
+    [InlineData(0f, 0.3f)]
+    [InlineData(0.2f, 0.2f)]
+    public void HarborSitsAboveWaterWithoutSinkingIntoHigherGround(float bed, float water)
+    {
+        var ground = ThreeDGeometry.ColumnHeight(bed);
+        var height = ThreeDGeometry.HarborHeight(ground, water);
+        Assert.True(height >= ground);
+        Assert.True(height > ThreeDGeometry.ColumnHeight(water));
+        Assert.Equal(ThreeDGeometry.ColumnHeight(water) + 0.035f, height, 5);
+        Assert.Equal(ground, ThreeDGeometry.HarborHeight(ground, null));
+    }
+
+    [Fact]
     public void MegaWallsKeepOriginalMinimumHeightAboveFlatGround()
     {
         var world = new SimulationWorld(40, 4, Terrain.Plains);
@@ -773,6 +825,7 @@ public sealed class ThreeDGeometryTests
     [InlineData(CritterSpecies.Vampire, true, false, false, true)]
     [InlineData(CritterSpecies.ApeFarmer, true, false, false, true)]
     [InlineData(CritterSpecies.ApeFarmer, false, false, false, true)]
+    [InlineData(CritterSpecies.ApeLumberjack, false, false, false, true)]
     [InlineData(CritterSpecies.Ape, false, true, false, true)]
     [InlineData(CritterSpecies.Ape, false, false, true, true)]
     [InlineData(CritterSpecies.Fish, false, false, false, false)]
