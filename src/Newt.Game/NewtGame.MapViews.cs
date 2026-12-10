@@ -10,7 +10,7 @@ public sealed partial class NewtGame
     private MapView _mapView;
     private bool _specialViewOpen;
     private static readonly MapView?[] MapViewTabs = [.. Enum.GetValues<MapView>().Select(view => (MapView?)view), null];
-    private bool MapViewActive => _mapView is not MapView.Normal;
+    private bool MapViewActive => MapViewScale.IsDataView(_mapView);
     private bool EconomyMapView => _mapView is MapView.Economy;
     private (MapView View, long ClimateRevision) _chunkMapViewSettings;
 
@@ -214,6 +214,7 @@ public sealed partial class NewtGame
                 MapView.Moisture => "Mst",
                 MapView.Nutrient => "Nut",
                 MapView.Economy => "Eco",
+                MapView.Orbital => "Orb",
                 _ => view.Value.ToString()[..1],
             };
             var size = _hudFont.MeasureString(label);
@@ -243,6 +244,14 @@ public sealed partial class NewtGame
         DrawText(title, bounds.X + 12, bounds.Y + 8, UiAccent);
         var hint = "F: cycle";
         DrawText(hint, bounds.Right - 12 - _hudFont.MeasureString(hint).X, bounds.Y + 8, UiMuted);
+        if (_mapView is MapView.Orbital)
+        {
+            DrawText(_view3D ? "System orbit paths in the sky" : "Tab: view orbital paths in 3D",
+                bounds.X + 12, bounds.Y + 34, UiText);
+            var others = _systemWorlds.Where((world, slot) => world is not null && slot != _systemActiveSlot).Count();
+            DrawText($"Other worlds: {others}", bounds.X + 12, bounds.Y + 54, UiMuted);
+            return;
+        }
         if (_mapView is MapView.Normal)
         {
             DrawText("Regular terrain and critters", bounds.X + 12, bounds.Y + 34, Color.White);

@@ -43,6 +43,7 @@
     <Compile Include="..\..\src\Newt.Game\SystemOrbitGeometry.cs" Link="SystemOrbitGeometry.cs" />
     <Compile Include="..\..\src\Newt.Game\SkyVisuals.cs" Link="SkyVisuals.cs" />
     <Compile Include="..\..\src\Newt.Game\SystemSceneGeometry.cs" Link="SystemSceneGeometry.cs" />
+    <Compile Include="..\..\src\Newt.Game\OrbitalViewGeometry.cs" Link="OrbitalViewGeometry.cs" />
   </ItemGroup>
 
 </Project>

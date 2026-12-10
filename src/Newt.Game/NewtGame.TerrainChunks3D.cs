@@ -178,7 +178,7 @@ public sealed partial class NewtGame
     {
         EnsureTerrainChunks3D();
         RefreshMegaWallHeights();
-        var mapViewSettings = (_mapView,
+        var mapViewSettings = (_mapView is MapView.Orbital ? MapView.Normal : _mapView,
             EconomyMapView ? _world.TransportRevision :
             _mapView is MapView.Temperature or MapView.Moisture ? _world.ClimateRevision : 0L);
         if (_chunkMapViewSettings != mapViewSettings)

@@ -6,6 +6,8 @@ internal static class SystemSceneGeometry
 {
     internal const float WorldRadius = 0.12f;
     internal const float SunRadius = 0.06f;
+    internal static float SkyMagnification(float verticalScale) =>
+        Math.Max(1, MathF.Abs(verticalScale) * MathF.Tan(MathF.PI / 8));
     internal static float ImagePixels(float radius, float depth, float verticalScale, int height) =>
         MathF.Abs(verticalScale) * height * radius / Math.Max(0.01f, depth);
 

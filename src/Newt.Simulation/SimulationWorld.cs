@@ -274,6 +274,7 @@ public sealed partial class SimulationWorld
     public IReadOnlyList<GridPosition> AdditionalOceanSeeds => _additionalOceanSeeds;
 
     public float GlobalTemperatureOffset { get; internal set; }
+    public float? UniformClimateTemperature { get; internal set; }
 
     public float GlobalMoistureOffset { get; internal set; }
 

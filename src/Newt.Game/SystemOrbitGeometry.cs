@@ -6,7 +6,7 @@ namespace Newt.Game;
 internal static class SystemOrbitGeometry
 {
     internal static float Angle(float initialAngle, int slot, double seconds) =>
-        initialAngle + (float)(seconds * 0.07 / (slot + 1));
+        initialAngle + (float)(seconds * 0.035 / (slot + 1));
 
     internal static Vector3 Position(float initialAngle, int slot, double seconds)
     {

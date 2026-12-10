@@ -85,7 +85,7 @@ public sealed partial class NewtGame
     {
         _hoveredSettlement = null;
         _settlementHoverFromPopulationChart = false;
-        if (_mapView is not (MapView.Normal or MapView.Economy) || _setupMenuOpen) return;
+        if (_mapView is not (MapView.Normal or MapView.Orbital or MapView.Economy) || _setupMenuOpen) return;
         var mouse = Mouse.GetState();
         if (MarketHistoryVisible && _marketHistoryUiBounds.Contains(mouse.Position)) return;
         if (WarHistoryVisible && _warHistoryUiBounds.Contains(mouse.Position)) return;

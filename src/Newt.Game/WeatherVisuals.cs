@@ -7,6 +7,9 @@ internal enum CloudKind { None, White, Moist }
 
 internal static class WeatherVisuals
 {
+    internal static bool WithinBoard(float x, float z, int width, int height) =>
+        x >= 0 && x < width && z >= 0 && z < height;
+
     internal const float RainCloudDensity = 0.28f;
 
     // A bank must cover roughly 865 square world tiles before producing precipitation.

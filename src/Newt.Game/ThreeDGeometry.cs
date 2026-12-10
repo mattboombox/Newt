@@ -207,6 +207,12 @@ internal static class ThreeDGeometry
         return progress * progress * (3 - 2 * progress);
     }
 
+    internal static float BoardDistanceSkyBlackBlend(float distance, float radius)
+    {
+        var progress = Math.Clamp(distance / Math.Max(1, radius) - 2, 0, 1);
+        return progress * progress * (3 - 2 * progress);
+    }
+
     internal static bool NexusSpaceView(SimulationWorld world, float x, float height, float z) =>
         world.Body is WorldBody.Nexus && (height < 0 ||
             !NexusLayout.Contains(world, new GridPosition((int)MathF.Floor(x), (int)MathF.Floor(z))) ||

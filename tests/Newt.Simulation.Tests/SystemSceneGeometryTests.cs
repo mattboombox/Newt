@@ -6,6 +6,16 @@ namespace Newt.Simulation.Tests;
 public sealed class SystemSceneGeometryTests
 {
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void SkyMagnificationFollowsPerspectiveZoom(int zoom)
+    {
+        var scale = zoom / MathF.Tan(MathF.PI / 8);
+        Assert.InRange(SystemSceneGeometry.SkyMagnification(scale), zoom - 0.0001f, zoom + 0.0001f);
+    }
+
+    [Theory]
     [InlineData(-6.2f)]
     [InlineData(-3.1415927f)]
     [InlineData(-1.5707964f)]

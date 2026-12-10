@@ -72,7 +72,7 @@ public sealed class MapViewTests
     [Fact]
     public void SpecialViewIceAndLakeOverlaysPreserveTheDisplayedFieldColor()
     {
-        foreach (var view in Enum.GetValues<MapView>().Where(view => view is not MapView.Normal))
+        foreach (var view in Enum.GetValues<MapView>().Where(MapViewScale.IsDataView))
         foreach (var amount in new[] { 0f, 0.5f, 1f })
         {
             var field = view is MapView.Economy
@@ -313,7 +313,8 @@ public sealed class MapViewTests
         Assert.Equal(MapView.Moisture, MapViewScale.Next(MapView.Elevation));
         Assert.Equal(MapView.Nutrient, MapViewScale.Next(MapView.Moisture));
         Assert.Equal(MapView.Economy, MapViewScale.Next(MapView.Nutrient));
-        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Economy));
+        Assert.Equal(MapView.Orbital, MapViewScale.Next(MapView.Economy));
+        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Orbital));
         foreach (var view in Enum.GetValues<MapView>())
             Assert.Equal(view, MapViewScale.Next(MapViewScale.Next(view), -1));
     }

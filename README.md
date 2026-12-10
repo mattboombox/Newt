@@ -10,9 +10,12 @@ way to inhabit the simulation. Read the full [product vision](docs/vision.md).
 ## System view
 
 Press **M**, click the world name in the HUD, or choose **System (Save/Load)**
-from the view menu. The starting world occupies the temperate orbit. Click an
+from the view menu. All four orbits start occupied by random Standard-sized
+worlds, with the player in the temperate orbit. Shapes are unique except for
+planetoids (at most two), whose map types must differ. Manual creation is
+unrestricted. Click an
 empty orbit marker to create a world; select an occupied world for **Visit**,
-**Rename**, or **Destroy**. Double-click a world to visit directly. Three extra
+**Rename**, or **Destroy**. Double-click a world to visit directly. Four extra
 outward wheel steps at maximum zoom also open the system view.
 
 The sun, worlds, orbit paths, and sky images use one shared 3D scene. A camera
@@ -20,6 +23,9 @@ travels from the active world to a fixed-distance, sun-centered overview and bac
 Celestial positions are projected directly through that camera, with overlap
 ordered by distance. Day/night motion rotates the shared celestial frame relative
 to the world; zooming never separately moves the sun or planets.
+
+Select **Orb** in Special Views (or cycle with **F**) to draw the system's orbit
+paths in the world's 3D sky while keeping normal terrain and critter rendering.
 
 Only the visited world's simulation runs. Other worlds retain their state in
 memory and appear as transparent full-shape previews. Visits use a default world
@@ -29,7 +35,7 @@ HUD are unavailable in the system view.
 
 Orbit lines, squares, and labels fade in after departure and fade out early
 during Visit. Other worlds remain visible through both zoom directions. Their
-previews are captured at full brightness, with subtle sky tint when seen in
+previews are captured at full brightness, with strong sky tint when seen in
 daylight and original colors at night. Daylight fades in during approach and fades out faster when
 leaving. Crossing a habitat boundary fades the sky over time while the sun keeps
 moving. The shared star field has subtle blue, red, yellow, and orange tints.

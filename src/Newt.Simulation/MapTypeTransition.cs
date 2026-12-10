@@ -89,6 +89,8 @@ public sealed partial class SimulationWorld
             _additionalOceanSeeds.Clear();
             _additionalOceanSeeds.AddRange(target._additionalOceanSeeds);
             GlobalTemperatureOffset = target.GlobalTemperatureOffset;
+            UniformClimateTemperature = target.UniformClimateTemperature;
+            SeasonsEnabled = target.SeasonsEnabled;
             GlobalMoistureOffset = target.GlobalMoistureOffset;
             NaturalSpringsEnabled = target.NaturalSpringsEnabled;
             _springSources.AddRange(target._springSources);

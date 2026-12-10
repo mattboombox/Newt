@@ -5,14 +5,27 @@ namespace Newt.Simulation.Tests;
 
 public sealed class SkyVisualsTests
 {
+    [Theory]
+    [InlineData(0f, 1f)]
+    [InlineData(0.25f, 0.67f)]
+    [InlineData(0.5f, 0.34f)]
+    [InlineData(0.75f, 0.67f)]
+    [InlineData(1f, 1f)]
+    public void InternalLightingSmoothlyCyclesWithoutSolarElevation(float phase, float expected)
+    {
+        Assert.InRange(SkyVisuals.InternalLightBrightness(phase), expected - 0.0001f, expected + 0.0001f);
+    }
+
     [Fact]
-    public void SkyWorldsKeepOriginalColorsAtNightAndGetOnlyASubtleDayTint()
+    public void SkyWorldsKeepOriginalColorsAtNightAndGetAStrongDayTint()
     {
         Assert.Equal(Vector3.One, SkyVisuals.SkyWorldTint(Vector3.Zero));
         Assert.Equal(Vector3.One, SkyVisuals.SkyWorldTint(new Vector3(0.03f, 0.06f, 0.15f)));
         var day = SkyVisuals.SkyWorldTint(new Vector3(0.35f, 0.65f, 1));
         Assert.True(day.Z > day.Y && day.Y > day.X);
-        foreach (var channel in new[] { day.X, day.Y, day.Z }) Assert.InRange(channel, 0.84f, 1);
+        Assert.InRange(day.X, 0.57f, 0.59f);
+        Assert.InRange(day.Y, 0.77f, 0.78f);
+        Assert.Equal(1f, day.Z);
     }
 
     [Theory]
@@ -38,7 +51,8 @@ public sealed class SkyVisualsTests
             var large = SkyVisuals.StarTint(i, true);
             var small = SkyVisuals.StarTint(i, false);
             hues.Add(large);
-            foreach (var component in new[] { large.X, large.Y, large.Z }) Assert.InRange(component, 0.94f, 1f);
+            foreach (var component in new[] { large.X, large.Y, large.Z }) Assert.InRange(component, 0.72f, 1f);
+            Assert.True(Vector3.Distance(large, Vector3.One) > 0.15f);
             foreach (var component in new[] { small.X, small.Y, small.Z }) Assert.InRange(component, 0.98f, 1f);
             Assert.True(Vector3.Distance(small, Vector3.One) < Vector3.Distance(large, Vector3.One));
             Assert.Equal(large, SkyVisuals.StarTint(i + 4, true));

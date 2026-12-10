@@ -12,6 +12,19 @@ public sealed partial class NewtGame
     private void EnsureSystemSceneFrame()
     {
         if (_systemSkyFrameValid || _systemActiveSlot < 0) return;
+        if (IsPlanetoid3D || _mapShape is WorldMapShape.Board or WorldMapShape.RingWorld or WorldMapShape.Nexus or WorldMapShape.ONeillCylinder)
+        {
+            // Zero obliquity. A sphere's north is +Y; board/Nexus map north
+            // is -Z. Ring and cylinder axes instead lie in the orbital plane.
+            // Rotating worlds turn the sky westward; ringworlds use orbit alone.
+            var board = !IsPlanetoid3D && _mapShape is not (WorldMapShape.ONeillCylinder or WorldMapShape.RingWorld);
+            _systemSolarEast = Vector3.Right;
+            _systemSolarSouth = board ? Vector3.Up : Vector3.Backward;
+            _systemSunRotationAxis = board ? Vector3.Backward : Vector3.Down;
+            _systemSunAlignmentTick = _world.Tick;
+            _systemSkyFrameValid = _systemSunAligned = true;
+            return;
+        }
         var camera = Matrix.Invert(Matrices3D().View);
         var sun = Vector3.Normalize(SkyAtCamera3D(camera.Translation).Sun);
         var up = IsPlanetoid3D ? Vector3.Normalize(camera.Translation) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
@@ -46,6 +59,17 @@ public sealed partial class NewtGame
     private void AlignSystemWorldSun(int slot) => EnsureSystemSceneFrame();
 
     private Vector3 AlignedSystemSunDirection() => Vector3.Normalize(SystemScenePoint(Vector3.Zero) - SystemWorldSphere().Center);
+
+    private float SkySpaceBlend3D(Vector3 eye, float height)
+    {
+        var blend = ThreeDGeometry.SkyBlackBlend(height, _world.Body);
+        if (_mapShape is WorldMapShape.Board)
+        {
+            var sphere = SystemWorldSphere();
+            blend = Math.Max(blend, ThreeDGeometry.BoardDistanceSkyBlackBlend(Vector3.Distance(eye, sphere.Center), sphere.Radius));
+        }
+        return blend;
+    }
 
     private (Color Sky, Vector3 Sun, float Dawn) AlignedSystemSkyAtCamera(Vector3 eye, bool nexusSpace)
     {

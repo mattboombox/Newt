@@ -29,6 +29,20 @@ public sealed partial class NewtGame
     private Vector3 _weatherSourceAnchor3D;
     private float _weatherSourceDrift3D;
 
+    private bool WeatherPointOnBoard3D(Vector3 point) => _mapShape is not WorldMapShape.Board ||
+        WeatherVisuals.WithinBoard(point.X, point.Z, _world.Width, _world.Height);
+
+    private void ResetPrecipitation3D()
+    {
+        _weatherDrops3D.Clear();
+        _weatherStreams3D.Clear();
+        _precipitationEmitters3D.Clear();
+        _weatherSourceCells3D.Clear();
+        _weatherSourceCandidates3D.Clear();
+        _weatherSourceStep3D = -1;
+        _nextWeatherCleanup3D = 0;
+    }
+
     private void CollectPrecipitationEmitters3D(float height, Matrix rotation, float drift, Matrix view)
     {
         const float range = 48;
@@ -132,6 +146,7 @@ public sealed partial class NewtGame
             }
         foreach (var (source, seed) in _precipitationEmitters3D)
         {
+            if (!WeatherPointOnBoard3D(source)) continue;
             var local = LocalPoint3D(source);
             if (_world.Body is WorldBody.Nexus &&
                 (local.X < 0 || local.X >= _world.Width || local.Z < 0 || local.Z >= _world.Height)) continue;
@@ -183,7 +198,7 @@ public sealed partial class NewtGame
 
             void SpawnDrop(Vector3 emissionSource, uint dropSeed, double bornAt)
             {
-                if (_weatherDrops3D.Count >= 12000) return;
+                if (_weatherDrops3D.Count >= 12000 || !WeatherPointOnBoard3D(emissionSource)) return;
                 var emissionGround = ground;
                 var emissionFrame = frame;
                 if (bornAt < seconds)
@@ -203,6 +218,7 @@ public sealed partial class NewtGame
                     emissionFrame.South * ((WeatherVisuals.RandomFraction(dropSeed + 1) - 0.5f) * 0.65f);
                 // Jitter can cross a biome boundary; check the actual landing tile too.
                 var landing = LocalPoint3D(emissionGround + offset);
+                if (!WeatherPointOnBoard3D(emissionSource + offset) || !WeatherPointOnBoard3D(emissionGround + offset)) return;
                 if (!ContainsTile3D((int)MathF.Floor(landing.X), (int)MathF.Floor(landing.Z))) return;
                 var landingTile = MapTile3D((int)MathF.Floor(landing.X), (int)MathF.Floor(landing.Z));
                 if (_world.GetBiome(landingTile) is Biome.Desert) return;
@@ -226,6 +242,7 @@ public sealed partial class NewtGame
                 var fall = snow ? WeatherVisuals.SnowFall(elapsed, 0, 0) : WeatherVisuals.WaterfallFall(age);
                 var center = Vector3.Lerp(particle.Source, particle.Ground, fall);
                 if (snow) center += particle.East * (MathF.Sin((float)elapsed * 0.7f + particle.Seed % 31) * 0.09f);
+                if (!WeatherPointOnBoard3D(center)) continue;
                 var clip = Vector4.Transform(new Vector4(center, 1), viewProjection);
                 if (clip.W <= 0 || Math.Abs(clip.X) > clip.W || Math.Abs(clip.Y) > clip.W || clip.Z < 0 || clip.Z > clip.W)
                     continue;
@@ -279,6 +296,8 @@ public sealed partial class NewtGame
         }
         void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color color)
         {
+            if (!WeatherPointOnBoard3D(a) || !WeatherPointOnBoard3D(b) ||
+                !WeatherPointOnBoard3D(c) || !WeatherPointOnBoard3D(d)) return;
             _precipitationVertices3D.Add(new(a, color));
             _precipitationVertices3D.Add(new(b, color));
             _precipitationVertices3D.Add(new(c, color));

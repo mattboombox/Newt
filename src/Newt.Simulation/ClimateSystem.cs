@@ -30,6 +30,11 @@ public static class ClimateSystem
             for (var x = 0; x < world.Width; x++)
             {
                 var position = new GridPosition(x, y);
+                if (world.UniformClimateTemperature is { } uniform)
+                {
+                    world.SetTemperature(position, uniform + world.GlobalTemperatureOffset);
+                    continue;
+                }
                 var latitude = world.Body == WorldBody.Planetoid ? SeasonSystem.GetSignedLatitude(world, position) : rowLatitude;
                 var latitudeWarmth = 1 - MathF.Abs(latitude);
                 // A colder polar baseline lets more sea ice survive peak summer.

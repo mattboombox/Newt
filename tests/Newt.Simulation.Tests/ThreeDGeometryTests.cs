@@ -5,6 +5,17 @@ namespace Newt.Simulation.Tests;
 
 public sealed class ThreeDGeometryTests
 {
+    [Theory]
+    [InlineData(1f, 0f)]
+    [InlineData(2f, 0f)]
+    [InlineData(2.5f, 0.5f)]
+    [InlineData(3f, 1f)]
+    [InlineData(10f, 1f)]
+    public void BoardSkyBecomesSpaceWithDistanceRegardlessOfViewingAngle(float radii, float expected)
+    {
+        Assert.Equal(expected, ThreeDGeometry.BoardDistanceSkyBlackBlend(radii * 100, 100));
+    }
+
     [Fact]
     public void NexusSpaceStartsBeyondItsWallsBelowItsFloorAndAtHighAltitude()
     {

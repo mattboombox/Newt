@@ -5,6 +5,16 @@ namespace Newt.Simulation.Tests;
 
 public sealed class SystemOrbitGeometryTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void OrbitsAdvanceAtHalfThePreviousSpeed(int slot)
+    {
+        Assert.Equal(0.035f * 60 / (slot + 1), SystemOrbitGeometry.Angle(0, slot, 60), 5);
+    }
+
     [Fact]
     public void OrbitDistancesDistinguishNearAndFarSunTransits()
     {

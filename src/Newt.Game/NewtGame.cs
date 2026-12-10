@@ -330,6 +330,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         LoadShipwreckSprites();
         LoadBuildingSprites();
         LoadItemSprites();
+        PopulateStartingSystem();
     }
 
     protected override void OnDeactivated(object sender, EventArgs args)
@@ -450,6 +451,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             if (_view3D && WasPressed(keyboard, Keys.L)) CycleRenderDistance3D();
             HandlePlayerCursorToggle(mouse);
             var pointerBlockedByUi = HandleWorldSettingsInput(mouse) || HandleViewMenuInput(mouse) || HandleToolMenuInput(mouse);
+            pointerBlockedByUi |= HandleSkyWorldTravel(mouse, gameTime.ElapsedGameTime.TotalSeconds, pointerBlockedByUi);
             if (_systemViewOpen)
             {
                 _previousKeyboard = keyboard;
@@ -2407,7 +2409,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     }
 
     private string GetWorldSeasonLine() => _world.IsRingHabitat || _world.Body is WorldBody.Nexus
-        ? "Engineered climate zones"
+        ? _world.UniformClimateTemperature is not null ? "Uniform climate" : "Engineered climate zones"
         : _world.SeasonsEnabled
         ? $"Seasons N {SeasonSystem.GetSeason(_world, new GridPosition(0, 0))} / S {SeasonSystem.GetSeason(_world, new GridPosition(0, _world.Height - 1))}"
         : "Seasons disabled";
@@ -2967,6 +2969,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void GenerateWorld(SimulationWorld? existing = null)
     {
+        ResetPrecipitation3D();
+        _distantCameraTracking = false;
         _systemSkyFrameValid = false;
         _skyBoundaryFade = new SkyBoundaryFade();
         _systemSunAligned = false;
@@ -2979,7 +2983,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         ReleaseTerrainChunks3D();
         _megaCylinderRenderDistanceLevel3D = 0;
         _megaCylinderFirstPersonDistanceLevel3D = 1;
-        _world = existing ?? WorldGenerator.Generate(new WorldGenerationOptions(_preset, _seed, MapType: _mapType, Shape: _mapShape));
+        _world = existing ?? WorldGenerator.Generate(SetupGenerationOptions());
         _populationClickCycle.Clear();
         _itemDrops.Clear();
         _world.CritterEquipmentDropped -= DropCritterItems;
@@ -3052,8 +3056,14 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         RecordPopulationSample();
     }
 
-    private const int SetupGenerateRow = 4;
-    private const int SetupRandomizeRow = 5;
+    private const int SetupGenerateRow = 6;
+    private const int SetupRandomizeRow = 7;
+    private bool _menuSeasonsEnabled = true, _generationSeasonsEnabled = true;
+    private bool _menuUniformClimate, _generationUniformClimate;
+    private TemperatureBand _menuTemperature = TemperatureBand.Temperate, _generationTemperature = TemperatureBand.Temperate;
+    private bool SetupHasSeasons => MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.Board or WorldMapShape.Planetoid;
+    private WorldGenerationOptions SetupGenerationOptions() => new(_preset, _seed, MapType: _mapType, Shape: _mapShape,
+        SeasonsEnabled: _generationSeasonsEnabled, Temperature: _generationTemperature, UniformClimate: _generationUniformClimate);
     private const int SetupRowHeight = 34;
     private const int SetupRowsTop = 62;
     private (ulong Seed, WorldMapType Type, int Shape, int Size, int SpecialSize) _setupOriginalSettings;
@@ -3065,6 +3075,15 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         _menuMapType = _mapType;
         _menuMapShapeIndex = Array.IndexOf(MenuMapShapes, _mapShape);
+        _menuSeasonsEnabled = _systemCreatingSlot >= 0 || _world.SeasonsEnabled;
+        _menuUniformClimate = _systemCreatingSlot < 0 && _world.UniformClimateTemperature is not null;
+        _menuTemperature = (_systemCreatingSlot >= 0 ? _systemCreatingSlot : _systemActiveSlot) switch
+        {
+            0 => TemperatureBand.Hot,
+            2 => TemperatureBand.Cold,
+            3 => TemperatureBand.Freezing,
+            _ => TemperatureBand.Temperate,
+        };
         var currentSize = _preset == WorldPreset.Earth ? WorldPreset.Huge : _preset;
         if (GetSpecialMenuSizes(_mapShape) is { } sizes)
         {
@@ -3180,6 +3199,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 _seed = direction > 0 ? _seed + 1 : _seed == 0 ? ulong.MaxValue : _seed - 1;
                 FinishSeedTyping();
             }
+            else if (_setupRow == 4)
+            {
+                if (SetupHasSeasons) _menuSeasonsEnabled = !_menuSeasonsEnabled;
+                else _menuUniformClimate = !_menuUniformClimate;
+            }
+            else if (_setupRow == 5)
+                _menuTemperature = (TemperatureBand)Mod((int)_menuTemperature + direction, 4);
         }
 
         if (_setupRow == 3)
@@ -3189,6 +3215,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         var enterPressed = WasPressed(keyboard, Keys.Enter);
         var spacePressed = WasPressed(keyboard, Keys.Space);
+        if ((_setupRow is 4 or 5) && (enterPressed || spacePressed))
+        {
+            if (_setupRow == 4 && SetupHasSeasons) _menuSeasonsEnabled = !_menuSeasonsEnabled;
+            else if (_setupRow == 4) _menuUniformClimate = !_menuUniformClimate;
+            if (_setupRow == 5) _menuTemperature = (TemperatureBand)Mod((int)_menuTemperature + 1, 4);
+            return;
+        }
         if ((_setupRow == SetupRandomizeRow && (enterPressed || spacePressed)) ||
             randomizeClicked)
         {
@@ -3203,6 +3236,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             _mapType = _menuMapType;
             _mapShape = MenuMapShapes[_menuMapShapeIndex];
             _preset = GetSetupPreset(_mapShape);
+            _generationSeasonsEnabled = SetupHasSeasons && _menuSeasonsEnabled;
+            _generationUniformClimate = !SetupHasSeasons && _menuUniformClimate;
+            _generationTemperature = _menuTemperature;
             if (transform)
             {
                 BeginWorldTerrainTransition();
@@ -3216,7 +3252,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void BeginWorldTerrainTransition()
     {
-        _world.BeginMapTypeTransition(new WorldGenerationOptions(_preset, _seed, MapType: _mapType, Shape: _mapShape));
+        _world.BeginMapTypeTransition(SetupGenerationOptions());
         _mapTypeTransitionSeconds = 0;
         _accumulator = TimeSpan.Zero;
         ResetRoadToolSelection();
@@ -3273,7 +3309,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private Rectangle GetSetupMenuBounds()
     {
         const int width = 520;
-        const int height = 280;
+        const int height = 348;
         var position = _setupWindowPosition ?? new Point((GraphicsDevice.Viewport.Width - width) / 2,
             (MapViewportHeight - height) / 2);
         return new Rectangle(Math.Clamp(position.X, 0, Math.Max(0, GraphicsDevice.Viewport.Width - width)),
@@ -3311,11 +3347,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var selectedSize = GetSetupPreset(shape);
         var sizeName = GetWorldSizeName(selectedSize);
         var sizeText = $"{sizeName}  {selectedSize.Width} x {selectedSize.Height}";
-        string[] labels = ["Map Shape", "Map Type", "Map Size", "Seed", "Generate World", "Randomize"];
+        string[] labels = ["Map Shape", "Map Type", "Map Size", "Seed", SetupHasSeasons ? "Seasons" : "Climate", "Temperature", "Generate World", "Randomize"];
         string[] values =
         [
             GetMapShapeName(shape), GetMapTypeName(type), sizeText,
             _seedText.Length == 0 ? "_" : _seedText,
+            SetupHasSeasons ? (_menuSeasonsEnabled ? "On" : "Off") : _menuUniformClimate ? "Uniform" : "Engineered zones",
+            _menuTemperature.ToString(),
         ];
         var mouse = Mouse.GetState();
         for (var row = 0; row < labels.Length; row++)

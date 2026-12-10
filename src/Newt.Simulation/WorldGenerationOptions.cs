@@ -6,4 +6,7 @@ public readonly record struct WorldGenerationOptions(
     ulong Seed,
     double LandFraction = 0.38,
     WorldMapType MapType = WorldMapType.Continents,
-    WorldMapShape? Shape = null);
+    WorldMapShape? Shape = null,
+    bool SeasonsEnabled = true,
+    TemperatureBand Temperature = TemperatureBand.Temperate,
+    bool UniformClimate = false);

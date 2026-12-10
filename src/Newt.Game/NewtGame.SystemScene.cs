@@ -17,13 +17,14 @@ public sealed partial class NewtGame
     {
         if (!_systemSkyFrameValid || _systemActiveSlot < 0) return (Vector3.Right, Vector3.Backward, Vector3.Up);
         var rotation = Matrix.Identity;
-        if (_dayNightCycleEnabled && !_systemViewOpen)
+        var spins = _dayNightCycleEnabled && _mapShape is not Newt.Simulation.WorldMapShape.RingWorld;
+        if (spins && !_systemViewOpen)
         {
             const int cycle = DayNightCycleSeconds3D * Newt.Simulation.SimulationWorld.TicksPerSecond;
             var ticks = (_world.Tick - _systemSunAlignmentTick) % cycle + _accumulator / SimulationStep;
             rotation = Matrix.CreateFromAxisAngle(_systemSunRotationAxis, (float)(ticks / cycle) * MathHelper.TwoPi);
         }
-        else if (_dayNightCycleEnabled)
+        else if (spins)
         {
             const int cycle = DayNightCycleSeconds3D * Newt.Simulation.SimulationWorld.TicksPerSecond;
             rotation = Matrix.CreateFromAxisAngle(_systemSunRotationAxis,
@@ -129,36 +130,42 @@ public sealed partial class NewtGame
         var pixels = CelestialImagePixels(radius, depth, projection);
         if (slot < 0)
         {
-            var pixelSize = Math.Clamp((int)MathF.Round(pixels / 15), 1, 64);
+            var sunScale = overview ? (SystemCameraTraveling ? MathHelper.Lerp(1, 2, SystemTravelBlend) : 2) : 1;
+            var pixelSize = Math.Clamp((int)MathF.Round(pixels * sunScale / 15), 1, 64);
             if (screen.X < -pixelSize * 16 || screen.X > GraphicsDevice.Viewport.Width + pixelSize * 16 ||
                 screen.Y < -pixelSize * 16 || screen.Y > GraphicsDevice.Viewport.Height + pixelSize * 16) return;
             var tint = Color.White;
             var atmosphere = overview ? SystemTravelDaylight : 1;
-            if (atmosphere > 0)
+            if (atmosphere > 0 && _world.Body is not Newt.Simulation.WorldBody.ONeillCylinder)
             {
                 var eye = Matrix.Invert(overview ? _systemDepartureStartView : view).Translation;
                 var local = LocalPoint3D(eye);
                 var up = IsPlanetoid3D ? Vector3.Normalize(eye) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
                 var outside = ThreeDGeometry.NexusSpaceView(_world, local.X, local.Y, local.Z) ||
                     IsRing3D && (local.Y < 0 || local.Z < 0 || local.Z > _world.Height);
-                var space = outside ? 1 : ThreeDGeometry.SkyBlackBlend(local.Y, _world.Body);
+                var space = outside ? 1 : SkySpaceBlend3D(eye, local.Y);
                 tint = Color.Lerp(Color.White, SunColor3D(Vector3.Dot(AlignedSystemSunDirection(), up), space), atmosphere);
             }
             DrawSunSprite(screen, pixelSize, tint * opacity);
         }
         else if (_systemWorlds[slot]?.Preview is { } image && opacity > 0)
         {
-            var imageScale = overview ? (SystemCameraTraveling ? MathHelper.Lerp(0.8f, 1, SystemTravelBlend) : 1) : 0.8f;
-            var size = Math.Clamp((int)MathF.Round(pixels * imageScale), 2, overview ? 28 : Math.Max(2, GraphicsDevice.Viewport.Height / 3));
+            var zoom = SystemSceneGeometry.SkyMagnification(projection.M22);
+            var size = Math.Clamp((int)MathF.Round(pixels), Math.Max(2, (int)MathF.Round(2 * zoom)),
+                Math.Max(28, (int)MathF.Round(28 * zoom)));
             if (screen.X + size < 0 || screen.X - size > GraphicsDevice.Viewport.Width ||
                 screen.Y + size < 0 || screen.Y - size > GraphicsDevice.Viewport.Height) return;
             var tint = overview && !SystemCameraTraveling ? Color.White : _worldCelestialSkyTint;
-            _spriteBatch!.Draw(image, new Rectangle((int)screen.X - size / 2, (int)screen.Y - size / 2, size, size), tint * opacity);
+            var bounds = new Rectangle((int)screen.X - size / 2, (int)screen.Y - size / 2, size, size);
+            if (!overview && !_capturingSystemPreview)
+                _skyWorldTargets.Add((slot, bounds, depth));
+            _spriteBatch!.Draw(image, bounds, tint * opacity);
         }
     }
 
     private void DrawWorldCelestials(Matrix view, Matrix projection, bool inFrontOfWorld)
     {
+        if (!inFrontOfWorld) _skyWorldTargets.Clear();
         if (!_systemSkyFrameValid || _systemActiveSlot < 0) return;
         var eye = Matrix.Invert(view).Translation;
         var worldDistance = Vector3.Distance(eye, SystemWorldSphere().Center);

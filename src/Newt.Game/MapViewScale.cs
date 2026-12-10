@@ -2,10 +2,11 @@ using Newt.Simulation;
 
 namespace Newt.Game;
 
-internal enum MapView { Normal, Temperature, Elevation, Moisture, Nutrient, Economy }
+internal enum MapView { Normal, Temperature, Elevation, Moisture, Nutrient, Economy, Orbital }
 
 internal static class MapViewScale
 {
+    internal static bool IsDataView(MapView view) => view is not (MapView.Normal or MapView.Orbital);
     internal const int MaximumNaturalNutrition = 6;
     internal const int NutrientScaleMaximum = 12;
     private static readonly int ViewCount = Enum.GetValues<MapView>().Length;
@@ -111,6 +112,7 @@ internal static class MapViewScale
     internal static (byte R, byte G, byte B, byte A) SurfaceOverlay(MapView view, bool ice, bool lake,
         (byte R, byte G, byte B)? fieldColor = null)
     {
+        if (view is MapView.Orbital) view = MapView.Normal;
         if (view is not MapView.Normal && fieldColor is { } field)
             return (field.R, field.G, field.B, ice ? (byte)80 : lake ? (byte)48 : view is MapView.Economy ? (byte)32 : (byte)0);
         if (ice) return (190, 220, 235, view is MapView.Normal ? (byte)210 : (byte)80);

@@ -27,6 +27,21 @@ public sealed partial class NewtGame
     private readonly float[] _systemOrbitAngles = Enumerable.Range(0, 4)
         .Select(_ => Random.Shared.NextSingle() * MathHelper.TwoPi).ToArray();
     private static readonly string[] SystemOrbitNames = ["Hot", "Temperate", "Cold", "Freezing"];
+    private static Color SystemOrbitColor(int slot, Color baseColor)
+    {
+        var temperature = slot switch { 0 => 0.85f, 1 => 0.5f, 2 => 0.25f, _ => 0.1f };
+        var (r, g, b) = MapViewScale.Color(MapView.Temperature, MapViewScale.Normalize(MapView.Temperature, temperature));
+        return Color.Lerp(baseColor, new Color(r, g, b), 0.4f);
+    }
+    private string SystemOrbitLabel(int slot)
+    {
+        if (_systemWorlds[slot] is not { } world) return SystemOrbitNames[slot];
+        if (!string.IsNullOrWhiteSpace(world.Name)) return world.Name;
+        var shape = GetMapShapeName(world.Shape);
+        var count = _systemWorlds.Count(other => other?.Shape == world.Shape);
+        var number = _systemWorlds.Take(slot + 1).Count(other => other?.Shape == world.Shape);
+        return count > 1 ? $"{shape} {number}" : shape;
+    }
     private bool _systemViewOpen, _systemCapturePending;
     private bool _capturingSystemPreview;
     private float _systemCameraYaw, _systemCameraPitch = 1.05f;
@@ -71,7 +86,7 @@ public sealed partial class NewtGame
         _systemTravelSkyUp = IsPlanetoid3D ? Vector3.Normalize(eye) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
         var outside = ThreeDGeometry.NexusSpaceView(_world, localEye.X, localEye.Y, localEye.Z) ||
             IsRing3D && (localEye.Z < 0 || localEye.Z > _world.Height || localEye.Y < 0);
-        var blend = outside ? 1 : ThreeDGeometry.SkyBlackBlend(localEye.Y, _world.Body);
+        var blend = outside ? 1 : SkySpaceBlend3D(eye, localEye.Y);
         _systemTravelSky = Color.Lerp(sky.Sky, Color.Black, blend);
         if (useVisibleSky && _skyBoundaryFade.CurrentSky is { } visibleSky)
             _systemTravelSky = new Color(Framework(visibleSky));
@@ -114,7 +129,7 @@ public sealed partial class NewtGame
         }
         if (wheelDelta >= 0) return false;
         _systemZoomOutWheelUnits -= wheelDelta;
-        if (_systemZoomOutWheelUnits < 3 * 120) return false;
+        if (_systemZoomOutWheelUnits < 4 * 120) return false;
         OpenSystemView();
         return true;
     }
@@ -274,6 +289,13 @@ public sealed partial class NewtGame
         }
         if (IsActive)
         {
+            if (_systemTransition >= 1 && _skyWorldTravelSlot >= 0)
+            {
+                var destination = _skyWorldTravelSlot;
+                _skyWorldTravelSlot = -1;
+                VisitSystemWorld(destination);
+                return;
+            }
             if (_systemTransition >= 1)
             {
                 _systemOrbitSeconds += time.ElapsedGameTime.TotalSeconds;
@@ -322,7 +344,7 @@ public sealed partial class NewtGame
             if (SystemRenameBounds.Contains(mouse.Position))
             {
                 _systemRenameSlot = _systemSelectedSlot;
-                _systemRenameText = _systemWorlds[_systemSelectedSlot]!.Name ?? SystemOrbitNames[_systemSelectedSlot];
+                _systemRenameText = SystemOrbitLabel(_systemSelectedSlot);
                 return;
             }
             if (SystemDestroyBounds.Contains(mouse.Position)) { DestroySystemWorld(_systemSelectedSlot); return; }
@@ -503,7 +525,7 @@ public sealed partial class NewtGame
             DrawTwilight3D(worldView, worldProjection, transitionSky, _systemTravelSunDirection,
                 _systemTravelSkyUp, _systemTravelTwilight * daylight, _systemTravelDawn);
         }
-        DrawStars3D(skyView * skyProjection, transitionSky, Vector3.Up, Vector3.Up, 0, 0, SystemStarOrientation());
+        DrawStars3D(skyView * skyProjection, transitionSky, Vector3.Up, Vector3.Up, 0, 0, SystemStarOrientation(), SystemSceneGeometry.SkyMagnification(skyProjection.M22));
         _spriteBatch!.Begin(samplerState: SamplerState.PointClamp);
         var center = SystemSunCenter;
         var orbitOpacity = SystemOrbitLineOpacity;
@@ -515,7 +537,7 @@ public sealed partial class NewtGame
             {
                 var angle = segment * MathHelper.TwoPi / 128;
                 var next = SystemProjectOrbit(radius, angle);
-                DrawSystemLine(last, next, new Color(45, 60, 76) * SystemOrbitLineOpacity); last = next;
+                DrawSystemLine(last, next, SystemOrbitColor(slot, new Color(45, 60, 76)) * SystemOrbitLineOpacity); last = next;
             }
             var bounds = SystemWorldBounds(slot);
             if (_systemWorlds[slot] is null)
@@ -526,7 +548,7 @@ public sealed partial class NewtGame
                 DrawSystemLine(new(bounds.Right, bounds.Top), new(bounds.Right, bounds.Bottom), UiMuted * orbitOpacity);
                 DrawSystemLine(new(bounds.Right, bounds.Bottom), new(bounds.Left, bounds.Bottom), UiMuted * orbitOpacity);
                 DrawSystemLine(new(bounds.Left, bounds.Bottom), new(bounds.Left, bounds.Top), UiMuted * orbitOpacity);
-                _spriteBatch.DrawString(_hudFont!, _systemWorlds[slot]?.Name ?? SystemOrbitNames[slot],
+                _spriteBatch.DrawString(_hudFont!, SystemOrbitLabel(slot),
                     new Vector2(bounds.Right + 7, bounds.Y), UiMuted * orbitOpacity);
             }
         }
@@ -540,10 +562,10 @@ public sealed partial class NewtGame
         if (_systemSelectedSlot >= 0 && _systemWorlds[_systemSelectedSlot] is { } selected)
         {
             DrawUiPanel(SystemSelectionBounds);
-            var name = _systemRenameSlot >= 0 ? $"Name: {_systemRenameText}_" : selected.Name ??
-                $"{GetMapShapeName(selected.Shape)} / {GetWorldSizeName(selected.Preset)} / {GetMapTypeName(selected.Type)} / {selected.Number}";
+            var name = _systemRenameSlot >= 0 ? $"Name: {_systemRenameText}_" : SystemOrbitLabel(_systemSelectedSlot);
             _spriteBatch.DrawString(_hudFont!, name, new Vector2(SystemSelectionBounds.X + 12, SystemSelectionBounds.Y + 12), UiText);
-            _spriteBatch.DrawString(_hudFont!, SystemOrbitNames[_systemSelectedSlot], new Vector2(SystemSelectionBounds.X + 12, SystemSelectionBounds.Y + 51), UiMuted);
+            var details = $"{SystemOrbitNames[_systemSelectedSlot]} / {GetWorldSizeName(selected.Preset)} / {GetMapTypeName(selected.Type)}";
+            _spriteBatch.DrawString(_hudFont!, details, new Vector2(SystemSelectionBounds.X + 12, SystemSelectionBounds.Y + 51), UiMuted);
             DrawSystemButton(SystemVisitBounds, "Visit");
             DrawSystemButton(SystemRenameBounds, _systemRenameSlot >= 0 ? "Done" : "Rename");
             DrawSystemButton(SystemDestroyBounds, "Destroy");

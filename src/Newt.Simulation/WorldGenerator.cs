@@ -14,6 +14,29 @@ public static partial class WorldGenerator
     public static SimulationWorld Generate(WorldGenerationOptions options)
     {
         var world = GenerateTerrain(options);
+        var seasons = options.SeasonsEnabled && !world.IsRingHabitat && world.Body is not WorldBody.Nexus;
+        if (options.UniformClimate && (world.IsRingHabitat || world.Body is WorldBody.Nexus))
+            world.UniformClimateTemperature = options.Temperature switch
+            {
+                TemperatureBand.Freezing => 0.1f,
+                TemperatureBand.Cold => 0.25f,
+                TemperatureBand.Hot => 0.85f,
+                _ => 0.5f,
+            };
+        var temperatureOffset = options.Temperature switch
+        {
+            TemperatureBand.Freezing => -0.5f,
+            TemperatureBand.Cold => -0.25f,
+            TemperatureBand.Hot => 0.25f,
+            _ => 0f,
+        };
+        if (world.UniformClimateTemperature is not null) temperatureOffset = 0;
+        if (world.SeasonsEnabled != seasons || temperatureOffset != 0 || world.UniformClimateTemperature is not null)
+        {
+            world.SeasonsEnabled = seasons;
+            world.GlobalTemperatureOffset = temperatureOffset;
+            TerrainClassifier.RebuildAll(world);
+        }
         world.InitializeFullTileNutrition();
         return world;
     }

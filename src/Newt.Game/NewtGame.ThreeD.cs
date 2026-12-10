@@ -93,12 +93,13 @@ public sealed partial class NewtGame
         return stars;
     }
 
-    private void DrawStars3D(Matrix viewProjection, Color sky, Vector3 sun, Vector3 up, float twilight, float dawn, Matrix? orientation = null)
+    private void DrawStars3D(Matrix viewProjection, Color sky, Vector3 sun, Vector3 up, float twilight, float dawn, Matrix? orientation = null, float sizeScale = 1)
     {
         if (twilight == 0 && StarOpacity3D(sky) <= 0)
             return;
 
         var viewport = GraphicsDevice.Viewport;
+        var pixelSize = Math.Max(1, (int)MathF.Round(sizeScale));
         _spriteBatch!.Begin(samplerState: SamplerState.PointClamp, depthStencilState: DepthStencilState.None);
         foreach (var (starDirection, cross, tint) in Stars3D)
         {
@@ -116,12 +117,12 @@ public sealed partial class NewtGame
             var y = (int)((1 - clip.Y / clip.W) * viewport.Height * 0.5f);
             if (cross)
             {
-                _spriteBatch.Draw(_pixel, new Rectangle(x - 1, y, 3, 1), color);
-                _spriteBatch.Draw(_pixel, new Rectangle(x, y - 1, 1, 1), color);
-                _spriteBatch.Draw(_pixel, new Rectangle(x, y + 1, 1, 1), color);
+                _spriteBatch.Draw(_pixel, new Rectangle(x - pixelSize, y, 3 * pixelSize, pixelSize), color);
+                _spriteBatch.Draw(_pixel, new Rectangle(x, y - pixelSize, pixelSize, pixelSize), color);
+                _spriteBatch.Draw(_pixel, new Rectangle(x, y + pixelSize, pixelSize, pixelSize), color);
             }
             else
-                _spriteBatch.Draw(_pixel, new Rectangle(x, y, 1, 1), color);
+                _spriteBatch.Draw(_pixel, new Rectangle(x, y, pixelSize, pixelSize), color);
         }
         _spriteBatch.End();
     }
@@ -129,6 +130,8 @@ public sealed partial class NewtGame
     private (Color Sky, Vector3 Sun, float Dawn) SkyAtCamera3D(Vector3 eye)
     {
         if (_drawingSystemDeparture) return (Color.Black, _systemTravelSunDirection, 0);
+        if (_world.Body is WorldBody.ONeillCylinder)
+            return (Color.Black, _systemSunAligned ? AlignedSystemSunDirection() : Vector3.Up, 0);
         var localEye = LocalPoint3D(eye);
         var nexusSpace = ThreeDGeometry.NexusSpaceView(_world, localEye.X, localEye.Y, localEye.Z);
         if (_systemSunAligned) return AlignedSystemSkyAtCamera(eye, nexusSpace);
@@ -163,7 +166,7 @@ public sealed partial class NewtGame
 
     private float TwilightStrength3D(float sunHeight, float altitudeFade)
     {
-        if (!_dayNightCycleEnabled || altitudeFade >= 1)
+        if (!_dayNightCycleEnabled || altitudeFade >= 1 || _world.Body is WorldBody.ONeillCylinder)
             return 0;
         return (1 - altitudeFade) * (sunHeight < 0
             ? MathHelper.SmoothStep(0, 1, 1 + sunHeight / 0.42f)
@@ -561,6 +564,12 @@ public sealed partial class NewtGame
 
     private (Matrix View, Matrix Projection) Matrices3D()
     {
+        var matrices = WorldCameraMatrices3D();
+        return StabilizeDistantCamera(matrices);
+    }
+
+    private (Matrix View, Matrix Projection) WorldCameraMatrices3D()
+    {
         if (_drawingSystemDeparture) return SystemDepartureMatrices();
         if (_capturingSystemPreview) return SystemPreviewMatrices();
         if (IsWalkingCamera) return FirstPersonMatrices3D();
@@ -631,7 +640,11 @@ public sealed partial class NewtGame
             : _world.GetTerrain(tile);
 
     private GridPosition? PickTile3D(int x, int y)
+        => PickTile3D(x, y, out _);
+
+    private GridPosition? PickTile3D(int x, int y, out float hitDepth)
     {
+        hitDepth = float.PositiveInfinity;
         var viewport = Viewport3D();
         if (x < 0 || x >= viewport.Width || y < 0 || y >= viewport.Height) return null;
         var (view, projection) = Matrices3D();
@@ -645,6 +658,8 @@ public sealed partial class NewtGame
         foreach (var chunk in GetChunkViews3D(visibleTiles))
             if (ray.Intersects(chunk.Bounds) is { } entry && entry < nearest)
                 PickWithin(chunk.Tiles);
+        if (picked is not null)
+            hitDepth = -Vector3.Transform(ray.Position + ray.Direction * nearest, view).Z;
         return picked;
 
         void PickWithin(Rectangle bounds)
@@ -794,7 +809,9 @@ public sealed partial class NewtGame
         var sunHeight = Vector3.Dot(sunDirection, skyUp);
         // Use solar elevation so the altitude fade to black does not darken daytime terrain.
         var terrainBrightness = !_capturingSystemPreview && _dayNightCycleEnabled && !UsePlanetoidDaylight3D && !MapViewActive
-            ? MathHelper.SmoothStep(0.34f, 1f, (sunHeight + 0.28f) / 0.50f)
+            ? _world.Body is WorldBody.ONeillCylinder
+                ? SkyVisuals.InternalLightBrightness(SkyPhase3D())
+                : MathHelper.SmoothStep(0.34f, 1f, (sunHeight + 0.28f) / 0.50f)
             : 1f;
         var terrainTint = new Vector3(terrainBrightness);
         var spriteTint = new Color(terrainTint);
@@ -870,7 +887,7 @@ public sealed partial class NewtGame
         var outsideRing = IsRing3D &&
             (localEye.Z < 0 || localEye.Z > _world.Height || localEye.Y < 0);
         var outsideNexus = ThreeDGeometry.NexusSpaceView(_world, localEye.X, localEye.Y, localEye.Z);
-        var skyBlend = outsideRing || outsideNexus ? 1f : ThreeDGeometry.SkyBlackBlend(eyeHeight, _world.Body);
+        var skyBlend = outsideRing || outsideNexus ? 1f : SkySpaceBlend3D(eye, eyeHeight);
         var sky = Color.Lerp(dayNightSky, Color.Black, skyBlend);
         var twilight = TwilightStrength3D(sunHeight, skyBlend);
         if ((IsRing3D || _world.Body is WorldBody.Nexus) &&
@@ -888,7 +905,8 @@ public sealed partial class NewtGame
         if (!_capturingSystemPreview && !_drawingSystemDeparture)
         {
             DrawTwilight3D(view, projection, sky, sunDirection, skyUp, twilight, dawn);
-            DrawStars3D(view * projection, sky, sunDirection, skyUp, twilight, dawn, SystemStarOrientation());
+            DrawStars3D(view * projection, sky, sunDirection, skyUp, twilight, dawn, SystemStarOrientation(), SystemSceneGeometry.SkyMagnification(projection.M22));
+            DrawOrbitalPaths3D(view, projection);
             DrawWorldCelestials(view, projection, inFrontOfWorld: false);
         }
         GraphicsDevice.BlendState = BlendState.Opaque;
@@ -1453,7 +1471,7 @@ public sealed partial class NewtGame
             vertices.AddRange([new(a, shade), new(b, shade), new(c, shade),
                 new(a, shade), new(c, shade), new(d, shade)]);
         }
-        if (!topOnly && (IsRing3D || _world.Body is WorldBody.Nexus))
+        if (!topOnly && (IsRing3D || _world.Body is WorldBody.Nexus || _mapShape is WorldMapShape.Board))
             Face(new(x, 0, z), new(x, 0, z + 1), new(x + 1, 0, z + 1), new(x + 1, 0, z), MegaWallColor);
         if (!topOnly && AddHollowTunnelColumn3D(tile, height, color, vertices)) return;
         Face(new(x, height, z), new(x + 1, height, z), new(x + 1, height, z + 1), new(x, height, z + 1), color);
