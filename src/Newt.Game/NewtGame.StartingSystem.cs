@@ -23,6 +23,7 @@ public sealed partial class NewtGame
             var shape = shapes[random.Next(shapes.Length)];
             var types = GetMenuMapTypes(shape)
                 .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon))
+                .Where(type => type != WorldMapType.Mars || used.All(world => world.Type != WorldMapType.Mars))
                 .Where(type => shape != WorldMapShape.Planetoid ||
                     used.All(world => world.Shape != shape || world.Type != type)).ToArray();
             choices[slot] = (shape, types[random.Next(types.Length)]);
