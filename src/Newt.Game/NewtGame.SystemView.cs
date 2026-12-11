@@ -365,6 +365,11 @@ public sealed partial class NewtGame
                 FinishSystemRename();
             return;
         }
+        if (WasPressed(keyboard, Keys.N))
+        {
+            RegenerateSystem();
+            return;
+        }
         if (_systemTransition >= 1)
         {
             var rotation = (float)time.ElapsedGameTime.TotalSeconds * 1.2f;
@@ -606,10 +611,11 @@ public sealed partial class NewtGame
             }
         }
         DrawSystemCelestials();
-        DrawUiPanel(new Rectangle(12, 12, 340, 92));
+        DrawUiPanel(new Rectangle(12, 12, 340, 110));
         _spriteBatch.DrawString(_hudFont!, "SYSTEM", new Vector2(24, 22), UiAccent);
         _spriteBatch.DrawString(_hudFont!, "Empty slot: new world", new Vector2(24, 46), UiText);
         _spriteBatch.DrawString(_hudFont!, "Arrows / middle drag: orbit", new Vector2(24, 65), UiMuted);
+        _spriteBatch.DrawString(_hudFont!, "N: regenerate system", new Vector2(24, 84), UiMuted);
         if (_systemActiveSlot >= 0)
             _spriteBatch.DrawString(_hudFont!, "M / Esc: return", new Vector2(195, 46), UiMuted);
         if (_systemSelectedSlot >= 0 && _systemWorlds[_systemSelectedSlot] is { } selected)

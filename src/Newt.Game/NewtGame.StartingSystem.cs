@@ -48,6 +48,55 @@ public sealed partial class NewtGame
     private void RandomizeStartingClimate() =>
         (_generationSeasonsEnabled, _generationUniformClimate) = StartingClimate(Random.Shared, _mapShape);
 
+    private void RegenerateSystem()
+    {
+        foreach (var saved in _systemWorlds) saved?.Preview?.Dispose();
+        Array.Clear(_systemWorlds);
+        _systemDepartureImage?.Dispose();
+        _systemDepartureImage = null;
+        _heldCritterId = default;
+        _heldCritterWorld = null;
+        _heldCritterSprite?.Dispose();
+        _heldCritterSprite = null;
+        _pickUpToolStatus = "L pick up a critter; click again to place";
+        _skyWorldTargets.Clear();
+        _skyWorldLastClickedSlot = _skyWorldTravelSlot = -1;
+        _systemDepthOrder.Clear();
+        _systemRenameSlot = _systemEditingSlot = _systemCreatingSlot = -1;
+        _systemRenameText = "";
+        _systemLastClickedSlot = -1;
+        _systemLastClickSeconds = -1;
+        _systemNextWorldNumber = 1;
+        _systemOrbitSeconds = 0;
+        for (var slot = 0; slot < _systemOrbitAngles.Length; slot++)
+            _systemOrbitAngles[slot] = Random.Shared.NextSingle() * MathHelper.TwoPi;
+        _setupMenuOpen = false;
+        _systemVisitingSlot = -1;
+        _systemVisitProgress = 0;
+        _systemViewOpen = false;
+        _systemActiveSlot = 1;
+        _playerView = PlayerView.FreeCamera;
+        _mapShape = MenuMapShapes[Random.Shared.Next(MenuMapShapes.Length)];
+        var types = GetMenuMapTypes(_mapShape)
+            .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon)).ToArray();
+        _mapType = types[Random.Shared.Next(types.Length)];
+        _preset = StartingSystemPreset(Random.Shared, _mapShape);
+        _seed = CreateRandomSeed();
+        _generationTemperature = TemperatureBand.Temperate;
+        RandomizeStartingClimate();
+        GenerateWorld();
+        PopulateStartingSystem();
+        ResetSystemWorldCamera();
+        _systemViewOpen = true;
+        _systemSelectedSlot = -1;
+        _systemTransition = 1;
+        _systemOrbitLineFade = 0;
+        _systemCameraYaw = 0;
+        _systemCameraPitch = 1.05f;
+        _waitingForInputRelease = true;
+        IsMouseVisible = true;
+    }
+
     private void PopulateStartingSystem()
     {
         var choices = StartingWorldChoices(Random.Shared, _mapShape, _mapType);
