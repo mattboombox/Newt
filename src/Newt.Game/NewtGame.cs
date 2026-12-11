@@ -246,6 +246,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         Window.AllowUserResizing = true;
         Window.Title = "Newt";
         Window.TextInput += (_, input) => AcceptSystemNameCharacter(input.Character);
+        RandomizeStartingClimate();
         GenerateWorld();
     }
 
@@ -505,7 +506,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             var budgetLimited = false;
             _environmentAnimationSeconds += gameTime.ElapsedGameTime.TotalSeconds;
             _accumulator += gameTime.ElapsedGameTime * SimulationRates[_simulationRateIndex];
-            AlignPlanetoidSeasons();
+            AlignOrbitalSeasons();
             while (_accumulator >= SimulationStep)
             {
                 _world.AdvanceOneTick();

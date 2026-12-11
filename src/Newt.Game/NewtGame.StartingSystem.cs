@@ -38,6 +38,15 @@ public sealed partial class NewtGame
             ? shape is WorldMapShape.Planetoid ? WorldPreset.PlanetoidSmall : WorldPreset.Small
             : StandardSystemPreset(shape);
 
+    private static (bool Seasons, bool Uniform) StartingClimate(Random random, WorldMapShape shape)
+    {
+        var choice = random.Next(2) == 0;
+        return shape is WorldMapShape.Board or WorldMapShape.Planetoid ? (choice, false) : (false, choice);
+    }
+
+    private void RandomizeStartingClimate() =>
+        (_generationSeasonsEnabled, _generationUniformClimate) = StartingClimate(Random.Shared, _mapShape);
+
     private void PopulateStartingSystem()
     {
         var choices = StartingWorldChoices(Random.Shared, _mapShape, _mapType);
@@ -48,7 +57,7 @@ public sealed partial class NewtGame
             (_mapShape, _mapType) = choices[slot];
             _preset = StartingSystemPreset(Random.Shared, _mapShape);
             _seed = CreateRandomSeed();
-            _generationSeasonsEnabled = true;
+            RandomizeStartingClimate();
             _generationTemperature = slot switch
             {
                 0 => TemperatureBand.Hot,
@@ -61,7 +70,8 @@ public sealed partial class NewtGame
             CaptureSystemDeparture(new GameTime());
         }
         EnterSystemWorld(1);
-        _generationSeasonsEnabled = true;
+        _generationSeasonsEnabled = _world.SeasonsEnabled;
+        _generationUniformClimate = _world.UniformClimateTemperature is not null;
         _generationTemperature = TemperatureBand.Temperate;
         _systemTransition = 1;
         _systemCapturePending = false;

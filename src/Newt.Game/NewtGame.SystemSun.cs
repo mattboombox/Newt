@@ -9,9 +9,9 @@ public sealed partial class NewtGame
     private Vector3 _systemSunRotationAxis;
     private long _systemSunAlignmentTick;
 
-    private void AlignPlanetoidSeasons(bool refreshClimate = false)
+    private void AlignOrbitalSeasons(bool refreshClimate = false)
     {
-        if (!IsPlanetoid3D || _systemActiveSlot < 0) return;
+        if ((!IsPlanetoid3D && _mapShape is not WorldMapShape.Board) || _systemActiveSlot < 0) return;
         SeasonSystem.AlignWithOrbit(_world,
             SystemOrbitGeometry.Angle(_systemOrbitAngles[_systemActiveSlot], _systemActiveSlot, _systemOrbitSeconds),
             SystemOrbitGeometry.PeriodSeconds(_systemActiveSlot), refreshClimate);
@@ -22,7 +22,7 @@ public sealed partial class NewtGame
         if (_systemSkyFrameValid || _systemActiveSlot < 0) return;
         if (IsPlanetoid3D || _mapShape is WorldMapShape.Board or WorldMapShape.RingWorld or WorldMapShape.Nexus or WorldMapShape.ONeillCylinder)
         {
-            // Zero obliquity. A sphere's north is +Y; board/Nexus map north
+            // A sphere's north is +Y; board/Nexus map north
             // is -Z. Ring and cylinder axes instead lie in the orbital plane.
             // Rotating worlds turn the sky westward; ringworlds use orbit alone.
             var board = !IsPlanetoid3D && _mapShape is not (WorldMapShape.ONeillCylinder or WorldMapShape.RingWorld);

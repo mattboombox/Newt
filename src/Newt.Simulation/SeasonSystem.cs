@@ -14,11 +14,11 @@ public static class SeasonSystem
         ClimateRefreshSeconds * SimulationWorld.TicksPerSecond;
     internal const int ClimateRefreshStageSpacingTicks = SimulationWorld.TicksPerSecond;
 
-    /// <summary>Align a planetoid's climate with its physical orbit, without changing tile coordinates.</summary>
+    /// <summary>Align a rotating world's climate with its physical orbit, without changing tile coordinates.</summary>
     public static void AlignWithOrbit(SimulationWorld world, double orbitAngle, double periodSeconds, bool refreshClimate = false)
     {
         ArgumentNullException.ThrowIfNull(world);
-        if (world.Body != WorldBody.Planetoid) return;
+        if (world.IsRingHabitat || world.Body is WorldBody.Nexus) return;
         if (!double.IsFinite(orbitAngle) || !double.IsFinite(periodSeconds) || periodSeconds <= 0)
             throw new ArgumentOutOfRangeException(nameof(periodSeconds));
         // North leans toward canonical -X: angle zero is northern midsummer.
@@ -149,7 +149,7 @@ public static class SeasonSystem
     }
 
     private static float GetCyclePhase(SimulationWorld world) =>
-        (float)(world.Body == WorldBody.Planetoid && world.OrbitalSeasonPhase is { } phase
+        (float)(world.OrbitalSeasonPhase is { } phase
             ? phase : (world.SeasonTick % TicksPerYear) / (double)TicksPerYear);
 
     internal static float GetSignedLatitude(SimulationWorld world, GridPosition position)

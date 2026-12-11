@@ -24,6 +24,18 @@ public sealed class OrbitalSeasonTests
         Assert.Equal(-SeasonSystem.GetTemperatureChange(world,north), SeasonSystem.GetTemperatureChange(world,south), 5);
     }
 
+    [Theory]
+    [InlineData(0, Season.Summer)]
+    [InlineData(1, Season.Fall)]
+    [InlineData(2, Season.Winter)]
+    [InlineData(3, Season.Spring)]
+    public void BoardSeasonsFollowTheOrbit(int quarter, Season expected)
+    {
+        var world = new SimulationWorld(48,32,Terrain.Plains);
+        SeasonSystem.AlignWithOrbit(world, quarter * Math.PI / 2, 600);
+        Assert.Equal(expected, SeasonSystem.GetSeason(world,new GridPosition(24,0)));
+    }
+
     [Fact]
     public void SeasonalClockAdvancesAtConfiguredOrbitalRate()
     {

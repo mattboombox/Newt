@@ -227,7 +227,7 @@ public sealed partial class NewtGame
         foreach (var tile in _world.ConsumeBanishArrivals())
             _teleportArrivals[tile] = (_teleportEffectSeconds, WaveKind.BanishArrival);
         _systemActiveSlot = slot;
-        AlignPlanetoidSeasons(refreshClimate: true);
+        AlignOrbitalSeasons(refreshClimate: true);
         _systemViewOpen = false;
         _systemSelectedSlot = -1;
         _setupMenuOpen = false;

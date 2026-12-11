@@ -31,8 +31,10 @@ public sealed partial class NewtGame
                 (float)((_world.Tick - _systemSunAlignmentTick) % cycle) / cycle * MathHelper.TwoPi);
         }
         // Transform the shared celestial frame, leaving local tiles and camera coordinates intact.
-        var tilt = IsPlanetoid3D && _world.SeasonsEnabled
-            ? Matrix.CreateRotationZ(MathHelper.ToRadians(-23.4f)) : Matrix.Identity;
+        var tilt = !_world.SeasonsEnabled ? Matrix.Identity
+            : IsPlanetoid3D ? Matrix.CreateRotationZ(MathHelper.ToRadians(-23.4f))
+            : _mapShape is Newt.Simulation.WorldMapShape.Board ? Matrix.CreateRotationY(MathHelper.ToRadians(-23.4f))
+            : Matrix.Identity;
         var east = Vector3.Transform(Vector3.Transform(_systemSolarEast, tilt), rotation);
         var south = Vector3.Transform(Vector3.Transform(_systemSolarSouth, tilt), rotation);
         return (east, south, Vector3.Normalize(Vector3.Cross(south, east)));
