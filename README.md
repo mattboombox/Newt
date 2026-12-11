@@ -259,3 +259,5 @@ Read the [product vision](docs/vision.md),
 Seasonal planetoids use a 23.4-degree axial tilt with a fixed orientation in the solar system. Their northern and southern seasons follow opposite halves of the actual orbit; visiting a world synchronizes its climate to the current orbital position. Tilt changes only the celestial frame, preserving local terrain, tile coordinates, and walking cameras. Planetoids with seasons disabled retain zero tilt.
 
 Starting worlds independently randomize seasons on/off for boards and planetoids, or engineered zones/uniform climate for ringworlds, cylinders and Nexus worlds. Seasonal boards share the 23.4-degree, orbit-aligned tilt; seasonless boards and planetoids remain upright.
+
+In system view, press N to wipe the entire current system and generate four fresh worlds using the startup rules. The system view stays open; world names, previews, carried critters and queued travel are discarded.
