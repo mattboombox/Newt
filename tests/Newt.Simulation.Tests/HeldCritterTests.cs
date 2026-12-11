@@ -5,6 +5,66 @@ namespace Newt.Simulation.Tests;
 
 public sealed class HeldCritterTests
 {
+    [Fact]
+    public void TravelMovesOneCritterWithoutDeathAndPreservesEnergyDiseaseAndFertility()
+    {
+        var source = World();
+        var destination = World();
+        var origin = new GridPosition(8, 8);
+        var id = source.AddCritter(CritterSpecies.Ape, origin);
+        source.TryInfectApeAt(origin, PlagueKind.Mega, 0);
+        var births = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterBirthCounts", Private)!.GetValue(source)!;
+        births[id.Value] = 1;
+        var before = source.GetCritter(0);
+        var deaths = 0; var equipment = 0;
+        source.CritterDied += (_, _) => deaths++;
+        source.CritterEquipmentDropped += (_, _) => equipment++;
+        Assert.True(source.TryPickUpCritter(origin, out _));
+        Assert.True(source.TryTransferHeldCritterTo(destination, id, new(20, 15), out var moved));
+        Assert.False(source.TryGetCritter(id, out _));
+        Assert.Equal(0, source.CritterCount);
+        Assert.Equal(1, destination.CritterCount);
+        Assert.True(destination.TryGetCritter(moved, out var after));
+        Assert.Equal(before.Species, after.Species);
+        Assert.Equal(before.Energy, after.Energy);
+        Assert.Equal(before.Plague, after.Plague);
+        Assert.Equal(before.BirthLimit, after.BirthLimit);
+        Assert.Equal(before.BirthsRemaining, after.BirthsRemaining);
+        Assert.False(after.IsHeld);
+        Assert.Equal(0, deaths);
+        Assert.Equal(0, equipment);
+    }
+
+    [Fact]
+    public void FailedTravelPlacementKeepsCritterProtectedInSource()
+    {
+        var source = World(); var destination = World();
+        var id = source.AddCritter(CritterSpecies.Deer, new(8, 8));
+        source.TryPickUpCritter(new(8, 8), out _);
+        destination.AddCritter(CritterSpecies.Deer, new(20, 15));
+        Assert.False(source.TryTransferHeldCritterTo(destination, id, new(20, 15), out _));
+        destination.SetTerrain(new(21, 15), Terrain.Ocean);
+        Assert.False(source.TryTransferHeldCritterTo(destination, id, new(21, 15), out _));
+        Assert.True(source.IsCritterHeld(id));
+        Assert.Equal(1, source.CritterCount);
+        Assert.Equal(1, destination.CritterCount);
+        Assert.True(source.TryTransferHeldCritterTo(destination, id, new(22, 15), out _));
+    }
+
+    [Fact]
+    public void SandwormTravelsWithItsWholeBody()
+    {
+        var source = World(Biome.Desert); var destination = World(Biome.Desert);
+        var id = source.AddCritter(CritterSpecies.Sandworm, new(8, 8));
+        source.TryGetSandwormSegment(new(8, 8), out var before);
+        source.TryPickUpCritter(new(8, 8), out _);
+        Assert.True(source.TryTransferHeldCritterTo(destination, id, new(20, 15), out var moved));
+        Assert.True(destination.TryGetSandwormSegment(new(20, 15), out var after));
+        Assert.Equal(before.Length, after.Length);
+        Assert.Equal(moved, after.Worm);
+        Assert.Equal(0, source.CritterCount);
+    }
+
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private static SimulationWorld World(Biome biome = Biome.Grassland)
     {

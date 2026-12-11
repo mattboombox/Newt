@@ -13,12 +13,16 @@ public sealed partial class NewtGame
         var used = new List<(WorldMapShape Shape, WorldMapType Type)> { choices[1] };
         foreach (var slot in new[] { 0, 2, 3 })
         {
-            var shapes = MenuMapShapes.Where(shape => shape == WorldMapShape.Planetoid
+            var remainingSlots = 4 - used.Count;
+            // Reserve enough remaining slots to guarantee exactly two planetoids.
+            var neededPlanetoids = 2 - used.Count(world => world.Shape == WorldMapShape.Planetoid);
+            var forcePlanetoid = neededPlanetoids >= remainingSlots;
+            var shapes = MenuMapShapes.Where(shape => !forcePlanetoid || shape == WorldMapShape.Planetoid).Where(shape => shape == WorldMapShape.Planetoid
                 ? used.Count(world => world.Shape == WorldMapShape.Planetoid) < 2
                 : used.All(world => world.Shape != shape)).ToArray();
             var shape = shapes[random.Next(shapes.Length)];
             var types = GetMenuMapTypes(shape)
-                .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld))
+                .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon))
                 .Where(type => shape != WorldMapShape.Planetoid ||
                     used.All(world => world.Shape != shape || world.Type != type)).ToArray();
             choices[slot] = (shape, types[random.Next(types.Length)]);
@@ -27,14 +31,12 @@ public sealed partial class NewtGame
         return choices;
     }
 
-    private static WorldPreset StandardSystemPreset(WorldMapShape shape) => shape switch
-    {
-        WorldMapShape.Planetoid => WorldPreset.PlanetoidStandard,
-        WorldMapShape.RingWorld => WorldPreset.Ring,
-        WorldMapShape.ONeillCylinder => WorldPreset.ONeillCylinder,
-        WorldMapShape.Nexus => WorldPreset.Nexus,
-        _ => WorldPreset.Standard,
-    };
+    private static WorldPreset StandardSystemPreset(WorldMapShape shape) => SystemSceneGeometry.StandardPreset(shape);
+
+    private static WorldPreset StartingSystemPreset(Random random, WorldMapShape shape) =>
+        shape is WorldMapShape.Board or WorldMapShape.Planetoid && random.Next(2) == 0
+            ? shape is WorldMapShape.Planetoid ? WorldPreset.PlanetoidSmall : WorldPreset.Small
+            : StandardSystemPreset(shape);
 
     private void PopulateStartingSystem()
     {
@@ -44,7 +46,7 @@ public sealed partial class NewtGame
         foreach (var slot in new[] { 0, 2, 3 })
         {
             (_mapShape, _mapType) = choices[slot];
-            _preset = StandardSystemPreset(_mapShape);
+            _preset = StartingSystemPreset(Random.Shared, _mapShape);
             _seed = CreateRandomSeed();
             _generationSeasonsEnabled = true;
             _generationTemperature = slot switch

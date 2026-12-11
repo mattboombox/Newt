@@ -1,0 +1,55 @@
+namespace Newt.Simulation;
+
+public sealed partial class SimulationWorld
+{
+    /// <summary>Moves a held critter between worlds only when placement succeeds.</summary>
+    public bool TryTransferHeldCritterTo(SimulationWorld destination, CritterId id, GridPosition position, out CritterId placed)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        placed = default;
+        if (ReferenceEquals(this, destination))
+        {
+            if (!TryPlaceHeldCritter(id, position)) return false;
+            placed = id;
+            return true;
+        }
+        if (!_heldCritters.TryGetValue(id.Value, out var held) || !_critterIndicesById.TryGetValue(id.Value, out var index) ||
+            !destination.LifeEnabled || !destination.Contains(position) || destination._count >= destination._species.Length)
+            return false;
+        var tile = destination.GetIndex(position);
+        var species = _species[index];
+        if (destination._occupants[tile] >= 0 || destination._sandwormTiles.ContainsKey(tile) || !destination.CanLiveOn(species, tile)) return false;
+        // Preserve ID-derived fertility and immunity without colliding with local IDs.
+        while (destination._nextCritterId % 2 != id.Value % 2 ||
+            GetCritterBirthLimit(new CritterId(destination._nextCritterId), species) != GetCritterBirthLimit(id, species))
+            destination._nextCritterId++;
+        var newId = destination.AddCritterUnchecked(species, position, tile, spawnLichArmy: false);
+        destination._occupants[tile] = -1;
+        destination._heldCritters[newId.Value] = held;
+        if (_sandworms.TryGetValue(id.Value, out var worm))
+            destination._sandworms[newId.Value] = new(Enumerable.Repeat(tile, worm.Tiles.Count).ToList(), worm.MealUnits);
+        if (!destination.TryPlaceHeldCritter(newId, position))
+        {
+            destination._heldCritters.Remove(newId.Value);
+            destination.RemoveCritterAtIndex(destination._critterIndicesById[newId.Value], transferring: true);
+            return false;
+        }
+        if (_critterBirthCounts.TryGetValue(id.Value, out var births)) destination._critterBirthCounts[newId.Value] = births;
+        if (_spellRaisedUndead.Contains(id.Value)) destination._spellRaisedUndead.Add(newId.Value);
+        if (_undeadBeastOrigins.TryGetValue(id.Value, out var beastOrigin)) destination._undeadBeastOrigins[newId.Value] = beastOrigin;
+        if (_rageUntil.TryGetValue(id.Value, out var rageUntil)) destination._rageUntil[newId.Value] = destination.Tick + Math.Max(0, rageUntil - Tick);
+        if (_warriorCombatKills.TryGetValue(id.Value, out var kills)) destination._warriorCombatKills[newId.Value] = kills;
+        if (_custodianCreatedTicks.TryGetValue(id.Value, out var created)) destination._custodianCreatedTicks[newId.Value] = destination.Tick - (Tick - created);
+        if (_plagues.TryGetValue(id.Value, out var infection))
+            destination._plagues[newId.Value] = (infection.Kind, destination.Tick - (Tick - infection.InfectedTick),
+                destination.Tick + (held.PlagueDelay ?? PlagueDrainIntervalTicks));
+        if (_plagueImmunityRemainders.TryGetValue(id.Value, out var immunity)) destination._plagueImmunityRemainders[newId.Value] = immunity;
+        if (_apeColonistTechnologies.TryGetValue(id.Value, out var technology)) destination._apeColonistTechnologies[newId.Value] = technology;
+        if (_discardedApeEquipment.Contains(id.Value)) destination._discardedApeEquipment.Add(newId.Value);
+        if (_detonatedBombers.Remove(id.Value)) destination._detonatedBombers.Add(newId.Value);
+        _heldCritters.Remove(id.Value);
+        RemoveCritterAtIndex(index, transferring: true);
+        placed = newId;
+        return true;
+    }
+}

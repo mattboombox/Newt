@@ -16,7 +16,7 @@ public sealed partial class SimulationWorld
         if (index < 0 && _sandwormTiles.TryGetValue(tile, out var wormId)) index = _critterIndicesById[wormId];
         if (index < 0) return false;
         id = _critterIds[index];
-        if (IsCritterHeld(id)) return false;
+        if (IsCritterHeld(id) || IsCritterFrozen(id)) return false;
         _heldCritters[id.Value] = new(_energy[index],
             _nextMovementTicks[index] == long.MaxValue ? long.MaxValue : Math.Max(1, _nextMovementTicks[index] - Tick),
             _nextMetabolismTicks[index] == long.MaxValue ? long.MaxValue : Math.Max(1, _nextMetabolismTicks[index] - Tick),

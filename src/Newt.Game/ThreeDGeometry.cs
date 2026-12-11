@@ -207,6 +207,9 @@ internal static class ThreeDGeometry
         return progress * progress * (3 - 2 * progress);
     }
 
+    internal static bool BoardSpaceView(int width, int depth, float x, float height, float z) =>
+        height < 0 || x < 0 || x >= width || z < 0 || z >= depth;
+
     internal static float BoardDistanceSkyBlackBlend(float distance, float radius)
     {
         var progress = Math.Clamp(distance / Math.Max(1, radius) - 2, 0, 1);
@@ -471,6 +474,15 @@ internal static class ThreeDGeometry
 
     internal static bool PlayerUsesOpenAirMovement(SimulationWorld world, GridPosition tile) =>
         world.Contains(tile) && world.Body == WorldBody.Nexus && !NexusLayout.Contains(world, tile);
+
+    internal static bool PlayerOutsideHabitat(SimulationWorld world, float x, float y) =>
+        world.Body is WorldBody.Nexus
+            ? !world.Contains(new((int)MathF.Floor(x), (int)MathF.Floor(y))) ||
+                !NexusLayout.Contains(world, new((int)MathF.Floor(x), (int)MathF.Floor(y)))
+            : world.Body is not WorldBody.Planetoid && (y < 0 || y >= world.Height);
+
+    internal const float PlayerSystemFallHeight = -64;
+    internal const float PlayerSystemFlightHeight = 512;
 
     internal static float PlayerOpenAirHeight(float current, bool rising, float seconds, float maximumHeight, bool boosted) =>
         rising ? Math.Min(Math.Max(current, maximumHeight), current + (boosted ? GroundRunSpeed : 6f) * seconds) : current;

@@ -234,10 +234,12 @@ public sealed partial class SimulationWorld
     private bool TryReanimateApe(int index)
     {
         var hasLich = _lichArmy.TryGetValue(_critterIds[index].Value, out var lich);
-        if (_species[index] is CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf ||
-            _species[index] is CritterSpecies.UndeadApe && hasLich)
+        if ((hasLich || _spellRaisedUndead.Contains(_critterIds[index].Value)) &&
+            _species[index] is (CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf))
         {
             if (hasLich && GetLichUndeadWarriorCount(new CritterId(lich)) >= LichUndeadWarriorLimit) return false;
+            if (_species[index] is not CritterSpecies.UndeadApe)
+                _undeadBeastOrigins[_critterIds[index].Value] = _species[index] is CritterSpecies.UndeadDog ? CritterSpecies.Dog : CritterSpecies.Wolf;
             ChangeCritterSpecies(index, _species[index] is CritterSpecies.UndeadApe
                 ? CritterSpecies.UndeadWarrior : CritterSpecies.UndeadBeast, preserveEnergy: false);
             RegisterNecropolisWarrior(index);

@@ -53,6 +53,8 @@ public sealed partial class NewtGame
                 var local = LocalPoint3D(Framework(point));
                 var x = (int)MathF.Floor(local.X);
                 var y = (int)MathF.Floor(local.Z);
+                if (ThreeDGeometry.PlayerOutsideHabitat(_world, local.X, local.Z)) return false;
+                if (!IsPlanetoid3D && local.Y < -0.1f) return false;
                 if (!ContainsTile3D(x, y))
                 {
                     // Open Nexus airspace has no terrain to obstruct the chase camera.

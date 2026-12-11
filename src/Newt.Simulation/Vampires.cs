@@ -62,6 +62,7 @@ public sealed partial class SimulationWorld
 
     private void ApplyCombatDamage(int attacker, int victim)
     {
+        if (IsCritterFrozen(_critterIds[attacker])) return;
         RememberTraderAttacker(attacker, victim);
         if (_species[attacker] is CritterSpecies.Vampire && _species[victim] is CritterSpecies.Vampire)
             return;

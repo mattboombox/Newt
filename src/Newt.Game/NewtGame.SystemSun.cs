@@ -9,6 +9,14 @@ public sealed partial class NewtGame
     private Vector3 _systemSunRotationAxis;
     private long _systemSunAlignmentTick;
 
+    private void AlignPlanetoidSeasons(bool refreshClimate = false)
+    {
+        if (!IsPlanetoid3D || _systemActiveSlot < 0) return;
+        SeasonSystem.AlignWithOrbit(_world,
+            SystemOrbitGeometry.Angle(_systemOrbitAngles[_systemActiveSlot], _systemActiveSlot, _systemOrbitSeconds),
+            SystemOrbitGeometry.PeriodSeconds(_systemActiveSlot), refreshClimate);
+    }
+
     private void EnsureSystemSceneFrame()
     {
         if (_systemSkyFrameValid || _systemActiveSlot < 0) return;
@@ -65,6 +73,8 @@ public sealed partial class NewtGame
         var blend = ThreeDGeometry.SkyBlackBlend(height, _world.Body);
         if (_mapShape is WorldMapShape.Board)
         {
+            var localEye = LocalPoint3D(eye);
+            if (ThreeDGeometry.BoardSpaceView(_world.Width, _world.Height, localEye.X, localEye.Y, localEye.Z)) return 1;
             var sphere = SystemWorldSphere();
             blend = Math.Max(blend, ThreeDGeometry.BoardDistanceSkyBlackBlend(Vector3.Distance(eye, sphere.Center), sphere.Radius));
         }

@@ -48,12 +48,15 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     // The extra slow step is manual only; the automatic guard retains its 0.25x floor.
     private static readonly double[] SimulationRates = [0.125, .. SimulationSpeedGuard.Rates];
     private static readonly ToolCategory[] ToolCategoryOrder =
-        [ToolCategory.TerrainTools, ToolCategory.CritterTools,
-            ToolCategory.BuildingTools, ToolCategory.Culture, ToolCategory.Plagues, ToolCategory.Events, ToolCategory.Weapons, ToolCategory.Other];
+        [ToolCategory.WorldTools, ToolCategory.TerrainTools, ToolCategory.CritterTools,
+            ToolCategory.BuildingTools, ToolCategory.Culture, ToolCategory.Magic, ToolCategory.Plagues, ToolCategory.Events, ToolCategory.Weapons, ToolCategory.Other];
     private static readonly WorldTool[] EventToolOrder =
         [WorldTool.Meteor, WorldTool.Tsunami, WorldTool.WatershedShift,
             WorldTool.Evolve, WorldTool.NaturalEvents, WorldTool.Colonist,
             WorldTool.War, WorldTool.BloodWar, WorldTool.CivilWar, WorldTool.Anarchy];
+    private static readonly WorldTool[] WorldToolOrder =
+        [WorldTool.SeaLevel, WorldTool.OceanSeed, WorldTool.Temperature, WorldTool.Moisture,
+            WorldTool.EvolutionChance, WorldTool.Sentience, WorldTool.Seasons, WorldTool.DayNightCycle, WorldTool.Life];
     private static readonly WorldTool[] PlagueToolOrder =
         [WorldTool.Plague, WorldTool.ZombiePlague, WorldTool.VampirePlague, WorldTool.Blight, WorldTool.MegaPlague];
     private static readonly WorldTool[] CritterToolOrder =
@@ -68,7 +71,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             WorldTool.Farm, WorldTool.LumberCamp, WorldTool.Harbor, WorldTool.ResidentialDistrict,
             WorldTool.MilitaryDistrict, WorldTool.Library, WorldTool.Market, WorldTool.Road];
     private static readonly WorldTool[] OtherToolOrder =
-        [WorldTool.OceanSeed, WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.Teleport, WorldTool.MassTeleport, WorldTool.Lightning, WorldTool.ScreenShot];
+        [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.Lightning, WorldTool.ScreenShot];
+    private static readonly WorldTool[] MagicToolOrder =
+        [WorldTool.RaiseUndead, WorldTool.MassTeleport, WorldTool.Teleport, WorldTool.Banish, WorldTool.Rage, WorldTool.Resurrect, WorldTool.FlashFreeze];
     private static readonly WorldTool[] WeaponToolOrder =
         [WorldTool.AntiMaterielRifle, WorldTool.GuidedMissiles, WorldTool.RocketPod, WorldTool.Laser];
     private static readonly WorldTool[] CultureToolOrder = [WorldTool.LudditeCulture, WorldTool.MonarchyCulture];
@@ -225,10 +230,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         // Extreme water coverage and micro sizes are opt-in through the world menu.
         var mapTypes = GetMenuMapTypes(_mapShape)
-            .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld)).ToArray();
+            .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon)).ToArray();
         _mapType = mapTypes[Random.Shared.Next(mapTypes.Length)];
         SetDefaultMenuSize(_mapShape);
-        _preset = GetSetupPreset(_mapShape);
+        _preset = StartingSystemPreset(Random.Shared, _mapShape);
         _seedText = _seed.ToString(CultureInfo.InvariantCulture);
         _graphics = new GraphicsDeviceManager(this)
         {
@@ -350,7 +355,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             ? Stopwatch.GetElapsedTime(_lastPerformanceUpdateTimestamp, performanceTimestamp).TotalSeconds
             : TargetElapsedTime.TotalSeconds;
         _lastPerformanceUpdateTimestamp = performanceTimestamp;
-        if (!_systemViewOpen) UpdateHeldCritter((float)gameTime.ElapsedGameTime.TotalSeconds);
+        UpdateHeldCritter((float)gameTime.ElapsedGameTime.TotalSeconds);
         if (!_systemViewOpen && FoldingPlanetoid)
         {
             if (IsActive)
@@ -451,8 +456,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             if (_view3D && WasPressed(keyboard, Keys.L)) CycleRenderDistance3D();
             HandlePlayerCursorToggle(mouse);
             var pointerBlockedByUi = HandleWorldSettingsInput(mouse) || HandleViewMenuInput(mouse) || HandleToolMenuInput(mouse);
+            var worldBeforeSkyClick = _world;
             pointerBlockedByUi |= HandleSkyWorldTravel(mouse, gameTime.ElapsedGameTime.TotalSeconds, pointerBlockedByUi);
-            if (_systemViewOpen)
+            if (_systemViewOpen || !ReferenceEquals(worldBeforeSkyClick, _world))
             {
                 _previousKeyboard = keyboard;
                 _previousMouse = mouse;
@@ -499,6 +505,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             var budgetLimited = false;
             _environmentAnimationSeconds += gameTime.ElapsedGameTime.TotalSeconds;
             _accumulator += gameTime.ElapsedGameTime * SimulationRates[_simulationRateIndex];
+            AlignPlanetoidSeasons();
             while (_accumulator >= SimulationStep)
             {
                 _world.AdvanceOneTick();
@@ -545,12 +552,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void DrawFrame(GameTime gameTime)
     {
+        PrepareHeldCritterSprite();
+        PrepareRageGlyphs();
         if (_systemViewOpen)
         {
             DrawSystemView(gameTime);
             return;
         }
-        PrepareHeldCritterSprite();
         GraphicsDevice.Clear(_capturingSystemPreview ? Color.Transparent : Color.Black);
         if (_spriteBatch is null || _pixel is null)
         {
@@ -726,6 +734,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         if (_capturingScreenShot) return;
         DrawEconomyLabels();
+        DrawMagicEffects2D();
         DrawFirstPersonCrosshair();
         if (!_hudHidden)
         {
@@ -1432,7 +1441,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             case WorldTool.Meteor:
                 _meteorMagnitudeIndex = Math.Clamp(_meteorMagnitudeIndex + change, 0, 20);
                 break;
-            case WorldTool.Tsunami or WorldTool.MassTeleport:
+            case WorldTool.Tsunami or WorldTool.MassTeleport or WorldTool.RaiseUndead or WorldTool.Banish or WorldTool.Rage or WorldTool.Resurrect or WorldTool.FlashFreeze:
                 _eventMagnitudeIndex = Math.Clamp(_eventMagnitudeIndex + change, 0, 10);
                 break;
         }
@@ -1525,6 +1534,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
+        if (WorldToolOrder.Contains(CurrentTool) && CurrentTool is not WorldTool.OceanSeed)
+        {
+            ApplyWorldTool(CurrentTool, primaryActivated);
+            return;
+        }
+
         if (CurrentTool is WorldTool.Inspect && secondaryActivated)
         {
             _inspectedCritterId = default;
@@ -1558,6 +1573,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 break;
             case WorldTool.MassTeleport when primaryActivated:
                 _world.CreateMassTeleport(position.Value, _eventMagnitudeIndex / 10f);
+                break;
+            case WorldTool.RaiseUndead or WorldTool.Banish or WorldTool.Rage or WorldTool.Resurrect or WorldTool.FlashFreeze when primaryActivated:
+                _world.CastMagicSpell(position.Value, MagicWaveForTool(CurrentTool), _eventMagnitudeIndex / 10f);
                 break;
             case WorldTool.Laser when primaryActivated:
                 FireLaser(position.Value);
@@ -1936,6 +1954,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private static WorldTool[] GetTools(ToolCategory category) => category switch
     {
+        ToolCategory.WorldTools => WorldToolOrder,
         ToolCategory.TerrainTools => TerrainToolOrder,
         ToolCategory.CritterTools => CritterToolOrder,
         ToolCategory.BuildingTools => BuildingToolOrder,
@@ -1944,6 +1963,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         ToolCategory.Events => EventToolOrder,
         ToolCategory.Weapons => WeaponToolOrder,
         ToolCategory.Other => OtherToolOrder,
+        ToolCategory.Magic => MagicToolOrder,
         _ => throw new ArgumentOutOfRangeException(nameof(category)),
     };
 
@@ -2079,7 +2099,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         DrawHudDivider(buildingX, hudY);
 
         var distanceLevels = ThreeDGeometry.RenderDistanceLevels;
-        var worldName = $"{GetMapShapeName(_mapShape)} / {GetWorldSizeName(_preset)} / {GetMapTypeName(_mapType)}";
+        var worldName = WorldDescription(_world, _mapShape, _preset, _mapType);
         var worldSize = $"{_world.Width} x {_world.Height}";
         DrawHudLines(worldX + HudPadding, hudY + 8,
             worldName,
@@ -2408,6 +2428,18 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
     }
 
+    private static TemperatureBand ConfiguredWorldTemperature(SimulationWorld world) =>
+        world.UniformClimateTemperature is { } uniform
+            ? uniform < ClimateSystem.FreezingThreshold ? TemperatureBand.Freezing
+                : uniform < ClimateSystem.ColdThreshold ? TemperatureBand.Cold
+                : uniform >= ClimateSystem.HotThreshold ? TemperatureBand.Hot : TemperatureBand.Temperate
+            : world.GlobalTemperatureOffset <= -0.4f ? TemperatureBand.Freezing
+                : world.GlobalTemperatureOffset < -0.1f ? TemperatureBand.Cold
+                : world.GlobalTemperatureOffset > 0.1f ? TemperatureBand.Hot : TemperatureBand.Temperate;
+
+    private static string WorldDescription(SimulationWorld world, WorldMapShape shape, WorldPreset preset, WorldMapType type) =>
+        $"{GetMapShapeName(shape)} / {GetWorldSizeName(preset)} / {GetMapTypeName(type)} / {ConfiguredWorldTemperature(world)}";
+
     private string GetWorldSeasonLine() => _world.IsRingHabitat || _world.Body is WorldBody.Nexus
         ? _world.UniformClimateTemperature is not null ? "Uniform climate" : "Engineered climate zones"
         : _world.SeasonsEnabled
@@ -2503,7 +2535,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private CritterSnapshot? GetInspectedCritter(GridPosition position)
     {
-        if (_heldCritterId.IsValid && _world.TryGetCritter(_heldCritterId, out var held) && held.IsHeld) return held;
+        if (_heldCritterId.IsValid && HeldCritterWorld.TryGetCritter(_heldCritterId, out var held) && held.IsHeld) return held;
         if (_inspectedCritterId.IsValid &&
             _world.TryGetCritter(_inspectedCritterId, out var followedCritter))
         {
@@ -2514,6 +2546,14 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     }
 
     private void DrawCritterInspection(int x, int y, GridPosition? position)
+    {
+        var current = _world;
+        if (_heldCritterId.IsValid) _world = HeldCritterWorld;
+        try { DrawCritterInspectionInWorld(x, y, position); }
+        finally { _world = current; }
+    }
+
+    private void DrawCritterInspectionInWorld(int x, int y, GridPosition? position)
     {
         var critter = position is { } tile ? GetInspectedCritter(tile) : null;
         if (critter is not { } inspected)
@@ -2838,6 +2878,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private string GetCritterBehavior(CritterSnapshot critter)
     {
+        if (critter.IsFrozen) return "Frozen";
+        if (critter.IsRaging) return "Enraged";
         if (_world.GetLichNecropolis(critter.Id) is { Retreating: true }) return "Retreating to necropolis for healing";
         if (_world.GetLichNecropolis(critter.Id) is { AtWar: false } home)
             return critter.Position == home.Position ? "Resting on necropolis" : "Returning to necropolis";
@@ -2984,6 +3026,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _megaCylinderRenderDistanceLevel3D = 0;
         _megaCylinderFirstPersonDistanceLevel3D = 1;
         _world = existing ?? WorldGenerator.Generate(SetupGenerationOptions());
+        var spellWorld = _world;
+        spellWorld.MagicBanishHandler = id => BanishCritterToOtherWorlds(spellWorld, id);
         _populationClickCycle.Clear();
         _itemDrops.Clear();
         _world.CritterEquipmentDropped -= DropCritterItems;
@@ -3108,6 +3152,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         FinishSeedTyping();
         _setupMenuOpen = false;
         _systemCreatingSlot = -1;
+        _systemEditingSlot = -1;
         _uiMouseCaptured = true;
     }
 
@@ -3232,6 +3277,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         if (enterPressed || (_setupRow == SetupGenerateRow && spacePressed) || generateClicked)
         {
+            if (_systemEditingSlot >= 0)
+            {
+                _systemCreatingSlot = _systemEditingSlot;
+                _systemEditingSlot = -1;
+            }
             var transform = !_systemViewOpen && CanTransitionSetupTerrain();
             _mapType = _menuMapType;
             _mapShape = MenuMapShapes[_menuMapShapeIndex];
@@ -3338,7 +3388,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var left = panel.X;
         var top = panel.Y;
         DrawUiPanel(panel);
-        _spriteBatch.DrawString(_hudFont, "NEW WORLD", new Vector2(left + 24, top + 20), UiAccent);
+        _spriteBatch.DrawString(_hudFont, _systemEditingSlot >= 0 ? "EDIT WORLD" : "NEW WORLD", new Vector2(left + 24, top + 20), UiAccent);
         var close = GetSetupCloseBounds(panel);
         DrawUiCloseButton(close);
 
@@ -3347,7 +3397,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var selectedSize = GetSetupPreset(shape);
         var sizeName = GetWorldSizeName(selectedSize);
         var sizeText = $"{sizeName}  {selectedSize.Width} x {selectedSize.Height}";
-        string[] labels = ["Map Shape", "Map Type", "Map Size", "Seed", SetupHasSeasons ? "Seasons" : "Climate", "Temperature", "Generate World", "Randomize"];
+        string[] labels = ["Map Shape", "Map Type", "Map Size", "Seed", SetupHasSeasons ? "Seasons" : "Climate", "Temperature", _systemEditingSlot >= 0 ? "Regenerate World" : "Generate World", "Randomize"];
         string[] values =
         [
             GetMapShapeName(shape), GetMapTypeName(type), sizeText,
@@ -4177,35 +4227,23 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void DrawImpactWave(int screenX, int screenY, GridPosition position)
     {
+        if (_drawing3DAtlas) return;
         if (_spriteBatch is null || _pixel is null)
         {
             return;
         }
 
-        if (TryGetVisibleImpactWave(position, out _, impactOnly: true))
-            _spriteBatch.Draw(_pixel, new Rectangle(MapOffsetX + screenX * TileSize,
-                MapOffsetY + screenY * TileSize, TileSize, TileSize), new Color(255, 222, 145, 105));
-
         if (TryGetVisibleImpactWave(position, out var wave))
         {
-            var arrival = wave.Kind is WaveKind.TeleportArrival or WaveKind.NecromancyArrival;
-            var size = arrival ? Math.Max(1, (int)MathF.Round(TileSize * wave.CurrentRadius))
-                : Math.Max(1, TileSize - 2 * Math.Max(0, TileSize / 5));
-            var inset = (TileSize - size) / 2;
+            var size = TileSize;
             _spriteBatch.Draw(
                 _pixel,
                 new Rectangle(
-                    MapOffsetX + screenX * TileSize + inset,
-                    MapOffsetY + screenY * TileSize + inset,
+                    MapOffsetX + screenX * TileSize,
+                    MapOffsetY + screenY * TileSize,
                     size,
                     size),
-                (wave.Kind switch
-                {
-                    WaveKind.Tsunami => new Color(45, 180, 255, 210),
-                    WaveKind.NecromancyArrival => new Color(195, 215, 125, 210),
-                    WaveKind.MassTeleport or WaveKind.TeleportArrival => new Color(115, 100, 240, 210),
-                    _ => new Color(255, 222, 145, 185),
-                }) * (arrival ? 1 - wave.CurrentRadius : 1));
+                ShockwaveCellColor(position, wave));
             return;
         }
     }
@@ -4638,6 +4676,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.Teleport => IsWalkingCamera ? "L teleport to crosshair tile" : "L teleport to tile",
         WorldTool.PickUp => _pickUpToolStatus,
         WorldTool.MassTeleport => $"L expanding teleport pulse; -/= {_eventMagnitudeIndex / 10f:0.0}",
+        WorldTool.RaiseUndead => $"L raise ruins; -/= {_eventMagnitudeIndex / 10f:0.0}",
+        WorldTool.Banish => $"L send to other worlds; -/= {_eventMagnitudeIndex / 10f:0.0}",
+        WorldTool.Rage => $"L rage for 2 min; -/= {_eventMagnitudeIndex / 10f:0.0}",
+        WorldTool.Resurrect => $"L restore life and biome; -/= {_eventMagnitudeIndex / 10f:0.0}",
+        WorldTool.FlashFreeze => $"L freeze for 1 min; thaw kills; -/= {_eventMagnitudeIndex / 10f:0.0}",
         WorldTool.Lightning => "L strike lightning anywhere; leaves cooling lava",
         WorldTool.Colonist => _colonistToolStatus,
         WorldTool.LudditeCulture => $"10W; {_cultureToolStatus}",
@@ -4661,6 +4704,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         WorldTool.ScreenShot => "Screen Shot",
         WorldTool.WorldSettings => "World Tools",
+        WorldTool.SeaLevel => "Sea Level",
+        WorldTool.OceanSeed => "Ocean Seed",
+        WorldTool.EvolutionChance => "Evolution Chance",
         WorldTool.SpecialView => "Special View",
         WorldTool.MarketHistory => "Market History",
         WorldTool.PopulationChart => "Population Chart",
@@ -4684,6 +4730,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.JumpStart => "Jump Start",
         WorldTool.PickUp => "Pick Up",
         WorldTool.MassTeleport => "Mass Teleport",
+        WorldTool.RaiseUndead => "Raise Undead",
+        WorldTool.Banish => "Banish",
+        WorldTool.Rage => "Rage",
+        WorldTool.Resurrect => "Resurrect",
+        WorldTool.FlashFreeze => "Flash Freeze",
         WorldTool.Laser => "Laser",
         WorldTool.RocketPod => "Rocket Pod",
         WorldTool.GuidedMissiles => "Guided Missiles",
@@ -4698,6 +4749,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private static string GetToolCategoryName(ToolCategory category) => category switch
     {
+        ToolCategory.WorldTools => "WORLD TOOLS",
         ToolCategory.TerrainTools => "TERRAIN TOOLS",
         ToolCategory.CritterTools => "CRITTER TOOLS",
         ToolCategory.BuildingTools => "BUILDING TOOLS",
@@ -4711,6 +4763,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private enum ToolCategory
     {
+        WorldTools,
         TerrainTools,
         CritterTools,
         BuildingTools,
@@ -4719,6 +4772,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         Culture,
         Plagues,
         Weapons,
+        Magic,
     }
 
     private enum WorldTool
@@ -4799,6 +4853,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         PickUp,
         Teleport,
         MassTeleport,
+        RaiseUndead,
+        Banish,
+        Rage,
+        Resurrect,
+        FlashFreeze,
         Lightning,
         AntiMaterielRifle,
         GuidedMissiles,

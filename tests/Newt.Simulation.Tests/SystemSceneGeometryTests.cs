@@ -1,10 +1,51 @@
 using Newt.Game;
 using System.Numerics;
+using Newt.Simulation;
 
 namespace Newt.Simulation.Tests;
 
 public sealed class SystemSceneGeometryTests
 {
+    [Theory]
+    [InlineData(WorldMapShape.Board)]
+    [InlineData(WorldMapShape.Planetoid)]
+    [InlineData(WorldMapShape.RingWorld)]
+    [InlineData(WorldMapShape.ONeillCylinder)]
+    [InlineData(WorldMapShape.Nexus)]
+    public void AllShapesUseTheSamePhysicalReference(WorldMapShape shape)
+    {
+        var preset = SystemSceneGeometry.StandardPreset(shape);
+        Assert.Equal(SystemSceneGeometry.PhysicalWorldRadius(shape, preset) / SystemSceneGeometry.ReferenceWorldRadius,
+            SystemSceneGeometry.WorldImageScale(shape, preset));
+    }
+
+    [Fact]
+    public void EveryShapesSizeVariantsChangeImageSize()
+    {
+        (WorldMapShape Shape, WorldPreset[] Sizes)[] variants =
+        [
+            (WorldMapShape.Board, [WorldPreset.Micro, WorldPreset.Small, WorldPreset.Standard, WorldPreset.Large, WorldPreset.Huge]),
+            (WorldMapShape.Planetoid, [WorldPreset.PlanetoidMicro, WorldPreset.PlanetoidSmall, WorldPreset.PlanetoidStandard, WorldPreset.PlanetoidLarge, WorldPreset.PlanetoidHuge]),
+            (WorldMapShape.RingWorld, [WorldPreset.Ring, WorldPreset.RingLarge, WorldPreset.RingMega]),
+            (WorldMapShape.ONeillCylinder, [WorldPreset.ONeillCylinder, WorldPreset.ONeillCylinderLarge, WorldPreset.ONeillCylinderMega]),
+            (WorldMapShape.Nexus, [WorldPreset.Nexus, WorldPreset.NexusMega]),
+        ];
+        foreach (var (shape, sizes) in variants)
+        {
+            var previous = 0f;
+            foreach (var size in sizes)
+            {
+                var scale = SystemSceneGeometry.WorldImageScale(shape, size);
+                Assert.True(scale > previous);
+                previous = scale;
+            }
+        }
+        Assert.Equal(1f, SystemSceneGeometry.WorldImageScale(WorldMapShape.Planetoid, WorldPreset.PlanetoidStandard));
+        var board = SystemSceneGeometry.WorldImageScale(WorldMapShape.Board, WorldPreset.Standard);
+        var ring = SystemSceneGeometry.WorldImageScale(WorldMapShape.RingWorld, WorldPreset.Ring);
+        Assert.True(board > 2 && ring > board);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -26,7 +67,7 @@ public sealed class SystemSceneGeometryTests
     public void OverviewCameraAlwaysAimsAtTheSameSunThroughFullRotations(float pitch)
     {
         var (eye, up) = SystemSceneGeometry.OverviewCamera(0.7f, pitch, 1.6f);
-        Assert.InRange(eye.Length(), 11.9999f, 12.0001f);
+        Assert.InRange(eye.Length(), SystemOrbitGeometry.OverviewDistance - 0.0001f, SystemOrbitGeometry.OverviewDistance + 0.0001f);
         Assert.InRange(MathF.Abs(Vector3.Dot(Vector3.Normalize(eye), up)), 0, 0.00001f);
         var view = Matrix4x4.CreateLookAt(eye, Vector3.Zero, up);
         var projection = Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI/4, 1.6f, 0.1f, 100);

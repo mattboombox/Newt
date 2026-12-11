@@ -133,7 +133,11 @@ public static class Impacts
             var wave = world.ImpactWaves[index];
             var previousRadius = wave.CurrentRadius;
             wave.CurrentRadius = Math.Min(wave.MaximumRadius, wave.CurrentRadius + wave.Speed);
-            if (wave.Kind is WaveKind.MassTeleport)
+            if (SimulationWorld.IsMagicWave(wave.Kind))
+            {
+                world.AdvanceMagicWave(wave);
+            }
+            else if (wave.Kind is WaveKind.MassTeleport)
             {
                 world.AdvanceMassTeleportWave(wave);
             }
@@ -182,7 +186,7 @@ public static class Impacts
         float thickness = ShockFrontThickness)
     {
         ArgumentNullException.ThrowIfNull(world);
-        if (wave.Kind is WaveKind.TeleportArrival or WaveKind.NecromancyArrival) return position == wave.Center;
+        if (wave.Kind is WaveKind.TeleportArrival or WaveKind.NecromancyArrival or WaveKind.BanishArrival) return position == wave.Center;
         if (wave.Kind is WaveKind.Impact && wave.MaximumRadius <= 1)
         {
             var nearby = false;

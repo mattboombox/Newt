@@ -14,6 +14,19 @@ public static class SeasonSystem
         ClimateRefreshSeconds * SimulationWorld.TicksPerSecond;
     internal const int ClimateRefreshStageSpacingTicks = SimulationWorld.TicksPerSecond;
 
+    /// <summary>Align a planetoid's climate with its physical orbit, without changing tile coordinates.</summary>
+    public static void AlignWithOrbit(SimulationWorld world, double orbitAngle, double periodSeconds, bool refreshClimate = false)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if (world.Body != WorldBody.Planetoid) return;
+        if (!double.IsFinite(orbitAngle) || !double.IsFinite(periodSeconds) || periodSeconds <= 0)
+            throw new ArgumentOutOfRangeException(nameof(periodSeconds));
+        // North leans toward canonical -X: angle zero is northern midsummer.
+        world.OrbitalSeasonPhase = ((orbitAngle / Math.Tau + 0.25) % 1 + 1) % 1;
+        world.OrbitalSeasonPeriodSeconds = periodSeconds;
+        if (refreshClimate && world.SeasonsEnabled) TerrainClassifier.RebuildAll(world);
+    }
+
     public static void SetEnabled(SimulationWorld world, bool enabled)
     {
         ArgumentNullException.ThrowIfNull(world);
@@ -106,14 +119,22 @@ public static class SeasonSystem
         }
 
         world.SeasonTick++;
-        if (world.SeasonTick < ClimateRefreshTicks)
+        if (world.OrbitalSeasonPhase is { } phase)
+            world.OrbitalSeasonPhase = (phase + 1 / (world.OrbitalSeasonPeriodSeconds * SimulationWorld.TicksPerSecond)) % 1;
+        // Inner orbits have shorter seasons, so do not let the old one-minute
+        // refresh interval lag behind an entire season. Keep the staged rebuild.
+        var refreshTicks = world.OrbitalSeasonPhase is not null
+            ? Math.Min(ClimateRefreshTicks, Math.Max(3 * SimulationWorld.TicksPerSecond,
+                (int)(world.OrbitalSeasonPeriodSeconds * SimulationWorld.TicksPerSecond / 24)))
+            : ClimateRefreshTicks;
+        if (world.SeasonTick < refreshTicks)
         {
             return;
         }
 
         // Keep the stages far enough apart to land on separate rendered frames at
         // high simulation rates, while completing the transition in two seconds.
-        switch (world.SeasonTick % ClimateRefreshTicks)
+        switch (world.SeasonTick % refreshTicks)
         {
             case 0:
                 ClimateSystem.RebuildTemperature(world);
@@ -128,7 +149,8 @@ public static class SeasonSystem
     }
 
     private static float GetCyclePhase(SimulationWorld world) =>
-        (world.SeasonTick % TicksPerYear) / (float)TicksPerYear;
+        (float)(world.Body == WorldBody.Planetoid && world.OrbitalSeasonPhase is { } phase
+            ? phase : (world.SeasonTick % TicksPerYear) / (double)TicksPerYear);
 
     internal static float GetSignedLatitude(SimulationWorld world, GridPosition position)
     {

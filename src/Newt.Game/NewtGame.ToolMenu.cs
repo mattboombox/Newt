@@ -233,7 +233,7 @@ public sealed partial class NewtGame
                 (_toolCategoryIndex == _menuCategoryIndex && _toolIndex == i), category == ToolCategory.CritterTools ? GetCritterSpecies(tools[i]) : null,
                 category == ToolCategory.BuildingTools ? tools[i] : null,
                 tools[i] is WorldTool.MegaPlague or WorldTool.Plague or WorldTool.ZombiePlague or WorldTool.VampirePlague or WorldTool.Blight or
-                    WorldTool.River or WorldTool.Volcano or WorldTool.Stone or WorldTool.LudditeCulture or WorldTool.MonarchyCulture
+                    WorldTool.River or WorldTool.Volcano or WorldTool.Stone or WorldTool.LudditeCulture or WorldTool.MonarchyCulture or WorldTool.RaiseUndead
                     ? tools[i] : null);
         }
         var choices = ToolChoiceMenuBounds;
@@ -299,6 +299,7 @@ public sealed partial class NewtGame
                 }
                 break;
             case WorldTool.ZombiePlague:
+            case WorldTool.RaiseUndead:
                 DrawCritterIcon(CritterSpecies.UndeadApe, bounds);
                 break;
             case WorldTool.VampirePlague:

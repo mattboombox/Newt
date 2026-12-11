@@ -8,6 +8,16 @@ public sealed class SkyBoundaryFadeTests
     private static readonly Vector3 Day = new Vector3(90, 170, 235) / 255;
 
     [Theory]
+    [InlineData(-0.1f, 5, 10, true)]
+    [InlineData(80, 5, 10, true)]
+    [InlineData(40, 5, -0.1f, true)]
+    [InlineData(40, 5, 48, true)]
+    [InlineData(40, -0.1f, 24, true)]
+    [InlineData(40, 5, 24, false)]
+    public void BoardEdgesAndUndersideEnterSpace(float x, float y, float z, bool outside) =>
+        Assert.Equal(outside, ThreeDGeometry.BoardSpaceView(80,48,x,y,z));
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void CrossingFadesOverTimeEvenWithoutFurtherMovement(bool startsOutside)

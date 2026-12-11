@@ -8,13 +8,16 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private CritterId _heldCritterId;
+    private SimulationWorld? _heldCritterWorld;
+    private SimulationWorld HeldCritterWorld => _heldCritterWorld ?? _world;
+    private bool _preparingTravelCritter;
     private Vector2 _heldMousePosition;
     private RenderTarget2D? _heldCritterSprite;
     private float _heldSwingAngle, _heldSwingVelocity;
     private float _heldStringStretch, _heldStretchVelocity;
     private string _pickUpToolStatus = "L pick up a critter; click again to place";
 
-    private bool PickUpUsesCrosshair => _view3D && _playerView is PlayerView.FirstPerson;
+    private bool PickUpUsesCrosshair => !_systemViewOpen && _view3D && _playerView is PlayerView.FirstPerson;
 
     private Point PickUpScreenPosition(MouseState mouse) => PickUpUsesCrosshair
         ? new Point(GraphicsDevice.Viewport.Width / 2, MapViewportHeight / 2)
@@ -24,17 +27,19 @@ public sealed partial class NewtGame
     {
         if (_heldCritterId.IsValid)
         {
-            if (!_world.TryPlaceHeldCritter(_heldCritterId, tile))
+            if (!HeldCritterWorld.TryTransferHeldCritterTo(_world, _heldCritterId, tile, out _))
             {
                 _pickUpToolStatus = "Choose an empty tile suitable for this critter";
                 return;
             }
             _heldCritterId = default;
+            _heldCritterWorld = null;
             _pickUpToolStatus = "Placed! L pick up another critter";
         }
         else if (_world.TryPickUpCritter(tile, out var id))
         {
             _heldCritterId = id;
+            _heldCritterWorld = _world;
             _heldMousePosition = PickUpScreenPosition(mouse).ToVector2();
             _heldSwingAngle = _heldSwingVelocity = 0;
             _heldStringStretch = _heldStretchVelocity = 0;
@@ -46,9 +51,10 @@ public sealed partial class NewtGame
     private void UpdateHeldCritter(float seconds)
     {
         if (!_heldCritterId.IsValid) return;
-        if (!_world.IsCritterHeld(_heldCritterId))
+        if (!HeldCritterWorld.IsCritterHeld(_heldCritterId))
         {
             _heldCritterId = default;
+            _heldCritterWorld = null;
             _pickUpToolStatus = "L pick up a critter; click again to place";
             return;
         }
@@ -73,10 +79,19 @@ public sealed partial class NewtGame
 
     private void PrepareHeldCritterSprite()
     {
+        var current = _world;
+        _preparingTravelCritter = !ReferenceEquals(current, HeldCritterWorld);
+        _world = HeldCritterWorld;
+        try { PrepareHeldCritterSpriteInWorld(); }
+        finally { _world = current; _preparingTravelCritter = false; }
+    }
+
+    private void PrepareHeldCritterSpriteInWorld()
+    {
         if (!_heldCritterId.IsValid || _spriteBatch is null ||
             !_world.TryGetCritter(_heldCritterId, out var critter) || !critter.IsHeld) return;
         var brightness = 1f;
-        if (_view3D)
+        if (_view3D && !_systemViewOpen && !_preparingTravelCritter)
         {
             var (view, _) = Matrices3D();
             var eye = Matrix.Invert(view).Translation;
@@ -112,6 +127,7 @@ public sealed partial class NewtGame
 
     private float HeldCritterSpriteSize(Point anchor)
     {
+        if (_systemViewOpen || !ReferenceEquals(HeldCritterWorld, _world)) return 32;
         if (!_view3D) return TileSize;
         // Reproject every frame so zoom and camera movement cannot leave the
         // carried sprite at its pickup-time pixel size.
@@ -136,7 +152,7 @@ public sealed partial class NewtGame
     private void DrawHeldCritter()
     {
         if (!_heldCritterId.IsValid || _spriteBatch is null || _heldCritterSprite is null ||
-            !_world.TryGetCritter(_heldCritterId, out var critter) || !critter.IsHeld) return;
+            !HeldCritterWorld.TryGetCritter(_heldCritterId, out var critter) || !critter.IsHeld) return;
         var mouse = Mouse.GetState();
         var screenPosition = PickUpScreenPosition(mouse);
         var anchor = screenPosition.ToVector2();

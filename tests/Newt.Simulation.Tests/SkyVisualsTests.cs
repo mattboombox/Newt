@@ -23,8 +23,8 @@ public sealed class SkyVisualsTests
         Assert.Equal(Vector3.One, SkyVisuals.SkyWorldTint(new Vector3(0.03f, 0.06f, 0.15f)));
         var day = SkyVisuals.SkyWorldTint(new Vector3(0.35f, 0.65f, 1));
         Assert.True(day.Z > day.Y && day.Y > day.X);
-        Assert.InRange(day.X, 0.57f, 0.59f);
-        Assert.InRange(day.Y, 0.77f, 0.78f);
+        Assert.InRange(day.X, 0.51f, 0.52f);
+        Assert.InRange(day.Y, 0.73f, 0.74f);
         Assert.Equal(1f, day.Z);
     }
 
@@ -51,9 +51,9 @@ public sealed class SkyVisualsTests
             var large = SkyVisuals.StarTint(i, true);
             var small = SkyVisuals.StarTint(i, false);
             hues.Add(large);
-            foreach (var component in new[] { large.X, large.Y, large.Z }) Assert.InRange(component, 0.72f, 1f);
+            foreach (var component in new[] { large.X, large.Y, large.Z }) Assert.InRange(component, 0.68f, 1f);
             Assert.True(Vector3.Distance(large, Vector3.One) > 0.15f);
-            foreach (var component in new[] { small.X, small.Y, small.Z }) Assert.InRange(component, 0.98f, 1f);
+            foreach (var component in new[] { small.X, small.Y, small.Z }) Assert.InRange(component, 0.96f, 1f);
             Assert.True(Vector3.Distance(small, Vector3.One) < Vector3.Distance(large, Vector3.One));
             Assert.Equal(large, SkyVisuals.StarTint(i + 4, true));
         }

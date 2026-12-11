@@ -30,8 +30,11 @@ public sealed partial class NewtGame
             rotation = Matrix.CreateFromAxisAngle(_systemSunRotationAxis,
                 (float)((_world.Tick - _systemSunAlignmentTick) % cycle) / cycle * MathHelper.TwoPi);
         }
-        var east = Vector3.Transform(_systemSolarEast, rotation);
-        var south = Vector3.Transform(_systemSolarSouth, rotation);
+        // Transform the shared celestial frame, leaving local tiles and camera coordinates intact.
+        var tilt = IsPlanetoid3D && _world.SeasonsEnabled
+            ? Matrix.CreateRotationZ(MathHelper.ToRadians(-23.4f)) : Matrix.Identity;
+        var east = Vector3.Transform(Vector3.Transform(_systemSolarEast, tilt), rotation);
+        var south = Vector3.Transform(Vector3.Transform(_systemSolarSouth, tilt), rotation);
         return (east, south, Vector3.Normalize(Vector3.Cross(south, east)));
     }
 
@@ -47,7 +50,19 @@ public sealed partial class NewtGame
         return Matrix.CreateWorld(Vector3.Zero, -axes.South, axes.Up);
     }
 
-    private float SystemSceneScale => _systemActiveSlot >= 0 ? SystemWorldSphere().Radius / SystemSceneGeometry.WorldRadius : 1;
+    private float SystemSceneScale => _systemActiveSlot >= 0
+        ? SystemSceneGeometry.ReferenceWorldRadius / SystemSceneGeometry.WorldRadius : 1;
+    private float SystemWorldImageScale(int slot) => _systemWorlds[slot] is { } world
+        ? world.PreviewWorldSpan > 0 ? world.PreviewWorldSpan / (2 * SystemSceneGeometry.ReferenceWorldRadius)
+            : SystemSceneGeometry.WorldImageScale(world.Shape, world.Preset)
+        : SystemSceneGeometry.WorldImageScale(_mapShape, _preset);
+    private int SystemWorldImagePixels(int slot, float pixels, Matrix projection)
+    {
+        var zoom = SystemSceneGeometry.SkyMagnification(projection.M22);
+        var minimum = Math.Max(2, (int)MathF.Round(2 * zoom));
+        return Math.Clamp((int)MathF.Round(pixels), minimum,
+            Math.Max(minimum, (int)MathF.Round(28 * SystemWorldImageScale(slot) * zoom)));
+    }
     private Vector3 SystemCanonicalWorld(int slot) => Framework(SystemOrbitGeometry.Position(_systemOrbitAngles[slot], slot, SystemSceneSeconds));
     private Vector3 SystemScenePoint(Vector3 point)
     {
@@ -83,7 +98,7 @@ public sealed partial class NewtGame
         var forward = Vector3.Normalize(target - eye);
         if (Vector3.Cross(forward, up).LengthSquared() < 0.0001f)
             up = Math.Abs(forward.Y) < 0.9f ? Vector3.Up : Vector3.Right;
-        var far = Vector3.Distance(eye, sun) + SystemSceneScale * 6 + 32;
+        var far = Vector3.Distance(eye, sun) + SystemSceneScale * (SystemOrbitGeometry.Radius(3) + 2) + 32;
         var projection = Matrix.CreatePerspectiveFieldOfView(fov, aspect, 0.1f, far);
         // Preserve the world viewport as the HUD disappears, then expand to the
         // system viewport. This projection applies equally to every scene object.
@@ -126,12 +141,15 @@ public sealed partial class NewtGame
     {
         var canonical = slot < 0 ? Vector3.Zero : SystemCanonicalWorld(slot);
         if (!ProjectCelestial(SystemScenePoint(canonical), view, projection, out var screen, out var depth)) return;
-        var radius = (slot < 0 ? SystemSceneGeometry.SunRadius : SystemSceneGeometry.WorldRadius) * SystemSceneScale;
+        var radius = (slot < 0 ? SystemSceneGeometry.SunRadius : SystemSceneGeometry.WorldRadius * SystemWorldImageScale(slot)) * SystemSceneScale;
         var pixels = CelestialImagePixels(radius, depth, projection);
         if (slot < 0)
         {
-            var sunScale = overview ? (SystemCameraTraveling ? MathHelper.Lerp(1, 2, SystemTravelBlend) : 2) : 1;
-            var pixelSize = Math.Clamp((int)MathF.Round(pixels * sunScale / 15), 1, 64);
+            var hugeScale = SystemSceneGeometry.WorldImageScale(Newt.Simulation.WorldMapShape.Planetoid, Newt.Simulation.WorldPreset.PlanetoidHuge);
+            var overviewPixels = Math.Max(pixels * SystemSceneGeometry.WorldRadius * hugeScale / SystemSceneGeometry.SunRadius * 1.15f,
+                28 * hugeScale * 1.15f);
+            var sunPixels = overview ? MathHelper.Lerp(pixels, overviewPixels, SystemCameraTraveling ? SystemTravelBlend : 1) : pixels;
+            var pixelSize = Math.Clamp((int)MathF.Round(sunPixels / 15), 1, 64);
             if (screen.X < -pixelSize * 16 || screen.X > GraphicsDevice.Viewport.Width + pixelSize * 16 ||
                 screen.Y < -pixelSize * 16 || screen.Y > GraphicsDevice.Viewport.Height + pixelSize * 16) return;
             var tint = Color.White;
@@ -150,9 +168,7 @@ public sealed partial class NewtGame
         }
         else if (_systemWorlds[slot]?.Preview is { } image && opacity > 0)
         {
-            var zoom = SystemSceneGeometry.SkyMagnification(projection.M22);
-            var size = Math.Clamp((int)MathF.Round(pixels), Math.Max(2, (int)MathF.Round(2 * zoom)),
-                Math.Max(28, (int)MathF.Round(28 * zoom)));
+            var size = SystemWorldImagePixels(slot, pixels, projection);
             if (screen.X + size < 0 || screen.X - size > GraphicsDevice.Viewport.Width ||
                 screen.Y + size < 0 || screen.Y - size > GraphicsDevice.Viewport.Height) return;
             var tint = overview && !SystemCameraTraveling ? Color.White : _worldCelestialSkyTint;
@@ -196,3 +212,4 @@ public sealed partial class NewtGame
         }
     }
 }
+

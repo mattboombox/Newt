@@ -506,6 +506,11 @@ public sealed partial class NewtGame
 
     private void WrapCamera3D()
     {
+        if (IsWalkingCamera && !IsPlanetoid3D)
+        {
+            if (_world.Body is not WorldBody.Nexus) _focus3D.X = ThreeDGeometry.WrapCamera(_focus3D.X, _world.Width);
+            return;
+        }
         // Rebase east/west while keeping the north/south edges finite.
         _focus3D.X = _world.Body == WorldBody.Nexus
             ? Math.Clamp(_focus3D.X, 0, _world.Width - 1)
@@ -749,6 +754,7 @@ public sealed partial class NewtGame
         _tunnelSpriteFaces3D.Clear();
         _lavaVertices3D.Clear();
         _shockwaveLightVertices3D.Clear();
+        _shockwaveWaterVertices3D.Clear();
         _cutouts3D.Clear();
         var (view, projection) = Matrices3D();
         var frustum = new BoundingFrustum(view * projection);
@@ -887,13 +893,15 @@ public sealed partial class NewtGame
         var outsideRing = IsRing3D &&
             (localEye.Z < 0 || localEye.Z > _world.Height || localEye.Y < 0);
         var outsideNexus = ThreeDGeometry.NexusSpaceView(_world, localEye.X, localEye.Y, localEye.Z);
-        var skyBlend = outsideRing || outsideNexus ? 1f : SkySpaceBlend3D(eye, eyeHeight);
+        var outsideBoard = _mapShape is WorldMapShape.Board &&
+            ThreeDGeometry.BoardSpaceView(_world.Width, _world.Height, localEye.X, localEye.Y, localEye.Z);
+        var skyBlend = outsideRing || outsideNexus || outsideBoard ? 1f : SkySpaceBlend3D(eye, eyeHeight);
         var sky = Color.Lerp(dayNightSky, Color.Black, skyBlend);
         var twilight = TwilightStrength3D(sunHeight, skyBlend);
-        if ((IsRing3D || _world.Body is WorldBody.Nexus) &&
+        if ((IsRing3D || _world.Body is WorldBody.Nexus || _mapShape is WorldMapShape.Board) &&
             !_capturingScreenShot && !_capturingSystemPreview && !_drawingSystemDeparture)
         {
-            var faded = _skyBoundaryFade.Sample(outsideRing || outsideNexus, Numerics(sky.ToVector3()), skyBlend, twilight, _skyBoundaryFadeSeconds);
+            var faded = _skyBoundaryFade.Sample(outsideRing || outsideNexus || outsideBoard, Numerics(sky.ToVector3()), skyBlend, twilight, _skyBoundaryFadeSeconds);
             sky = new Color(Framework(faded.Sky));
             skyBlend = faded.Space;
             twilight = faded.Twilight;
@@ -1083,7 +1091,7 @@ public sealed partial class NewtGame
             if (EconomyMapView)
             {
                 DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: false);
-                DrawShockwaveLighting3D(view, projection);
+                DrawShockwaveLighting3D(view, projection, terrainBrightness);
                 DrawRifleShots3D(view, projection, depthMaskOnly: true);
                 DrawRifleShots3D(view, projection);
             }
@@ -1107,7 +1115,8 @@ public sealed partial class NewtGame
         DrawBlendedCutouts(surfaceArt);
         DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: false);
 
-        DrawShockwaveLighting3D(view, projection);
+        DrawShockwaveLighting3D(view, projection, terrainBrightness);
+        DrawMagicEffects3D(view, projection, terrainBrightness);
 
         DrawLightning3D(view, projection, depthMaskOnly: true);
         DrawClouds3D(elapsedSeconds, frustum, bounds, terrainBrightness, view, projection);
@@ -1161,7 +1170,7 @@ public sealed partial class NewtGame
                 var roads = VisibleRoadConnections(tile);
                 var whaleFall = _world.GetWhaleFallNutrition(tile) > 0;
                 var shipwreck = _world.GetShipwreck(tile) is not null;
-                var hasGroundArt = river || roads != RiverConnection.None || hasImpactWave;
+                var hasGroundArt = river || roads != RiverConnection.None;
                 var hasStructure = _world.GetApeStructure(tile) is not null || _world.GetApeConstructionSite(tile) is not null || _world.HasVampireLair(tile) ||
                     _world.HasNecropolis(tile) ||
                     _world.GetWolfDenCharges(tile) is not null || _world.GetMegaSpiderWebFood(tile) is not null ||
@@ -1173,7 +1182,7 @@ public sealed partial class NewtGame
                 var hasSandworm = _world.TryGetSandwormSegment(tile, out _);
                 var hasTunnel = _world.GetRoadTunnelEntrances(tile).Count > 0;
                 var infrastructure = EconomyMapView ? InfrastructureAt(tile) : default;
-                if (!drawColumn && hovered != tile && !whaleFall && !hasGroundArt && !hasStructure &&
+                if (!hasImpactWave && !drawColumn && hovered != tile && !whaleFall && !hasGroundArt && !hasStructure &&
                     !hasWaterSurfaceArt && !hasSandworm && !shipwreck && !hasTunnel &&
                     infrastructure == default)
                     continue;
@@ -1182,15 +1191,8 @@ public sealed partial class NewtGame
                 var waterElevation = WaterElevation3D(tile);
                 var top = Math.Max(height, ThreeDGeometry.ColumnHeight(waterElevation ?? _world.GetElevation(tile)));
                 if (!frustum.Intersects(TileBounds3D(x, y, top + 2))) continue;
-                if (hasImpactWave && TryGetVisibleImpactWave(tile, out _, impactOnly: true))
-                    AddColumn3D(new GridPosition(x, y), top + (IsIce3D(tile) ? 0.045f : 0.012f),
-                        new Color(115, 96, 64), vertices: _shockwaveLightVertices3D);
-                if (hasImpactWave && TryGetVisibleImpactWave(tile, out var teleportWave) &&
-                    teleportWave.Kind is WaveKind.MassTeleport or WaveKind.TeleportArrival or WaveKind.NecromancyArrival)
-                    AddColumn3D(new GridPosition(x, y), top + (IsIce3D(tile) ? 0.045f : 0.012f),
-                        (teleportWave.Kind is WaveKind.NecromancyArrival ? new Color(95, 115, 45) : new Color(80, 65, 190)) *
-                            (teleportWave.Kind is WaveKind.TeleportArrival or WaveKind.NecromancyArrival ? 1 - teleportWave.CurrentRadius : 1),
-                        vertices: _shockwaveLightVertices3D);
+                if (hasImpactWave && TryGetVisibleImpactWave(tile, out var cellWave))
+                    AddShockwaveCell3D(tile, x, y, top + (IsIce3D(tile) ? 0.045f : 0.012f), cellWave);
                 if (drawColumn || hovered == tile)
                 {
                     var color = TerrainColumnColor3D(tile);
@@ -1211,8 +1213,6 @@ public sealed partial class NewtGame
                 {
                     if (EconomyMapView)
                     {
-                        if (hasImpactWave && TryGetVisibleImpactWave(tile, out _))
-                            _cutouts3D.Add((new Vector3(x + 0.5f, top + 0.06f, y + 0.5f), tile, ImpactWaveCutout3D, true));
                         AddInfrastructure3D(tile, x, y, top);
                         if (hasTunnel) AddTunnelEntrances3D(tile, x, y);
                         if (shipwreck)
@@ -1264,9 +1264,9 @@ public sealed partial class NewtGame
             }
     }
 
-    private void DrawShockwaveLighting3D(Matrix view, Matrix projection)
+    private void DrawShockwaveLighting3D(Matrix view, Matrix projection, float daylight = 1)
     {
-        if (_shockwaveLightVertices3D.Count == 0) return;
+        if (_shockwaveLightVertices3D.Count == 0 && _shockwaveWaterVertices3D.Count == 0) return;
         // Add light after water/cutouts using the unlit effect, so night-side
         // terrain and planetary daylight shaders cannot dim the blast flash.
         GraphicsDevice.SetVertexBuffer(null);
@@ -1279,6 +1279,11 @@ public sealed partial class NewtGame
         _projectileEffect3D.Projection = projection;
         _projectileEffect3D.DiffuseColor = Vector3.One;
         DrawUnbufferedSurface3D(_shockwaveLightVertices3D, _projectileEffect3D);
+        // Tsunami water uses ordinary transparency rather than emitted light.
+        GraphicsDevice.BlendState = BlendState.NonPremultiplied;
+        _projectileEffect3D.DiffuseColor = new Vector3(daylight);
+        DrawUnbufferedSurface3D(_shockwaveWaterVertices3D, _projectileEffect3D);
+        _projectileEffect3D.DiffuseColor = Vector3.One;
         GraphicsDevice.BlendState = BlendState.Opaque;
         GraphicsDevice.DepthStencilState = DepthStencilState.Default;
     }

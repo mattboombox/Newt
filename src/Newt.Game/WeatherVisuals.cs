@@ -33,9 +33,9 @@ internal static class WeatherVisuals
     }
     internal static (float CellSize, float Opacity, bool Detailed) SnowAppearance(float worldUnitsPerPixel)
     {
-        // Let nearby flakes visibly grow, up to a nine-pixel-wide cross. Distant
-        // flakes retain their physical size and fade instead of filling pixels.
-        var cellSize = Math.Min(0.018f, worldUnitsPerPixel * 3);
+        // Keep a fixed physical size: approaching or narrowing the field of
+        // view magnifies flakes naturally, without a screen-pixel size cap.
+        const float cellSize = 0.018f;
         var projectedSize = cellSize / worldUnitsPerPixel;
         return (cellSize, Math.Clamp((projectedSize - 0.08f) / 0.52f, 0, 1), projectedSize >= 0.75f);
     }

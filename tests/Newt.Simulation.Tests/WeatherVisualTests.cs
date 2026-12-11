@@ -116,19 +116,18 @@ public sealed class WeatherVisualTests
     }
 
     [Fact]
-    public void SnowShrinksAndFadesWithDistanceInsteadOfGrowingToFillPixels()
+    public void SnowKeepsWorldSizeAndMagnifiesNaturallyWithApproachOrZoom()
     {
         // Perspective pixels span more world units as camera distance increases.
         var previousPixels = float.MaxValue;
         var previousOpacity = 1f;
-        foreach (var unitsPerPixel in new[] { 0.003f, 0.01f, 0.02f, 0.04f, 0.1f, 0.3f })
+        foreach (var unitsPerPixel in new[] { 0.0003f, 0.003f, 0.01f, 0.02f, 0.04f, 0.1f, 0.3f })
         {
             var appearance = WeatherVisuals.SnowAppearance(unitsPerPixel);
             var pixels = appearance.CellSize / unitsPerPixel;
-            Assert.InRange(appearance.CellSize, 0, 0.018f);
+            Assert.Equal(0.018f, appearance.CellSize);
             Assert.InRange(pixels, 0, previousPixels);
             Assert.InRange(appearance.Opacity, 0, previousOpacity);
-            Assert.True(pixels <= 3); // Nearby crosses remain at most nine pixels wide.
             previousPixels = pixels;
             previousOpacity = appearance.Opacity;
         }
@@ -139,6 +138,8 @@ public sealed class WeatherVisualTests
         var middle = WeatherVisuals.SnowAppearance(0.01f).CellSize / 0.01f;
         var far = WeatherVisuals.SnowAppearance(0.02f).CellSize / 0.02f;
         Assert.True(close > middle && middle > far, "Flakes must visibly grow as the camera approaches.");
+        var zoomed = WeatherVisuals.SnowAppearance(0.003f / 4);
+        Assert.Equal(close * 4, zoomed.CellSize / (0.003f / 4));
     }
 
     [Fact]

@@ -24,6 +24,8 @@ public readonly record struct CritterSnapshot(
     /// <summary>Lifetime offspring limit; null means reproduction is unlimited.</summary>
     public int? BirthLimit { get; init; }
     public bool IsHeld { get; init; }
+    public bool IsRaging { get; init; }
+    public bool IsFrozen { get; init; }
 
     /// <summary>Species immunity to ape plagues.</summary>
     public bool IsPlagueImmune => Plague is not PlagueKind.Mega && Species is CritterSpecies.ApeSailor or CritterSpecies.Vampire;

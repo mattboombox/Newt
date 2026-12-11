@@ -262,6 +262,8 @@ public sealed partial class SimulationWorld
     public long Tick { get; private set; }
 
     public long SeasonTick { get; internal set; }
+    internal double? OrbitalSeasonPhase { get; set; }
+    internal double OrbitalSeasonPeriodSeconds { get; set; } = SeasonSystem.CycleSeconds;
 
     public long Year => Tick / SeasonSystem.TicksPerYear;
 
@@ -340,7 +342,7 @@ public sealed partial class SimulationWorld
     public float GetTemperature(GridPosition position)
     {
         var index = GetIndex(position);
-        return _surfaceCovers[index] is SurfaceCover.Lava ? ClimateSystem.LavaTemperature : _temperature[index];
+        return MagicTemperature(index, _surfaceCovers[index] is SurfaceCover.Lava ? ClimateSystem.LavaTemperature : _temperature[index]);
     }
 
     /// <summary>Changes whenever a climate field value changes, including within a climate band.</summary>
@@ -1607,7 +1609,7 @@ public sealed partial class SimulationWorld
             _heldCritters.TryGetValue(_critterIds[index].Value, out var heldCritter) ? heldCritter.Energy : _energy[index],
             isColonist && _species[index] is CritterSpecies.Vampire ? ApeSettlerInitialEnergy : nutrition.MaximumEnergy,
             nutrition.IsHungryAt(_energy[index]),
-            !IsCritterHeld(_critterIds[index]) && !isColonist && CanSpeciesReproduce(_species[index]) && HasCritterBirthsRemaining(index) &&
+            !IsCritterHeld(_critterIds[index]) && !IsCritterFrozen(_critterIds[index]) && !isColonist && CanSpeciesReproduce(_species[index]) && HasCritterBirthsRemaining(index) &&
                 (_species[index] is not CritterSpecies.Vampire || HasVampireBirthSlot(index)) &&
                 _energy[index] >= nutrition.ReproductionThreshold,
             Tick < _damageFlashUntilTicks[index],
@@ -1621,6 +1623,8 @@ public sealed partial class SimulationWorld
             Tick < _damageFlashUntilTicks[index] && _sicknessDamageFlashes[index])
         {
             IsHeld = IsCritterHeld(_critterIds[index]),
+            IsRaging = IsCritterRaging(_critterIds[index]),
+            IsFrozen = IsCritterFrozen(_critterIds[index]),
             BirthsRemaining = GetCritterBirthsRemaining(index),
             BirthLimit = !CanSpeciesReproduce(_species[index]) ? 0 : IsPredator(_species[index])
                 ? GetCritterBirthLimit(_critterIds[index], _species[index]) : null,
@@ -1663,6 +1667,7 @@ public sealed partial class SimulationWorld
         SeasonSystem.Advance(this);
         NaturalEvents.Advance(this);
         Impacts.Advance(this);
+        AdvanceMagicEffects();
         Volcanism.Advance(this);
         Hydrology.AdvanceSprings(this);
         LifeSystem.Advance(this);
@@ -1706,7 +1711,7 @@ public sealed partial class SimulationWorld
         HashSet<GridPosition>? reservedPrey = null;
         for (var index = 0; index < _count; index++)
         {
-            if (IsCritterHeld(_critterIds[index]) || _species[index] is CritterSpecies.Sandworm)
+            if (IsCritterHeld(_critterIds[index]) || IsCritterFrozen(_critterIds[index]) || IsCritterRaging(_critterIds[index]) || _species[index] is CritterSpecies.Sandworm)
                 continue;
             if (_lethallyDisplacedCritterIds.Contains(_critterIds[index].Value))
             {
@@ -1859,7 +1864,7 @@ public sealed partial class SimulationWorld
         // one lifecycle turn. A newborn therefore never acts on its birth tick.
         for (var index = 0; index < _count; index++)
         {
-            if (IsCritterHeld(_critterIds[index])) continue;
+            if (IsCritterHeld(_critterIds[index]) || IsCritterFrozen(_critterIds[index])) continue;
             var species = _species[index];
             CheckApeVillageReachability(index);
             if (species is CritterSpecies.SquidEgg &&
@@ -7584,7 +7589,8 @@ public sealed partial class SimulationWorld
         GridPosition destination,
         bool activateTeleporter = true)
     {
-        if (IsCritterHeld(_critterIds[critterIndex])) return false;
+        if (IsCritterHeld(_critterIds[critterIndex]) || IsCritterFrozen(_critterIds[critterIndex]) ||
+            IsCritterRaging(_critterIds[critterIndex]) && !_advancingRageMovement) return false;
         var origin = _positions[critterIndex];
         if (!activateTeleporter && IsLandTeleportHop(GetIndex(origin), destinationIndex) &&
             (_traderJourneys.ContainsKey(_critterIds[critterIndex].Value) || TryGetApeWar(critterIndex, out _) ||
@@ -7862,18 +7868,24 @@ public sealed partial class SimulationWorld
         return RemoveCritterAtIndex(critterIndex);
     }
 
-    private bool RemoveCritterAtIndex(int critterIndex)
+    private bool RemoveCritterAtIndex(int critterIndex, bool transferring = false)
     {
         if (IsCritterHeld(_critterIds[critterIndex])) return false;
-        RecordWarDeath(critterIndex);
-        NotifyCritterDeath(critterIndex);
+        if (!transferring)
+        {
+            RecordWarDeath(critterIndex);
+            NotifyCritterDeath(critterIndex);
+        }
         DetachTraderWarrior(_critterIds[critterIndex].Value);
         _postwarReturningApes.Remove(_critterIds[critterIndex].Value);
         var tileIndex = GetIndex(_positions[critterIndex]);
-        DepositShipwreck(critterIndex, tileIndex);
+        if (!transferring) DepositShipwreck(critterIndex, tileIndex);
         _discardedApeEquipment.Remove(_critterIds[critterIndex].Value);
         var lastIndex = _count - 1;
         var removedId = _critterIds[critterIndex];
+        _rageUntil.Remove(removedId.Value); _frozenCritters.Remove(removedId.Value);
+        _pendingBanishArrivals.Remove(removedId.Value);
+        _spellRaisedUndead.Remove(removedId.Value); _undeadBeastOrigins.Remove(removedId.Value);
         _apeRefugees.Remove(removedId.Value);
         RemoveSandworm(removedId.Value);
         _custodianPatrols.Remove(removedId.Value);
@@ -7891,7 +7903,7 @@ public sealed partial class SimulationWorld
         _warriorCombatKills.Remove(removedId.Value);
         _toothedWhaleHunts.Remove(removedId.Value);
         var removedSpecies = _species[critterIndex];
-        if (IsWhaleSpecies(removedSpecies) && !IsWhaleMountain(removedSpecies, tileIndex))
+        if (!transferring && IsWhaleSpecies(removedSpecies) && !IsWhaleMountain(removedSpecies, tileIndex))
             DepositWhaleFall(tileIndex);
         _critterIndicesById.Remove(removedId.Value);
         _plagues.Remove(removedId.Value);

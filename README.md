@@ -10,28 +10,47 @@ way to inhabit the simulation. Read the full [product vision](docs/vision.md).
 ## System view
 
 Press **M**, click the world name in the HUD, or choose **System (Save/Load)**
-from the view menu. All four orbits start occupied by random Standard-sized
-worlds, with the player in the temperate orbit. Shapes are unique except for
+from the view menu. All four orbits start occupied by random worlds, with the
+player in the temperate orbit. Boards and planetoids can start Small or Standard;
+other shapes start Standard. Shapes are unique except for
 planetoids (at most two), whose map types must differ. Manual creation is
 unrestricted. Click an
 empty orbit marker to create a world; select an occupied world for **Visit**,
-**Rename**, or **Destroy**. Double-click a world to visit directly. Four extra
+**Edit**, **Rename**, or **Destroy**. Edit opens its current generation settings;
+**Regenerate World** rebuilds that orbit, while closing the menu cancels.
+Double-click a world to visit directly. Four extra
 outward wheel steps at maximum zoom also open the system view.
+With the Teleport tool selected, clicking a visible sky-world image travels
+there instantly without the zoom animation; terrain in front still blocks it.
 
 The sun, worlds, orbit paths, and sky images use one shared 3D scene. A camera
 travels from the active world to a fixed-distance, sun-centered overview and back.
-Celestial positions are projected directly through that camera, with overlap
-ordered by distance. Day/night motion rotates the shared celestial frame relative
+Celestial positions are projected directly through that camera, with image size
+reflecting physical world dimensions across all shapes and overlap ordered by
+distance. Preview cropping preserves that common world scale.
+Day/night motion rotates the shared celestial frame relative
 to the world; zooming never separately moves the sun or planets.
 
 Select **Orb** in Special Views (or cycle with **F**) to draw the system's orbit
 paths in the world's 3D sky while keeping normal terrain and critter rendering.
 
 Only the visited world's simulation runs. Other worlds retain their state in
-memory and appear as transparent full-shape previews. Visits use a default world
-camera. Rotate freely around the sun using arrow keys or middle-mouse dragging.
+memory and appear as transparent full-shape previews. Visits preserve free,
+first-person, or third-person mode and arrive high above the destination surface.
+Rotate freely around the sun using arrow keys or middle-mouse dragging.
 Enter applies a rename and Escape cancels editing. Regular tools, views, and the
 HUD are unavailable in the system view.
+
+A critter held with Pick Up follows the cursor into system view and stays held
+when visiting another world. Place it on a suitable empty tile there to move it
+between worlds; unsuccessful placement leaves it safely held.
+
+In first or third person, walking past a ring, cylinder, or Nexus mega wall
+allows a fall into space. Falling 64 tiles below the habitat opens system view.
+Flying to a height of 512 also opens system view. Nexus flight uses consistent
+world height across petals and openings. Players can move beneath boards and
+habitats without snapping up; rising firmly into a solid underside returns them
+above the surface.
 
 Orbit lines, squares, and labels fade in after departure and fade out early
 during Visit. Other worlds remain visible through both zoom directions. Their
@@ -42,6 +61,20 @@ moving. The shared star field has subtle blue, red, yellow, and orange tints.
 
 Disk saving and orbit climate offsets are still pending; worlds currently last
 only for the running session.
+
+## Magic
+
+Magic tools include Raise Undead, Mass Teleport, Teleport, Banish, Rage,
+Resurrect, and Flash Freeze. Use **- / =** to change pulse size. Banish sends
+critters to random other worlds with suitable habitat and leaves stone behind.
+Banished critters show a green arrival pulse when their destination is visited.
+Shockwaves use fixed 1×1×1 cells in 3D, including weapons and events; tsunami
+cells are transparent ocean-colored water without emitted light.
+Rage lasts two simulation minutes. Flash Freeze holds temperatures at zero for
+one minute, then warms over thirty seconds; frozen critters die when thawed.
+Raise Undead consumes ruins and creates independent undead. Only directly raised
+undead get an extra warrior/beast life; their infections remain ordinary zombies.
+Resurrect restores living apes/dogs/wolves, ruins, and stone-covered biomes.
 
 ## Prerequisites
 
@@ -222,3 +255,5 @@ Read the [product vision](docs/vision.md),
 [canonical emergent scenario](docs/emergent-scenario.md),
 [architecture](docs/architecture.md), and
 [performance contract](docs/performance.md) before adding simulation systems.
+
+Seasonal planetoids use a 23.4-degree axial tilt with a fixed orientation in the solar system. Their northern and southern seasons follow opposite halves of the actual orbit; visiting a world synchronizes its climate to the current orbital position. Tilt changes only the celestial frame, preserving local terrain, tile coordinates, and walking cameras. Planetoids with seasons disabled retain zero tilt.

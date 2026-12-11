@@ -7,4 +7,10 @@ public enum WaveKind : byte
     MassTeleport,
     TeleportArrival,
     NecromancyArrival,
+    RaiseUndead,
+    Banish,
+    Rage,
+    Resurrect,
+    FlashFreeze,
+    BanishArrival,
 }

@@ -25,6 +25,7 @@ public sealed class MassTeleportTests
     [Theory]
     [InlineData(WaveKind.TeleportArrival)]
     [InlineData(WaveKind.NecromancyArrival)]
+    [InlineData(WaveKind.BanishArrival)]
     public void TeleportArrivalPulseCoversOnlyItsDestinationTile(WaveKind kind)
     {
         var world = new SimulationWorld(10, 10, Terrain.Plains);

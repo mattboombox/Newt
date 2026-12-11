@@ -6,6 +6,24 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
+    private void ApplyWorldTool(WorldTool tool, bool increase)
+    {
+        var direction = increase ? 1 : -1;
+        switch (tool)
+        {
+            case WorldTool.SeaLevel:
+                if (_world.HasOceans) Geology.ChangeSeaLevel(_world, direction * Geology.SeaLevelEditStep);
+                break;
+            case WorldTool.Temperature: ClimateSystem.AdjustGlobalTemperature(_world, direction * ClimateSystem.GlobalClimateEditStep); break;
+            case WorldTool.Moisture: ClimateSystem.AdjustGlobalMoisture(_world, direction * ClimateSystem.GlobalClimateEditStep); break;
+            case WorldTool.EvolutionChance: _world.AdjustEvolutionChance(direction); break;
+            case WorldTool.Sentience: _world.SentienceEnabled = _sentienceEnabled = increase; break;
+            case WorldTool.Seasons: SeasonSystem.SetEnabled(_world, increase); break;
+            case WorldTool.DayNightCycle: _dayNightCycleEnabled = increase; break;
+            case WorldTool.Life: LifeSystem.SetEnabled(_world, _lifeEnabled = increase); break;
+        }
+    }
+
     private bool _worldSettingsOpen, _draggingWorldSettings;
     private Point? _worldSettingsPosition;
     private Point _worldSettingsDragOffset;

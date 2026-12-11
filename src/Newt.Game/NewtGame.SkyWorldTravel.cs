@@ -24,7 +24,7 @@ public sealed partial class NewtGame
             return false;
 
         var slot = -1;
-        var position = IsWalkingCamera && !_playerCursorFree
+        var position = IsWalkingCamera && (!_playerCursorFree || CurrentTool is WorldTool.Teleport)
             ? new Point(Viewport3D().Width / 2, Viewport3D().Height / 2)
             : mouse.Position;
         var tile = PickTile3D(position.X, position.Y, out var terrainDepth);
@@ -37,6 +37,11 @@ public sealed partial class NewtGame
             break;
         }
         if (slot < 0) { _skyWorldLastClickedSlot = -1; return false; }
+        if (CurrentTool is WorldTool.Teleport)
+        {
+            TeleportToSystemWorld(slot);
+            return true;
+        }
         var delta = position - _skyWorldLastClickPosition;
         if (_skyWorldLastClickedSlot == slot && _skyWorldInputSeconds - _skyWorldLastClickSeconds <= 0.45 &&
             delta.X * delta.X + delta.Y * delta.Y <= 100)
@@ -53,5 +58,25 @@ public sealed partial class NewtGame
         }
         // Clicking a sky world must not also use the selected world tool.
         return true;
+    }
+
+    private void TeleportToSystemWorld(int slot)
+    {
+        if (_systemWorlds[slot] is null) return;
+        _skyWorldLastClickedSlot = _skyWorldTravelSlot = -1;
+        if (_heldCritterId.IsValid) _heldCritterWorld ??= _world;
+        EnsureSystemSceneFrame();
+        StoreSystemWorld();
+        EnterSystemWorld(slot);
+        ResetSystemWorldCamera();
+        AlignSystemWorldSun(slot);
+        StoreSystemWorld();
+        _skyBoundaryFade = new SkyBoundaryFade();
+        _systemTransition = _systemVisitProgress = 1;
+        _systemVisitingSlot = -1;
+        _systemCapturePending = false;
+        _systemZoomOutWheelUnits = 0;
+        _waitingForInputRelease = true;
+        IsMouseVisible = !IsWalkingCamera || _playerCursorFree;
     }
 }

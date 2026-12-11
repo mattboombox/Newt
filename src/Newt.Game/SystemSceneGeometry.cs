@@ -1,4 +1,5 @@
 using System.Numerics;
+using Newt.Simulation;
 
 namespace Newt.Game;
 
@@ -6,6 +7,29 @@ internal static class SystemSceneGeometry
 {
     internal const float WorldRadius = 0.12f;
     internal const float SunRadius = 0.06f;
+    internal static float ReferenceWorldRadius => PhysicalWorldRadius(WorldMapShape.Planetoid, WorldPreset.PlanetoidStandard);
+    internal static WorldPreset StandardPreset(WorldMapShape shape) => shape switch
+    {
+        WorldMapShape.Planetoid => WorldPreset.PlanetoidStandard,
+        WorldMapShape.RingWorld => WorldPreset.Ring,
+        WorldMapShape.ONeillCylinder => WorldPreset.ONeillCylinder,
+        WorldMapShape.Nexus => WorldPreset.Nexus,
+        _ => WorldPreset.Standard,
+    };
+
+    internal static float PhysicalWorldRadius(WorldMapShape shape, WorldPreset preset)
+    {
+        if (shape is WorldMapShape.Planetoid) return preset.Width / 3f * 2 / MathF.PI + 14;
+        if (shape is WorldMapShape.RingWorld or WorldMapShape.ONeillCylinder)
+        {
+            var radius = preset.Width / MathF.Tau + 14;
+            return MathF.Sqrt(radius * radius + preset.Height * (float)preset.Height / 4);
+        }
+        var lift = shape is WorldMapShape.Nexus ? Math.Min(preset.Width, preset.Height) * 0.46f * 0.08f : 0;
+        return MathF.Sqrt(preset.Width * (float)preset.Width + preset.Height * (float)preset.Height + lift * lift) / 2 + 14;
+    }
+    internal static float WorldImageScale(WorldMapShape shape, WorldPreset preset) =>
+        PhysicalWorldRadius(shape, preset) / ReferenceWorldRadius;
     internal static float SkyMagnification(float verticalScale) =>
         Math.Max(1, MathF.Abs(verticalScale) * MathF.Tan(MathF.PI / 8));
     internal static float ImagePixels(float radius, float depth, float verticalScale, int height) =>
@@ -13,7 +37,7 @@ internal static class SystemSceneGeometry
 
     internal static (Vector3 Eye, Vector3 Up) OverviewCamera(float yaw, float pitch, float aspect)
     {
-        var distance = 12 / Math.Max(0.3f, Math.Min(1, aspect));
+        var distance = SystemOrbitGeometry.OverviewDistance / Math.Max(0.3f, Math.Min(1, aspect));
         return (new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), MathF.Cos(yaw) * MathF.Cos(pitch)) * distance,
             new Vector3(-MathF.Sin(yaw) * MathF.Sin(pitch), MathF.Cos(pitch), -MathF.Cos(yaw) * MathF.Sin(pitch)));
     }

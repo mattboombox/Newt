@@ -12,7 +12,7 @@ internal static class SkyVisuals
         var brightness = Math.Max(sky.X, Math.Max(sky.Y, sky.Z));
         var daylight = Math.Clamp((brightness - 0.25f) / 0.4f, 0, 1);
         daylight = daylight * daylight * (3 - 2 * daylight);
-        return Vector3.Lerp(Vector3.One, sky, daylight * 0.65f);
+        return Vector3.Lerp(Vector3.One, sky, daylight * 0.75f);
     }
 
     internal static float TravelDaylight(float progress, bool visiting)
@@ -37,6 +37,6 @@ internal static class SkyVisuals
             2 => new Vector3(255, 252, 235),
             _ => new Vector3(255, 245, 233),
         };
-        return Vector3.Lerp(Vector3.One, tint / 255, large ? 0.75f : 0.2f);
+        return Vector3.Lerp(Vector3.One, tint / 255, large ? 0.9f : 0.35f);
     }
 }
