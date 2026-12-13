@@ -13,5 +13,6 @@ public enum WorldMapType
     Moon,
     Mars,
     ONeillCylinder,
-    DryWorld,
+    DryWorld, // Legacy ID; no longer offered in the UI.
+    Marble,
 }

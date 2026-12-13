@@ -85,7 +85,7 @@ public static class Hydrology
         SpringOrigin origin = SpringOrigin.Natural)
     {
         ArgumentNullException.ThrowIfNull(world);
-        if ((origin is SpringOrigin.Natural && !world.NaturalSpringsEnabled) || !IsValidSource(world, source))
+        if ((origin is SpringOrigin.Natural && (!world.NaturalSpringsEnabled || !AtmosphereSettings.HasNaturalRivers(world.Atmosphere))) || !IsValidSource(world, source))
         {
             var invalid = new SpringResult(SpringTermination.InvalidSource, 0, source);
             world.LastCompletedSpring = invalid;
@@ -129,7 +129,7 @@ public static class Hydrology
     /// <summary>
     /// Instantly redraws all freshwater from its persistent sources after landforms change.
     /// </summary>
-    public static void RebuildFreshwater(SimulationWorld world)
+    public static void RebuildFreshwater(SimulationWorld world,bool gradual=false)
     {
         ArgumentNullException.ThrowIfNull(world);
         var sources = world.SpringSources.ToArray();
@@ -138,6 +138,7 @@ public static class Hydrology
 
         foreach (var source in sources)
         {
+            if (source.Origin is SpringOrigin.Natural && !AtmosphereSettings.HasNaturalRivers(world.Atmosphere)) continue;
             if (!IsValidSource(world, source.Position) ||
                 world.GetSurfaceWater(source.Position) is not SurfaceWaterKind.None)
             {
@@ -146,6 +147,7 @@ public static class Hydrology
 
             world.SetSurfaceWater(source.Position, SurfaceWaterKind.River);
             var spring = new ActiveSpring(source.Position);
+            if(gradual){world.ActiveSprings.Add(spring);continue;}
             SpringResult? result;
             do
             {
@@ -166,7 +168,7 @@ public static class Hydrology
     public static bool ShiftNaturalWatershed(SimulationWorld world)
     {
         ArgumentNullException.ThrowIfNull(world);
-        if (!world.NaturalSpringsEnabled) return false;
+        if (!world.NaturalSpringsEnabled || !AtmosphereSettings.HasNaturalRivers(world.Atmosphere)) return false;
         var naturalSources = world.SpringSources
             .Where(source => source.Origin is SpringOrigin.Natural)
             .ToArray();
@@ -1016,7 +1018,8 @@ public static class Hydrology
     private static bool IsOcean(Terrain terrain) => terrain is
         Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice;
 
-    private static bool IsValidSource(SimulationWorld world, GridPosition source) =>
+    internal static bool IsValidSource(SimulationWorld world, GridPosition source) =>
         world.Contains(source) && world.GetTerrain(source) is not Terrain.MegaWall &&
         !IsOcean(world.GetTerrain(source)) && world.GetElevation(source) > 0;
 }
+

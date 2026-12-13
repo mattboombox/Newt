@@ -16,7 +16,8 @@ public sealed partial class NewtGame
             "den-empty", "den-full", "grassland-farm", "orchard", "residental-district", "residential-district",
             "rice-paddy", "ruins", "shanty", "teleporter", "tunnel-entrance", "village-center", "web-full", "web",
             "lumber-camp", "harbor", "construction-site", "market", "military-district",
-            "blighted-farm", "castle", "luddite-temple", "library", "necropolis", "vampire-den"];
+            "blighted-farm", "castle", "luddite-temple", "library", "necropolis", "vampire-den",
+            "geothermal-generator", "atmosphere-generator"];
         foreach (var name in names)
         {
             var path = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Buildings", name + ".png");
@@ -64,7 +65,7 @@ public sealed partial class NewtGame
     private bool TryDrawBuildingSprite(string name, Rectangle bounds, float opacity = 1f)
     {
         if (!_buildingSprites.TryGetValue(name, out var sprite)) return false;
-        _spriteBatch!.Draw(sprite, bounds, Color.White * opacity);
+        _spriteBatch!.Draw(RadOverlaySprite(sprite), bounds, RadSpriteTint * opacity);
         return true;
     }
 
@@ -90,7 +91,7 @@ public sealed partial class NewtGame
         // into the atlas so wrapped copies and both map renderers agree.
         var flat = structure is ApeStructureKind.Farm or ApeStructureKind.BlightedFarm or
             ApeStructureKind.RicePaddy or ApeStructureKind.Aquaculture;
-        _spriteBatch!.Draw(sprite, new Vector2(bounds.Center.X, bounds.Center.Y), null, Color.White,
+        _spriteBatch!.Draw(RadOverlaySprite(sprite), new Vector2(bounds.Center.X, bounds.Center.Y), null, RadSpriteTint,
             varied && flat ? MathHelper.PiOver2 : 0,
             new Vector2(sprite.Width, sprite.Height) / 2,
             new Vector2((float)bounds.Width / sprite.Width, (float)bounds.Height / sprite.Height),

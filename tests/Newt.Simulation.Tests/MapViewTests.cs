@@ -132,7 +132,7 @@ public sealed class MapViewTests
             Assert.InRange(lake.A, (byte)1, (byte)254);
             Assert.Equal(ice, frozenLake);
             Assert.NotEqual(ice, lake);
-            if (view is not MapView.Normal)
+            if (view is not (MapView.Normal or MapView.Orbital))
             {
                 Assert.True(ice.A < 128);
                 Assert.True(lake.A < 128);
@@ -314,7 +314,8 @@ public sealed class MapViewTests
         Assert.Equal(MapView.Nutrient, MapViewScale.Next(MapView.Moisture));
         Assert.Equal(MapView.Economy, MapViewScale.Next(MapView.Nutrient));
         Assert.Equal(MapView.Orbital, MapViewScale.Next(MapView.Economy));
-        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Orbital));
+        Assert.Equal(MapView.Radiation, MapViewScale.Next(MapView.Orbital));
+        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Radiation));
         foreach (var view in Enum.GetValues<MapView>())
             Assert.Equal(view, MapViewScale.Next(MapViewScale.Next(view), -1));
     }

@@ -20,7 +20,7 @@ public sealed partial class NewtGame
                 WaveKind.MassTeleport or WaveKind.TeleportArrival => new Color(115, 100, 240, 210),
                 _ => new Color(255, 222, 145, 185),
             });
-        return color * (IsArrivalWave(wave.Kind) ? 1 - wave.CurrentRadius : 1);
+        return RadOverlayColor(color * (IsArrivalWave(wave.Kind) ? 1 - wave.CurrentRadius : 1));
     }
 
     private void AddShockwaveCell3D(GridPosition owner, int x, int y, float floor, ImpactWaveSnapshot wave)

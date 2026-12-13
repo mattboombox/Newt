@@ -6,12 +6,46 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
+    private bool ApplyPlayerTeleportWaves()
+    {
+        if (!_view3D || !IsWalkingCamera || _systemViewOpen || _playerBelowWorld ||
+            ThreeDGeometry.PlayerOutsideHabitat(_world,_focus3D.X,_focus3D.Y)) return false;
+        var groundEye = WalkingSurfaceHeight(_focus3D) + FirstPersonEyeOffset;
+        var water = FirstPersonWaterSurface(_focus3D);
+        var grounded = Math.Abs(_firstPersonEyeHeight - groundEye) <= 0.001f;
+        var swimming = water is { } surface && _firstPersonEyeHeight <= surface + FirstPersonEyeOffset * 0.75f + 0.001f;
+        if (!grounded && !swimming) return false;
+        var tile = MapTile3D((int)MathF.Floor(_focus3D.X),(int)MathF.Floor(_focus3D.Y));
+        if (!_world.TryConsumePlayerTeleportWave(tile,out var wave)) return false;
+        if (wave.Kind is WaveKind.Banish)
+        {
+            var destinations = Enumerable.Range(0,_systemWorlds.Length)
+                .Where(slot => _systemWorlds[slot] is { } saved && !ReferenceEquals(saved.World,_world)).ToArray();
+            if (destinations.Length == 0) return false;
+            TeleportToSystemWorld(destinations[Random.Shared.Next(destinations.Length)]);
+            var arrival = MapTile3D((int)MathF.Floor(_focus3D.X),(int)MathF.Floor(_focus3D.Y));
+            _teleportArrivals[arrival] = (_teleportEffectSeconds,WaveKind.BanishArrival);
+            return true;
+        }
+        var origin = _focus3D;
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            _focus3D = RandomWorldArrivalPosition();
+            if (_focus3D != origin) break;
+        }
+        PlacePlayerOnMap3D();
+        ShowTeleportArrival(MapTile3D((int)MathF.Floor(_focus3D.X),(int)MathF.Floor(_focus3D.Y)));
+        return false;
+    }
+
     private static WaveKind MagicWaveForTool(WorldTool tool) => tool switch
     {
         WorldTool.RaiseUndead => WaveKind.RaiseUndead,
         WorldTool.Banish => WaveKind.Banish,
         WorldTool.Rage => WaveKind.Rage,
         WorldTool.Resurrect => WaveKind.Resurrect,
+        WorldTool.Cure => WaveKind.Cure,
+        WorldTool.VanquishUndead => WaveKind.VanquishUndead,
         WorldTool.FlashFreeze => WaveKind.FlashFreeze,
         _ => throw new ArgumentOutOfRangeException(nameof(tool)),
     };
@@ -21,6 +55,8 @@ public sealed partial class NewtGame
         WaveKind.Banish or WaveKind.BanishArrival => new Color(65, 235, 120, 210),
         WaveKind.Rage => new Color(245, 55, 40, 210),
         WaveKind.Resurrect => new Color(255, 211, 75, 210),
+        WaveKind.Cure => new Color(95, 235, 155, 210),
+        WaveKind.VanquishUndead => new Color(210, 175, 255, 210),
         WaveKind.FlashFreeze => new Color(145, 220, 255, 210),
         _ => null,
     };
@@ -58,12 +94,22 @@ public sealed partial class NewtGame
     }
     private (int Symbol, float X, float Y, Color Color) RageParticle(CritterId id, int particle)
     {
-        // Visual randomness must not consume the simulation RNG.
-        var seed = unchecked((uint)(id.Value * 73856093L + particle * 19349663L +
-            (_world.Tick / Math.Max(1, SimulationWorld.TicksPerSecond * 3 / 4)) * 83492791L));
+        // Each staggered particle keeps its symbol, color and origin for its whole
+        // lifetime. Only invisible particles are recycled; no simulation RNG is used.
+        const double lifetime = 3;
+        var fractionalTick = !_paused && !_systemViewOpen ? Math.Clamp(_accumulator / SimulationStep, 0, 1) : 0;
+        var seconds = (_world.Tick + fractionalTick) / SimulationWorld.TicksPerSecond;
+        var elapsed = seconds + particle * lifetime / 4 + (id.Value % 11) * 0.13;
+        var generation = (long)Math.Floor(elapsed / lifetime);
+        var age = (float)(elapsed / lifetime - generation);
+        var seed = unchecked((uint)(id.Value * 73856093L + particle * 19349663L + generation * 83492791L));
         float Next() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return (seed & 65535) / 65535f; }
-        return ((int)(Next() * 3.999f), (Next() - 0.5f) * 0.7f, 0.15f + Next() * 0.7f,
-            new Color(225 + (int)(Next() * 30), 25 + (int)(Next() * 140), 10) * 0.78f);
+        var symbol = (int)(Next() * 3.999f);
+        var x = (Next() - 0.5f) * 0.7f;
+        var y = 0.15f + Next() * 0.55f + age * 0.7f;
+        var opacity = 0.78f * MathHelper.SmoothStep(0, 1, Math.Clamp(age / 0.12f, 0, 1)) *
+            (1 - MathHelper.SmoothStep(0, 1, Math.Clamp((age - 0.3f) / 0.7f, 0, 1)));
+        return (symbol, x, y, new Color(225 + (int)(Next() * 30), 25 + (int)(Next() * 140), 10) * opacity);
     }
     private bool ShowFreezeBox(CritterSnapshot critter) => critter.IsFrozen &&
         !(IsIce3D(critter.Position) && WaterElevation3D(critter.Position) is not null &&

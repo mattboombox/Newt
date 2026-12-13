@@ -331,6 +331,7 @@ public sealed partial class NewtGame
 
     private void DrawBuildingMenuIcon(WorldTool tool, Rectangle bounds)
     {
+        if(TerraformToolKind(tool) is {} terraforming){DrawTerraformSprite(terraforming,bounds,glow:false);return;}
         var size = Math.Min(bounds.Width, bounds.Height);
         var x = bounds.X;
         var y = bounds.Y;

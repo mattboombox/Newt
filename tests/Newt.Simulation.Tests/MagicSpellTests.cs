@@ -22,6 +22,89 @@ public sealed class MagicSpellTests
     private static void AddRuin(SimulationWorld world) => typeof(SimulationWorld).GetMethod("AddApeRuin", Private)!.Invoke(world, [Center.Y * world.Width + Center.X]);
     private static void Ticks(SimulationWorld world, int count) { for (var i = 0; i < count; i++) world.AdvanceOneTick(); }
 
+    [Theory]
+    [InlineData(WaveKind.Banish)]
+    [InlineData(WaveKind.MassTeleport)]
+    public void PlayerClaimsTeleportFrontOncePerWave(WaveKind kind)
+    {
+        var world=World();
+        if(kind==WaveKind.MassTeleport)world.CreateMassTeleport(Center,0);
+        else world.CastMagicSpell(Center,kind,0);
+        Assert.False(world.TryConsumePlayerTeleportWave(new(25,20),out _));
+        Assert.True(world.TryConsumePlayerTeleportWave(Center,out var front));
+        Assert.Equal(kind,front.Kind);
+        Assert.False(world.TryConsumePlayerTeleportWave(Center,out _));
+    }
+
+    [Fact]
+    public void NonTeleportMagicCannotMovePlayer()
+    {
+        var world=World();world.CastMagicSpell(Center,WaveKind.Rage,0);
+        Assert.False(world.TryConsumePlayerTeleportWave(Center,out _));
+    }
+
+    [Theory]
+    [InlineData(CritterSpecies.UndeadApe, CritterSpecies.Ape)]
+    [InlineData(CritterSpecies.UndeadWarrior, CritterSpecies.Ape)]
+    [InlineData(CritterSpecies.UndeadDog, CritterSpecies.Dog)]
+    [InlineData(CritterSpecies.UndeadWolf, CritterSpecies.Wolf)]
+    [InlineData(CritterSpecies.UndeadWolfDog, CritterSpecies.Wolf)]
+    [InlineData(CritterSpecies.UndeadBeast, CritterSpecies.Wolf)]
+    [InlineData(CritterSpecies.Vampire, CritterSpecies.Ape)]
+    public void CureRestoresUndeadAndVampires(CritterSpecies undead, CritterSpecies living)
+    {
+        var world = World(); var id = world.AddCritter(undead,Center);
+        world.CastMagicSpell(Center,WaveKind.Cure,0);
+        Assert.True(world.TryGetCritter(id,out var restored));
+        Assert.Equal(living,restored.Species);
+        Assert.Equal(PlagueKind.None,restored.Plague);
+    }
+
+    [Theory]
+    [InlineData(PlagueKind.Plague)]
+    [InlineData(PlagueKind.Zombie)]
+    [InlineData(PlagueKind.Vampire)]
+    [InlineData(PlagueKind.Mega)]
+    public void CureRemovesEveryApeInfectionWithoutChangingLivingRoles(PlagueKind plague)
+    {
+        var world = World(); var id = world.AddCritter(CritterSpecies.ApeFarmer,Center);
+        Assert.True(world.TryInfectApeAt(Center,plague,1-id.Value%2));
+        world.CastMagicSpell(Center,WaveKind.Cure,0);
+        Assert.True(world.TryGetCritter(id,out var restored));
+        Assert.Equal(CritterSpecies.ApeFarmer,restored.Species);
+        Assert.Equal(PlagueKind.None,restored.Plague);
+        Assert.Equal(0,world.SickCritterCount);
+    }
+
+    [Theory]
+    [InlineData(CritterSpecies.UndeadApe)]
+    [InlineData(CritterSpecies.UndeadDog)]
+    [InlineData(CritterSpecies.UndeadWolf)]
+    [InlineData(CritterSpecies.UndeadWolfDog)]
+    [InlineData(CritterSpecies.UndeadWarrior)]
+    [InlineData(CritterSpecies.UndeadBeast)]
+    [InlineData(CritterSpecies.Vampire)]
+    [InlineData(CritterSpecies.Lich)]
+    public void VanquishKillsAllUndeadWithoutReanimation(CritterSpecies undead)
+    {
+        var world = World(); var id = world.AddCritter(undead,Center);
+        ((HashSet<int>)typeof(SimulationWorld).GetField("_spellRaisedUndead",Private)!.GetValue(world)!).Add(id.Value);
+        world.CastMagicSpell(Center,WaveKind.VanquishUndead,0);
+        Assert.False(world.TryGetCritter(id,out _));
+        Assert.Equal(0,world.CritterCount);
+    }
+
+    [Theory]
+    [InlineData(CritterSpecies.Ape)]
+    [InlineData(CritterSpecies.Dog)]
+    [InlineData(CritterSpecies.Wolf)]
+    public void VanquishLeavesLivingCrittersAlive(CritterSpecies species)
+    {
+        var world = World(); var id = world.AddCritter(species,Center);
+        world.CastMagicSpell(Center,WaveKind.VanquishUndead,0);
+        Assert.True(world.TryGetCritter(id,out _));
+    }
+
     [Fact]
     public void RaisingConsumesRuinsAndDoesNotCreateALichOrArmyOwner()
     {

@@ -69,6 +69,7 @@ public sealed partial class NewtGame
         StoreSystemWorld();
         EnterSystemWorld(slot);
         ResetSystemWorldCamera();
+        if (IsWalkingCamera) PlacePlayerOnMap3D();
         AlignSystemWorldSun(slot);
         StoreSystemWorld();
         _skyBoundaryFade = new SkyBoundaryFade();

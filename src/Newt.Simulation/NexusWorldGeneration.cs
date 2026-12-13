@@ -7,6 +7,9 @@ public static partial class WorldGenerator
         var preset = options.Preset;
         var world = new SimulationWorld(preset.Width, preset.Height, Terrain.Plains, options.Seed)
         {
+            Atmosphere = options.Atmosphere,
+            Shielding = options.Shielding,
+            StellarRadiationExposure = options.StellarExposure,
             Body = WorldBody.Nexus,
             SeasonsEnabled = false,
         };

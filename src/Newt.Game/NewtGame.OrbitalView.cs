@@ -14,10 +14,10 @@ public sealed partial class NewtGame
         _spriteBatch!.Begin(samplerState: SamplerState.PointClamp, depthStencilState: DepthStencilState.None);
         for (var slot = 0; slot < _systemWorlds.Length; slot++)
         {
+            if(!SystemOrbitAvailable(slot) || _systemWorlds[slot] is null)continue;
             var radius = SystemOrbitGeometry.Radius(slot);
             var baseColor = SystemOrbitColor(slot, UiMuted);
-            var color = baseColor * (slot == _systemActiveSlot ? 0.45f :
-                _systemWorlds[slot] is null ? 0.4f : 0.75f);
+            var color = baseColor * (slot == _systemActiveSlot ? 0.45f : 0.75f);
             var previous = Vector4.Transform(new Vector4(radius, 0, 0, 1), orbitToClip);
             for (var segment = 1; segment <= 256; segment++)
             {

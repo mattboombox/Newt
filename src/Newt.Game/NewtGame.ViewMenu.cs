@@ -12,7 +12,7 @@ public sealed partial class NewtGame
     private Point _viewDragStart, _viewDragOrigin;
     private bool _viewDragMoved;
     private Rectangle ViewMenuIconBounds => new(12, 12, 30, 28);
-    private Rectangle ViewMenuBounds => new(12, 44, 230, 150);
+    private Rectangle ViewMenuBounds => new(12, 44, 230, 180);
 
     private Rectangle PositionViewPanel(ViewPanel panel, Rectangle bounds)
     {
@@ -65,7 +65,7 @@ public sealed partial class NewtGame
             {
                 if (pressed)
                 {
-                    var row = Math.Clamp((mouse.Y - ViewMenuBounds.Y) / 30, 0, 4);
+                    var row = Math.Clamp((mouse.Y - ViewMenuBounds.Y) / 30, 0, 5);
                     if (row == 0)
                     {
                         _specialViewOpen = !_specialViewOpen;
@@ -75,8 +75,13 @@ public sealed partial class NewtGame
                         _populationWindowMode = _populationWindowMode is 1 or 2 or 3 ? 0 : 1;
                     else if (row == 2) ToggleMarketHistory();
                     else if (row == 3) ToggleWarHistory();
+                    else if (row == 4)
+                    {
+                        if (_setupMenuOpen) CancelMapSelector();
+                        else OpenSystemView();
+                    }
                     else if (_setupMenuOpen) CancelMapSelector();
-                    else OpenSystemView();
+                    else EditVisitedWorld();
                     _uiMouseCaptured = true;
                 }
                 return true;
@@ -149,9 +154,9 @@ public sealed partial class NewtGame
         for (var row = 0; row < 3; row++)
             _spriteBatch.Draw(_pixel, new Rectangle(icon.X + 6, icon.Y + 6 + row * 7, 18, 2), UiAccent);
         if (!_viewMenuOpen) return;
-        string[] names = ["Special View", "Population Chart", "Market History", "War History", "System (Save/Load)"];
+        string[] names = ["Special View", "Population Chart", "Market History", "War History", "System (Save/Load)", "Edit World"];
         bool[] open = [_specialViewOpen, _populationWindowMode is 1 or 2 or 3,
-            _marketHistoryOpen, _warHistoryOpen, _setupMenuOpen];
+            _marketHistoryOpen, _warHistoryOpen, false, _setupMenuOpen];
         var bounds = ViewMenuBounds;
         DrawUiPanel(bounds);
         for (var row = 0; row < names.Length; row++)

@@ -8,7 +8,7 @@ public sealed partial class NewtGame
     private const int MeteorSmokePuffCount = 48;
 
     private static Vector3 MeteorPosition3D(RifleShot shot, float progress) =>
-        Vector3.Lerp(shot.Origin, shot.Target, progress) + shot.ArcOffset * (4 * progress * (1 - progress));
+        Vector3.Lerp(shot.Origin, shot.Target, shot.NuclearBomb?progress*progress:progress) + shot.ArcOffset * (4 * progress * (1 - progress));
     private static Vector2 MeteorPosition2D(RifleShot shot, float progress) =>
         Vector2.Lerp(shot.MapOrigin, shot.MapTarget, progress) + shot.MapArcOffset * (4 * progress * (1 - progress));
 
@@ -93,7 +93,7 @@ public sealed partial class NewtGame
             foreach (var pass in _projectileEffect3D!.CurrentTechnique.Passes)
             {
                 pass.Apply();
-                GraphicsDevice.DrawUserPrimitives(PrimitiveType.TriangleList, _rifleGlowVertices, 0, 2);
+                DrawRadEffectPrimitives(PrimitiveType.TriangleList, _rifleGlowVertices, 0, 2);
             }
         }
     }
@@ -112,3 +112,4 @@ public sealed partial class NewtGame
         }
     }
 }
+

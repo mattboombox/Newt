@@ -6,6 +6,18 @@ namespace Newt.Simulation.Tests;
 
 public sealed class SystemSceneGeometryTests
 {
+    [Fact]
+    public void WorldImagesScaleWithDistanceSizeAndZoomWithoutAConstantSizeCap()
+    {
+        foreach(var depth in new[]{1f,2f,4f,8f,16f,32f})
+        {
+            var size=SystemSceneGeometry.ImagePixels(0.12f,depth,2.4f,900);
+            Assert.Equal(size/2,SystemSceneGeometry.ImagePixels(0.12f,depth*2,2.4f,900),5);
+            Assert.Equal(size*2,SystemSceneGeometry.ImagePixels(0.24f,depth,2.4f,900),5);
+            Assert.Equal(size*2,SystemSceneGeometry.ImagePixels(0.12f,depth,4.8f,900),5);
+        }
+    }
+
     [Theory]
     [InlineData(WorldMapShape.Board)]
     [InlineData(WorldMapShape.Planetoid)]

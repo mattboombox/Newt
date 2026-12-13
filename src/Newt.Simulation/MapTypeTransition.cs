@@ -5,6 +5,8 @@ public sealed partial class SimulationWorld
     public const int MapTypeTransitionSteps = 5;
     private SimulationWorld? _mapTypeTransitionTarget;
     private int _mapTypeTransitionStep;
+    private bool _mapTypeTransitionAtmosphereChanged;
+    private bool _mapTypeTransitionPreserveGlaciers;
 
     public bool IsMapTypeTransitioning => _mapTypeTransitionTarget is not null;
     public int MapTypeTransitionStep => _mapTypeTransitionStep;
@@ -27,7 +29,12 @@ public sealed partial class SimulationWorld
         var target = WorldGenerator.Generate(options);
         if (target.Width != Width || target.Height != Height)
             throw new ArgumentException("The generated map must keep the current dimensions.", nameof(options));
+        EnableGradualClimateBiomes();ClearClimateBiomeChanges();
         _mapTypeTransitionTarget = target;
+        _mapTypeTransitionAtmosphereChanged=target.Atmosphere!=Atmosphere;
+        _mapTypeTransitionPreserveGlaciers=_mapTypeTransitionAtmosphereChanged || target.GlobalTemperatureOffset!=GlobalTemperatureOffset ||
+            target.UniformClimateTemperature!=UniformClimateTemperature;
+        _glacierMeltTicks.Clear();_glacierMeltQueue.Clear();
         _mapTypeTransitionStep = 0;
         // Old geological activities must not continue carving the replacement map.
         _activeSprings.Clear();
@@ -56,11 +63,13 @@ public sealed partial class SimulationWorld
             var position = GetPosition(tile);
             // Copy terrain directly: terrain painting can kill occupants on walls.
             // A type transition deliberately leaves every critter in place.
-            _terrain[tile] = target._terrain[tile];
+            var retainGlacier=_mapTypeTransitionPreserveGlaciers && _terrain[tile] is Terrain.Glacier && target._terrain[tile] is not Terrain.Glacier;
+            _terrain[tile] = retainGlacier?Terrain.Glacier:target._terrain[tile];
+            SetGlacierOceanCoverage(position,_terrain[tile] is Terrain.Glacier &&
+                target.GetSurfaceTerrain(position) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice);
             _elevation[tile] = target._elevation[tile];
             _temperature[tile] = target._temperature[tile];
             _moisture[tile] = target._moisture[tile];
-            _biomes[tile] = target._biomes[tile];
             if (!LifeEnabled && _biomes[tile] is not (Biome.Desert or Biome.Arctic))
                 _biomes[tile] = Biome.None;
             _surfaceWater[tile] = target._surfaceWater[tile];
@@ -68,6 +77,7 @@ public sealed partial class SimulationWorld
             _riverConnections[tile] = target._riverConnections[tile];
             _riverOutflows[tile] = target._riverOutflows[tile];
             _surfaceCovers[tile] = target._surfaceCovers[tile];
+            SetClimateBiome(position,retainGlacier?Biome.Arctic:target._biomes[tile]);
             _surfaceCoverUntilTicks[tile] = target._surfaceCoverUntilTicks[tile] > 0
                 ? Tick + target._surfaceCoverUntilTicks[tile] : 0;
             if (_surfaceCovers[tile] is SurfaceCover.None) _activeSurfaceCovers.Remove(position);
@@ -82,6 +92,16 @@ public sealed partial class SimulationWorld
         if (_mapTypeTransitionStep == MapTypeTransitionSteps)
         {
             Body = target.Body;
+            StoneColor=target.StoneColor;
+            SetMixedStoneSeed(target.MixedStoneSeed);
+
+            Atmosphere = target.Atmosphere;
+            MoistureLevel = target.MoistureLevel;
+            NaturalSpringUpliftEnabled = target.NaturalSpringUpliftEnabled;
+            Shielding = target.Shielding;
+            StellarRadiationExposure = target.StellarRadiationExposure;
+            RadiationRevision++;
+            if (Atmosphere is (AtmosphereKind.None or AtmosphereKind.Trace)) DisablePlanktonRecovery();
             Seed = target.Seed;
             HasOceans = target.HasOceans;
             SeaLevel = target.SeaLevel;
@@ -102,7 +122,15 @@ public sealed partial class SimulationWorld
                 _volcanoes.Add(volcano);
             }
             LastCompletedSpring = target.LastCompletedSpring;
+            if(LifeLevel!=target.LifeLevel)LifeSystem.SetLevel(this,target.LifeLevel);
             _mapTypeTransitionTarget = null;
+            var beforeTerraformAtmosphere=Atmosphere;
+            RebaseTerraforming();
+            if(_mapTypeTransitionAtmosphereChanged && Atmosphere==beforeTerraformAtmosphere)RecalculateAtmosphereTerrain();
+            else if(_mapTypeTransitionPreserveGlaciers)RecalculateClimateGlaciers();
+            _mapTypeTransitionAtmosphereChanged=false;
+            _mapTypeTransitionPreserveGlaciers=false;
+            if(_radiationContamination.Count>0)ClimateSystem.RebuildBiomesFromCurrentMoisture(this);
         }
 
         _lakeTileCounts.Clear();
@@ -140,7 +168,7 @@ public sealed partial class SimulationWorld
             {
                 _vampireLairs.Remove(tile);
                 _vampireLairIdentities.Remove(tile);
-                _vampireLairFood.Remove(tile);
+                _vampireLairBlood.Remove(tile);
                 foreach (var id in _vampireHomes.Where(pair => pair.Value == tile).Select(pair => pair.Key).ToArray())
                     _vampireHomes.Remove(id);
             }
@@ -148,3 +176,4 @@ public sealed partial class SimulationWorld
             if (_terrain[tile] is Terrain.MegaWall) RemoveTeleporterAt(GetPosition(tile));
     }
 }
+

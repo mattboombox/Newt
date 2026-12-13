@@ -45,6 +45,7 @@ public sealed partial class NewtGame
 
     private void CollectPrecipitationEmitters3D(float height, Matrix rotation, float drift, Matrix view)
     {
+        if (_world.Atmosphere is AtmosphereKind.None) return;
         const float range = 48;
         const int maximumSources = 1600;
         var localCamera = LocalPoint3D(Matrix.Invert(view).Translation);
@@ -98,7 +99,7 @@ public sealed partial class NewtGame
             for (var x = patch.Cells.Left; x < patch.Cells.Right; x++)
             {
                 var seed = WeatherVisuals.CellSeed(x, y, patch.Face);
-                if (seed % 4 != 0) continue;
+                if (seed % (_world.Atmosphere is AtmosphereKind.Trace?12:4) != 0) continue;
                 var cell = new WeatherSourceCell3D(x, y, patch.Face, copy);
                 var source = Source(cell);
                 var distance = Vector3.DistanceSquared(source, anchor);
@@ -134,6 +135,7 @@ public sealed partial class NewtGame
     private void DrawPrecipitation3D(double seconds, float cloudHeight, float daylight, Matrix view, Matrix projection)
     {
         _precipitationVertices3D.Clear();
+        if (_world.Atmosphere is AtmosphereKind.None) { ResetPrecipitation3D(); return; }
         var camera = Matrix.Invert(view);
         var viewProjection = view * projection;
         // Clouds only spawn drops. Existing drops keep their trajectory when a cloud
@@ -157,6 +159,7 @@ public sealed partial class NewtGame
             var kind = WeatherVisuals.Precipitation(WeatherVisuals.RainCloudDensity,
                 MoistureBand.Normal, _world.GetTemperatureBand(tile));
             if (kind is PrecipitationKind.None) continue;
+            if (_world.Atmosphere is AtmosphereKind.Trace && kind is not PrecipitationKind.Snow) continue;
             var surfaceHeight = Math.Max(TileHeight3D(tile),
                 ThreeDGeometry.ColumnHeight(WaterElevation3D(tile) ?? _world.GetElevation(tile))) + 0.025f;
             if (surfaceHeight >= cloudHeight) continue;

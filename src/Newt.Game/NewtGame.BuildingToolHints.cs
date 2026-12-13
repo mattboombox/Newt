@@ -7,6 +7,7 @@ public sealed partial class NewtGame
     private string? BuildingToolEconomyHint()
     {
         if (CurrentToolCategory is not ToolCategory.BuildingTools) return null;
+        if(TerraformToolKind(CurrentTool) is {} terraforming)return $"Free | {TerraformBuildingEffect(terraforming)} | R remove";
         ApeStructureKind? kind = CurrentTool switch
         {
             WorldTool.Farm => ApeStructureKind.Farm,

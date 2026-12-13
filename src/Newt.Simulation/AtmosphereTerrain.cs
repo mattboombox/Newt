@@ -1,0 +1,96 @@
+namespace Newt.Simulation;
+
+public sealed partial class SimulationWorld
+{
+    private readonly HashSet<int> _oceanCoveredGlaciers=[];
+
+    /// <summary>The water surface above permanent ground ice, or the exposed terrain.</summary>
+    public Terrain GetSurfaceTerrain(GridPosition tile)
+    {
+        var index=GetIndex(tile);
+        return _terrain[index] is Terrain.Glacier && _oceanCoveredGlaciers.Contains(index) &&
+            HasOceans && AtmosphereSettings.HasLiquidWater(Atmosphere) && _elevation[index]<SeaLevel
+            ? TerrainClassifier.ClassifyOcean(SeaLevel-_elevation[index],GetTemperature(tile)) : _terrain[index];
+    }
+
+    internal void SetGlacierOceanCoverage(GridPosition tile,bool covered)
+    {
+        var index=GetIndex(tile);
+        var changed=covered ? _oceanCoveredGlaciers.Add(index) : _oceanCoveredGlaciers.Remove(index);
+        if(changed)TerrainGeometryChanged?.Invoke(tile);
+    }
+
+    public const int GlacierMeltMinimumSeconds=30,GlacierMeltMaximumSeconds=120;
+    private readonly Dictionary<GridPosition,long> _glacierMeltTicks=[];
+    private readonly PriorityQueue<GridPosition,long> _glacierMeltQueue=new();
+    public int MeltingGlacierCount=>_glacierMeltTicks.Count;
+    public bool IsGlacierMelting(GridPosition tile)=>_glacierMeltTicks.ContainsKey(tile);
+    internal void RecalculateClimateGlaciers()=>RecalculateAtmosphereGlaciers();
+
+    public void SetAtmosphere(AtmosphereKind atmosphere)
+    {
+        if(!Enum.IsDefined(atmosphere))throw new ArgumentOutOfRangeException(nameof(atmosphere));
+        if(Atmosphere==atmosphere)return;
+        EnableGradualClimateBiomes();
+        var before=Array.IndexOf(TerraformAtmospheres,Atmosphere);
+        Atmosphere=atmosphere;
+        if(!AtmosphereSettings.HasLiquidWater(atmosphere))LifeSystem.SetLevel(this,LifeLevel.Sterile);
+        if(!_applyingTerraformAtmosphere && _terraformBases[2] is {} baseline)
+            _terraformBases[2]=Math.Clamp(baseline+Array.IndexOf(TerraformAtmospheres,atmosphere)-before,0,3);
+        RecalculateAtmosphereTerrain();
+    }
+    private void RecalculateAtmosphereTerrain()
+    {
+        HasOceans=MoistureLevel is not WorldMoisture.None && AtmosphereSettings.HasLiquidWater(Atmosphere);
+        NaturalSpringsEnabled=AtmosphereSettings.HasNaturalRivers(Atmosphere);
+        if(!HasOceans)DisablePlanktonRecovery();
+        TerrainClassifier.RebuildAll(this);
+        WorldGenerator.ReconcileNaturalSprings(this);
+        RecalculateAtmosphereGlaciers();
+        RadiationRevision++;TerrainGeometryChanged?.Invoke(null);
+    }
+    private void RecalculateAtmosphereGlaciers(bool seed=true)
+    {
+        for(var y=0;y<Height;y++)for(var x=0;x<Width;x++)
+        {
+            var tile=new GridPosition(x,y);
+            if(GetTerrain(tile) is not Terrain.Glacier)continue;
+            if(Glaciers.CanPersist(this,tile)){_glacierMeltTicks.Remove(tile);continue;}
+            if(_glacierMeltTicks.ContainsKey(tile))continue;
+            var hash=unchecked(Seed^(ulong)(uint)x*2654435761UL^(ulong)(uint)y*2246822519UL);
+            var until=Tick+(GlacierMeltMinimumSeconds+(long)(hash%(GlacierMeltMaximumSeconds-GlacierMeltMinimumSeconds+1)))*TicksPerSecond;
+            _glacierMeltTicks[tile]=until;_glacierMeltQueue.Enqueue(tile,until);
+        }
+        if(seed)Glaciers.Seed(this);
+        if(_glacierMeltTicks.Count==0)_glacierMeltQueue.Clear();
+    }
+    private void AdvanceAtmosphereGlacierMelt()
+    {
+        if(Tick%TicksPerSecond!=0 || _glacierMeltTicks.Count==0)return;
+        var changed=false;var budget=64;
+        while(budget>0 && _glacierMeltQueue.TryPeek(out var tile,out var until) && until<=Tick)
+        {
+            _glacierMeltQueue.Dequeue();
+            if(!_glacierMeltTicks.TryGetValue(tile,out var scheduled)||scheduled!=until)continue;
+            _glacierMeltTicks.Remove(tile);budget--;
+            if(GetTerrain(tile) is not Terrain.Glacier || Glaciers.CanPersist(this,tile))continue;
+            var surface=GetSurfaceTerrain(tile);
+            SetClimateTerrain(tile,surface is Terrain.Glacier ? Terrain.Plains : surface);
+            SetGlacierOceanCoverage(tile,false);
+            TerrainClassifier.RefreshImpactLandform(this,tile);
+            SetClimateBiome(tile,ClimateSystem.GetClimateBiome(this,tile));changed=true;
+        }
+        if(!changed)
+        {
+            if(_glacierMeltTicks.Count==0)RecalculateAtmosphereGlaciers(seed:false);
+            return;
+        }
+        ClimateRevision++;
+        if(Tick%(10*TicksPerSecond)==0 || _glacierMeltTicks.Count==0)
+        {
+            TerrainClassifier.RebuildAll(this);
+            WorldGenerator.ReconcileNaturalSprings(this);
+            RecalculateAtmosphereGlaciers(seed:false);
+        }
+    }
+}

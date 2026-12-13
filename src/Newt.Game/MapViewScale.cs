@@ -2,7 +2,7 @@ using Newt.Simulation;
 
 namespace Newt.Game;
 
-internal enum MapView { Normal, Temperature, Elevation, Moisture, Nutrient, Economy, Orbital }
+internal enum MapView { Normal, Temperature, Elevation, Moisture, Nutrient, Economy, Orbital, Radiation }
 
 internal static class MapViewScale
 {
@@ -10,6 +10,7 @@ internal static class MapViewScale
     internal const int MaximumNaturalNutrition = 6;
     internal const int NutrientScaleMaximum = 12;
     private static readonly int ViewCount = Enum.GetValues<MapView>().Length;
+    private static readonly (byte R, byte G, byte B)[] RadiationColors=[(45,95,85),(220,210,75),(230,95,45),(145,45,170)];
     private static readonly (byte R, byte G, byte B)[] MoistureColors = [(255, 255, 255), (8, 30, 105)];
     private static readonly (byte R, byte G, byte B)[] TemperatureColors =
         [(25, 65, 230), (40, 205, 230), (255, 220, 70), (245, 65, 40), (255, 0, 255), (255, 255, 255)];
@@ -41,6 +42,7 @@ internal static class MapViewScale
         MapView.Elevation => world.GetElevation(tile),
         MapView.Moisture => world.GetMoisture(tile),
         MapView.Nutrient => world.GetTileNutrition(tile),
+        MapView.Radiation => world.GetRadiation(tile),
         _ => 0,
     };
 
@@ -48,7 +50,7 @@ internal static class MapViewScale
         ? (value - SimulationWorld.MinimumGroundElevation) /
             (SimulationWorld.MaximumGroundElevation - SimulationWorld.MinimumGroundElevation)
         : view is MapView.Temperature ? value / ClimateSystem.LavaTemperature :
-            view is MapView.Nutrient ? value / NutrientScaleMaximum : value, 0, 1);
+            view is MapView.Nutrient ? value / NutrientScaleMaximum : view is MapView.Radiation ? value / RadiationSystem.Maximum : value, 0, 1);
 
     internal static (byte R, byte G, byte B) TileColor(MapView view, SimulationWorld world, GridPosition tile)
     {
@@ -217,6 +219,7 @@ internal static class MapViewScale
             MapView.Temperature => TemperatureColors,
             MapView.Elevation => ElevationColors,
             MapView.Nutrient => NutrientColors,
+            MapView.Radiation => RadiationColors,
             _ => NormalColors,
         };
         var scaled = amount * (stops.Length - 1);
@@ -226,6 +229,13 @@ internal static class MapViewScale
             // Keep the climate's 0..1 colors, reserving magenta-to-white for 1..1.2.
             scaled = temperature <= 1 ? temperature * 4 :
                 4 + (temperature - 1) / (ClimateSystem.LavaTemperature - 1);
+        }
+        if(view is MapView.Radiation)
+        {
+            var value=amount*RadiationSystem.Maximum;
+            scaled=value<=RadiationSystem.WastelandThreshold?value/RadiationSystem.WastelandThreshold:
+                value<=RadiationSystem.BarrenThreshold?1+(value-RadiationSystem.WastelandThreshold)/(RadiationSystem.BarrenThreshold-RadiationSystem.WastelandThreshold):
+                2+(value-RadiationSystem.BarrenThreshold)/(RadiationSystem.Maximum-RadiationSystem.BarrenThreshold);
         }
         var index = Math.Min((int)scaled, stops.Length - 2);
         var blend = scaled - index;

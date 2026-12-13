@@ -33,6 +33,37 @@ public static class Impacts
     public static MeteorImpactResult CreateMissileImpact(SimulationWorld world, GridPosition center) =>
         CreateMeteorImpact(world, center, 0, 2f, rifleSized: true);
 
+    public static MeteorImpactResult CreateNuclearImpact(SimulationWorld world,GridPosition center,int megatons)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        if(!world.Contains(center))throw new ArgumentOutOfRangeException(nameof(center));
+        if(megatons is <1 or >10)throw new ArgumentOutOfRangeException(nameof(megatons));
+        var radius=8*MathF.Cbrt(megatons);
+        var wave=new ImpactWaveActivity(center,radius,0.65f,1,WaveKind.Nuke);
+        // Spherical shock fronts omit their center; nuclear fallout and crater
+        // clearing must include it exactly once on every world shape.
+        var tiles=WaveAnnulus(world,wave,-1,radius)
+            .Append((Position:center,Distance:0f)).DistinctBy(entry=>entry.Position).ToArray();
+        // Rewind the cached spherical front for the expanding blast.
+        wave.NextPlanetoidTile=0;
+        foreach(var (tile,distance) in tiles)
+        {
+            var normalized=distance/radius;
+            if(normalized<0.6f)
+                wave.TerrainChanges.Add(new(distance,tile,-0.08f*(1-normalized/0.6f),true,30));
+            var falloutRadius=radius*0.8f;
+            if(distance<falloutRadius)
+            {
+                var radiation=(int)MathF.Round(28*MathF.Pow(1-distance/falloutRadius,3));
+                if(radiation>0)world.AddNuclearContamination(tile,radiation);
+            }
+        }
+        wave.TerrainChanges.Sort((a,b)=>a.Distance.CompareTo(b.Distance));
+        ApplyTerrainChanges(world,wave,0);
+        world.ImpactWaves.Add(wave);
+        return new(center,megatons,(int)MathF.Ceiling(radius*0.6f),(int)MathF.Ceiling(radius),0);
+    }
+
     public static MeteorImpactResult CreateMeteorImpact(
         SimulationWorld world,
         GridPosition center,
@@ -489,6 +520,7 @@ public static class Impacts
 
     private static void ClearImpactEntities(SimulationWorld world, GridPosition position)
     {
+        world.RemoveTerraformBuilding(position);
         RemoveCrittersHitByImpact(world, position);
         world.RemoveWolfDenAt(position);
         world.RemoveNecropolisAt(position);

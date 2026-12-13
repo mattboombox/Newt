@@ -2,6 +2,23 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
+    /// <summary>Claims a teleport front once for the separately controlled player.</summary>
+    public bool TryConsumePlayerTeleportWave(GridPosition tile, out ImpactWaveSnapshot snapshot)
+    {
+        snapshot = default;
+        if (!Contains(tile)) return false;
+        foreach (var wave in _impactWaves)
+        {
+            if (wave.PlayerTeleported || wave.Kind is not (WaveKind.Banish or WaveKind.MassTeleport)) continue;
+            var front = new ImpactWaveSnapshot(wave.Center,wave.CurrentRadius,wave.MaximumRadius,wave.Magnitude,wave.Kind);
+            if (!Impacts.IsOnShockFront(this,tile,front)) continue;
+            wave.PlayerTeleported = true;
+            snapshot = front;
+            return true;
+        }
+        return false;
+    }
+
     public event Action<GridPosition>? CritterTeleported;
     /// <summary>Starts a harmless expanding teleport pulse, leaving stone on touched tiles.</summary>
     public bool CreateMassTeleport(GridPosition center, float magnitude)

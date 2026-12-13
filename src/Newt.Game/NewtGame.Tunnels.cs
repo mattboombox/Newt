@@ -89,7 +89,13 @@ public sealed partial class NewtGame
     private void DrawTunnelSprites3D(float brightness, Vector3 sunDirection)
     {
         if (!_buildingSprites.TryGetValue("tunnel-entrance", out var sprite) || _cutoutEffect3D is null) return;
-        _cutoutEffect3D.Texture = _openTunnelSprite3D ?? sprite;
+        _cutoutEffect3D.Texture = RadOverlaySprite(_openTunnelSprite3D ?? sprite);
+        if(RadiationMapView)
+        {
+            _cutoutEffect3D.Alpha=0.65f;
+            GraphicsDevice.BlendState=BlendState.NonPremultiplied;
+            GraphicsDevice.DepthStencilState=DepthStencilState.DepthRead;
+        }
         foreach (var face in _tunnelSpriteFaces3D)
         {
             _cutoutEffect3D.DiffuseColor = MapViewActive ? Vector3.One : new Vector3(
@@ -101,5 +107,11 @@ public sealed partial class NewtGame
             }
         }
         _cutoutEffect3D.DiffuseColor = Vector3.One;
+        _cutoutEffect3D.Alpha=1;
+        if(RadiationMapView)
+        {
+            GraphicsDevice.BlendState=BlendState.Opaque;
+            GraphicsDevice.DepthStencilState=DepthStencilState.Default;
+        }
     }
 }

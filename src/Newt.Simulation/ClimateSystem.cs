@@ -24,6 +24,7 @@ public static class ClimateSystem
     {
         ArgumentNullException.ThrowIfNull(world);
 
+        var subzero=world.ConfiguredTemperature is TemperatureBand.Subzero;
         for (var y = 0; y < world.Height; y++)
         {
             var rowLatitude = 1 - (y + 0.5f) / world.Height * 2;
@@ -32,7 +33,8 @@ public static class ClimateSystem
                 var position = new GridPosition(x, y);
                 if (world.UniformClimateTemperature is { } uniform)
                 {
-                    world.SetTemperature(position, uniform + world.GlobalTemperatureOffset);
+                    var value=uniform + world.GlobalTemperatureOffset+world.GetTerraformLocalTemperatureOffset(position);
+                    world.SetTemperature(position,subzero?Math.Min(value,FreezingThreshold-0.01f):value);
                     continue;
                 }
                 var latitude = world.Body == WorldBody.Planetoid ? SeasonSystem.GetSignedLatitude(world, position) : rowLatitude;
@@ -50,7 +52,8 @@ public static class ClimateSystem
                 var temperature = world.Body is WorldBody.Nexus
                     ? NexusLayout.Temperature(world, position) + variation * 0.15f + world.GlobalTemperatureOffset
                     : baseline - elevationCooling + variation + world.GlobalTemperatureOffset;
-                world.SetTemperature(position, temperature);
+                temperature+=world.GetTerraformLocalTemperatureOffset(position);
+                world.SetTemperature(position,subzero?Math.Min(temperature,FreezingThreshold-0.01f):temperature);
             }
         }
     }
@@ -85,6 +88,10 @@ public static class ClimateSystem
                 var variation = (FractalNoise(world, x, y, world.Seed ^ 0xE7037ED1A0B428DBUL) - 0.5f) * 0.28f;
                 var moisture = 0.08f + oceanInfluence + riverInfluence + lakeInfluence + variation - elevationPenalty +
                     world.GlobalMoistureOffset;
+                if (world.Atmosphere is AtmosphereKind.Thin)
+                    moisture = 0.02f + DistanceInfluence(oceanDistance[index], 0.54f, 4f) +
+                        (riverInfluence + lakeInfluence) * 0.45f + variation * 0.35f - elevationPenalty + world.GlobalMoistureOffset;
+                if (world.Atmosphere is (AtmosphereKind.None or AtmosphereKind.Trace)) moisture = 0;
                 world.SetMoisture(position, moisture);
 
                 var terrain = world.GetTerrain(position);
@@ -94,7 +101,7 @@ public static class ClimateSystem
                         terrain,
                         world.GetTemperature(position),
                         world.GetMoisture(position));
-                world.SetBiome(position, FilterBiomeForLife(world, position, biome));
+                world.SetClimateBiome(position, FilterBiomeForLife(world, position, biome));
             }
         }
     }
@@ -117,7 +124,7 @@ public static class ClimateSystem
                         terrain,
                         world.GetTemperature(position),
                         world.GetMoisture(position));
-                world.SetBiome(position, FilterBiomeForLife(world, position, biome));
+                world.SetClimateBiome(position, FilterBiomeForLife(world, position, biome));
             }
         }
     }
@@ -159,11 +166,16 @@ public static class ClimateSystem
         // Stone is represented ecologically by the absence of a biome. The
         // surface cover remains only as transient recovery-timer metadata for
         // impacts and cooled lava.
+        if(world.LifeLevel is not LifeLevel.Complex || world.IsTerraformBiomePending(position))return Biome.None;
+        if (world.GetTerrain(position) is Terrain.Glacier) return Biome.Arctic;
+        if (world.Atmosphere is (AtmosphereKind.None or AtmosphereKind.Trace))
+            return biome is Biome.Arctic ? Biome.Arctic : Biome.None;
         if (world.GetSurfaceCover(position) is SurfaceCover.Stone)
         {
             return Biome.None;
         }
 
+        biome=RadiationSystem.FilterBiome(world,position,biome);
         if ((world.LifeEnabled && !world.IsLifeRecoveryPending(position)) ||
             biome is Biome.Desert ||
             biome is Biome.Arctic)
@@ -239,16 +251,22 @@ public static class ClimateSystem
     public static void AdjustGlobalTemperature(SimulationWorld world, float amount)
     {
         ValidateGlobalAdjustment(world, amount);
+        world.EnableGradualClimateBiomes();
+        var previous=world.ConfiguredTemperature;
         world.GlobalTemperatureOffset = Math.Clamp(
             world.GlobalTemperatureOffset + amount,
             SimulationWorld.MinimumGlobalClimateOffset,
             SimulationWorld.MaximumGlobalClimateOffset);
+        world.NotifyTerraformTemperatureChange(previous);
         TerrainClassifier.RebuildAll(world);
+        WorldGenerator.ReconcileNaturalSprings(world);
+        world.RecalculateClimateGlaciers();
     }
 
     public static void AdjustGlobalMoisture(SimulationWorld world, float amount)
     {
         ValidateGlobalAdjustment(world, amount);
+        world.EnableGradualClimateBiomes();
         world.GlobalMoistureOffset = Math.Clamp(
             world.GlobalMoistureOffset + amount,
             SimulationWorld.MinimumGlobalClimateOffset,
@@ -335,7 +353,7 @@ public static class ClimateSystem
 
     private static bool IsSource(SimulationWorld world, GridPosition position, DistanceSource source) => source switch
     {
-        DistanceSource.Saltwater => world.GetTerrain(position) is
+        DistanceSource.Saltwater => world.GetSurfaceTerrain(position) is
             Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice,
         DistanceSource.River => world.GetSurfaceWater(position) is SurfaceWaterKind.River,
         DistanceSource.Lake => world.GetSurfaceWater(position) is SurfaceWaterKind.FreshwaterLake,
@@ -424,3 +442,4 @@ public static class ClimateSystem
         Lake,
     }
 }
+

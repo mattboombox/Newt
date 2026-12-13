@@ -12,8 +12,8 @@ public sealed partial class NewtGame
     {
         if (_drawingSystemDeparture || _capturingSystemPreview) return matrices;
         var blend = MathHelper.SmoothStep(0, 1, Math.Clamp((_distance3D / MaximumDistance3D - 0.5f) / 0.2f, 0, 1));
-        if (!_systemSkyFrameValid || !_dayNightCycleEnabled || IsWalkingCamera || !_view3D ||
-            _mapShape is WorldMapShape.RingWorld || blend <= 0)
+        var habitat=_mapShape is WorldMapShape.RingWorld or WorldMapShape.ONeillCylinder;
+        if (!_systemSkyFrameValid || (!_dayNightCycleEnabled && !habitat) || IsWalkingCamera || !_view3D || blend <= 0)
         {
             _distantCameraTracking = false;
             return matrices;
@@ -26,7 +26,8 @@ public sealed partial class NewtGame
         }
         const int cycle = DayNightCycleSeconds3D * SimulationWorld.TicksPerSecond;
         var angle = (float)((ticks - _distantCameraStartTicks) / cycle) * MathHelper.TwoPi;
-        var rotation = Matrix.CreateFromAxisAngle(_systemSunRotationAxis, angle * blend);
+        var axis=habitat?Vector3.Normalize(_systemSolarSouth):_systemSunRotationAxis;
+        var rotation = Matrix.CreateFromAxisAngle(axis, angle * blend);
         var camera = Matrix.Invert(matrices.View);
         var center = SystemWorldSphere().Center;
         var eye = center + Vector3.Transform(camera.Translation - center, rotation);

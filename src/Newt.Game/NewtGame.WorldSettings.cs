@@ -15,19 +15,26 @@ public sealed partial class NewtGame
                 if (_world.HasOceans) Geology.ChangeSeaLevel(_world, direction * Geology.SeaLevelEditStep);
                 break;
             case WorldTool.Temperature: ClimateSystem.AdjustGlobalTemperature(_world, direction * ClimateSystem.GlobalClimateEditStep); break;
-            case WorldTool.Moisture: ClimateSystem.AdjustGlobalMoisture(_world, direction * ClimateSystem.GlobalClimateEditStep); break;
+            case WorldTool.Atmosphere:
+                var atmospheres=new[]{AtmosphereKind.None,AtmosphereKind.Trace,AtmosphereKind.Thin,AtmosphereKind.Normal};
+                var level=Array.IndexOf(atmospheres,_world.Atmosphere);
+                _world.SetAtmosphere(atmospheres[Math.Clamp(level+direction,0,atmospheres.Length-1)]);
+                _generationAtmosphere=_world.Atmosphere;
+                ResetPrecipitation3D();
+                break;
+            case WorldTool.Moisture: _world.SetMoistureLevel((WorldMoisture)Math.Clamp((int)_world.MoistureLevel+direction,0,3)); break;
             case WorldTool.EvolutionChance: _world.AdjustEvolutionChance(direction); break;
             case WorldTool.Sentience: _world.SentienceEnabled = _sentienceEnabled = increase; break;
             case WorldTool.Seasons: SeasonSystem.SetEnabled(_world, increase); break;
             case WorldTool.DayNightCycle: _dayNightCycleEnabled = increase; break;
-            case WorldTool.Life: LifeSystem.SetEnabled(_world, _lifeEnabled = increase); break;
+            case WorldTool.Life: CycleWorldLife(direction); break;
         }
     }
 
     private bool _worldSettingsOpen, _draggingWorldSettings;
     private Point? _worldSettingsPosition;
     private Point _worldSettingsDragOffset;
-    private static readonly WorldTool[] WorldSettingsRows = [WorldTool.SeaLevel, WorldTool.Temperature,
+    private static readonly WorldTool[] WorldSettingsRows = [WorldTool.Temperature,
         WorldTool.Moisture, WorldTool.EvolutionChance, WorldTool.Sentience, WorldTool.Seasons,
         WorldTool.DayNightCycle, WorldTool.Life];
 
@@ -103,7 +110,14 @@ public sealed partial class NewtGame
                 if (_world.HasOceans) Geology.ChangeSeaLevel(_world, direction * Geology.SeaLevelEditStep);
                 break;
             case WorldTool.Temperature: ClimateSystem.AdjustGlobalTemperature(_world, direction * ClimateSystem.GlobalClimateEditStep); break;
-            case WorldTool.Moisture: ClimateSystem.AdjustGlobalMoisture(_world, direction * ClimateSystem.GlobalClimateEditStep); break;
+            case WorldTool.Atmosphere:
+                var atmospheres=new[]{AtmosphereKind.None,AtmosphereKind.Trace,AtmosphereKind.Thin,AtmosphereKind.Normal};
+                var level=Array.IndexOf(atmospheres,_world.Atmosphere);
+                _world.SetAtmosphere(atmospheres[Math.Clamp(level+direction,0,atmospheres.Length-1)]);
+                _generationAtmosphere=_world.Atmosphere;
+                ResetPrecipitation3D();
+                break;
+            case WorldTool.Moisture: _world.SetMoistureLevel((WorldMoisture)Math.Clamp((int)_world.MoistureLevel+direction,0,3)); break;
             case WorldTool.EvolutionChance: _world.AdjustEvolutionChance(direction); break;
             case WorldTool.Sentience:
                 _sentienceEnabled = !_world.SentienceEnabled;
@@ -112,22 +126,27 @@ public sealed partial class NewtGame
             case WorldTool.Seasons: SeasonSystem.SetEnabled(_world, !_world.SeasonsEnabled); break;
             case WorldTool.DayNightCycle: _dayNightCycleEnabled = !_dayNightCycleEnabled; break;
             case WorldTool.Life:
-                _lifeEnabled = !_world.LifeEnabled;
-                LifeSystem.SetEnabled(_world, _lifeEnabled);
+                CycleWorldLife(direction);
                 break;
         }
+    }
+
+    private void CycleWorldLife(int direction)
+    {
+        LifeSystem.SetLevel(_world,(LifeLevel)Mod((int)_world.LifeLevel+direction,3));
+        _lifeEnabled=_world.LifeEnabled;_generationLifeLevel=_world.LifeLevel;
     }
 
     private string WorldSettingValue(WorldTool tool) => tool switch
     {
         WorldTool.SeaLevel => _world.HasOceans ? $"{_world.SeaLevel:0.00}" : "No oceans",
         WorldTool.Temperature => $"{_world.GlobalTemperatureOffset:+0.00;-0.00;0.00}",
-        WorldTool.Moisture => $"{_world.GlobalMoistureOffset:+0.00;-0.00;0.00}",
+        WorldTool.Moisture => $"{_world.MoistureLevel}",
         WorldTool.EvolutionChance => $"{_world.EvolutionChancePercent:0.0}%",
         WorldTool.Sentience => _world.SentienceEnabled ? "On" : "Off",
         WorldTool.Seasons => _world.IsRingHabitat || _world.Body is WorldBody.Nexus ? "Fixed climate" : _world.SeasonsEnabled ? "On" : "Off",
         WorldTool.DayNightCycle => _dayNightCycleEnabled ? "On" : "Off",
-        WorldTool.Life => _world.LifeEnabled ? "On" : "Off",
+        WorldTool.Life => _world.LifeLevel.ToString(),
         _ => "",
     };
 

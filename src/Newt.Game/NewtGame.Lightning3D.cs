@@ -27,7 +27,7 @@ public sealed partial class NewtGame
         var seconds = _environmentAnimationSeconds;
         _lightningBolts3D.RemoveAll(bolt => seconds - bolt.BornAt >= LightningVisuals.Lifetime);
         _lightningBolts2D.RemoveAll(bolt => seconds - bolt.BornAt >= LightningVisuals.Lifetime);
-        if (!_view3D || _paused || !IsActive || seconds < _nextLightningAt) return;
+        if (!_view3D || _paused || !IsActive || !AtmosphereSettings.HasLiquidWater(_world.Atmosphere) || seconds < _nextLightningAt) return;
         var seed = WeatherVisuals.Hash(++_lightningSequence);
         // Retry promptly if no eligible cloud has a visible ground target yet.
         _nextLightningAt = seconds + 1;

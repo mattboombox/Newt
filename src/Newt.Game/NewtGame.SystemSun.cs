@@ -24,11 +24,11 @@ public sealed partial class NewtGame
         {
             // A sphere's north is +Y; board/Nexus map north
             // is -Z. Ring and cylinder axes instead lie in the orbital plane.
-            // Rotating worlds turn the sky westward; ringworlds use orbit alone.
+            // Ring and cylinder habitats spin around their local longitudinal Z axis.
             var board = !IsPlanetoid3D && _mapShape is not (WorldMapShape.ONeillCylinder or WorldMapShape.RingWorld);
             _systemSolarEast = Vector3.Right;
             _systemSolarSouth = board ? Vector3.Up : Vector3.Backward;
-            _systemSunRotationAxis = board ? Vector3.Backward : Vector3.Down;
+            _systemSunRotationAxis = _world.IsRingHabitat ? Vector3.Backward : board ? Vector3.Backward : Vector3.Down;
             _systemSunAlignmentTick = _world.Tick;
             _systemSkyFrameValid = _systemSunAligned = true;
             return;
@@ -56,12 +56,12 @@ public sealed partial class NewtGame
         _systemCameraPitch = 0.85f;
     }
 
-    private (Vector2 Position, int PixelSize) SystemSunAppearance()
+    private (Vector2 Position, float PixelSize) SystemSunAppearance()
     {
         var (view, projection) = SharedSystemMatrices();
         if (!ProjectCelestial(SystemScenePoint(Vector3.Zero), view, projection, out var screen, out var depth)) return (screen, 1);
         var pixels = CelestialImagePixels(SystemSceneGeometry.SunRadius * SystemSceneScale, depth, projection);
-        return (screen, Math.Clamp((int)MathF.Round(pixels / 15), 1, 64));
+        return (screen,SystemStarPixelSize(pixels,overview:true));
     }
 
     private void AlignSystemWorldSun(int slot) => EnsureSystemSceneFrame();

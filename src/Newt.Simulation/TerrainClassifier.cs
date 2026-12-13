@@ -5,7 +5,7 @@ public static class TerrainClassifier
 {
     internal static void RefreshImpactLandform(SimulationWorld world, GridPosition position)
     {
-        var wet = world.HasOceans && world.GetElevation(position) < world.SeaLevel &&
+        var wet = world.Atmosphere is not (AtmosphereKind.None or AtmosphereKind.Trace) && world.HasOceans && world.GetElevation(position) < world.SeaLevel &&
             (world.GetTerrain(position) is Terrain.Ocean or Terrain.DeepOcean or Terrain.Shallows or Terrain.Ice ||
                 new GridPosition[] { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) }
                     .Select(direction => world.OffsetTile(position, direction)).Where(world.Contains)
@@ -13,6 +13,7 @@ public static class TerrainClassifier
         world.SetTerrain(position, wet ? ClassifyOcean(world.SeaLevel - world.GetElevation(position), world.GetTemperature(position))
             : ClassifyDryLand(world.GetElevation(position)));
     }
+    public const float TrenchElevationThreshold = -0.45f;
     public const float HillsElevationThreshold = 0.34f;
     public const float MountainElevationThreshold = 0.65f;
     public const float HighlandsElevationThreshold = 0.495f; // Midpoint of the former hills band.
@@ -52,8 +53,10 @@ public static class TerrainClassifier
                     // Saltwater replaces freshwater, including frozen lake overlays.
                     world.ClearFreshwaterForTerrainRebuild(position, keepRiverInlets: true);
                 }
-                world.SetClimateTerrain(position, ocean[index]
-                    ? ClassifyOcean(world.SeaLevel - world.GetElevation(position), world.GetTemperature(position))
+                world.SetGlacierOceanCoverage(position,ocean[index] && world.GetTerrain(position) is Terrain.Glacier);
+                // Preserve the ground ice while allowing connected ocean water above it.
+                world.SetClimateTerrain(position, world.GetTerrain(position) is Terrain.Glacier ? Terrain.Glacier
+                    : ocean[index] ? ClassifyOcean(world.SeaLevel - world.GetElevation(position), world.GetTemperature(position))
                     : ClassifyDryLand(world.GetElevation(position)));
             }
         }
@@ -86,12 +89,24 @@ public static class TerrainClassifier
                 Terrain.MegaWall,
                 SimulationWorld.MegaWallElevation);
         }
+        if(world.Body is WorldBody.ONeillCylinder)
+        {
+            var depth=(int)MathF.Ceiling(CylinderShieldLayout.BeamHalfWidth(world.Width))+1;
+            foreach(var y in Enumerable.Range(0,Math.Min(depth,world.Height))
+                .Concat(Enumerable.Range(Math.Max(0,world.Height-depth),Math.Min(depth,world.Height))).Distinct())
+            for(var x=0;x<world.Width;x++)
+            {
+                var tile=new GridPosition(x,y);
+                if(CylinderShieldLayout.IsSupportTile(world,tile))
+                    world.SetStructuralTerrain(tile,Terrain.MegaWall,SimulationWorld.MegaWallElevation);
+            }
+        }
     }
 
     private static bool[] FindOceanConnectedTiles(SimulationWorld world)
     {
         var connected = new bool[checked(world.Width * world.Height)];
-        if (!world.HasOceans)
+        if (!world.HasOceans || world.Atmosphere is (AtmosphereKind.None or AtmosphereKind.Trace))
         {
             return connected;
         }
@@ -148,7 +163,7 @@ public static class TerrainClassifier
         }
     }
 
-    private static Terrain ClassifyOcean(float depth, float temperature)
+    internal static Terrain ClassifyOcean(float depth, float temperature)
     {
         if (temperature < ClimateSystem.SeaIceThreshold)
         {
@@ -165,7 +180,7 @@ public static class TerrainClassifier
 
     private static Terrain ClassifyDryLand(float elevation)
     {
-        if (elevation < -0.45f)
+        if (elevation < TrenchElevationThreshold)
         {
             return Terrain.Trench;
         }
@@ -261,3 +276,4 @@ public static class TerrainClassifier
         Terrain.Plains or Terrain.Hills or Terrain.Highlands or Terrain.Mountain or Terrain.Beach or
         Terrain.Lowlands or Terrain.Canyon or Terrain.Trench;
 }
+

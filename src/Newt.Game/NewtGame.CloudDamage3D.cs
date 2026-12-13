@@ -27,7 +27,7 @@ public sealed partial class NewtGame
         for (var i = 0; i < _world.ActiveImpactWaveCount; i++)
         {
             var wave = _world.GetImpactWave(i);
-            if (wave.Kind != WaveKind.Impact) continue;
+            if (wave.Kind is not (WaveKind.Impact or WaveKind.Nuke)) continue;
             var center = ProjectileTarget3D(wave.Center);
             foreach (var patch in _clouds3D)
             {

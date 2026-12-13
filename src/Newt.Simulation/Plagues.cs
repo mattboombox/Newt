@@ -225,10 +225,12 @@ public sealed partial class SimulationWorld
         SetDamageFlash(index, sickness: true);
     }
 
-    private void SetDamageFlash(int index, bool sickness = false)
+    private void SetDamageFlash(int index, bool sickness = false, bool radiation = false, bool atmosphere = false)
     {
         _damageFlashUntilTicks[index] = Tick + CombatDamageFlashTicks;
         _sicknessDamageFlashes[index] = sickness;
+        _radiationDamageFlashes[index] = radiation;
+        _atmosphereDamageFlashes[index] = atmosphere;
     }
 
     private bool TryReanimateApe(int index)

@@ -47,7 +47,7 @@ public sealed partial class NewtGame
             tint = appearance.KeepArtwork || appearance.Faction is SettlementFaction.None ? new Color(155, 155, 155)
                 : SettlementViewColor(appearance.Faction, appearance.SettlementId);
         }
-        _spriteBatch!.Draw(sprite, center, null, tint, rotation,
+        _spriteBatch!.Draw(RadOverlaySprite(sprite), center, null, RadiationMapView?RadSpriteTint:tint, rotation,
             new Vector2(sprite.Width, sprite.Height) * 0.5f,
             new Vector2(TileSize / (float)sprite.Width, TileSize / (float)sprite.Height), SpriteEffects.None, 0);
     }

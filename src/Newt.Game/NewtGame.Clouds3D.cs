@@ -77,6 +77,40 @@ public sealed partial class NewtGame
     private Dictionary<(int X, int Y, int Face), CloudFade3D> _previousCloudFades3D = [];
     private double _cloudColorTime3D;
 
+    private SimulationWorld? _cloudAtmosphereWorld3D;
+    private AtmosphereKind _cloudAtmosphere3D,_cloudAtmosphereFrom3D;
+    private double _cloudAtmosphereChangedAt3D=double.NegativeInfinity;
+    private const double CloudAtmosphereFadeSeconds3D=6;
+
+    private void ObserveCloudAtmosphere3D(double seconds)
+    {
+        if(!ReferenceEquals(_cloudAtmosphereWorld3D,_world))
+        {
+            _cloudAtmosphereWorld3D=_world;
+            _cloudAtmosphere3D=_cloudAtmosphereFrom3D=_world.Atmosphere;
+            _cloudAtmosphereChangedAt3D=double.NegativeInfinity;return;
+        }
+        if(_cloudAtmosphere3D==_world.Atmosphere)return;
+        _cloudAtmosphereFrom3D=_cloudAtmosphere3D;
+        _cloudAtmosphere3D=_world.Atmosphere;
+        _cloudAtmosphereChangedAt3D=seconds;
+        _cloudWeatherStep3D=-1;
+        foreach(var patch in _clouds3D){patch.WeatherStep=-1;patch.ShadedAt=-1;}
+    }
+    private float CloudAtmosphereOpacity3D(int x,int y,int face)
+    {
+        var age=_cloudColorTime3D-_cloudAtmosphereChangedAt3D;
+        if(age>=CloudAtmosphereFadeSeconds3D)return 1;
+        var previousDensity=CloudField3D(x,y,face,moisture:false)-
+            (_cloudAtmosphereFrom3D switch{AtmosphereKind.Trace=>0.35f,AtmosphereKind.Thin=>0.25f,_=>0});
+        if(_cloudAtmosphereFrom3D is not AtmosphereKind.None &&
+            WeatherVisuals.HasCloud(previousDensity,CloudMoisture3D(x,y,face)))return 1;
+        var progress=MathHelper.Clamp((float)(age/CloudAtmosphereFadeSeconds3D),0,1);
+        return progress*progress*(3-2*progress);
+    }
+    private static Color CloudOpacityColor3D(Color color,float opacity)=>
+        new(color.R,color.G,color.B,(byte)MathF.Round(color.A*opacity));
+
     private void ResetClouds3D()
     {
         ResetLightning();
@@ -157,7 +191,8 @@ public sealed partial class NewtGame
         ? NexusCloudElevation3D : SimulationWorld.MegaWallElevation) -
         (_world.Body is WorldBody.Nexus ? 0 : CloudWallClearance3D) - CloudThickness3D;
 
-    private float CloudDensity3D(int x, int y, int face) => CloudField3D(x, y, face, moisture: false);
+    private float CloudDensity3D(int x, int y, int face) => CloudField3D(x, y, face, moisture: false) -
+        (_world.Atmosphere switch {AtmosphereKind.Trace=>0.35f,AtmosphereKind.Thin=>0.25f,_=>0});
     private float CloudMoisture3D(int x, int y, int face) => CloudField3D(x, y, face, moisture: true);
 
     private float CloudField3D(int x, int y, int face, bool moisture)
@@ -298,7 +333,7 @@ public sealed partial class NewtGame
         // rerolling rain eligibility at each three-second weather sample.
         var weatherSeed = dominantCount > 0 ? dominantSeed
             : WeatherVisuals.CellSeed(anchor.X, anchor.Y, anchor.Face) ^ (uint)_seed ^ (uint)(_seed >> 32);
-        var wet = WeatherVisuals.CloudBank(size, WeatherVisuals.CloudBankCanRain(weatherSeed)) is CloudKind.Moist;
+        var wet = WeatherVisuals.CloudBank(size, _world.Atmosphere is not AtmosphereKind.None && WeatherVisuals.CloudBankCanRain(weatherSeed)) is CloudKind.Moist;
         var fade = uniform && inherited is not null && inherited.Wet == wet ? inherited
             : new CloudFade3D(overlap > 0 ? (float)(totalWetness / overlap) : 0, wet, _cloudColorTime3D, weatherSeed);
         foreach (var cell in _cloudBankScratch3D)
@@ -409,6 +444,8 @@ public sealed partial class NewtGame
     private void DrawClouds3D(double elapsedSeconds, BoundingFrustum frustum, Rectangle bounds, float daylight,
         Matrix view, Matrix projection)
     {
+        ObserveCloudAtmosphere3D(elapsedSeconds);
+        if (_world.Atmosphere is AtmosphereKind.None) { ResetPrecipitation3D(); return; }
         _cloudColorTime3D = elapsedSeconds;
         PunchCameraClouds3D(view);
         PunchImpactClouds3D();
@@ -551,7 +588,8 @@ public sealed partial class NewtGame
                 foreach (var shade in patch.Shades)
                 {
                     var wetness = CloudWetness3D(shade.X, shade.Y, patch.Face);
-                    var color = Color.Lerp(shade.White, new Color(52, 63, 80, 210), 0.82f * wetness);
+                    var color = CloudOpacityColor3D(Color.Lerp(shade.White, new Color(52, 63, 80, 210), 0.82f * wetness),
+                        CloudAtmosphereOpacity3D(shade.X,shade.Y,patch.Face));
                     if (patch.Vertices[shade.Vertex].Color == color) continue;
                     for (var vertex = shade.Vertex; vertex < shade.Vertex + 6; vertex++)
                         patch.Vertices[vertex].Color = color;
@@ -643,7 +681,7 @@ public sealed partial class NewtGame
             if (left > firstX && right < lastX + 1 && top > firstY && bottom < lastY + 1 &&
                 Inside(firstX, firstY) && Inside(lastX, firstY) && Inside(firstX, lastY) && Inside(lastX, lastY))
             {
-                AddSlab(left, top, right, bottom, cell.Edges, CloudWetness3D(cell.X, cell.Y, -1));
+                AddSlab(left, top, right, bottom, cell.Edges, CloudWetness3D(cell.X, cell.Y, -1),CloudAtmosphereOpacity3D(cell.X,cell.Y,-1));
                 continue;
             }
 
@@ -682,7 +720,8 @@ public sealed partial class NewtGame
                     edges |= CloudEdges3D.West;
                 }
                 if (west < east && north < south)
-                    AddSlab(west, north, east, south, edges, CloudWetness3D(cell.X, cell.Y, -1));
+                    AddSlab(west, north, east, south, edges, CloudWetness3D(cell.X, cell.Y, -1),
+                        CloudAtmosphereOpacity3D(cell.X,cell.Y,-1));
             }
         }
         var count = _cloudMeshScratch3D.Count;
@@ -694,7 +733,7 @@ public sealed partial class NewtGame
         bool Inside(int x, int y) => (uint)x < (uint)_world.Width && (uint)y < (uint)_world.Height &&
             _nexusCloudFootprint3D[y * _world.Width + x];
 
-        void AddSlab(float left, float top, float right, float bottom, CloudEdges3D edges, float wetness)
+        void AddSlab(float left, float top, float right, float bottom, CloudEdges3D edges, float wetness,float opacity)
         {
             var a = PointAtTop(left, top);
             var b = PointAtTop(right, top);
@@ -704,7 +743,7 @@ public sealed partial class NewtGame
             var f = PointAtBottom(right, top);
             var g = PointAtBottom(right, bottom);
             var h = PointAtBottom(left, bottom);
-            AddCloudSlab3D(a, b, c, d, e, f, g, h, edges, wetness);
+            AddCloudSlab3D(a, b, c, d, e, f, g, h, edges, wetness,opacity);
 
             Vector3 PointAtTop(float x, float z) => new(x,
                 height + NexusLift3D(x, z), z);
@@ -713,9 +752,9 @@ public sealed partial class NewtGame
     }
 
     private void AddCloudSlab3D(Vector3 a, Vector3 b, Vector3 c, Vector3 d,
-        Vector3 e, Vector3 f, Vector3 g, Vector3 h, CloudEdges3D edges, float wetness = 0)
+        Vector3 e, Vector3 f, Vector3 g, Vector3 h, CloudEdges3D edges, float wetness = 0,float opacity=1)
     {
-        Color Shade(Color color) => Color.Lerp(color, new Color(52, 63, 80, 210), 0.82f * wetness);
+        Color Shade(Color color) => CloudOpacityColor3D(Color.Lerp(color, new Color(52, 63, 80, 210), 0.82f * wetness),opacity);
         AddCloudFace3D(a, b, c, d, Shade(CloudTop3D));
         AddCloudFace3D(e, h, g, f, Shade(CloudBottom3D));
         if ((edges & CloudEdges3D.North) != 0) AddCloudFace3D(e, f, b, a, Shade(CloudNorth3D));

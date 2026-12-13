@@ -31,7 +31,7 @@ public sealed partial class NewtGame
         _world.GetSettlementMemberFaction(critter.Id) is not SettlementFaction.None || IsInfrastructureCritter(critter);
 
     private bool IsSettlementBuilding(GridPosition tile) =>
-        _world.GetSettlementBuildingFaction(tile) is not SettlementFaction.None || IsInfrastructureBuilding(tile);
+        _world.GetTerraformBuilding(tile) is not null || _world.GetSettlementBuildingFaction(tile) is not SettlementFaction.None || IsInfrastructureBuilding(tile);
 
     private Color SettlementCritterColor(CritterSnapshot critter) =>
         critter.IsColonist && critter.Species is not CritterSpecies.Vampire ? new Color(155, 155, 155) :
@@ -42,15 +42,19 @@ public sealed partial class NewtGame
     private void DrawSettlementBuildings2D(int screenX, int screenY, GridPosition tile)
     {
         DrawShipwreck(screenX, screenY, tile);
-        DrawSettlementBorder2D(screenX, screenY, tile);
-        DrawInfrastructureConnections2D(screenX, screenY, tile);
+        if(!RadiationMapView)
+        {
+            DrawSettlementBorder2D(screenX, screenY, tile);
+            DrawInfrastructureConnections2D(screenX, screenY, tile);
+        }
         DrawTunnelEntrances2D(screenX, screenY, tile);
         if (!IsSettlementBuilding(tile)) return;
+        DrawTerraformBuilding(screenX,screenY,tile);
         DrawApeStructure(screenX, screenY, tile);
         if (_world.IsWolfDenAtWar(tile)) DrawWolfDen(screenX, screenY, tile);
         DrawNecropolis(screenX, screenY, tile);
         DrawTeleporter(screenX, screenY, tile);
-        if (IsHighlightedSettlementCenter(tile)) DrawSettlementHighlight(screenX, screenY);
+        if (!RadiationMapView && IsHighlightedSettlementCenter(tile)) DrawSettlementHighlight(screenX, screenY);
     }
 
     private void DrawSettlementHighlight(int screenX, int screenY, Color? highlightColor = null)
@@ -122,7 +126,9 @@ public sealed partial class NewtGame
         _spriteBatch.DrawString(_hudFont, label, new Vector2(bounds.X + 12, bounds.Y + 10), Color.White,
             0, Vector2.Zero, Math.Min(1f, (bounds.Width - 24) / Math.Max(1f, size.X)),
             Microsoft.Xna.Framework.Graphics.SpriteEffects.None, 0);
-        _spriteBatch.DrawString(_hudFont, $"{_world.GetSettlementPopulation(owner):N0} residents",
+        var population=$"{_world.GetSettlementPopulation(owner):N0} residents";
+        if(_world.HasVampireLair(owner))population+=$" / Blood {_world.GetVampireLairBlood(owner)}/{SimulationWorld.VampireLairBloodCapacity}";
+        _spriteBatch.DrawString(_hudFont, population,
             new Vector2(bounds.X + 12, bounds.Y + 34), Color.White);
     }
 }

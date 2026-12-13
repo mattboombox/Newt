@@ -25,7 +25,7 @@ public sealed partial class SimulationWorld
     public bool IsCritterFrozen(CritterId id) => _frozenCritters.Contains(id.Value);
     public IEnumerable<CritterSnapshot> MagicAffectedCritters => _rageUntil.Keys.Concat(_frozenCritters).Distinct()
         .Where(id => _critterIndicesById.ContainsKey(id)).Select(id => GetCritter(_critterIndicesById[id]));
-    public static bool IsMagicWave(WaveKind kind) => kind is WaveKind.RaiseUndead or WaveKind.Banish or WaveKind.Rage or WaveKind.Resurrect or WaveKind.FlashFreeze;
+    public static bool IsMagicWave(WaveKind kind) => kind is WaveKind.RaiseUndead or WaveKind.Banish or WaveKind.Rage or WaveKind.Resurrect or WaveKind.FlashFreeze or WaveKind.Cure or WaveKind.VanquishUndead;
 
     public bool CastMagicSpell(GridPosition center, WaveKind kind, float magnitude)
     {
@@ -90,6 +90,15 @@ public sealed partial class SimulationWorld
                     _nextMovementTicks[index] = Tick + 1;
                     break;
                 case WaveKind.Resurrect: ResurrectSpellCritter(index); break;
+                case WaveKind.Cure:
+                    _plagues.Remove(id.Value);
+                    _plagueImmunityRemainders.Remove(id.Value);
+                    ResurrectSpellCritter(index, cureVampire: true);
+                    break;
+                case WaveKind.VanquishUndead when IsVanquishableUndead(_species[index]):
+                    // Bypass reanimation: banished undead cannot promote or rise again.
+                    RemoveCritterAtIndex(index);
+                    break;
                 case WaveKind.FlashFreeze:
                     _frozenCritters.Add(id.Value);
                     break;
@@ -108,12 +117,18 @@ public sealed partial class SimulationWorld
         _spellRaisedUndead.Add(id.Value);
     }
 
-    private void ResurrectSpellCritter(int index)
+    private static bool IsVanquishableUndead(CritterSpecies species) => species is
+        CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolf or
+        CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast or
+        CritterSpecies.Vampire or CritterSpecies.Lich;
+
+    private void ResurrectSpellCritter(int index, bool cureVampire = false)
     {
         var id = _critterIds[index].Value;
         CritterSpecies? living = _species[index] switch
         {
             CritterSpecies.UndeadApe or CritterSpecies.UndeadWarrior => CritterSpecies.Ape,
+            CritterSpecies.Vampire when cureVampire => CritterSpecies.Ape,
             CritterSpecies.UndeadDog => CritterSpecies.Dog,
             CritterSpecies.UndeadWolf or CritterSpecies.UndeadWolfDog => CritterSpecies.Wolf,
             CritterSpecies.UndeadBeast => _undeadBeastOrigins.GetValueOrDefault(id, CritterSpecies.Wolf),

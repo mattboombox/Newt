@@ -10,6 +10,7 @@ public sealed class SystemOrbitGeometryTests
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
+    [InlineData(4)]
     public void OrbitsAdvanceAtHalfThePreviousSpeed(int slot)
     {
         Assert.Equal(0.035f * 60 / (slot + 1), SystemOrbitGeometry.Angle(0, slot, 60), 5);
@@ -52,7 +53,7 @@ public sealed class SystemOrbitGeometryTests
     {
         var hugeDiameter = 2 * SystemSceneGeometry.WorldRadius *
             SystemSceneGeometry.WorldImageScale(Newt.Simulation.WorldMapShape.Planetoid, Newt.Simulation.WorldPreset.PlanetoidHuge);
-        for (var slot = 0; slot < 3; slot++)
+        for (var slot = 0; slot < 4; slot++)
             Assert.True(SystemOrbitGeometry.Radius(slot + 1) - SystemOrbitGeometry.Radius(slot) > hugeDiameter * 1.5f);
     }
 }

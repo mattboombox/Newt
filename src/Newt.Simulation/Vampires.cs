@@ -3,6 +3,9 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     public const int VampireLairCapacity = 3;
+    public const int VampireLairBloodCapacity = ApeSettlerFoodCost;
+    public int GetVampireLairBlood(GridPosition position) => Contains(position) && HasVampireLair(position)
+        ? _vampireLairBlood.GetValueOrDefault(GetIndex(position)):0;
     private readonly HashSet<int> _vampireLairs = [];
     private readonly Dictionary<int, int> _vampireHomes = [];
     private readonly Dictionary<int, (int Id, long FoundedTick)> _vampireLairIdentities = [];
@@ -34,7 +37,7 @@ public sealed partial class SimulationWorld
         if (_vampireHomes.Remove(id, out var lair) &&
             !_vampireHomes.ContainsValue(lair) && _vampireLairs.Remove(lair))
         {
-            _vampireLairFood.Remove(lair);
+            _vampireLairBlood.Remove(lair);
             _vampireLairIdentities.Remove(lair);
             InvalidateTransportNetwork();
             AddApeRuin(lair);
@@ -71,12 +74,12 @@ public sealed partial class SimulationWorld
         var victimCapacity = CritterNutritions.Get(_species[victim]).MaximumEnergy;
         var stolenEnergy = Math.Min(damage, Math.Max(0, _energy[victim] - victimCapacity));
         _energy[victim] -= damage;
-        // Resident hunters save a portion of their catch as colony provisions.
+        // Resident hunters save blood from their catch as colony provisions.
         if (damage > 0 && _species[attacker] is CritterSpecies.Vampire &&
             IsLivingApe(_species[victim]) &&
             _vampireHomes.TryGetValue(_critterIds[attacker].Value, out var lair))
-            _vampireLairFood[lair] = Math.Min(ApeSettlerFoodCost,
-                _vampireLairFood.GetValueOrDefault(lair) + damage);
+            _vampireLairBlood[lair] = Math.Min(VampireLairBloodCapacity,
+                _vampireLairBlood.GetValueOrDefault(lair) + damage);
         if (damage > 0) TryDeclareNecropolisRetaliationWar(attacker, victim);
         // Vampire feeding already includes the stolen portion of the hit.
         var gainedEnergy = _species[attacker] is CritterSpecies.Vampire && IsLivingApe(_species[victim])

@@ -38,7 +38,7 @@ public sealed class VampireColonyTests
             var ape = world.AddCritter(CritterSpecies.Ape, new(60 + count % 20, 15 + count / 20));
             homes[ape.Value] = villageTile;
         }
-        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_vampireLairFood", Private)!.GetValue(world)!;
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_vampireLairBlood", Private)!.GetValue(world)!;
         food[Lair.Y * world.Width + Lair.X] = 50;
         return world;
     }
@@ -46,11 +46,40 @@ public sealed class VampireColonyTests
     private static CritterSnapshot Colonist(SimulationWorld world) =>
         Enumerable.Range(0, world.CritterCount).Select(world.GetCritter).Single(c => c.IsColonist);
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    [InlineData(24)]
+    public void PlayerOverrideLaunchesVampireWithInsufficientBlood(int blood)
+    {
+        var world=CreateWorld(0);
+        var stores=(Dictionary<int,int>)typeof(SimulationWorld).GetField("_vampireLairBlood",Private)!.GetValue(world)!;
+        stores[Lair.Y*world.Width+Lair.X]=blood;
+        Assert.False(world.TrySendVampireColonist(Lair,out var ordinaryStatus));
+        Assert.Contains("blood",ordinaryStatus);
+        Assert.True(world.TrySendApeColonist(Lair,out var status,playerOverride:true),status);
+        Assert.Equal(29,Colonist(world).Energy);
+        Assert.Equal(0,world.GetVampireLairBlood(Lair));
+        Assert.False(world.TrySendVampireColonist(Lair,out _,playerOverride:true));
+    }
+
+    [Fact]
+    public void HuntingFillsTheExposedBloodReserve()
+    {
+        var world=CreateWorld(0);
+        var stores=(Dictionary<int,int>)typeof(SimulationWorld).GetField("_vampireLairBlood",Private)!.GetValue(world)!;
+        stores[Lair.Y*world.Width+Lair.X]=0;
+        var hunter=Enumerable.Range(0,world.CritterCount).First(i=>world.GetVampireLairHome(world.GetCritter(i).Id)==Lair);
+        var prey=Enumerable.Range(0,world.CritterCount).First(i=>world.GetCritter(i).Species is CritterSpecies.Ape);
+        typeof(SimulationWorld).GetMethod("ApplyCombatDamage",Private)!.Invoke(world,[hunter,prey]);
+        Assert.InRange(world.GetVampireLairBlood(Lair),1,SimulationWorld.VampireLairBloodCapacity);
+    }
+
     [Fact]
     public void LaunchRequiresTwentyFiveFoodAndDoesNotSpendOnFailure()
     {
         var world = CreateWorld(0);
-        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_vampireLairFood", Private)!.GetValue(world)!;
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_vampireLairBlood", Private)!.GetValue(world)!;
         var origin = Lair.Y * world.Width + Lair.X;
         food[origin] = 24;
         Assert.False(world.TrySendVampireColonist(Lair));
@@ -80,7 +109,7 @@ public sealed class VampireColonyTests
         Assert.Equal(CritterSpecies.Vampire, colonist.Species);
         Assert.Equal(29, colonist.Energy);
         Assert.Equal(29, colonist.MaximumEnergy);
-        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_vampireLairFood", Private)!.GetValue(world)!;
+        var food = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_vampireLairBlood", Private)!.GetValue(world)!;
         Assert.Equal(25, food[Lair.Y * world.Width + Lair.X]);
         Assert.False(colonist.CanReproduce);
         Assert.False(world.TrySendApeColonist(Lair));

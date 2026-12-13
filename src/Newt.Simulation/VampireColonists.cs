@@ -10,11 +10,11 @@ public sealed partial class SimulationWorld
         public long NextSearchTick;
     }
     private readonly Dictionary<int, VampireColony> _vampireColonists = [];
-    private readonly Dictionary<int, int> _vampireLairFood = [];
+    private readonly Dictionary<int, int> _vampireLairBlood = [];
 
     public bool TrySendVampireColonist(GridPosition lair) => TrySendVampireColonist(lair, out _);
 
-    public bool TrySendVampireColonist(GridPosition lair, out string status)
+    public bool TrySendVampireColonist(GridPosition lair, out string status, bool playerOverride = false)
     {
         status = "Select an active vampire lair";
         if (!LifeEnabled || !Contains(lair) || !_vampireLairs.Contains(GetIndex(lair)))
@@ -37,9 +37,9 @@ public sealed partial class SimulationWorld
             status = "This lair has no resident vampire";
             return false;
         }
-        if (_vampireLairFood.GetValueOrDefault(origin) < ApeSettlerFoodCost)
+        if (!playerOverride && _vampireLairBlood.GetValueOrDefault(origin) < ApeSettlerFoodCost)
         {
-            status = "Needs 25 stored food from hunting";
+            status = "Needs 25 stored blood from hunting";
             return false;
         }
         var spawn = RoadNeighbors(origin).FirstOrDefault(tile => _occupants[tile] < 0 &&
@@ -61,7 +61,7 @@ public sealed partial class SimulationWorld
             return false;
         }
         var id = AddCritter(CritterSpecies.Vampire, GetPosition(spawn));
-        _vampireLairFood[origin] -= ApeSettlerFoodCost;
+        _vampireLairBlood[origin] = Math.Max(0,_vampireLairBlood.GetValueOrDefault(origin)-ApeSettlerFoodCost);
         _energy[_critterIndicesById[id.Value]] = ApeSettlerInitialEnergy;
         _vampireColonists[id.Value] = new(origin, huntingVillage, village, target);
         _apeSettlerPaths[id.Value] = (target, path!);

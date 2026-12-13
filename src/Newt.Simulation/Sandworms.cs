@@ -128,7 +128,8 @@ public sealed partial class SimulationWorld
         if (!Contains(position) || Body is WorldBody.Nexus && !NexusLayout.Contains(this, position))
             return false;
         var tile = GetIndex(position);
-        return _biomes[tile] is Biome.Desert &&
+        return (_biomes[tile] is Biome.Desert || LifeLevel is LifeLevel.Simple &&
+            ClimateSystem.ClassifyBiome(_temperature[tile],_moisture[tile]) is Biome.Desert) &&
             _terrain[tile] is not (Terrain.Shallows or Terrain.Ocean or Terrain.DeepOcean or Terrain.Ice or
                 Terrain.Mountain or Terrain.MegaWall) &&
             _surfaceWater[tile] is not SurfaceWaterKind.FreshwaterLake && _surfaceCovers[tile] is not SurfaceCover.Lava;

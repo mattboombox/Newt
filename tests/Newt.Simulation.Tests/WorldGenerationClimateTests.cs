@@ -27,8 +27,28 @@ public sealed class WorldGenerationClimateTests
                     continue;
                 }
                 Assert.Equal(world.UniformClimateTemperature.Value, world.GetTemperature(tile));
-                Assert.Equal(temperature, world.GetTemperatureBand(tile));
+                Assert.Equal(temperature is TemperatureBand.Subzero ? TemperatureBand.Freezing : temperature is TemperatureBand.Scorching ? TemperatureBand.Hot : temperature, world.GetTemperatureBand(tile));
             }
+        }
+    }
+
+    [Theory]
+    [InlineData(WorldBody.Terrarium)]
+    [InlineData(WorldBody.Planetoid)]
+    [InlineData(WorldBody.RingWorld)]
+    [InlineData(WorldBody.ONeillCylinder)]
+    [InlineData(WorldBody.Nexus)]
+    public void SubzeroWorldsRemainEntirelyFreezingThroughoutTheYear(WorldBody body)
+    {
+        var world = new SimulationWorld(96,64,Terrain.Plains,42)
+            {Body=body,HasOceans=false,GlobalTemperatureOffset=WorldTemperatureSettings.Offset(TemperatureBand.Subzero),
+                SeasonsEnabled=body is WorldBody.Terrarium or WorldBody.Planetoid};
+        for(var season=0;season<4;season++)
+        {
+            world.SeasonTick=SeasonSystem.TicksPerYear*season/4;
+            ClimateSystem.RebuildTemperature(world);
+            for(var y=0;y<world.Height;y++)for(var x=0;x<world.Width;x++)
+                Assert.Equal(TemperatureBand.Freezing,world.GetTemperatureBand(new(x,y)));
         }
     }
 
@@ -41,6 +61,8 @@ public sealed class WorldGenerationClimateTests
     }
 
     [Theory]
+    [InlineData(TemperatureBand.Subzero, -1f)]
+    [InlineData(TemperatureBand.Scorching, 0.75f)]
     [InlineData(TemperatureBand.Freezing, -0.5f)]
     [InlineData(TemperatureBand.Cold, -0.25f)]
     [InlineData(TemperatureBand.Temperate, 0f)]

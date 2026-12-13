@@ -9,4 +9,11 @@ public readonly record struct WorldGenerationOptions(
     WorldMapShape? Shape = null,
     bool SeasonsEnabled = true,
     TemperatureBand Temperature = TemperatureBand.Temperate,
-    bool UniformClimate = false);
+    bool UniformClimate = false,
+    AtmosphereKind Atmosphere = AtmosphereKind.Normal,
+    MagneticShielding Shielding = MagneticShielding.Strong,
+    int StellarExposure = 40,
+    LifeLevel LifeLevel = LifeLevel.Complex,
+    StonePalette? StoneColor = null,
+    ulong? MixedStoneSeed = null,
+    WorldMoisture Moisture = WorldMoisture.Normal);

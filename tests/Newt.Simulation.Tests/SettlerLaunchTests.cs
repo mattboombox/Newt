@@ -54,6 +54,20 @@ public sealed class SettlerLaunchTests
         Assert.Equal(population, world.CritterCount);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    [InlineData(24)]
+    public void PlayerOverrideLaunchesFullyProvisionedSettlerWithoutNegativeStores(int food)
+    {
+        var world=CreateWorld();world.StoreApeVillageFood(Village,food);
+        Assert.True(world.TrySendApeColonist(Village,out var status,playerOverride:true),status);
+        var settler=Assert.Single(Enumerable.Range(0,world.CritterCount).Select(world.GetCritter),c=>c.IsColonist);
+        Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy+25,settler.Energy);
+        Assert.Equal(0,world.GetApeVillageFood(Village));
+        Assert.Contains("player supplied",status);
+    }
+
     [Fact]
     public void LargeVillageDoesNotMissAutomaticMinuteRollWhenManagementIsStaggered()
     {

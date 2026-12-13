@@ -12,6 +12,9 @@ public static partial class WorldGenerator
         var world = new SimulationWorld(options.Preset.Width, options.Preset.Height,
             Terrain.DeepOcean, options.Seed)
         {
+            Atmosphere = options.Atmosphere,
+            Shielding = options.Shielding,
+            StellarRadiationExposure = options.StellarExposure,
             Body = ShapeBody(options.Shape, moon ? WorldBody.Moon : WorldBody.Mars),
         };
         using var stream = typeof(WorldGenerator).Assembly.GetManifestResourceStream(

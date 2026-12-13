@@ -24,19 +24,22 @@ public sealed partial class NewtGame
         public float PreviewWorldSpan;
     }
 
-    private readonly SystemWorld?[] _systemWorlds = new SystemWorld?[4];
-    private readonly float[] _systemOrbitAngles = Enumerable.Range(0, 4)
+    private const int SystemOrbitCount = SystemStarSettings.OrbitCount;
+    private const int SystemStarterSlot=SystemStarSettings.StarterSlot;
+    private const int StartingWorldCount=5;
+    private readonly SystemWorld?[] _systemWorlds = new SystemWorld?[SystemOrbitCount];
+    private readonly float[] _systemOrbitAngles = Enumerable.Range(0, SystemOrbitCount)
         .Select(_ => Random.Shared.NextSingle() * MathHelper.TwoPi).ToArray();
-    private static readonly string[] SystemOrbitNames = ["Hot", "Temperate", "Cold", "Freezing"];
-    private static Color SystemOrbitColor(int slot, Color baseColor)
+    private TemperatureBand SystemOrbitTemperature(int slot) => SystemStarSettings.Temperature(_systemStarType,slot);
+    private Color SystemOrbitColor(int slot,Color baseColor)
     {
-        var temperature = slot switch { 0 => 0.85f, 1 => 0.5f, 2 => 0.25f, _ => 0.1f };
-        var (r, g, b) = MapViewScale.Color(MapView.Temperature, MapViewScale.Normalize(MapView.Temperature, temperature));
-        return Color.Lerp(baseColor, new Color(r, g, b), 0.4f);
+        var temperature=SystemStarSettings.UniformTemperature(SystemOrbitTemperature(slot));
+        var (r,g,b)=MapViewScale.Color(MapView.Temperature,MapViewScale.Normalize(MapView.Temperature,temperature));
+        return Color.Lerp(baseColor,new Color(r,g,b),0.4f);
     }
     private string SystemOrbitLabel(int slot)
     {
-        if (_systemWorlds[slot] is not { } world) return SystemOrbitNames[slot];
+        if (_systemWorlds[slot] is not { } world) return SystemOrbitTemperature(slot).ToString();
         if (!string.IsNullOrWhiteSpace(world.Name)) return world.Name;
         var shape = GetMapShapeName(world.Shape);
         var count = _systemWorlds.Count(other => other?.Shape == world.Shape);
@@ -52,7 +55,7 @@ public sealed partial class NewtGame
     private float _systemOrbitLineFade;
     private float SystemOrbitLineOpacity => MathHelper.SmoothStep(0, 1, _systemOrbitLineFade) *
         (_systemVisitingSlot >= 0 ? 1 - MathHelper.SmoothStep(0, 1, Math.Min(1, _systemVisitProgress / 0.1f)) : 1);
-    private int _systemActiveSlot = 1, _systemSelectedSlot = -1, _systemCreatingSlot = -1;
+    private int _systemActiveSlot = SystemStarterSlot, _systemSelectedSlot = -1, _systemCreatingSlot = -1;
     private int _systemEditingSlot = -1;
     private float _systemTransition;
     private double _systemOrbitSeconds;
@@ -99,6 +102,7 @@ public sealed partial class NewtGame
     private void OpenSystemView()
     {
         if (_systemViewOpen) return;
+        _systemStarSelected=false;
         if (_heldCritterId.IsValid) _heldCritterWorld ??= _world;
         _systemZoomOutWheelUnits = 0;
         EnsureSystemSceneFrame();
@@ -169,6 +173,7 @@ public sealed partial class NewtGame
 
     private void VisitSystemWorld(int slot)
     {
+        _systemStarSelected=false;
         if (_systemWorlds[slot] is null || _systemVisitingSlot >= 0) return;
         EnterSystemWorld(slot);
         _skyBoundaryFade = new SkyBoundaryFade();
@@ -184,15 +189,41 @@ public sealed partial class NewtGame
         IsMouseVisible = true;
     }
 
+    private Vector2 RandomWorldArrivalPosition()
+    {
+        bool Suitable(GridPosition tile, bool dry) => _world.Contains(tile) &&
+            _world.GetTerrain(tile) is not Terrain.MegaWall &&
+            !ThreeDGeometry.PlayerUsesOpenAirMovement(_world, tile) &&
+            _world.GetSurfaceCover(tile) is not SurfaceCover.Lava &&
+            (!dry || _world.GetTerrain(tile) is not (Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows) &&
+                _world.GetSurfaceWater(tile) is SurfaceWaterKind.None);
+        for (var attempt = 0; attempt < 256; attempt++)
+        {
+            var tile = new GridPosition(Random.Shared.Next(_world.Width), Random.Shared.Next(_world.Height));
+            if (Suitable(tile, dry: true)) return new Vector2(tile.X + 0.5f, tile.Y + 0.5f);
+        }
+        // Handle tiny islands and all-ocean worlds without landing in a wall or Nexus gap.
+        foreach (var dry in new[] { true, false })
+        {
+            var count = 0;
+            var chosen = Vector2.Zero;
+            for (var y = 0; y < _world.Height; y++)
+            for (var x = 0; x < _world.Width; x++)
+            {
+                var tile = new GridPosition(x,y);
+                if (Suitable(tile,dry) && Random.Shared.Next(++count) == 0)
+                    chosen = new Vector2(x + 0.5f,y + 0.5f);
+            }
+            if (count > 0) return chosen;
+        }
+        var fallback = ThreeDGeometry.PlayerSpawnPosition(_world, new(_world.Width / 2f,_world.Height / 2f));
+        return new Vector2(fallback.X,fallback.Y);
+    }
+
     private void ResetSystemWorldCamera()
     {
         _view3D = true;
-        _focus3D = new Vector2(_world.Width / 2f, _world.Height / 2f);
-        if (_world.Body is WorldBody.Nexus)
-        {
-            var focus = ThreeDGeometry.PlayerSpawnPosition(_world, new System.Numerics.Vector2(_focus3D.X, _focus3D.Y));
-            _focus3D = new Vector2(focus.X, focus.Y);
-        }
+        _focus3D = RandomWorldArrivalPosition();
         _yaw3D = MathHelper.PiOver4; _pitch3D = IsWalkingCamera ? 0.45f : 0.85f;
         _distance3D = Math.Clamp(SystemWorldSphere().Radius * 2, 80, MaximumDistance3D);
         _viewZoomStep3D = 0; _cameraX = _cameraY = 0;
@@ -227,6 +258,7 @@ public sealed partial class NewtGame
         foreach (var tile in _world.ConsumeBanishArrivals())
             _teleportArrivals[tile] = (_teleportEffectSeconds, WaveKind.BanishArrival);
         _systemActiveSlot = slot;
+        _world.ConfigureRadiation(RadiationSystem.StellarExposure(SystemStarSettings.RadiationPower(_systemStarType),slot),_world.Shielding);
         AlignOrbitalSeasons(refreshClimate: true);
         _systemViewOpen = false;
         _systemSelectedSlot = -1;
@@ -249,11 +281,57 @@ public sealed partial class NewtGame
 
     private void CreateSystemWorld(int slot)
     {
+        if(!SystemOrbitAvailable(slot))return;
+        _systemStarSelected=false;
         _systemEditingSlot = -1;
         _systemCreatingSlot = slot;
         OpenMapSelector();
         _seed = CreateRandomSeed();
         FinishSeedTyping();
+    }
+
+    private void EditVisitedWorld()
+    {
+        if (_systemActiveSlot < 0) return;
+        StoreSystemWorld();
+        EditSystemWorld(_systemActiveSlot);
+        _viewMenuOpen = false;
+        _uiMouseCaptured = true;
+    }
+
+    private void GenerateVisitedWorldInPlace()
+    {
+        var camera = (_focus3D, _yaw3D, _pitch3D, _distance3D, _cameraX, _cameraY,
+            _firstPersonEyeHeight, _firstPersonFallVelocity, _firstPersonFlying,
+            _firstPersonUnderIce, _playerBelowWorld, _firstPersonCrossing,
+            _ringCameraTurnRemaining, _ringCameraTurnStartOffset, _distantCameraTracking);
+        GenerateWorld();
+        (_focus3D, _yaw3D, _pitch3D, _distance3D, _cameraX, _cameraY,
+            _firstPersonEyeHeight, _firstPersonFallVelocity, _firstPersonFlying,
+            _firstPersonUnderIce, _playerBelowWorld, _firstPersonCrossing,
+            _ringCameraTurnRemaining, _ringCameraTurnStartOffset, _distantCameraTracking) = camera;
+    }
+
+    private bool _completeVisitedEditAfterTransition;
+    private bool _visitedEditNeedsClimateRefresh=true;
+    private void CompleteVisitedWorldEdit()
+    {
+        _systemActiveSlot = _systemCreatingSlot;
+        _systemCreatingSlot = -1;
+        if(_visitedEditNeedsClimateRefresh)
+        {
+            _lightningBolts2D.Clear(); _lightningBolts3D.Clear();
+            AlignOrbitalSeasons(refreshClimate:true);
+            AlignSystemWorldSun(_systemActiveSlot);
+        }
+        _visitedEditNeedsClimateRefresh=true;
+        StoreSystemWorld();
+        CaptureSystemDeparture(new GameTime());
+        _systemDepartureImage?.Dispose();
+        _systemDepartureImage = null;
+        _systemSelectedSlot = -1;
+        _waitingForInputRelease = true;
+        IsMouseVisible = !IsWalkingCamera || _playerCursorFree;
     }
 
     private void EditSystemWorld(int slot)
@@ -312,15 +390,32 @@ public sealed partial class NewtGame
         var (view, projection) = SharedSystemMatrices();
         if (!ProjectCelestial(SystemScenePoint(SystemCanonicalWorld(slot)), view, projection, out var screen, out var depth)) return marker;
         var pixels = CelestialImagePixels(SystemSceneGeometry.WorldRadius * SystemWorldImageScale(slot) * SystemSceneScale, depth, projection);
-        var size = SystemWorldImagePixels(slot, pixels, projection);
+        var size = Math.Max(1,(int)MathF.Ceiling(SystemWorldImagePixels(pixels)));
         return Rectangle.Union(marker, new((int)screen.X - size / 2, (int)screen.Y - size / 2, size, size));
     }
-    private Rectangle SystemSelectionBounds => new(16, GraphicsDevice.Viewport.Height - 132,
-        Math.Min(640, GraphicsDevice.Viewport.Width - 32), 116);
-    private Rectangle SystemVisitBounds => new(SystemSelectionBounds.Right - 392, SystemSelectionBounds.Y + 76, 88, 28);
-    private Rectangle SystemEditBounds => new(SystemSelectionBounds.Right - 296, SystemSelectionBounds.Y + 76, 88, 28);
-    private Rectangle SystemRenameBounds => new(SystemSelectionBounds.Right - 200, SystemSelectionBounds.Y + 76, 88, 28);
-    private Rectangle SystemDestroyBounds => new(SystemSelectionBounds.Right - 104, SystemSelectionBounds.Y + 76, 88, 28);
+    private bool SystemWorldDetailsSelected => !_systemStarSelected && _systemSelectedSlot>=0 &&
+        _systemWorlds[_systemSelectedSlot] is not null;
+    private int SystemSelectionHeight => _systemStarSelected?132+SystemOrbitCount*22+16:SystemWorldDetailsSelected?176:116;
+    private Rectangle SystemSelectionBounds => new(16,GraphicsDevice.Viewport.Height-SystemSelectionHeight-16,
+        Math.Min(640,GraphicsDevice.Viewport.Width-32),SystemSelectionHeight);
+    private Rectangle SystemVisitBounds => new(SystemSelectionBounds.Right-392,SystemSelectionBounds.Bottom-40,88,28);
+    private Rectangle SystemEditBounds => new(SystemSelectionBounds.Right-296,SystemSelectionBounds.Bottom-40,88,28);
+    private Rectangle SystemRenameBounds => new(SystemSelectionBounds.Right-200,SystemSelectionBounds.Bottom-40,88,28);
+    private Rectangle SystemDestroyBounds => new(SystemSelectionBounds.Right-104,SystemSelectionBounds.Bottom-40,88,28);
+
+    private (string Field,string Exposure,string Surface) SystemWorldRadiationDetails(int slot,SimulationWorld world)
+    {
+        var magnetic=RadiationSystem.ShieldTransmissionPercent(world.Shielding);
+        var air=RadiationSystem.AtmosphereTransmissionPercent(world.Atmosphere);
+        var field=$"Magnetic field: {world.Shielding} ({100-magnetic}% protection)";
+        var exposure=$"Exposure: floor({SystemStarSettings.RadiationPower(_systemStarType)} x 9 / {slot+2}^2) = {world.StellarRadiationExposure}";
+        var expression=$"{world.StellarRadiationExposure} x {magnetic}% field x {air}% air";
+        if(world.Body is WorldBody.ONeillCylinder)
+            return(field,exposure,"Base radiation: 0 (cylinder radiation shielding)");
+        if((long)world.StellarRadiationExposure*magnetic*air/10000>RadiationSystem.Maximum)
+            expression=$"min({RadiationSystem.Maximum}, {expression})";
+        return(field,exposure,$"Base radiation: {expression} = {world.BackgroundRadiation} (before terrain)");
+    }
 
     private void UpdateSystemView(GameTime time, KeyboardState keyboard, MouseState mouse, bool acceptInput)
     {
@@ -393,6 +488,14 @@ public sealed partial class NewtGame
             return;
         }
         if (_systemTransition < 1 || mouse.LeftButton != ButtonState.Pressed || _previousMouse.LeftButton != ButtonState.Released) return;
+        if(_systemStarSelected && SystemSelectionBounds.Contains(mouse.Position))
+        {
+            if(SystemStarPreviousBounds.Contains(mouse.Position))
+                SetSystemStar((SystemStarType)Mod((int)_systemStarType-1,4));
+            else if(SystemStarNextBounds.Contains(mouse.Position))
+                SetSystemStar((SystemStarType)Mod((int)_systemStarType+1,4));
+            return;
+        }
         if (_systemSelectedSlot >= 0 && _systemWorlds[_systemSelectedSlot] is not null)
         {
             if (SystemVisitBounds.Contains(mouse.Position)) { VisitSystemWorld(_systemSelectedSlot); return; }
@@ -406,8 +509,16 @@ public sealed partial class NewtGame
             if (SystemDestroyBounds.Contains(mouse.Position)) { DestroySystemWorld(_systemSelectedSlot); return; }
             if (SystemSelectionBounds.Contains(mouse.Position)) return;
         }
-        for (var slot = 0; slot < 4; slot++)
-            if (SystemWorldHitBounds(slot).Contains(mouse.Position))
+        if(PointerOverSystemStar(mouse.Position))
+        {
+            _systemStarSelected=true;
+            _systemSelectedSlot=-1;
+            _systemLastClickedSlot=-1;
+            return;
+        }
+        _systemStarSelected=false;
+        for (var slot = 0; slot < _systemWorlds.Length; slot++)
+            if (SystemOrbitAvailable(slot) && SystemWorldHitBounds(slot).Contains(mouse.Position))
             {
                 if (_systemWorlds[slot] is null) CreateSystemWorld(slot);
                 else
@@ -438,6 +549,7 @@ public sealed partial class NewtGame
         _systemDepartureImage?.Dispose();
         var viewport = GraphicsDevice.Viewport;
         var targets = GraphicsDevice.GetRenderTargets();
+        var previousSystemView = _systemViewOpen;
         var image = new RenderTarget2D(GraphicsDevice, viewport.Width, viewport.Height, false,
             SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
         _systemDepartureImage = image;
@@ -458,7 +570,7 @@ public sealed partial class NewtGame
             finally
             {
                 GraphicsDevice.SetRenderTargets(targets); GraphicsDevice.Viewport = viewport;
-                _systemViewOpen = true; _capturingScreenShot = false; _capturingSystemPreview = false;
+                _systemViewOpen = previousSystemView; _capturingScreenShot = false; _capturingSystemPreview = false;
                 _view3D = previousView; _playerView = previousPlayerView;
             }
             var pixels = new Color[isolated.Width * isolated.Height];
@@ -587,8 +699,9 @@ public sealed partial class NewtGame
         _spriteBatch!.Begin(samplerState: SamplerState.PointClamp);
         var center = SystemSunCenter;
         var orbitOpacity = SystemOrbitLineOpacity;
-        for (var slot = 0; slot < 4; slot++)
+        for (var slot = 0; slot < _systemWorlds.Length; slot++)
         {
+            if(!SystemOrbitAvailable(slot))continue;
             var radius = SystemOrbitGeometry.Radius(slot);
             var last = SystemProjectOrbit(radius, 0);
             for (var segment = 1; segment <= 128 && SystemOrbitLineOpacity > 0; segment++)
@@ -625,11 +738,16 @@ public sealed partial class NewtGame
             _spriteBatch.DrawString(_hudFont!, name, new Vector2(SystemSelectionBounds.X + 12, SystemSelectionBounds.Y + 12), UiText);
             var details = WorldDescription(selected.World, selected.Shape, selected.Preset, selected.Type);
             _spriteBatch.DrawString(_hudFont!, details, new Vector2(SystemSelectionBounds.X + 12, SystemSelectionBounds.Y + 40), UiMuted);
+            var radiation=SystemWorldRadiationDetails(_systemSelectedSlot,selected.World);
+            _spriteBatch.DrawString(_hudFont!,radiation.Field,new Vector2(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+62),UiText);
+            _spriteBatch.DrawString(_hudFont!,radiation.Exposure,new Vector2(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+82),UiMuted);
+            _spriteBatch.DrawString(_hudFont!,radiation.Surface,new Vector2(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+102),UiAccent);
             DrawSystemButton(SystemVisitBounds, "Visit");
             DrawSystemButton(SystemEditBounds, "Edit");
             DrawSystemButton(SystemRenameBounds, _systemRenameSlot >= 0 ? "Done" : "Rename");
             DrawSystemButton(SystemDestroyBounds, "Destroy");
         }
+        if(_systemStarSelected)DrawSystemStarPanel();
         if (_setupMenuOpen) DrawSetupMenu();
         DrawHeldCritter();
         _spriteBatch.End();

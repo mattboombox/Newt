@@ -6,31 +6,29 @@ public static class LifeSystem
     private const int MinimumRecoverySeconds = 18;
     private const int RecoveryWindowSeconds = 28;
 
-    public static void SetEnabled(SimulationWorld world, bool enabled)
+    public static void SetEnabled(SimulationWorld world,bool enabled)=>
+        SetLevel(world,enabled?LifeLevel.Complex:LifeLevel.Sterile);
+
+    public static void SetLevel(SimulationWorld world,LifeLevel level,bool seedPlankton=true)
     {
         ArgumentNullException.ThrowIfNull(world);
-
-        if (enabled)
+        if(!Enum.IsDefined(level))throw new ArgumentOutOfRangeException(nameof(level));
+        var previous=world.LifeLevel;
+        world.ResetBiomeTerraforming();
+        world.ClearClimateBiomeChanges();
+        if(level is LifeLevel.Complex && previous is not LifeLevel.Complex)ScheduleBarrenTerrainRecovery(world);
+        else if(level is not LifeLevel.Complex)world.ClearLifeRecovery();
+        world.LifeLevel=level;
+        if(level is LifeLevel.Sterile)
         {
-            if (!world.LifeEnabled)
-            {
-                ScheduleBarrenTerrainRecovery(world);
-            }
-            world.LifeEnabled = true;
-            ClimateSystem.RebuildMoistureAndBiomes(world);
-            world.EnablePlanktonRecovery();
-            return;
+            world.DisablePlanktonRecovery();world.ClearHeldCrittersForLifeShutdown();
+            while(world.CritterCount>0)world.RemoveCritterAt(world.GetCritter(world.CritterCount-1).Position);
         }
-
-        world.LifeEnabled = false;
-        world.ClearLifeRecovery();
-        world.DisablePlanktonRecovery();
-        world.ClearHeldCrittersForLifeShutdown();
-        while (world.CritterCount > 0)
-        {
-            world.RemoveCritterAt(world.GetCritter(world.CritterCount - 1).Position);
-        }
+        // Suppression is immediate; restoring complex biomes uses stone recovery.
         ClimateSystem.RebuildMoistureAndBiomes(world);
+        if(level is not LifeLevel.Complex)
+            for(var y=0;y<world.Height;y++)for(var x=0;x<world.Width;x++)world.SetBiome(new(x,y),Biome.None);
+        if(level is not LifeLevel.Sterile && seedPlankton)world.EnablePlanktonRecovery();
     }
 
     public static bool IsBarrenStoneTerrain(Terrain terrain) => terrain is
@@ -88,7 +86,7 @@ public static class LifeSystem
                     continue;
                 }
 
-                var seconds = MinimumRecoverySeconds + GetRecoveryOffset(world.Seed, position);
+                var seconds = RecoveryDelaySeconds(world.Seed, position);
                 var untilTick = world.Tick + seconds * SimulationWorld.TicksPerSecond;
                 world.SetLifeRecovery(position, untilTick);
                 world.LifeRecoveryTiles.Add(new LifeRecoveryTile(position, untilTick));
@@ -98,6 +96,8 @@ public static class LifeSystem
         world.LifeRecoveryTiles.Sort(static (left, right) =>
             left.UntilTick.CompareTo(right.UntilTick));
     }
+
+    internal static int RecoveryDelaySeconds(ulong seed,GridPosition position)=>MinimumRecoverySeconds+GetRecoveryOffset(seed,position);
 
     private static int GetRecoveryOffset(ulong seed, GridPosition position)
     {

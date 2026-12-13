@@ -261,3 +261,82 @@ Seasonal planetoids use a 23.4-degree axial tilt with a fixed orientation in the
 Starting worlds independently randomize seasons on/off for boards and planetoids, or engineered zones/uniform climate for ringworlds, cylinders and Nexus worlds. Seasonal boards share the 23.4-degree, orbit-aligned tilt; seasonless boards and planetoids remain upright.
 
 In system view, press N to wipe the entire current system and generate four fresh worlds using the startup rules. The system view stays open; world names, previews, carried critters and queued travel are discarded.
+
+Magic includes Cure (green shockwave, removes infections and restores undead apes/dogs/wolves and vampires to living forms) and Vanquish Undead (pale violet shockwave, destroys undead and liches without reanimation while sparing living critters). Cure preserves existing living jobs and leaves terrain unchanged.
+
+World setup/edit offers Normal, Thin, None and Trace atmospheres. Thin keeps oceans, sparse clouds, rain/snow and one-third the Normal natural river-source budget, with dry interiors and wetter shores. Trace has a faint sky, sparse ice clouds and occasional snow, no liquid oceans or natural rivers, permanent cold-basin glaciers, and no spontaneous life. None has black sky and no weather or liquid oceans. Both Trace and None cause 1 breathing damage per 5 simulation seconds with the same undead/vampire/custodian immunities; Thin uses that rate but exempts aquatic non-mammals. Starting worlds always use Normal atmosphere. Non-starter generated Mars maps use Trace; other non-starter worlds randomize all four levels. Manual atmosphere choices remain available.
+
+Systems now have five orbits: Hot, Temperate, Cold, Freezing and outermost Subzero. Subzero is also selectable in world setup: its colder latitude climate leaves most land arctic with a narrow milder equatorial band. Explicit Uniform climate remains uniformly frozen. The system overview frames all five orbits; startup and N regeneration fill the new slot using the existing shape, size, climate and Mars limits.
+
+Airless frozen basins are permanent Glacier terrain, seeded once from the mean generation climate. Glaciers retain the ice palette but are solid ground, provide no food or underwater habitat, create no beaches and do not grow or shrink during seasonal climate refreshes. Normal and Thin worlds retain their existing seasonal sea/lake ice.
+
+The top-left menu includes Edit World, opening the same settings as the system editor for the currently visited world. Regenerating updates that orbit and its preview in place, preserves the world name, and leaves other worlds unchanged; Cancel keeps the current world.
+
+Regenerating through Edit World while visiting preserves the current player/camera position, walking height and flight state, view direction, zoom and 2D pan. Normal visits from system view retain their arrival camera behavior.
+
+World travel selects a random arrival tile, preferring dry ground and avoiding mega walls, lava and Nexus gaps. Teleporting through a sky image places walking players directly on the surface; ordinary visits retain their arrival from above. Ocean-only worlds fall back to the water surface.
+
+Banish and Mass Teleport shockwaves affect the first/third-person player once per pulse when standing on the ground or swimming. Airborne players and free camera are unaffected. Banish moves the player to another world with a green arrival effect; Mass Teleport relocates them within the current world. Player checks run every simulation tick so high speeds cannot skip the front.
+
+
+Normal and Thin atmospheric worlds now seed permanent land glaciers when estimated peak-summer temperature stays below freezing and moisture is at least the non-dry threshold. Seasonal temperature amplitude is included in this estimate, so winter frost alone cannot create glaciers. Rivers, lakes, oceans, sea ice and lava/stone covers are excluded. Glaciers are seeded once at generation and remain fixed through later climate refreshes; sea/lake ice remains seasonal. Airless worlds retain their existing frozen-basin rule.
+
+Five-orbit startup and N regeneration now guarantee three planetoids, with at most one Earth map type and one Mars map type across the entire system. Non-starter worlds independently randomize all four atmosphere levels (Mars defaults to Trace); the temperate starter always has Normal atmosphere. Existing shape uniqueness and at-most-one Small planetoid rules remain in force. Manual world creation remains unrestricted.
+
+Click the sun in system view to choose Yellow Star, Red Giant, Red Dwarf or Blue Supergiant. Giants permanently destroy worlds in engulfed inner orbits and hide those orbit slots (one for Red Giant, two for Blue Supergiant). Surviving orbital climates shift warmer by one or two steps, or cooler by one for Red Dwarf with Subzero as the cold limit. Changing back reopens empty slots without restoring destroyed worlds. Star size/color also changes in world skies; N starts a fresh system with the normal star.
+
+Radiation uses integers from 0 to 100. Stellar exposure is star power * 9 / (orbit index + 2)^2 (integer division); star powers are Red Dwarf 8, Yellow Star 40, Red Giant 160 and Blue Supergiant 640. Magnetic shielding leaves 100%/50%/10% for None/Weak/Strong; atmosphere leaves 100%/90%/50%/10% for None/Trace/Thin/Normal. Their remaining fractions multiply and round down, so Yellow Star + Normal atmosphere + Strong shielding has zero background radiation. Shielding defaults to Strong and remains independent of atmosphere.
+
+Tile stellar radiation varies from the world baseline: elevation relative to sea level contributes up to +/-20%, and stable seed/coordinate noise contributes +/-12%. Water transmits 75% down to 50% with depth, and ice sheets, frozen lakes and glaciers transmit a further 60%. Results round to whole numbers; zero background stays zero. Persistent local nuclear contamination is added after terrain shielding and the total is capped at 100. Seasons can change shielding by freezing or thawing water; the seed-based noise does not drift. Future nuclear weapons/reactor disasters can use AddNuclearContamination; contamination does not spread or decay. Radiation 10-24 reduces natural nutrition capacity by 1; 25-39 reduces it by 2. Productive climate biomes remain intact with light yellow or stronger brown-yellow tints and explicit (-1)/(-2) penalties beside tile HUD nutrition values. A living land biome reduced to zero nutrition becomes the existing Irradiated Wasteland, also with zero food. Radiation 40+ prevents living land biomes and natural food production. Existing critter damage still begins only above 40. Water and glacier terrain retain their identities. The Rad special view, tile HUD and world HUD show radiation.
+
+
+
+
+Player-only terraforming buildings are available in Building Tools: Geothermal Heater / Heat Extractor, Field Generator / Field Dampener, and Atmosphere Generator / Atmospheric Scrubber. Each contributes one world-setting step with no resource cost, jobs or upkeep. Placement replaces exactly one opposing building and leaves the new building, giving a net two-step change; out-of-range results are rejected without deleting anything. Right-click removes a terraforming building and removes its contribution. Temperature uses Subzero/Freezing/Cold/Temperate/Hot, field uses None/Weak/Strong, and atmosphere uses None/Trace/Thin/Normal. Engineered/uniform climate mode is preserved. Existing same-shape terrain transitions rebase the building contributions onto the edited settings. Impacts can destroy them. Heat Extractors intermittently vent a red-orange upward beam; Atmosphere Generators emit white expanding smoke puffs; Scrubbers draw brief inward wisps. All have distinct pixel sprites and Normal/Eco/Rad overlays.
+
+The player Settler tool bypasses food/blood affordability for villages, camps and vampire lairs, grants full travel provisions and spends only the available reserve without going negative. Automatic settler/colony expansion still requires funding. Vampire lairs store blood gained from hunting living apes, capped at 25, and spend 25 on an automatically funded colony. Blood reserves are shown in the lair building inspection and economy hover. Physical launch-space, reachable-destination and one-traveling-vampire-colonist rules remain in effect.
+
+Reproduction on a parent tile above 10 radiation gains an evolution chance bonus rising to ten percentage points at radiation 100 (rounded up to existing half-percent chance steps). The global zero-evolution setting remains off, existing species bonuses and sentience restrictions remain in force, and the total chance is capped at 100%.
+
+Atmosphere changes now use a shared terrain update from the Atmosphere world tool (L thicker / R thinner), terraforming buildings and same-shape world edits. Natural river sources are pruned or replenished to the Normal budget or one-third budget for Thin; None and Trace remove surface rivers. Player river sources survive changes between liquid-water atmospheres. Glacier coverage is reassessed after explicit atmosphere/global temperature changes while seasonal refreshes still leave established glaciers intact. Unsupported glaciers are marked Melting Glacier and melt tile by tile after staggered 30-120 simulation seconds; cold/moist conditions can cancel melting, and water/sea ice replaces exposed frozen basins as appropriate. Melting is processed in small batches and river sources stay stable during updates.
+
+Geothermal Heaters and Heat Extractors add a local temperature offset of +0.06/-0.06 at their tile, fading to zero at four tiles away, on top of their existing world-level contribution. Local offsets follow planetoid seams, survive climate refreshes and disappear on removal. Heater vents pulse over eight seconds and cast a subtle warm light on nearby terrain at night; ground lighting is suppressed in daylight and data views.
+
+Automatically generated systems keep Strong magnetic shielding on the world the player starts on, while other worlds randomly choose None, Weak or Strong shielding. Generated ring/cylinder/Nexus worlds now always use engineered climate zones; Uniform climate remains available only through the manual climate toggle in world creation/editing.
+
+World-setting and terraforming changes start new rivers as flowing springs instead of drawing completed channels. Existing channels remain when adding sources. Land biomes settle gradually using the same 18–45 simulation-second staggering as stone recovery, while water ice responds immediately. Additional cloud cover from atmosphere changes fades in over six seconds.
+
+World editing offers Sterile, Simple, and Complex life. Sterile removes critters and land biomes; Simple permits plankton and unrestricted descendant evolution without land biomes; Complex enables the full ecosystem. The starter is Complex, other generated worlds randomize life, and successful player critter placement or held-critter transfer promotes a Sterile destination to Simple. Physical oceans, rivers, glaciers and seasonal ice remain available at every level.
+
+The player-only Terraformer building spreads climate-appropriate biomes outward by one tile per simulation second, crossing oceans and map seams to reach the world. It raises Sterile or Simple worlds to Complex without triggering global biome recovery. Additional buildings add fronts; removing the last pauses expansion. Atmosphere, temperature and radiation still determine which biomes can grow.
+
+Worlds generated with None or Trace atmosphere always start Sterile. Any later change to either atmosphere level sterilizes the world again, clearing critters and land biomes. Restoring atmosphere does not restore life; a Terraformer can reintroduce Complex life and spread biomes.
+
+Stone color in world editing offers Mixed, Charcoal, Slate, Warm gray, Cream, and Dusty pink. New worlds choose a palette independently of orbit. Seeded broad geological patches and subtle grain stay stable through climate changes and wrap continuously across map seams; water and ice keep their own surface colors. Compatible edits retain world contents.
+
+Stone palettes now include twelve additional muted geological schemes (18 total). Random generation and the Stone color editor enumerate the palette catalog rather than assuming six choices. The original six palette numbers and sampling remain unchanged. New palettes combine independent regional lithology, deposits, folded bands, flow textures or mineral seams:
+
+| Palette | Inspiration |
+| --- | --- |
+| Rust red | Hematite-stained sandstone with darker beds and pale cement |
+| Ochre gold | Yellow-brown ironstone, goethite-like stains and pale deposits |
+| Moss green | Mottled serpentinite with dark inclusions and calcite-like veins |
+| Blue green | Chlorite-rich greenschist with folded pale mineral seams |
+| Blue gray | Glaucophane-inspired blueschist with slate and light bands |
+| Lavender gray | Muted purple-gray rhyolite with flow banding |
+| Burgundy | Dark red jasper-like rock with quartz-colored seams |
+| Buff sandstone | Tan sedimentary beds and pale mineral cement |
+| Chalk white | White-gray quartzite with subdued iron staining |
+| Black glass | Obsidian-like dark rock with brown devitrification bands |
+| Silver gneiss | Alternating quartz-feldspar and dark mica-like bands |
+| Olive ash | Altered volcanic tuff with gray-green patches and beige deposits |
+
+Every palette remains available independently of orbit, temperature and atmosphere. Mineral colors do not emit light or alter biomes, water, ice or radiation. Geological patches remain deterministic and continuous across wrapped edges and planetoid faces.
+
+Stone formations use seeded, domain-warped multi-scale noise for irregular lithology patches and intersecting, variable-width mineral veins, replacing the repeating sine-wave bands. Rendered tile colors are cached until the world seed or palette changes. World-menu edits apply immediately: palette and environmental changes update the existing world directly; seed/type edits complete their preserving terrain rebuild without animation. The N-key transition remains animated.
+
+Systems have eight orbital slots. Yellow-star temperatures run Scorching, Hot, Temperate, Cold, Freezing, then Subzero for the remaining outer slots; Blue Supergiants engulf slots 1–2 and span Scorching through Subzero in slots 3–8. Startup and system regeneration create exactly five worlds across randomly selected orbits, retaining a temperate-orbit starter and three planetoids. Boards remain manually available but are excluded from natural generation. Subzero climates remain below freezing across the entire world, including the equator and all seasons. Scorching is also available in world editing and the terraforming temperature ladder.
+
+Natural systems now contain either five planetoids (50% chance) or four planetoids and one megastructure (50%). Ring worlds, cylinders and Nexus share that one megastructure allowance, and it can occupy any generated-world position. Procedural planetoid layouts may repeat so Earth and Mars remain uncommon and unique per system. Manual world creation remains unrestricted.
+
+Mixed stone selects four distinct non-Mixed palettes from the full catalog and combines their rock formations in irregular spatial regions. Re-selecting Mixed in the edit menu rolls a different assortment and updates the live preview. Cancel restores the original assortment and its seed; Apply preserves the selected mixture without regenerating terrain.

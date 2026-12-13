@@ -55,9 +55,17 @@ public sealed partial class NewtGame
         (1f, DaySkyBlue3D),
     ];
 
+    private Color AtmosphereSky3D(Color sky) => _world.Atmosphere switch
+    {
+        AtmosphereKind.None => Color.Black,
+        AtmosphereKind.Thin => new Color(sky.ToVector3() * 0.3f),
+        AtmosphereKind.Trace => new Color(sky.ToVector3() * 0.1f),
+        _ => sky,
+    };
+
     private Color GetDayNightSkyColor3D(float phase)
     {
-        if (!_dayNightCycleEnabled) return DaySkyBlue3D;
+        if (!_dayNightCycleEnabled) return AtmosphereSky3D(DaySkyBlue3D);
         // Use simulation ticks so the sky follows pause/speed and works without seasons.
         for (var i = 1; i < SkyCycle3D.Length; i++)
         {
@@ -65,9 +73,9 @@ public sealed partial class NewtGame
             if (phase > end) continue;
             var (start, from) = SkyCycle3D[i - 1];
             var blend = MathHelper.SmoothStep(0, 1, (phase - start) / (end - start));
-            return Color.Lerp(from, to, blend);
+            return AtmosphereSky3D(Color.Lerp(from, to, blend));
         }
-        return DaySkyBlue3D;
+        return AtmosphereSky3D(DaySkyBlue3D);
     }
 
     private float SkyPhase3D()
@@ -166,9 +174,9 @@ public sealed partial class NewtGame
 
     private float TwilightStrength3D(float sunHeight, float altitudeFade)
     {
-        if (!_dayNightCycleEnabled || altitudeFade >= 1 || _world.Body is WorldBody.ONeillCylinder)
+        if (_world.Atmosphere is AtmosphereKind.None || !_dayNightCycleEnabled || altitudeFade >= 1 || _world.Body is WorldBody.ONeillCylinder)
             return 0;
-        return (1 - altitudeFade) * (sunHeight < 0
+        return AtmosphereSettings.SkyStrength(_world.Atmosphere) * (1 - altitudeFade) * (sunHeight < 0
             ? MathHelper.SmoothStep(0, 1, 1 + sunHeight / 0.42f)
             : MathHelper.SmoothStep(0, 1, 1 - sunHeight / 0.55f));
     }
@@ -302,7 +310,7 @@ public sealed partial class NewtGame
         }
     }
 
-    private void DrawSunSprite(Vector2 center, int pixelSize, Color color)
+    private void DrawSunSprite(Vector2 center, float pixelSize, Color color)
     {
         const int radius = 7, haloRadius = 15;
         // Stepped, pixel-art glow rings behind the disc.
@@ -316,10 +324,10 @@ public sealed partial class NewtGame
             for (var row = -discRadius; row <= discRadius; row++)
             {
                 var halfWidth = (int)MathF.Floor(MathF.Sqrt(discRadius * discRadius - row * row));
-                _spriteBatch!.Draw(_pixel, new Rectangle(
-                    (int)center.X - halfWidth * pixelSize - pixelSize / 2,
-                    (int)center.Y + row * pixelSize - pixelSize / 2,
-                    (halfWidth * 2 + 1) * pixelSize, pixelSize), fill);
+                _spriteBatch!.Draw(_pixel,new Vector2(
+                    center.X-halfWidth*pixelSize-pixelSize/2,
+                    center.Y+row*pixelSize-pixelSize/2),null,fill,0,Vector2.Zero,
+                    new Vector2((halfWidth*2+1)*pixelSize,pixelSize),SpriteEffects.None,0);
             }
         }
     }
@@ -624,11 +632,11 @@ public sealed partial class NewtGame
             NexusLayout.Contains(_world, new GridPosition(x, y)));
 
     private float? WaterElevation3D(GridPosition tile) => ThreeDGeometry.WaterElevation(
-        _world.GetTerrain(tile), _world.GetSurfaceWater(tile), _world.HasOceans,
+        _world.GetSurfaceTerrain(tile), _world.GetSurfaceWater(tile), _world.HasOceans,
         _world.SeaLevel, _world.GetWaterSurfaceElevation(tile));
 
     private bool IsIce3D(GridPosition tile) => ThreeDGeometry.IsIce(
-        _world.GetTerrain(tile), _world.GetSurfaceWater(tile), _world.GetBiome(tile));
+        _world.GetSurfaceTerrain(tile), _world.GetSurfaceWater(tile), _world.GetBiome(tile));
 
     private bool IsSurfaceSailor3D(CritterSnapshot critter) => ThreeDGeometry.IsSurfaceSailor(
         critter.Species, critter.IsColonist, _world.IsApePirate(critter.Id), critter.IsVeteranWarrior);
@@ -642,7 +650,9 @@ public sealed partial class NewtGame
     private Terrain UnfrozenBedTerrain(GridPosition tile) =>
         IsIce3D(tile) && WaterElevation3D(tile) is { } water
             ? water - _world.GetElevation(tile) > 0.20f ? Terrain.DeepOcean : Terrain.Ocean
-            : _world.GetTerrain(tile);
+            // Flooded glacier ground must use the ocean bed palette on both sides
+            // of the seasonal ice edge; exposed glacier coloring makes a bright stripe.
+            : _world.GetSurfaceTerrain(tile);
 
     private GridPosition? PickTile3D(int x, int y)
         => PickTile3D(x, y, out _);
@@ -763,7 +773,7 @@ public sealed partial class NewtGame
         PrepareTerrainChunks3D(frustum, bounds);
         foreach (var chunk in _visibleChunks3D)
             CollectTerrainDetails3D(chunk.Tiles, frustum, hovered, elapsedSeconds);
-        for (var i = 0; (!MapViewActive || _mapView is MapView.Nutrient or MapView.Economy) && i < _world.CritterCount; i++)
+        for (var i = 0; (!MapViewActive || DataViewShowsObjects) && i < _world.CritterCount; i++)
         {
             var critter = _world.GetCritter(i);
             if (critter.IsHeld || critter.Species is CritterSpecies.Sandworm) continue;
@@ -866,6 +876,7 @@ public sealed partial class NewtGame
                     }
                     else
                     {
+                        DrawTerraformBuilding(sx,sy,item.Tile);
                         DrawApeStructure(sx, sy, item.Tile);
                         DrawWolfDen(sx, sy, item.Tile);
                         DrawNecropolis(sx, sy, item.Tile);
@@ -873,7 +884,7 @@ public sealed partial class NewtGame
                         DrawTeleporter(sx, sy, item.Tile);
                         DrawCustodianFabricator(sx, sy, item.Tile);
                         DrawVolcanoVent(sx, sy, item.Tile);
-                        if (IsHighlightedSettlementCenter(item.Tile)) DrawSettlementHighlight(sx, sy);
+                        if (!RadiationMapView && IsHighlightedSettlementCenter(item.Tile)) DrawSettlementHighlight(sx, sy);
                     }
                 }
                 _spriteBatch.End();
@@ -935,13 +946,14 @@ public sealed partial class NewtGame
         }
         DrawTerrainChunks3D(static chunk => chunk.Terrain);
         DrawUnbufferedSurface3D(_terrainVertices3D, TerrainSceneEffect3D);
+        DrawCylinderOpeningCrosses3D();
         // Lava emits light even on the night side. Draw it at bed height before water.
         _terrainEffect3D.DiffuseColor = Vector3.One;
         DrawUnbufferedSurface3D(_lavaVertices3D, _terrainEffect3D);
         if (MapViewActive)
         {
             // Data colors stay on the bed, beneath translucent water and ice.
-            if (_mapView is not (MapView.Nutrient or MapView.Economy))
+            if (!DataViewShowsObjects)
             {
                 DrawWaterSurfaces3D();
                 GraphicsDevice.Viewport = originalViewport;
@@ -976,7 +988,7 @@ public sealed partial class NewtGame
                 var step = 1f / AtlasColumns3D;
                 var p = _cutouts3D[i].Position;
                 var critter = item.Critter >= 0 ? _world.GetCritter(item.Critter) : (CritterSnapshot?)null;
-                if (EconomyMapView &&
+                if (SettlementObjectsMapView &&
                     (item.Critter is not (SandwormCutout3D or ImpactWaveCutout3D) &&
                         (item.Ground || critter is null && !IsSettlementBuilding(item.Tile)))) continue;
                 if (critter is { } offsetCritter)
@@ -1012,6 +1024,7 @@ public sealed partial class NewtGame
                 }
                 var tint = item.Critter >= 0 || MapViewActive ? Color.White : UsePlanetoidDaylight3D
                     ? new Color(new Vector3(PlanetoidTileBrightness3D(item.Tile, sunDirection))) : spriteTint;
+                if(RadiationMapView)tint*=0.65f;
                 var a = new VertexPositionColorTexture(center - spriteRight + spriteUp, tint, new Vector2(u, v));
                 var b = new VertexPositionColorTexture(center + spriteRight + spriteUp, tint, new Vector2(u + step, v));
                 var c = new VertexPositionColorTexture(center + spriteRight - spriteUp, tint, new Vector2(u + step, v + step));
@@ -1032,13 +1045,13 @@ public sealed partial class NewtGame
                     c.Position = WorldPoint3D(p + new Vector3(halfSize, 0, halfSize), item.Tile);
                     d.Position = WorldPoint3D(p + new Vector3(-halfSize, 0, halfSize), item.Tile);
                 }
-                var target = _mapView is MapView.Nutrient ||
+                var target = RadiationMapView || _mapView is MapView.Nutrient ||
                     EconomyMapView && (item.Critter is ShipwreckCutout3D or SandwormCutout3D or ImpactWaveCutout3D ||
                         critter is { } wildlife && !IsSettlementCritter(wildlife)) ? translucentQuads ??= []
                     : item.Critter == WaterSurfaceArtCutout3D ? surfaceQuads ??= []
                     : critter is { Species: CritterSpecies.Jellyfish, IsDamageFlashing: false }
                         ? translucentQuads ??= [] : quads;
-                if (critter is null && !item.Ground && IsHighlightedSettlementCenter(item.Tile))
+                if (!RadiationMapView && critter is null && !item.Ground && IsHighlightedSettlementCenter(item.Tile))
                 {
                     // The atlas outline is two pixels wide in a 32-pixel cell. Keep
                     // those pixels unlit while the building retains its night tint.
@@ -1082,18 +1095,18 @@ public sealed partial class NewtGame
                 translucentCritters.Add((page, translucentQuads));
             DrawCutoutPage(page, quads);
         }
-        if (_mapView is MapView.Nutrient or MapView.Economy)
+        if (DataViewShowsObjects)
         {
             DrawBlendedCutouts(translucentCritters);
-            if (EconomyMapView)
+            if (SettlementObjectsMapView)
                 DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: true);
             DrawWaterSurfaces3D();
-            if (EconomyMapView)
+            if (SettlementObjectsMapView)
             {
                 DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: false);
                 DrawShockwaveLighting3D(view, projection, terrainBrightness);
-                DrawRifleShots3D(view, projection, depthMaskOnly: true);
-                DrawRifleShots3D(view, projection);
+                DrawRifleShots3D(view, projection, terrainBrightness, sunDirection, depthMaskOnly: true);
+                DrawRifleShots3D(view, projection, terrainBrightness, sunDirection);
             }
             GraphicsDevice.Viewport = originalViewport;
             return;
@@ -1107,7 +1120,7 @@ public sealed partial class NewtGame
             GraphicsDevice.Viewport = originalViewport;
             return;
         }
-        DrawRifleShots3D(view, projection, depthMaskOnly: true);
+        DrawRifleShots3D(view, projection, terrainBrightness, sunDirection, depthMaskOnly: true);
         DrawPlayerGhost3D(view, projection);
         DrawBlendedCutouts(translucentCritters);
         DrawItemDrops3D(view, projection, terrainBrightness, sunDirection, underwater: true);
@@ -1121,7 +1134,7 @@ public sealed partial class NewtGame
         DrawLightning3D(view, projection, depthMaskOnly: true);
         DrawClouds3D(elapsedSeconds, frustum, bounds, terrainBrightness, view, projection);
         DrawLightning3D(view, projection);
-        DrawRifleShots3D(view, projection);
+        DrawRifleShots3D(view, projection, terrainBrightness, sunDirection);
         if (!_capturingSystemPreview && !_drawingSystemDeparture)
             DrawWorldCelestials(view, projection, inFrontOfWorld: true);
         GraphicsDevice.Viewport = originalViewport;
@@ -1171,7 +1184,7 @@ public sealed partial class NewtGame
                 var whaleFall = _world.GetWhaleFallNutrition(tile) > 0;
                 var shipwreck = _world.GetShipwreck(tile) is not null;
                 var hasGroundArt = river || roads != RiverConnection.None;
-                var hasStructure = _world.GetApeStructure(tile) is not null || _world.GetApeConstructionSite(tile) is not null || _world.HasVampireLair(tile) ||
+                var hasStructure = _world.GetTerraformBuilding(tile) is not null || _world.GetApeStructure(tile) is not null || _world.GetApeConstructionSite(tile) is not null || _world.HasVampireLair(tile) ||
                     _world.HasNecropolis(tile) ||
                     _world.GetWolfDenCharges(tile) is not null || _world.GetMegaSpiderWebFood(tile) is not null ||
                     _world.HasTeleporter(tile) || _world.IsCustodianFabricator(tile) ||
@@ -1211,9 +1224,9 @@ public sealed partial class NewtGame
 
                 if (MapViewActive)
                 {
-                    if (EconomyMapView)
+                    if (SettlementObjectsMapView)
                     {
-                        AddInfrastructure3D(tile, x, y, top);
+                        if(EconomyMapView)AddInfrastructure3D(tile, x, y, top);
                         if (hasTunnel) AddTunnelEntrances3D(tile, x, y);
                         if (shipwreck)
                         {
@@ -1226,7 +1239,7 @@ public sealed partial class NewtGame
                                     ? ThreeDGeometry.HarborHeight(height, waterElevation) : top) + StructureTileLift3D,
                                 y + 0.5f), tile, -1, false));
                     }
-                    if ((_mapView is MapView.Nutrient or MapView.Economy) && hasSandworm)
+                    if (DataViewShowsObjects && hasSandworm)
                         _cutouts3D.Add((new Vector3(x + 0.5f, top + 0.06f, y + 0.5f), tile, SandwormCutout3D, true));
                     continue;
                 }
@@ -1270,7 +1283,7 @@ public sealed partial class NewtGame
         // Add light after water/cutouts using the unlit effect, so night-side
         // terrain and planetary daylight shaders cannot dim the blast flash.
         GraphicsDevice.SetVertexBuffer(null);
-        GraphicsDevice.BlendState = BlendState.Additive;
+        GraphicsDevice.BlendState = RadiationMapView?BlendState.NonPremultiplied:BlendState.Additive;
         GraphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
         GraphicsDevice.RasterizerState = RasterizerState.CullNone;
         _projectileEffect3D ??= new BasicEffect(GraphicsDevice) { VertexColorEnabled = true };
@@ -1501,6 +1514,9 @@ public sealed partial class NewtGame
 
     protected override void UnloadContent()
     {
+        foreach(var sprite in _terraformSprites.Values)sprite.Dispose();
+        _geothermalGlowSprite?.Dispose();
+        _radiationClickSound?.Dispose();
         _systemDepartureImage?.Dispose();
         foreach (var slot in _systemWorlds) slot?.Preview?.Dispose();
         foreach (var sprite in _buildingSprites.Values) sprite.Dispose();
@@ -1543,3 +1559,6 @@ public sealed partial class NewtGame
         base.UnloadContent();
     }
 }
+
+
+

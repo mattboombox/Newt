@@ -13,29 +13,40 @@ public static partial class WorldGenerator
 
     public static SimulationWorld Generate(WorldGenerationOptions options)
     {
+        if (!Enum.IsDefined(options.Shielding) || options.StellarExposure < 0) throw new ArgumentOutOfRangeException(nameof(options));
+        if (!Enum.IsDefined(options.Atmosphere)) throw new ArgumentOutOfRangeException(nameof(options));
+        if(!Enum.IsDefined(options.LifeLevel))throw new ArgumentOutOfRangeException(nameof(options));
+        if(!AtmosphereSettings.HasLiquidWater(options.Atmosphere))
+            options=options with{LifeLevel=LifeLevel.Sterile};
+        if(options.StoneColor is {} stone && !Enum.IsDefined(stone))throw new ArgumentOutOfRangeException(nameof(options));
+        if(!Enum.IsDefined(options.Moisture))throw new ArgumentOutOfRangeException(nameof(options));
         var world = GenerateTerrain(options);
+        world.SetMoistureLevel(SimulationWorld.AllowedMoisture(options.Moisture,options.Temperature));
+        world.SetMixedStoneSeed(options.MixedStoneSeed??0);
+        world.StoneColor=options.StoneColor??StonePalettes.FromSeed(options.Seed);
+        if (!AtmosphereSettings.HasLiquidWater(world.Atmosphere))
+        {
+            world.NaturalSpringsEnabled = false;
+            world.ClearFreshwater();
+            world.HasOceans = false;
+        }
         var seasons = options.SeasonsEnabled && !world.IsRingHabitat && world.Body is not WorldBody.Nexus;
         if (options.UniformClimate && (world.IsRingHabitat || world.Body is WorldBody.Nexus))
-            world.UniformClimateTemperature = options.Temperature switch
-            {
-                TemperatureBand.Freezing => 0.1f,
-                TemperatureBand.Cold => 0.25f,
-                TemperatureBand.Hot => 0.85f,
-                _ => 0.5f,
-            };
-        var temperatureOffset = options.Temperature switch
-        {
-            TemperatureBand.Freezing => -0.5f,
-            TemperatureBand.Cold => -0.25f,
-            TemperatureBand.Hot => 0.25f,
-            _ => 0f,
-        };
+            world.UniformClimateTemperature = WorldTemperatureSettings.Uniform(options.Temperature);
+        var temperatureOffset = WorldTemperatureSettings.Offset(options.Temperature);
         if (world.UniformClimateTemperature is not null) temperatureOffset = 0;
-        if (world.SeasonsEnabled != seasons || temperatureOffset != 0 || world.UniformClimateTemperature is not null)
+        if (world.SeasonsEnabled != seasons || temperatureOffset != 0 || world.UniformClimateTemperature is not null || world.Atmosphere is not AtmosphereKind.Normal)
         {
             world.SeasonsEnabled = seasons;
             world.GlobalTemperatureOffset = temperatureOffset;
             TerrainClassifier.RebuildAll(world);
+        }
+        Glaciers.Seed(world);
+        if(options.LifeLevel is not LifeLevel.Complex)
+        {
+            // Naturally generated simple ecosystems begin with plankton alone.
+            while(world.CritterCount>0)world.RemoveCritterAt(world.GetCritter(world.CritterCount-1).Position);
+            LifeSystem.SetLevel(world,options.LifeLevel);
         }
         world.InitializeFullTileNutrition();
         return world;
@@ -71,12 +82,15 @@ public static partial class WorldGenerator
         if (options.MapType is WorldMapType.Moon or WorldMapType.Mars)
             return GeneratePlanetaryRelief(options);
 
-        if (isNexus && options.MapType != WorldMapType.AllOcean)
+        if (isNexus && options.MapType is not (WorldMapType.AllOcean or WorldMapType.Marble))
             return GenerateNexus(options);
 
         var preset = options.Preset;
         var world = new SimulationWorld(preset.Width, preset.Height, Terrain.DeepOcean, options.Seed)
         {
+            Atmosphere = options.Atmosphere,
+            Shielding = options.Shielding,
+            StellarRadiationExposure = options.StellarExposure,
             Body = options.Shape is { } shape ? ShapeBody(shape, WorldBody.Terrarium) :
                 isCylinder ? WorldBody.ONeillCylinder :
                 options.MapType == WorldMapType.RingWorld || preset == WorldPreset.Ring ||
@@ -86,13 +100,28 @@ public static partial class WorldGenerator
         // Generate the ring as a crop of a full-height landscape. Its narrow
         // playable band must not compress continents, ranges, or noise vertically.
         var generationHeight = world.IsRingHabitat ? Math.Max(preset.Height, WorldPreset.Standard.Height) : preset.Height;
-        if (options.MapType is WorldMapType.AllOcean)
+        if (options.MapType is WorldMapType.AllOcean or WorldMapType.Marble)
         {
+            var marble=options.MapType is WorldMapType.Marble;
+            world.NaturalSpringUpliftEnabled=!marble;
             var oceanElevation = world.Body == WorldBody.Planetoid
                 ? null : new double[checked(preset.Width * preset.Height)];
             if (oceanElevation is not null)
-                AddElevationNoise(oceanElevation, preset.Width, preset.Height, options.Seed);
+                AddElevationNoise(oceanElevation, preset.Width, preset.Height, options.Seed, gentle:marble);
             var faceSize = PlanetoidLayout.FaceSize(world.Width);
+            var marbleHeights=marble?new double[preset.Width*preset.Height]:null;
+            if(marbleHeights is not null)
+            {
+                for(var my=0;my<preset.Height;my++)for(var mx=0;mx<preset.Width;mx++)
+                {
+                    var direction=TileDirection(mx,my,faceSize);
+                    marbleHeights[my*preset.Width+mx]=oceanElevation is not null?oceanElevation[my*preset.Width+mx]:
+                        0.26*GlobeNoise(direction*Math.Max(2f,faceSize/40f),world.Seed)+
+                        0.06*GlobeNoise(direction*Math.Max(3f,faceSize/20f),world.Seed^0xC2B2AE3D27D4EB4FUL);
+                }
+                var minimum=marbleHeights.Min();var range=Math.Max(0.000001,marbleHeights.Max()-minimum);
+                for(var i=0;i<marbleHeights.Length;i++)marbleHeights[i]=-0.16+0.32*(marbleHeights[i]-minimum)/range;
+            }
             for (var y = 0; y < preset.Height; y++)
             {
                 for (var x = 0; x < preset.Width; x++)
@@ -101,16 +130,17 @@ public static partial class WorldGenerator
                     var elevationNoise = oceanElevation is null
                         ? SphericalElevationNoise(TileDirection(x, y, faceSize), faceSize, world.Seed)
                         : oceanElevation[y * preset.Width + x];
-                    // Keep every tile submerged while retaining readable ocean
-                    // basins, ridges, and temperature-driven polar sea ice.
+                    // Marble has broad shallow basins and low rises around normal sea level.
+                    // The legacy ocean layout keeps its fully submerged relief.
                     world.SetElevation(position, (float)Math.Clamp(
-                        elevationNoise - 0.42,
-                        -0.85,
-                        -0.04));
+                        marble ? marbleHeights![y*preset.Width+x] : elevationNoise - 0.42,
+                        marble ? -0.16 : -0.85,
+                        marble ? 0.16 : -0.04));
                 }
             }
 
             FinishGeneratedTerrain(world, includeLargeSecondaryBasins: false, seedVolcanoes: false);
+            if(marble)StartNaturalSprings(world,world.Seed);
             return world;
         }
 
@@ -223,6 +253,9 @@ public static partial class WorldGenerator
         var preset = options.Preset == WorldPreset.Earth ? WorldPreset.Huge : options.Preset;
         var world = new SimulationWorld(preset.Width, preset.Height, Terrain.DeepOcean, options.Seed)
         {
+            Atmosphere = options.Atmosphere,
+            Shielding = options.Shielding,
+            StellarRadiationExposure = options.StellarExposure,
             Body = ShapeBody(options.Shape, WorldBody.Earth),
         };
         using var stream = typeof(WorldGenerator).Assembly.GetManifestResourceStream(
@@ -276,6 +309,7 @@ public static partial class WorldGenerator
             if (world.NaturalSpringsEnabled)
                 StartNaturalSprings(world, world.Seed);
         }
+        if (!AtmosphereSettings.HasLiquidWater(world.Atmosphere)) return;
         if (nexus)
             world.SeedNexusCustodians(world.Width >= WorldPreset.NexusMega.Width);
         else
@@ -346,6 +380,7 @@ public static partial class WorldGenerator
 
     private static void SeedNaturalVolcanoes(SimulationWorld world, ulong seed)
     {
+        if(world.NaturalRiverBudget==0)return;
         var candidates = new List<GridPosition>();
         for (var y = 0; y < world.Height; y++)
         {
@@ -388,8 +423,10 @@ public static partial class WorldGenerator
         }
     }
 
-    private static void StartNaturalSprings(SimulationWorld world, ulong seed)
+    private static void StartNaturalSprings(SimulationWorld world, ulong seed,bool keepExisting=false)
     {
+        if (!AtmosphereSettings.HasNaturalRivers(world.Atmosphere)) return;
+        if(world.NaturalRiverBudget==0)return;
         var candidates = new List<GridPosition>();
         for (var y = 0; y < world.Height; y++)
         {
@@ -405,11 +442,11 @@ public static partial class WorldGenerator
 
         var random = new GeneratorRandom(seed ^ 0xD1B54A32D192ED03UL);
         Shuffle(candidates, ref random);
-        var targetCount = GetNaturalSpringTargetCount(world.Width, world.Height);
+        var targetCount = world.NaturalRiverBudget;
         // Use the same local density on narrow rings and broad maps. Nine tiles
         // gives roughly half the source density of the old six-tile ring spacing.
         const int minimumDistance = 9;
-        var selected = new List<GridPosition>(targetCount);
+        var selected = keepExisting?world.SpringSources.Where(source=>source.Origin is SpringOrigin.Natural).Select(source=>source.Position).ToList():new List<GridPosition>(targetCount);
 
         // Give most snowy ranges a source, without increasing the river budget.
         // One source per connected range keeps large snowfields from taking over.
@@ -469,7 +506,7 @@ public static partial class WorldGenerator
         bool TryStart(GridPosition candidate)
         {
             if (!IsNaturalSpringCandidate(world, candidate)) return false;
-            if (world.GetTerrain(candidate) is not (Terrain.Hills or Terrain.Highlands or Terrain.Mountain))
+            if (world.NaturalSpringUpliftEnabled && world.GetTerrain(candidate) is not (Terrain.Hills or Terrain.Highlands or Terrain.Mountain))
             {
                 // Islands can be completely flat. Match the River tool by
                 // creating a small source hill before starting the river.
@@ -483,6 +520,27 @@ public static partial class WorldGenerator
     }
     internal static int GetNaturalSpringTargetCount(int width, int height) =>
         4 * Math.Clamp(width * height / 2_500 + 1, 3, 12);
+
+    internal static void ReconcileNaturalSprings(SimulationWorld world)
+    {
+        var budget=world.NaturalRiverBudget;
+        var natural=world.SpringSources.Where(source=>source.Origin is SpringOrigin.Natural).ToArray();
+        var removed=natural.Any(source=>!Hydrology.IsValidSource(world,source.Position));
+        foreach(var source in natural.Where(source=>!Hydrology.IsValidSource(world,source.Position)))
+            world.RemoveNaturalSpringSource(source.Position);
+        natural=world.SpringSources.Where(source=>source.Origin is SpringOrigin.Natural).ToArray();
+        foreach(var source in natural.Skip(budget))world.RemoveNaturalSpringSource(source.Position);
+        if(!AtmosphereSettings.HasLiquidWater(world.Atmosphere))
+        {
+            world.RemoveSpringSources(world.SpringSources.Select(source=>source.Position).ToHashSet());
+            world.ClearFreshwater();return;
+        }
+        // Keep existing channels when adding sources. Redraw pruned watersheds progressively.
+        if(removed || natural.Length>budget)
+            Hydrology.RebuildFreshwater(world,gradual:true);
+        if(budget>0)StartNaturalSprings(world,world.Seed,keepExisting:true);
+        ClimateSystem.RebuildMoistureAndBiomes(world);
+    }
 
     private static bool IsNaturalSpringCandidate(SimulationWorld world, GridPosition position) =>
         world.GetTerrain(position) is not
@@ -672,10 +730,14 @@ public static partial class WorldGenerator
         double[] elevation,
         int width,
         int height,
-        ulong seed)
+        ulong seed, bool gentle=false)
     {
         var featureSpan = Math.Min(Math.Min(width, height), WorldPreset.Small.Height);
-        var scales = new (int CellSize, double Amplitude, ulong Salt)[]
+        var scales = gentle ? new (int CellSize, double Amplitude, ulong Salt)[]
+        {
+            (Math.Max(16, featureSpan/2),0.26,0x9E3779B185EBCA87UL),
+            (Math.Max(10, featureSpan/3),0.06,0xC2B2AE3D27D4EB4FUL),
+        } : new (int CellSize, double Amplitude, ulong Salt)[]
         {
             (Math.Max(8, featureSpan / 3), 0.18, 0x9E3779B185EBCA87UL),
             (Math.Max(5, featureSpan / 7), 0.095, 0xC2B2AE3D27D4EB4FUL),
@@ -900,3 +962,4 @@ public static partial class WorldGenerator
         return result < 0 ? result + modulus : result;
     }
 }
+

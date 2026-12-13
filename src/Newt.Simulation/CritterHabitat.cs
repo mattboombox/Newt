@@ -53,6 +53,9 @@ public static class CritterHabitats
             return false;
         }
 
+        if (terrain is Terrain.Glacier)
+            return habitat is CritterHabitat.LandDweller or CritterHabitat.LandAndWaterDweller;
+
         // Land critters travel on top of an ice sheet, while aquatic critters
         // are treated as moving through the water beneath it.
         if (terrain is Terrain.Ice)

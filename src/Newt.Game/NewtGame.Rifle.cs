@@ -11,6 +11,8 @@ public sealed partial class NewtGame
         Vector2 MapOrigin, Vector2 MapTarget, RifleShotTiming Timing)
     {
         public GuidedMissileFlight? Missile { get; init; }
+        public int? NuclearMegatons { get; init; }
+        public bool NuclearBomb { get; init; }
         public bool FollowCursor { get; init; }
         public float? MeteorMagnitude { get; init; }
         public int? FragmentRadius { get; init; }
@@ -128,7 +130,7 @@ public sealed partial class NewtGame
         return WorldPoint3D(new(tile.X + 0.5f, height, tile.Y + 0.5f), tile);
     }
 
-    private void FireMissile(GridPosition tile, bool rocketPod = false)
+    private void FireMissile(GridPosition tile, bool rocketPod = false, bool nuclear = false)
     {
         if (_paused) return;
         if (rocketPod)
@@ -170,7 +172,8 @@ public sealed partial class NewtGame
         var flight = new GuidedMissileFlight(Numerics(origin), Numerics(launch), Numerics(target),
             _view3D && IsPlanetoid3D ? PlanetoidGeometry.Radius(_world.Width) : 0, guided: !rocketPod);
         _rifleShots.Add(new(tile, _view3D, origin, target, mapOrigin, mapTarget, new(0, shockwave: true))
-            { Missile = flight, FollowCursor = !rocketPod && _guidedMissileFollowsCursor });
+            { Missile = flight, FollowCursor = !nuclear && !rocketPod && _guidedMissileFollowsCursor,
+                NuclearMegatons=nuclear?_nukeMegatons:null });
         try
         {
             if (_missileSounds.Count > 0)
@@ -208,6 +211,7 @@ public sealed partial class NewtGame
 
     private void AdvanceRifleShots(float seconds)
     {
+        AdvanceNuclearBlooms(seconds);
         _cloudPerforations3D.Advance(seconds);
         _rifleCooldownRemaining = Math.Max(0, _rifleCooldownRemaining - seconds);
         _missileCooldownRemaining = Math.Max(0, _missileCooldownRemaining - seconds);
@@ -215,7 +219,7 @@ public sealed partial class NewtGame
         _laserCooldownRemaining = Math.Max(0, _laserCooldownRemaining - seconds);
         var mouse = Microsoft.Xna.Framework.Input.Mouse.GetState();
         var hovered = IsActive && !_waitingForInputRelease &&
-            CurrentTool is WorldTool.GuidedMissiles && !IsPointerOverWarCharts(mouse)
+            CurrentTool is (WorldTool.GuidedMissiles or WorldTool.Nuke) && !IsPointerOverWarCharts(mouse)
             ? ScreenToWorld(mouse.X, mouse.Y) : null;
         for (var i = _rifleShots.Count - 1; i >= 0; i--)
         {
@@ -243,7 +247,12 @@ public sealed partial class NewtGame
                 }))
                 {
                     shot.Timing.Advance(shot.Timing.TravelSeconds);
-                    Impacts.CreateMissileImpact(_world, shot.ImpactTile);
+                    if(shot.NuclearMegatons is {} yield)
+                    {
+                        Impacts.CreateNuclearImpact(_world,shot.ImpactTile,yield);
+                        _nuclearBlooms.Add(new(_world,shot.ImpactTile,yield));
+                    }
+                    else Impacts.CreateMissileImpact(_world, shot.ImpactTile);
                 }
             }
             else
@@ -254,7 +263,12 @@ public sealed partial class NewtGame
                     : seconds;
                 if (shot.Timing.Advance(elapsed) && shot.LavaLaunchTick is null)
                 {
-                    if (shot.FragmentRadius is { } radius)
+                    if(shot.NuclearMegatons is {} yield)
+                    {
+                        Impacts.CreateNuclearImpact(_world,shot.ImpactTile,yield);
+                        _nuclearBlooms.Add(new(_world,shot.ImpactTile,yield));
+                    }
+                    else if (shot.FragmentRadius is { } radius)
                         Impacts.CreateFragmentImpact(_world, shot.ImpactTile, radius, shot.MeteorMagnitude ?? 0);
                     else if (shot.MeteorMagnitude is { } magnitude)
                         Impacts.CreateToolMeteorImpact(_world, shot.ImpactTile, magnitude);
@@ -271,9 +285,9 @@ public sealed partial class NewtGame
         }
     }
 
-    private void DrawRifleShots3D(Matrix view, Matrix projection, bool depthMaskOnly = false)
+    private void DrawRifleShots3D(Matrix view, Matrix projection, float terrainBrightness, Vector3 sunDirection, bool depthMaskOnly = false)
     {
-        if (!_rifleShots.Any(shot => shot.ThreeD)) return;
+        if (!_rifleShots.Any(shot => shot.ThreeD) && !_nuclearBlooms.Any(b=>b.World==_world) && _world.TerraformBuildings.Count==0) return;
         // Emissive projectiles must not change the terrain/water lighting state.
         _projectileEffect3D ??= new BasicEffect(GraphicsDevice) { VertexColorEnabled = true };
         // Mark rifle pixels against terrain before the translucent player and clouds write depth.
@@ -302,10 +316,18 @@ public sealed partial class NewtGame
         _projectileEffect3D.Projection = projection;
         _projectileEffect3D.DiffuseColor = Vector3.One;
         var camera = Matrix.Invert(view);
+        DrawNuclearBlooms3D(camera);
+        DrawTerraformEffects3D(camera);
+        if(!depthMaskOnly)DrawGeothermalGroundLight3D(terrainBrightness,sunDirection);
         foreach (var shot in _rifleShots)
         {
             if (!shot.ThreeD) continue;
             SyncVolcanicShot(shot); // Simulation ticks can advance after the projectile update.
+            if(shot.NuclearBomb)
+            {
+                if(!shot.Timing.Impacted)DrawNuclearBomb3D(shot,view,projection,camera,terrainBrightness,sunDirection);
+                continue;
+            }
             if (shot.MeteorMagnitude is not null)
                 DrawMeteorSmoke3D(shot, view, projection, camera);
             var color = new Color(shot.BeamColor ?? new Color(155, 155, 155), (int)(220 * shot.Timing.Opacity));
@@ -320,10 +342,10 @@ public sealed partial class NewtGame
                     for (var i = 0; i < trail.Trail.Count; i++)
                         _missileTrailVertices[i] = new(Framework(trail.Trail[i]), color);
                     _missileTrailVertices[trail.Trail.Count] = new(head, color);
-                    GraphicsDevice.DrawUserPrimitives(PrimitiveType.LineStrip, _missileTrailVertices, 0, trail.Trail.Count);
+                    DrawRadEffectPrimitives(PrimitiveType.LineStrip, _missileTrailVertices, 0, trail.Trail.Count);
                 }
                 else if (shot.MeteorMagnitude is null)
-                    GraphicsDevice.DrawUserPrimitives(PrimitiveType.LineList, _rifleLineVertices, 0, 1);
+                    DrawRadEffectPrimitives(PrimitiveType.LineList, _rifleLineVertices, 0, 1);
             }
             var clip = Vector4.Transform(new Vector4(head, 1), view * projection);
             if (clip.W <= 0 || clip.Z < 0 || clip.Z > clip.W) continue;
@@ -331,11 +353,11 @@ public sealed partial class NewtGame
             var halfSize = shot.MeteorMagnitude is { } meteorMagnitude
                 ? Math.Max(0.12f + meteorMagnitude * 0.12f, pixelSize * 2)
                 : Math.Clamp(0.035f, pixelSize * 1.5f, pixelSize * 3);
-            GraphicsDevice.BlendState = depthMaskOnly ? _rifleDepthOnlyBlend3D : BlendState.Additive;
-            Glow(2.5f, (shot.BeamColor ?? new Color(255, 70, 4)) * (shot.Timing.Opacity * 0.10f));
-            Glow(1.6f, (shot.BeamColor ?? new Color(255, 100, 8)) * (shot.Timing.Opacity * 0.25f));
-            Glow(1, (shot.BeamColor ?? new Color(255, 130, 20)) * shot.Timing.Opacity);
-            Glow(0.4f, (shot.BeamColor is { } beam ? Color.Lerp(beam, Color.White, 0.65f) : new Color(255, 221, 126)) * shot.Timing.Opacity);
+            GraphicsDevice.BlendState = depthMaskOnly ? _rifleDepthOnlyBlend3D : RadiationMapView?BlendState.NonPremultiplied:BlendState.Additive;
+            Glow(2.5f, RadOverlayColor((shot.BeamColor ?? new Color(255, 70, 4)) * (shot.Timing.Opacity * 0.10f)));
+            Glow(1.6f, RadOverlayColor((shot.BeamColor ?? new Color(255, 100, 8)) * (shot.Timing.Opacity * 0.25f)));
+            Glow(1, RadOverlayColor((shot.BeamColor ?? new Color(255, 130, 20)) * shot.Timing.Opacity));
+            Glow(0.4f, RadOverlayColor((shot.BeamColor is { } beam ? Color.Lerp(beam, Color.White, 0.65f) : new Color(255, 221, 126)) * shot.Timing.Opacity));
             GraphicsDevice.BlendState = depthMaskOnly ? _rifleDepthOnlyBlend3D : BlendState.NonPremultiplied;
 
             void Glow(float scale, Color shade)
@@ -351,7 +373,7 @@ public sealed partial class NewtGame
                 foreach (var pass in _projectileEffect3D.CurrentTechnique.Passes)
                 {
                     pass.Apply();
-                    GraphicsDevice.DrawUserPrimitives(PrimitiveType.TriangleList, _rifleGlowVertices, 0, 2);
+                    DrawRadEffectPrimitives(PrimitiveType.TriangleList, _rifleGlowVertices, 0, 2);
                 }
             }
         }
@@ -361,10 +383,17 @@ public sealed partial class NewtGame
 
     private void DrawRifleShots2D()
     {
+        DrawNuclearBlooms2D();
+        DrawTerraformEffects2D();
         foreach (var shot in _rifleShots)
         {
             if (shot.ThreeD) continue;
             SyncVolcanicShot(shot);
+            if(shot.NuclearBomb)
+            {
+                if(!shot.Timing.Impacted)DrawNuclearBomb2D(shot);
+                continue;
+            }
             if (shot.MeteorMagnitude is not null) DrawMeteorSmoke2D(shot);
             var from = new Vector2(MapOffsetX + (shot.MapOrigin.X - _cameraX) * TileSize,
                 MapOffsetY + (shot.MapOrigin.Y - _cameraY) * TileSize);
@@ -386,15 +415,17 @@ public sealed partial class NewtGame
             void Segment(Vector2 start, Vector2 end)
             {
                 var delta = end - start;
-                _spriteBatch!.Draw(_pixel, start, null, (shot.BeamColor ?? new Color(155, 155, 155)) * shot.Timing.Opacity,
+                _spriteBatch!.Draw(_pixel, start, null, RadOverlayColor((shot.BeamColor ?? new Color(155, 155, 155)) * shot.Timing.Opacity),
                     MathF.Atan2(delta.Y, delta.X), Vector2.Zero, new Vector2(delta.Length(), 1.5f), SpriteEffects.None, 0);
             }
             var x = (int)MathF.Round(to.X);
             var y = (int)MathF.Round(to.Y);
-            _spriteBatch!.Draw(_pixel, new Rectangle(x - 6, y - 6, 12, 12), (shot.BeamColor ?? new Color(255, 70, 4)) * (shot.Timing.Opacity * 0.10f));
-            _spriteBatch!.Draw(_pixel, new Rectangle(x - 4, y - 4, 8, 8), (shot.BeamColor ?? new Color(255, 100, 8)) * (shot.Timing.Opacity * 0.25f));
-            _spriteBatch!.Draw(_pixel, new Rectangle(x - 2, y - 2, 4, 4), (shot.BeamColor ?? new Color(255, 130, 20)) * shot.Timing.Opacity);
-            _spriteBatch!.Draw(_pixel, new Rectangle(x - 1, y - 1, 2, 2), (shot.BeamColor is { } beam ? Color.Lerp(beam, Color.White, 0.65f) : new Color(255, 221, 126)) * shot.Timing.Opacity);
+            _spriteBatch!.Draw(_pixel, new Rectangle(x - 6, y - 6, 12, 12), RadOverlayColor((shot.BeamColor ?? new Color(255, 70, 4)) * (shot.Timing.Opacity * 0.10f)));
+            _spriteBatch!.Draw(_pixel, new Rectangle(x - 4, y - 4, 8, 8), RadOverlayColor((shot.BeamColor ?? new Color(255, 100, 8)) * (shot.Timing.Opacity * 0.25f)));
+            _spriteBatch!.Draw(_pixel, new Rectangle(x - 2, y - 2, 4, 4), RadOverlayColor((shot.BeamColor ?? new Color(255, 130, 20)) * shot.Timing.Opacity));
+            _spriteBatch!.Draw(_pixel, new Rectangle(x - 1, y - 1, 2, 2), RadOverlayColor((shot.BeamColor is { } beam ? Color.Lerp(beam, Color.White, 0.65f) : new Color(255, 221, 126)) * shot.Timing.Opacity));
         }
     }
 }
+
+

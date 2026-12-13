@@ -12,6 +12,17 @@ public sealed partial class NewtGame
     private static readonly MapView?[] MapViewTabs = [.. Enum.GetValues<MapView>().Select(view => (MapView?)view), null];
     private bool MapViewActive => MapViewScale.IsDataView(_mapView);
     private bool EconomyMapView => _mapView is MapView.Economy;
+    private bool RadiationMapView => _mapView is MapView.Radiation;
+    private bool DataViewShowsObjects => _mapView is MapView.Nutrient or MapView.Economy or MapView.Radiation;
+    private bool SettlementObjectsMapView => EconomyMapView || RadiationMapView;
+    private Color RadOverlayColor(Color color)
+    {
+        if(!RadiationMapView)return color;
+        var gray=(byte)((color.R*77+color.G*150+color.B*29)/256);
+        return new Color(gray,gray,gray,(byte)(color.A*0.65f));
+    }
+    private Texture2D RadOverlaySprite(Texture2D sprite) => RadiationMapView?NutrientCritterSprite(sprite):sprite;
+    private Color RadSpriteTint => Color.White*(RadiationMapView && !_drawing3DAtlas?0.65f:1f);
     private (MapView View, long ClimateRevision) _chunkMapViewSettings;
 
     private static bool IsMapViewTool(WorldTool tool) => tool is WorldTool.SpecialView or WorldTool.NormalView or
@@ -215,6 +226,7 @@ public sealed partial class NewtGame
                 MapView.Nutrient => "Nut",
                 MapView.Economy => "Eco",
                 MapView.Orbital => "Orb",
+                MapView.Radiation => "Rad",
                 _ => view.Value.ToString()[..1],
             };
             var size = _hudFont.MeasureString(label);
@@ -300,6 +312,11 @@ public sealed partial class NewtGame
             DrawThreshold(ClimateSystem.HotThreshold);
             DrawThreshold(1f);
         }
+        else if (_mapView is MapView.Radiation)
+        {
+            DrawThreshold(RadiationSystem.WastelandThreshold);
+            DrawThreshold(RadiationSystem.BarrenThreshold);
+        }
         else if (_mapView is MapView.Moisture)
         {
             DrawThreshold(ClimateSystem.DryThreshold);
@@ -317,9 +334,9 @@ public sealed partial class NewtGame
             DrawThreshold(_world.SeaLevel);
         }
         var low = _mapView switch { MapView.Moisture => "Dry 0", MapView.Temperature => "Freezing 0",
-            MapView.Nutrient => "Empty 0", _ => "Trench -1" };
+            MapView.Nutrient => "Empty 0", MapView.Radiation => "Safe 0", _ => "Trench -1" };
         var high = _mapView switch { MapView.Moisture => "Wet 1", MapView.Temperature => "Very hot 1.2",
-            MapView.Nutrient => $"Rich {MapViewScale.NutrientScaleMaximum}+", _ => "Mountain 2" };
+            MapView.Nutrient => $"Rich {MapViewScale.NutrientScaleMaximum}+", MapView.Radiation => "Extreme 100", _ => "Mountain 2" };
         DrawText(low, graph.X, graph.Bottom + 3, Color.White);
         DrawText(high, graph.Right - _hudFont.MeasureString(high).X, graph.Bottom + 3, Color.White);
         if (_mapView is MapView.Elevation)
@@ -365,7 +382,9 @@ public sealed partial class NewtGame
                     value <= TerrainClassifier.MountainElevationThreshold ? "Highlands" : "Mountain",
                 _ => "",
             };
-            var detail = _mapView is MapView.Nutrient
+            var detail = _mapView is MapView.Radiation
+                ? $"Radiation {(int)value} (base {_world.BackgroundRadiation}, terrain {_world.GetSurfaceRadiation(tile)}, contamination {_world.GetNuclearContamination(tile)})"
+                : _mapView is MapView.Nutrient
                 ? $"{value:0} / {_world.GetTileNutritionCapacity(tile)} nutrients" : $"{value:0.000} {level}";
             DrawText($"Tile ({tile.X}, {tile.Y})   {detail}", bounds.X + 12, bounds.Bottom - 20, Color.White);
         }

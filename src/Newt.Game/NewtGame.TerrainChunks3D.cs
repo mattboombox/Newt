@@ -180,7 +180,8 @@ public sealed partial class NewtGame
         RefreshMegaWallHeights();
         var mapViewSettings = (_mapView is MapView.Orbital ? MapView.Normal : _mapView,
             EconomyMapView ? _world.TransportRevision :
-            _mapView is MapView.Temperature or MapView.Moisture ? _world.ClimateRevision : 0L);
+            _mapView is MapView.Temperature or MapView.Moisture ? _world.ClimateRevision :
+            _mapView is MapView.Radiation ? _world.RadiationRevision+_world.ClimateRevision : 0L);
         if (_chunkMapViewSettings != mapViewSettings)
         {
             _chunkMapViewSettings = mapViewSettings;

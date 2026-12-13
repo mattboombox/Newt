@@ -20,4 +20,5 @@ public enum Biome : byte
     Lake,
     FrozenLake,
     River,
+    IrradiatedWasteland,
 }

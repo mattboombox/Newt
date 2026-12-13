@@ -17,17 +17,21 @@ public sealed partial class NewtGame
     {
         if (!_systemSkyFrameValid || _systemActiveSlot < 0) return (Vector3.Right, Vector3.Backward, Vector3.Up);
         var rotation = Matrix.Identity;
-        var spins = _dayNightCycleEnabled && _mapShape is not Newt.Simulation.WorldMapShape.RingWorld;
+        var habitat=_mapShape is Newt.Simulation.WorldMapShape.RingWorld or Newt.Simulation.WorldMapShape.ONeillCylinder;
+        var spins = _dayNightCycleEnabled || habitat;
+        // The local Z axis runs through both habitat openings. Keep that axis
+        // fixed while the inhabited circumference rotates around it.
+        var rotationAxis=habitat?Vector3.Normalize(_systemSolarSouth):_systemSunRotationAxis;
         if (spins && !_systemViewOpen)
         {
             const int cycle = DayNightCycleSeconds3D * Newt.Simulation.SimulationWorld.TicksPerSecond;
             var ticks = (_world.Tick - _systemSunAlignmentTick) % cycle + _accumulator / SimulationStep;
-            rotation = Matrix.CreateFromAxisAngle(_systemSunRotationAxis, (float)(ticks / cycle) * MathHelper.TwoPi);
+            rotation = Matrix.CreateFromAxisAngle(rotationAxis, (float)(ticks / cycle) * MathHelper.TwoPi);
         }
         else if (spins)
         {
             const int cycle = DayNightCycleSeconds3D * Newt.Simulation.SimulationWorld.TicksPerSecond;
-            rotation = Matrix.CreateFromAxisAngle(_systemSunRotationAxis,
+            rotation = Matrix.CreateFromAxisAngle(rotationAxis,
                 (float)((_world.Tick - _systemSunAlignmentTick) % cycle) / cycle * MathHelper.TwoPi);
         }
         // Transform the shared celestial frame, leaving local tiles and camera coordinates intact.
@@ -58,13 +62,7 @@ public sealed partial class NewtGame
         ? world.PreviewWorldSpan > 0 ? world.PreviewWorldSpan / (2 * SystemSceneGeometry.ReferenceWorldRadius)
             : SystemSceneGeometry.WorldImageScale(world.Shape, world.Preset)
         : SystemSceneGeometry.WorldImageScale(_mapShape, _preset);
-    private int SystemWorldImagePixels(int slot, float pixels, Matrix projection)
-    {
-        var zoom = SystemSceneGeometry.SkyMagnification(projection.M22);
-        var minimum = Math.Max(2, (int)MathF.Round(2 * zoom));
-        return Math.Clamp((int)MathF.Round(pixels), minimum,
-            Math.Max(minimum, (int)MathF.Round(28 * SystemWorldImageScale(slot) * zoom)));
-    }
+    private float SystemWorldImagePixels(float pixels)=>Math.Max(0.25f,pixels);
     private Vector3 SystemCanonicalWorld(int slot) => Framework(SystemOrbitGeometry.Position(_systemOrbitAngles[slot], slot, SystemSceneSeconds));
     private Vector3 SystemScenePoint(Vector3 point)
     {
@@ -100,7 +98,7 @@ public sealed partial class NewtGame
         var forward = Vector3.Normalize(target - eye);
         if (Vector3.Cross(forward, up).LengthSquared() < 0.0001f)
             up = Math.Abs(forward.Y) < 0.9f ? Vector3.Up : Vector3.Right;
-        var far = Vector3.Distance(eye, sun) + SystemSceneScale * (SystemOrbitGeometry.Radius(3) + 2) + 32;
+        var far = Vector3.Distance(eye, sun) + SystemSceneScale * (SystemOrbitGeometry.Radius(_systemWorlds.Length - 1) + 2) + 32;
         var projection = Matrix.CreatePerspectiveFieldOfView(fov, aspect, 0.1f, far);
         // Preserve the world viewport as the HUD disappears, then expand to the
         // system viewport. This projection applies equally to every scene object.
@@ -147,15 +145,11 @@ public sealed partial class NewtGame
         var pixels = CelestialImagePixels(radius, depth, projection);
         if (slot < 0)
         {
-            var hugeScale = SystemSceneGeometry.WorldImageScale(Newt.Simulation.WorldMapShape.Planetoid, Newt.Simulation.WorldPreset.PlanetoidHuge);
-            var overviewPixels = Math.Max(pixels * SystemSceneGeometry.WorldRadius * hugeScale / SystemSceneGeometry.SunRadius * 1.15f,
-                28 * hugeScale * 1.15f);
-            var sunPixels = overview ? MathHelper.Lerp(pixels, overviewPixels, SystemCameraTraveling ? SystemTravelBlend : 1) : pixels;
-            var pixelSize = Math.Clamp((int)MathF.Round(sunPixels / 15), 1, 64);
+            var pixelSize=SystemStarPixelSize(pixels,overview);
             if (screen.X < -pixelSize * 16 || screen.X > GraphicsDevice.Viewport.Width + pixelSize * 16 ||
                 screen.Y < -pixelSize * 16 || screen.Y > GraphicsDevice.Viewport.Height + pixelSize * 16) return;
             var tint = Color.White;
-            var atmosphere = overview ? SystemTravelDaylight : 1;
+            var atmosphere = Newt.Simulation.AtmosphereSettings.SkyStrength(_world.Atmosphere) * (overview ? SystemTravelDaylight : 1);
             if (atmosphere > 0 && _world.Body is not Newt.Simulation.WorldBody.ONeillCylinder)
             {
                 var eye = Matrix.Invert(overview ? _systemDepartureStartView : view).Translation;
@@ -166,18 +160,23 @@ public sealed partial class NewtGame
                 var space = outside ? 1 : SkySpaceBlend3D(eye, local.Y);
                 tint = Color.Lerp(Color.White, SunColor3D(Vector3.Dot(AlignedSystemSunDirection(), up), space), atmosphere);
             }
+            tint=new Color(tint.ToVector3()*SystemStarTint.ToVector3());
             DrawSunSprite(screen, pixelSize, tint * opacity);
         }
         else if (_systemWorlds[slot]?.Preview is { } image && opacity > 0)
         {
-            var size = SystemWorldImagePixels(slot, pixels, projection);
+            var size = SystemWorldImagePixels(pixels);
             if (screen.X + size < 0 || screen.X - size > GraphicsDevice.Viewport.Width ||
                 screen.Y + size < 0 || screen.Y - size > GraphicsDevice.Viewport.Height) return;
             var tint = overview && !SystemCameraTraveling ? Color.White : _worldCelestialSkyTint;
-            var bounds = new Rectangle((int)screen.X - size / 2, (int)screen.Y - size / 2, size, size);
+            var left=screen.X-size/2;var top=screen.Y-size/2;
+            var bounds = new Rectangle((int)MathF.Floor(left),(int)MathF.Floor(top),
+                Math.Max(1,(int)MathF.Ceiling(left+size)-(int)MathF.Floor(left)),
+                Math.Max(1,(int)MathF.Ceiling(top+size)-(int)MathF.Floor(top)));
             if (!overview && !_capturingSystemPreview)
                 _skyWorldTargets.Add((slot, bounds, depth));
-            _spriteBatch!.Draw(image, bounds, tint * opacity);
+            _spriteBatch!.Draw(image,new Vector2(left,top),null,tint*opacity,0,Vector2.Zero,
+                new Vector2(size/image.Width,size/image.Height),SpriteEffects.None,0);
         }
     }
 

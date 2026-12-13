@@ -9,10 +9,15 @@ public static class CritterEvolution
 
     internal static int GetOffspringEvolutionChanceSteps(
         CritterSpecies parentSpecies,
-        int baseChanceSteps) =>
-        parentSpecies is CritterSpecies.Therapsid
-            ? Math.Min(MaximumChanceSteps, baseChanceSteps * 2)
-            : baseChanceSteps;
+        int baseChanceSteps,int radiation=0)
+    {
+        // Add up to ten percentage points at 100 radiation. Preserve an
+        // explicitly disabled evolution setting and the existing species bonus.
+        var bonus=baseChanceSteps>0 && radiation>10
+            ? ((Math.Clamp(radiation,10,100)-10)*ChanceStepsPerPercent+8)/9:0;
+        var chance=Math.Min(MaximumChanceSteps,baseChanceSteps+bonus);
+        return parentSpecies is CritterSpecies.Therapsid?Math.Min(MaximumChanceSteps,chance*2):chance;
+    }
 
     public static bool TryGetEvolvedSpecies(
         CritterSpecies species,

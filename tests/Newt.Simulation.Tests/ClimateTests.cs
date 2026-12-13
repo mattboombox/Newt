@@ -87,9 +87,9 @@ public sealed class ClimateTests
         ClimateSystem.RebuildBiomesFromCurrentMoisture(world);
 
         Assert.Equal(Biome.None, world.GetBiome(ordinary));
-        Assert.Equal(Biome.Desert, world.GetBiome(desert));
-        Assert.Equal(Biome.Arctic, world.GetBiome(arcticPlain));
-        Assert.Equal(Biome.Arctic, world.GetBiome(snowyMountain));
+        Assert.Equal(Biome.None, world.GetBiome(desert));
+        Assert.Equal(Biome.None, world.GetBiome(arcticPlain));
+        Assert.Equal(Biome.None, world.GetBiome(snowyMountain));
         Assert.Equal(Biome.None, world.GetBiome(ice));
     }
 

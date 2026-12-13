@@ -131,7 +131,7 @@ internal static class ThreeDGeometry
                 if (world.GetTerrain(neighbor) is Terrain.MegaWall ||
                     world.Body is WorldBody.Nexus && !NexusLayout.Contains(world, neighbor)) continue;
                 var ground = TunnelPathHeight(world, neighbor);
-                var water = WaterElevation(world.GetTerrain(neighbor), world.GetSurfaceWater(neighbor),
+                var water = WaterElevation(world.GetSurfaceTerrain(neighbor), world.GetSurfaceWater(neighbor),
                     world.HasOceans, world.SeaLevel, world.GetWaterSurfaceElevation(neighbor));
                 if (water is { } surface) ground = Math.Max(ground, ColumnHeight(surface));
                 height = Math.Max(height, ground + MegaWallClearance);

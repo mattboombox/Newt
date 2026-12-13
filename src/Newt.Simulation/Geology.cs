@@ -14,12 +14,13 @@ public static class Geology
             throw new ArgumentOutOfRangeException(nameof(amount));
         }
 
+        world.EnableGradualClimateBiomes();
         world.SeaLevel = Math.Clamp(
             world.SeaLevel + amount,
             SimulationWorld.MinimumSeaLevel,
             SimulationWorld.MaximumSeaLevel);
         TerrainClassifier.RebuildLandforms(world);
-        Hydrology.RebuildFreshwater(world);
+        Hydrology.RebuildFreshwater(world,gradual:true);
     }
 
     /// <summary>Moves or creates the primary saltwater source without replacing additional sources.</summary>

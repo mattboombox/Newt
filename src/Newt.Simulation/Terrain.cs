@@ -17,4 +17,5 @@ public enum Terrain : byte
     MegaWall,
     // Append to preserve the numeric values used by existing terrain data.
     Highlands,
+    Glacier,
 }

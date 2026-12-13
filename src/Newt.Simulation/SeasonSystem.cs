@@ -39,6 +39,7 @@ public static class SeasonSystem
             return;
         }
 
+        world.EnableGradualClimateBiomes();
         world.SeasonsEnabled = enabled;
         TerrainClassifier.RebuildAll(world);
     }
@@ -98,17 +99,18 @@ public static class SeasonSystem
 
     internal static float GetTemperatureOffset(SimulationWorld world, float signedLatitude)
     {
-        if (!world.SeasonsEnabled)
-        {
-            return 0;
-        }
+        var hemisphere = signedLatitude >= 0 ? 1f : -1f;
+        return MathF.Sin(GetCyclePhase(world) * MathF.Tau) * hemisphere *
+            GetSummerTemperatureOffset(world,signedLatitude);
+    }
 
+    internal static float GetSummerTemperatureOffset(SimulationWorld world, float signedLatitude)
+    {
+        if (!world.SeasonsEnabled || world.UniformClimateTemperature is not null) return 0;
         var distanceFromEquatorialBand = Math.Max(0, Math.Abs(signedLatitude) - EquatorialBand);
         var influence = distanceFromEquatorialBand / (1 - EquatorialBand);
         influence = influence * influence * (3 - 2 * influence);
-        var hemisphere = signedLatitude >= 0 ? 1f : -1f;
-        return MathF.Sin(GetCyclePhase(world) * MathF.Tau) * hemisphere *
-            influence * PolarTemperatureAmplitude;
+        return influence * PolarTemperatureAmplitude;
     }
 
     internal static void Advance(SimulationWorld world)

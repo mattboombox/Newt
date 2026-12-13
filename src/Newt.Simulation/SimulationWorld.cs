@@ -242,6 +242,10 @@ public sealed partial class SimulationWorld
         Array.Fill(_preyTargets, -1);
         _damageFlashUntilTicks = new long[_terrain.Length];
         _sicknessDamageFlashes = new bool[_terrain.Length];
+        _radiationDamageFlashes = new bool[_terrain.Length];
+        _radiationExposureTicks = new int[_terrain.Length];
+        _atmosphereExposureTicks = new int[_terrain.Length];
+        _atmosphereDamageFlashes = new bool[_terrain.Length];
         _randomState = Seed;
         OceanSeed = new GridPosition(width / 2, height / 2);
     }
@@ -257,6 +261,7 @@ public sealed partial class SimulationWorld
     /// <summary>Reports changes to terrain mesh inputs. A null position invalidates the whole map.</summary>
     public event Action<GridPosition?>? TerrainGeometryChanged;
 
+    public AtmosphereKind Atmosphere { get; internal set; } = AtmosphereKind.Normal;
     public bool HasOceans { get; internal set; } = true;
 
     public long Tick { get; private set; }
@@ -292,9 +297,11 @@ public sealed partial class SimulationWorld
     public Action<GridPosition, GridPosition, int, float>? ImpactFragmentLauncher { get; set; }
     internal List<ImpactFragmentActivity> ImpactFragments { get; } = [];
 
+    internal bool NaturalSpringUpliftEnabled { get; set; } = true;
     public bool NaturalSpringsEnabled { get; internal set; } = true;
 
-    public bool LifeEnabled { get; internal set; } = true;
+    public LifeLevel LifeLevel { get; internal set; } = LifeLevel.Complex;
+    public bool LifeEnabled { get=>LifeLevel is not LifeLevel.Sterile; internal set=>LifeLevel=value?LifeLevel.Complex:LifeLevel.Sterile; }
 
     public int EvolutionChanceSteps { get; private set; } = CritterEvolution.DefaultChanceSteps;
 
@@ -730,6 +737,8 @@ public sealed partial class SimulationWorld
 
     public float? GetWaterSurfaceElevation(GridPosition position)
     {
+        if (GetTerrain(position) is Terrain.Glacier && GetSurfaceTerrain(position) is not Terrain.Glacier)
+            return SeaLevel;
         var elevation = _waterSurfaceElevations[GetIndex(position)];
         return float.IsNaN(elevation) ? null : elevation;
     }
@@ -850,6 +859,7 @@ public sealed partial class SimulationWorld
     internal void SetBiome(GridPosition position, Biome biome)
     {
         var index = GetIndex(position);
+        if(LifeLevel is not LifeLevel.Complex)biome=Biome.None;
         if (_surfaceCovers[index] is not SurfaceCover.Stone)
             biome = _surfaceWater[index] switch
             {
@@ -858,6 +868,7 @@ public sealed partial class SimulationWorld
                     ? Biome.FrozenLake : Biome.Lake,
                 _ => biome,
             };
+        biome=RadiationSystem.FilterBiome(this,position,biome);
         var previousBiome = _biomes[index];
         if (previousBiome == biome)
         {
@@ -997,6 +1008,12 @@ public sealed partial class SimulationWorld
             ? _riverConnections[index] & ~_riverOutflows[index]
             : RiverConnection.None;
         _riverOutflows[index] = RiverConnection.None;
+        if(_biomes[index] is Biome.River or Biome.Lake or Biome.FrozenLake)
+        {
+            // Hydrology metadata cannot wait for gradual land-biome recovery.
+            _biomes[index]=ClimateSystem.GetClimateBiome(this,position);
+            _climateBiomeChanges.Remove(index);geometryChanged=true;
+        }
         if (geometryChanged)
             TerrainGeometryChanged?.Invoke(position);
         // The caller validates structures once final coastlines are available.
@@ -1118,6 +1135,12 @@ public sealed partial class SimulationWorld
         Array.Clear(_riverConnections);
         Array.Clear(_riverOutflows);
         _activeSprings.Clear();
+        for(var index=0;index<_biomes.Length;index++)
+        {
+            if(_biomes[index] is not (Biome.River or Biome.Lake or Biome.FrozenLake))continue;
+            _climateBiomeChanges.Remove(index);
+            _biomes[index]=ClimateSystem.GetClimateBiome(this,GetPosition(index));
+        }
         TerrainGeometryChanged?.Invoke(null);
     }
 
@@ -1461,6 +1484,10 @@ public sealed partial class SimulationWorld
         _preyTargets[index] = -1;
         _damageFlashUntilTicks[index] = 0;
         _sicknessDamageFlashes[index] = false;
+        _radiationDamageFlashes[index] = false;
+        _radiationExposureTicks[index] = 0;
+        _atmosphereExposureTicks[index] = 0;
+        _atmosphereDamageFlashes[index] = false;
         _occupants[tileIndex] = index;
         _speciesCounts[(int)species]++;
         if (species is CritterSpecies.Custodian)
@@ -1496,12 +1523,19 @@ public sealed partial class SimulationWorld
     /// </summary>
     public bool TrySpawnCritter(CritterSpecies species, GridPosition position)
     {
-        if (!LifeEnabled || !Contains(position) || Body is WorldBody.Nexus && !NexusLayout.Contains(this, position))
+        if (!Contains(position) || Body is WorldBody.Nexus && !NexusLayout.Contains(this, position))
         {
             return false;
         }
         if (species is CritterSpecies.Sandworm)
-            return TrySpawnSandworm(position, out _);
+        {
+            var sterile=LifeLevel is LifeLevel.Sterile;
+            if(sterile)LifeSystem.SetLevel(this,LifeLevel.Simple,seedPlankton:false);
+            var spawned=TrySpawnSandworm(position,out _);
+            if(sterile && !spawned)LifeSystem.SetLevel(this,LifeLevel.Sterile);
+            else if(sterile)EnablePlanktonRecovery();
+            return spawned;
+        }
 
         var tileIndex = GetIndex(position);
         if (_occupants[tileIndex] >= 0 || !CanOccupyMegaWall(species, tileIndex))
@@ -1509,17 +1543,20 @@ public sealed partial class SimulationWorld
             return false;
         }
 
+        var wasSterile=LifeLevel is LifeLevel.Sterile;
+        if(wasSterile)LifeSystem.SetLevel(this,LifeLevel.Simple,seedPlankton:false);
         var dogVillage = species is CritterSpecies.Dog ? FindNearestApeVillage(tileIndex) : -1;
         if (species is CritterSpecies.Dog && dogVillage < 0)
             species = CritterSpecies.Wolf;
         AddCritterUnchecked(species, position, tileIndex);
         if (dogVillage >= 0)
             SetApeVillageHome(_critterIds[_occupants[tileIndex]].Value, dogVillage);
+        if(wasSterile)EnablePlanktonRecovery();
         return true;
     }
 
     /// <summary>
-    /// Seeds every currently empty Ocean tile with one Plankton.
+    /// Seeds every currently empty Ocean or ice-covered ocean tile with one Plankton.
     /// Occupied tiles are preserved so jump-starting life never replaces an
     /// existing critter.
     /// </summary>
@@ -1528,7 +1565,7 @@ public sealed partial class SimulationWorld
         var initialPlanktonCount = GetCritterCount(CritterSpecies.Plankton);
         if (!LifeEnabled)
         {
-            LifeSystem.SetEnabled(this, true);
+            LifeSystem.SetLevel(this,LifeLevel.Simple);
         }
 
         for (var y = 0; y < Height; y++)
@@ -1537,7 +1574,7 @@ public sealed partial class SimulationWorld
             {
                 var position = new GridPosition(x, y);
                 var tileIndex = GetIndex(position);
-                if (_terrain[tileIndex] is Terrain.Ocean && _occupants[tileIndex] < 0)
+                if (IsPlanktonSeedHabitat(position) && _occupants[tileIndex] < 0)
                 {
                     TryAddCritter(CritterSpecies.Plankton, position);
                 }
@@ -1564,7 +1601,7 @@ public sealed partial class SimulationWorld
     /// <summary>Seeds one plankton immediately, then restores extinction after a long delay.</summary>
     public bool EnablePlanktonRecovery()
     {
-        if (!LifeEnabled)
+        if (!LifeEnabled || Atmosphere is (AtmosphereKind.None or AtmosphereKind.Trace))
         {
             return false;
         }
@@ -1622,6 +1659,8 @@ public sealed partial class SimulationWorld
             IsCritterHunting(index),
             Tick < _damageFlashUntilTicks[index] && _sicknessDamageFlashes[index])
         {
+            IsAtmosphereDamageFlashing = Tick < _damageFlashUntilTicks[index] && _atmosphereDamageFlashes[index],
+            IsRadiationDamageFlashing = Tick < _damageFlashUntilTicks[index] && _radiationDamageFlashes[index],
             IsHeld = IsCritterHeld(_critterIds[index]),
             IsRaging = IsCritterRaging(_critterIds[index]),
             IsFrozen = IsCritterFrozen(_critterIds[index]),
@@ -1670,7 +1709,10 @@ public sealed partial class SimulationWorld
         AdvanceMagicEffects();
         Volcanism.Advance(this);
         Hydrology.AdvanceSprings(this);
+        AdvanceAtmosphereGlacierMelt();
         LifeSystem.Advance(this);
+        AdvanceClimateBiomeChanges();
+        AdvanceBiomeTerraformers();
         AdvanceWolfDens();
         AdvanceMegaSpiderWebs();
         SpreadPlagues();
@@ -1911,6 +1953,8 @@ public sealed partial class SimulationWorld
                 SetDamageFlash(index);
             }
 
+            DrainAtmosphereEnergy(index);
+            DrainRadiationEnergy(index);
             DrainPlagueEnergy(index);
             if (_energy[index] == 0)
             {
@@ -2018,7 +2062,7 @@ public sealed partial class SimulationWorld
             }
 
             reservedBirthTiles ??= [];
-            var offspringSpecies = ChooseOffspringSpecies(species);
+            var offspringSpecies = ChooseOffspringSpecies(species,_positions[index]);
             var birthPosition = FindBirthPosition(index, offspringSpecies, reservedBirthTiles);
             if (birthPosition is null)
             {
@@ -2417,8 +2461,8 @@ public sealed partial class SimulationWorld
     }
 
     private bool HasBlockingApeStructure(int tileIndex) =>
-        _apeStructures.TryGetValue(tileIndex, out var structure) &&
-        structure is not ApeStructureKind.Ruin;
+        _terraformBuildings.ContainsKey(GetPosition(tileIndex)) ||
+        _apeStructures.TryGetValue(tileIndex, out var structure) && structure is not ApeStructureKind.Ruin;
 
     private void SetApeStructure(int tileIndex, ApeStructureKind structure)
     {
@@ -2764,12 +2808,12 @@ public sealed partial class SimulationWorld
 
     public bool TrySendApeColonist(GridPosition position) => TrySendApeColonist(position, out _);
 
-    public bool TrySendApeColonist(GridPosition position, out string status)
+    public bool TrySendApeColonist(GridPosition position, out string status, bool playerOverride = false)
     {
         status = "Select a village, camp, or settlement destination";
         if (!LifeEnabled || !Contains(position)) return false;
         if (HasVampireLair(position))
-            return TrySendVampireColonist(position, out status);
+            return TrySendVampireColonist(position, out status,playerOverride);
         var clickedTile = GetIndex(position);
         var owner = GetApeStructureVillage(position);
         var villageTile = owner is { } village ? GetIndex(village) : FindNearestApeVillage(clickedTile);
@@ -2779,7 +2823,7 @@ public sealed partial class SimulationWorld
             return false;
         }
         var food = _apeVillageFood.GetValueOrDefault(villageTile);
-        if (food < ApeSettlerFoodCost)
+        if (!playerOverride && food < ApeSettlerFoodCost)
         {
             status = $"Needs {ApeSettlerFoodCost} stored food; village has {food} (capacity {GetApeVillageFoodCapacityByTile(villageTile)})";
             return false;
@@ -2795,9 +2839,10 @@ public sealed partial class SimulationWorld
             status = "No free land tile beside this village's buildings";
             return false;
         }
-        if (!TryCreateApeSettler(villageTile, food, requestedTargetVillageTile: target, keepDestination: owner is null))
+        if (!TryCreateApeSettler(villageTile, food, allowInsufficientFood:playerOverride, requestedTargetVillageTile: target, keepDestination: owner is null))
             return false;
-        status = $"Ape settler launched! Spent {ApeSettlerFoodCost} food";
+        status = $"Ape settler launched! Spent {Math.Min(food,ApeSettlerFoodCost)} food"+
+            (food<ApeSettlerFoodCost?" (player supplied the rest)":"");
         return true;
     }
 
@@ -3007,13 +3052,13 @@ public sealed partial class SimulationWorld
 
         var settler = AddCritter(CritterSpecies.Ape, GetPosition(spawnTile));
         var settlerIndex = _critterIndicesById[settler.Value];
-        var provisions = Math.Min(food, foodCost);
+        var provisions = allowInsufficientFood?foodCost:Math.Min(food, foodCost);
         _energy[settlerIndex] = CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy + provisions;
         RememberApeColonistTechnologies(settler.Value, villageTile);
         _apeSettlerTargets[settler.Value] = (villageTile, targetVillageTile);
         if (keepDestination)
             _apeFixedSettlerDestinations.Add(settler.Value);
-        _apeVillageFood[villageTile] = food - provisions;
+        _apeVillageFood[villageTile] = Math.Max(0,food-foodCost);
         return true;
     }
 
@@ -3874,7 +3919,7 @@ public sealed partial class SimulationWorld
         (_occupants[tileIndex] < 0 || _occupants[tileIndex] == wolfIndex) &&
         CanLiveOn(CritterSpecies.Wolf, tileIndex);
 
-    internal CritterSpecies ChooseOffspringSpecies(CritterSpecies parentSpecies)
+    internal CritterSpecies ChooseOffspringSpecies(CritterSpecies parentSpecies,GridPosition? reproductionTile=null)
     {
         if (!SentienceEnabled && parentSpecies is CritterSpecies.Monkey)
             return CritterSpecies.Monkey;
@@ -3896,7 +3941,7 @@ public sealed partial class SimulationWorld
             NextInt(CritterEvolution.MaximumChanceSteps),
             CritterEvolution.GetOffspringEvolutionChanceSteps(
                 parentSpecies,
-                EvolutionChanceSteps),
+                EvolutionChanceSteps,reproductionTile is {} tile?GetRadiation(tile):0),
             branchIndex);
     }
 
@@ -4000,6 +4045,10 @@ public sealed partial class SimulationWorld
         _preyTargets[critterIndex] = -1;
         _damageFlashUntilTicks[critterIndex] = 0;
         _sicknessDamageFlashes[critterIndex] = false;
+        _radiationDamageFlashes[critterIndex] = false;
+        _radiationExposureTicks[critterIndex] = 0;
+        _atmosphereExposureTicks[critterIndex] = 0;
+        _atmosphereDamageFlashes[critterIndex] = false;
     }
 
     private bool HasSquidEggHatchPreyNearby(int eggIndex)
@@ -6967,6 +7016,14 @@ public sealed partial class SimulationWorld
 
     private int CalculateTileNutritionCapacity(int tileIndex)
     {
+        var radiation=GetRadiation(GetPosition(tileIndex));
+        if(radiation>=RadiationSystem.BarrenThreshold)return 0;
+        var capacity=CalculateUnirradiatedTileNutritionCapacity(tileIndex);
+        return Math.Max(0,capacity-RadiationSystem.NutritionPenalty(radiation));
+    }
+
+    private int CalculateUnirradiatedTileNutritionCapacity(int tileIndex)
+    {
         var stoneOnWater = _surfaceCovers[tileIndex] is SurfaceCover.Stone &&
             (_surfaceWater[tileIndex] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake ||
                 _terrain[tileIndex] is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice);
@@ -6993,7 +7050,7 @@ public sealed partial class SimulationWorld
     private int GetUnderlyingTileNutritionCapacity(
         int tileIndex,
         TemperatureBand temperatureBand) =>
-        _terrain[tileIndex] switch
+        GetSurfaceTerrain(GetPosition(tileIndex)) switch
         {
             Terrain.Beach => temperatureBand is TemperatureBand.Freezing ? 1 : 2,
             Terrain.Shallows => temperatureBand switch
@@ -7010,12 +7067,13 @@ public sealed partial class SimulationWorld
                 _ => 2,
             },
             Terrain.Ice => IsIceOverOcean(tileIndex) ? 1 : 0,
-            Terrain.Mountain or Terrain.MegaWall => 0,
+            Terrain.Mountain or Terrain.MegaWall or Terrain.Glacier => 0,
             _ => GetBiomeNutritionCapacity(_biomes[tileIndex]),
         };
 
-    private static int GetBiomeNutritionCapacity(Biome biome) => biome switch
+    internal static int GetBiomeNutritionCapacity(Biome biome) => biome switch
     {
+        Biome.IrradiatedWasteland => 0,
         Biome.Jungle => 6,
         Biome.Swamp => 5,
         Biome.Forest => 4,
@@ -7087,7 +7145,7 @@ public sealed partial class SimulationWorld
         terrain is Terrain.Ocean or Terrain.Shallows;
 
     private bool IsIceOverOcean(int tileIndex) =>
-        _terrain[tileIndex] is Terrain.Ice &&
+        GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Ice &&
         SeaLevel - _elevation[tileIndex] > 0 &&
         SeaLevel - _elevation[tileIndex] <= TerrainClassifier.DeepOceanDepthThreshold;
 
@@ -7940,6 +7998,10 @@ public sealed partial class SimulationWorld
             _preyTargets[critterIndex] = _preyTargets[lastIndex];
             _damageFlashUntilTicks[critterIndex] = _damageFlashUntilTicks[lastIndex];
             _sicknessDamageFlashes[critterIndex] = _sicknessDamageFlashes[lastIndex];
+            _radiationDamageFlashes[critterIndex] = _radiationDamageFlashes[lastIndex];
+            _radiationExposureTicks[critterIndex] = _radiationExposureTicks[lastIndex];
+            _atmosphereExposureTicks[critterIndex] = _atmosphereExposureTicks[lastIndex];
+            _atmosphereDamageFlashes[critterIndex] = _atmosphereDamageFlashes[lastIndex];
             var movedTileIndex = GetIndex(_positions[critterIndex]);
             if (_occupants[movedTileIndex] == lastIndex)
             {
@@ -7952,6 +8014,10 @@ public sealed partial class SimulationWorld
             CollapseLichArmy(removedId.Value);
         return true;
     }
+
+    private bool IsPlanktonSeedHabitat(GridPosition position) =>
+        GetSurfaceTerrain(position) is Terrain.Ocean ||
+        (GetSurfaceTerrain(position) is Terrain.Ice && GetSurfaceWater(position) is SurfaceWaterKind.None);
 
     private bool EnsurePlanktonPopulation()
     {
@@ -7968,7 +8034,7 @@ public sealed partial class SimulationWorld
             {
                 var position = new GridPosition(x, y);
                 var index = y * Width + x;
-                if (_terrain[index] is not Terrain.Ocean || _occupants[index] >= 0 ||
+                if (!IsPlanktonSeedHabitat(position) || _occupants[index] >= 0 ||
                     _surfaceCovers[index] is not SurfaceCover.None)
                 {
                     continue;
@@ -8018,7 +8084,7 @@ public sealed partial class SimulationWorld
             ? NexusLayout.ContainsAirspace(this, GetPosition(tileIndex))
             : NexusLayout.Contains(this, GetPosition(tileIndex)))) &&
         (species is CritterSpecies.Custodian ||
-        _terrain[tileIndex] is Terrain.Ice &&
+        GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Ice &&
             _surfaceCovers[tileIndex] is SurfaceCover.None ||
         (species is CritterSpecies.Fish
             ? IsFishTile(tileIndex)
@@ -8040,7 +8106,7 @@ public sealed partial class SimulationWorld
                     ? IsCrabTile(tileIndex)
                 : CritterHabitats.CanOccupy(
                     CritterHabitats.GetHabitat(species),
-                    _terrain[tileIndex],
+                    GetSurfaceTerrain(GetPosition(tileIndex)),
                     _surfaceWater[tileIndex],
                     _biomes[tileIndex],
                     _surfaceCovers[tileIndex])));
@@ -8072,31 +8138,31 @@ public sealed partial class SimulationWorld
                 : CanCritterLiveOn(critterIndex, tileIndex);
 
     private bool IsApeSettlerTransitTile(int critterIndex, int tileIndex) =>
-        _terrain[tileIndex] is not (Terrain.Mountain or Terrain.MegaWall) &&
+        GetSurfaceTerrain(GetPosition(tileIndex)) is not (Terrain.Mountain or Terrain.MegaWall) &&
         _surfaceCovers[tileIndex] is not SurfaceCover.Lava;
 
     private bool IsTrilobiteTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        _terrain[tileIndex] is
+        GetSurfaceTerrain(GetPosition(tileIndex)) is
             Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows;
 
     private bool IsApeSailorTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        (_terrain[tileIndex] is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Beach ||
+        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Beach ||
             _surfaceWater[tileIndex] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake);
 
     private bool IsFishTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        _terrain[tileIndex] is not Terrain.MegaWall &&
-        (_terrain[tileIndex] is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows ||
+        GetSurfaceTerrain(GetPosition(tileIndex)) is not Terrain.MegaWall &&
+        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows ||
             _surfaceWater[tileIndex] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake);
 
     private bool IsCrabTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        _terrain[tileIndex] is not Terrain.Ice &&
-        (_terrain[tileIndex] is Terrain.Beach ||
+        GetSurfaceTerrain(GetPosition(tileIndex)) is not Terrain.Ice &&
+        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Beach ||
             (_biomes[tileIndex] is not (Biome.Arctic or Biome.FrozenLake) &&
-                _terrain[tileIndex] is Terrain.Ocean or Terrain.Shallows or Terrain.Plains or Terrain.Hills or Terrain.Highlands or
+                GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Ocean or Terrain.Shallows or Terrain.Plains or Terrain.Hills or Terrain.Highlands or
                     Terrain.Lowlands or Terrain.Canyon or Terrain.Trench));
 
     internal bool IsValidReproductionSite(CritterSpecies species, GridPosition position) => true;
@@ -8106,24 +8172,24 @@ public sealed partial class SimulationWorld
 
     private bool IsMegaToadTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        (_terrain[tileIndex] is Terrain.Shallows or Terrain.Beach or Terrain.Plains or
+        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Shallows or Terrain.Beach or Terrain.Plains or
             Terrain.Hills or Terrain.Highlands or Terrain.Lowlands or Terrain.Canyon or Terrain.Trench ||
             IsFreshwaterMountain(tileIndex));
 
     private bool IsNewtTransitTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        (_terrain[tileIndex] is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or
+        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or
             Terrain.Beach or Terrain.Plains or Terrain.Hills or Terrain.Highlands or Terrain.Lowlands or
             Terrain.Canyon or Terrain.Trench || IsFreshwaterMountain(tileIndex));
 
     private bool IsNewtOrdinaryTile(int tileIndex) =>
         IsNewtTransitTile(tileIndex) &&
-        (_terrain[tileIndex] is Terrain.Beach or Terrain.Plains or Terrain.Hills or Terrain.Highlands or
+        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Beach or Terrain.Plains or Terrain.Hills or Terrain.Highlands or
             Terrain.Lowlands or Terrain.Canyon or Terrain.Trench ||
             IsFreshwaterMountain(tileIndex));
 
     private bool IsFreshwaterMountain(int tileIndex) =>
-        _terrain[tileIndex] is Terrain.Mountain &&
+        GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Mountain &&
         _surfaceWater[tileIndex] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake;
 
     private bool IsNewtFeedingTile(int tileIndex) =>
@@ -8132,7 +8198,7 @@ public sealed partial class SimulationWorld
             _biomes[tileIndex] is not (Biome.Arctic or Biome.FrozenLake));
 
     private bool IsNewtFoliageTile(int tileIndex) =>
-        _terrain[tileIndex] is not Terrain.Beach &&
+        GetSurfaceTerrain(GetPosition(tileIndex)) is not Terrain.Beach &&
         IsNewtOrdinaryTile(tileIndex) &&
         _biomes[tileIndex] is Biome.Swamp or Biome.Jungle or Biome.Bog;
 
@@ -8242,4 +8308,7 @@ public sealed partial class SimulationWorld
         return result < 0 ? result + modulus : result;
     }
 }
+
+
+
 

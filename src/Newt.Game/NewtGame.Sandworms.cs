@@ -25,7 +25,7 @@ public sealed partial class NewtGame
         var sprite = segment.Index == 0 ? _sandwormHead
             : segment.Index == segment.Length - 1 ? _sandwormTail : _sandwormBody;
         if (sprite is null) return;
-        if (_mapView is MapView.Nutrient or MapView.Economy) sprite = NutrientCritterSprite(sprite);
+        if (DataViewShowsObjects) sprite = NutrientCritterSprite(sprite);
 
         var head = SandwormDirection(tile, segment.TowardHead);
         var tail = SandwormDirection(tile, segment.TowardTail);
@@ -47,7 +47,7 @@ public sealed partial class NewtGame
 
         void Draw(Vector2 direction, Rectangle? source) =>
             _spriteBatch.Draw(sprite, center, source,
-                _mapView is MapView.Nutrient ? Color.White * NutrientCritterOpacity :
+                _mapView is MapView.Nutrient || RadiationMapView ? RadSpriteTint * NutrientCritterOpacity :
                 EconomyMapView ? new Color(155, 155, 155) * SettlementWildlifeOpacity : Color.White,
                 MathF.Atan2(direction.X, -direction.Y),
                 origin, scale, SpriteEffects.None, 0f);
@@ -67,3 +67,4 @@ public sealed partial class NewtGame
         return Vector2.Zero;
     }
 }
+

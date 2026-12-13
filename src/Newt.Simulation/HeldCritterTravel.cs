@@ -14,11 +14,13 @@ public sealed partial class SimulationWorld
             return true;
         }
         if (!_heldCritters.TryGetValue(id.Value, out var held) || !_critterIndicesById.TryGetValue(id.Value, out var index) ||
-            !destination.LifeEnabled || !destination.Contains(position) || destination._count >= destination._species.Length)
+            !destination.Contains(position) || destination._count >= destination._species.Length)
             return false;
         var tile = destination.GetIndex(position);
         var species = _species[index];
         if (destination._occupants[tile] >= 0 || destination._sandwormTiles.ContainsKey(tile) || !destination.CanLiveOn(species, tile)) return false;
+        var wasSterile=destination.LifeLevel is LifeLevel.Sterile;
+        if(wasSterile)LifeSystem.SetLevel(destination,LifeLevel.Simple,seedPlankton:false);
         // Preserve ID-derived fertility and immunity without colliding with local IDs.
         while (destination._nextCritterId % 2 != id.Value % 2 ||
             GetCritterBirthLimit(new CritterId(destination._nextCritterId), species) != GetCritterBirthLimit(id, species))
@@ -32,8 +34,10 @@ public sealed partial class SimulationWorld
         {
             destination._heldCritters.Remove(newId.Value);
             destination.RemoveCritterAtIndex(destination._critterIndicesById[newId.Value], transferring: true);
+            if(wasSterile)LifeSystem.SetLevel(destination,LifeLevel.Sterile);
             return false;
         }
+        if(wasSterile)destination.EnablePlanktonRecovery();
         if (_critterBirthCounts.TryGetValue(id.Value, out var births)) destination._critterBirthCounts[newId.Value] = births;
         if (_spellRaisedUndead.Contains(id.Value)) destination._spellRaisedUndead.Add(newId.Value);
         if (_undeadBeastOrigins.TryGetValue(id.Value, out var beastOrigin)) destination._undeadBeastOrigins[newId.Value] = beastOrigin;

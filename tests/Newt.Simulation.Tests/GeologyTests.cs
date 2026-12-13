@@ -263,6 +263,9 @@ public sealed class GeologyTests
         Assert.Equal(Terrain.Lowlands, world.GetTerrain(lowlands));
         Assert.Equal(Terrain.Canyon, world.GetTerrain(canyon));
         Assert.Equal(Terrain.Trench, world.GetTerrain(trench));
+        Assert.Equal(Biome.None, world.GetBiome(lowlands));
+        NaturalEvents.SetEnabled(world,false);
+        for(var tick=0;tick<46*SimulationWorld.TicksPerSecond;tick++)world.AdvanceOneTick();
         Assert.NotEqual(Biome.None, world.GetBiome(lowlands));
     }
 

@@ -138,8 +138,8 @@ public sealed partial class NewtGame
                 item.Motion.Height(item.Age) + 0.035f < ThreeDGeometry.ColumnHeight(water);
             var tint = EconomyMapView ? item.SettlementTint
                 : underwater ? new Color(135, 170, 195) : Color.White;
-            var sprite = EconomyMapView ? NutrientCritterSprite(item.Sprite) : item.Sprite;
-            _spriteBatch!.Draw(sprite, p, null, tint * item.Opacity, rotation,
+            var sprite = SettlementObjectsMapView ? NutrientCritterSprite(item.Sprite) : item.Sprite;
+            _spriteBatch!.Draw(sprite, p, null, (RadiationMapView?RadSpriteTint:tint) * item.Opacity, rotation,
                 new Vector2(item.Sprite.Width, item.Sprite.Height) * 0.5f,
                 new Vector2(TileSize * 0.8f / item.Sprite.Width, TileSize * 0.8f / item.Sprite.Height), SpriteEffects.None, 0);
         }
@@ -173,12 +173,12 @@ public sealed partial class NewtGame
                 ? PlanetoidTileBrightness3D(landing, sunDirection) : terrainBrightness;
             var waterTint = EconomyMapView ? item.SettlementTint
                 : submerged ? new Color(135, 170, 195) : Color.White;
-            var tint = WithSpriteBrightness(new Color(waterTint, (int)(waterTint.A * item.Opacity)), brightness);
+            var tint = RadiationMapView?Color.White*(item.Opacity*0.65f):WithSpriteBrightness(new Color(waterTint, (int)(waterTint.A * item.Opacity)), brightness);
             VertexPositionColorTexture Vertex(Vector2 delta, float u, float v) => new(
                 WorldPoint3D(new Vector3(x + delta.X, height, z + delta.Y), landing), tint, new Vector2(u, v));
             var a = Vertex(-right - up, 0, 0); var b = Vertex(right - up, 1, 0);
             var c = Vertex(right + up, 1, 1); var d = Vertex(-right + up, 0, 1);
-            _itemEffect.Texture = EconomyMapView ? NutrientCritterSprite(item.Sprite) : item.Sprite;
+            _itemEffect.Texture = SettlementObjectsMapView ? NutrientCritterSprite(item.Sprite) : item.Sprite;
             foreach (var pass in _itemEffect.CurrentTechnique.Passes)
             {
                 pass.Apply();
@@ -189,3 +189,4 @@ public sealed partial class NewtGame
         GraphicsDevice.DepthStencilState = DepthStencilState.Default;
     }
 }
+

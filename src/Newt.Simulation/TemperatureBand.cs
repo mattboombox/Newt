@@ -7,4 +7,7 @@ public enum TemperatureBand : byte
     Cold,
     Temperate,
     Hot,
+    // World-generation preset; individual tiles still classify as Freezing through Hot.
+    Subzero,
+    Scorching,
 }

@@ -13,4 +13,7 @@ public enum WaveKind : byte
     Resurrect,
     FlashFreeze,
     BanishArrival,
+    Cure,
+    VanquishUndead,
+    Nuke,
 }

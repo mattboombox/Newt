@@ -26,6 +26,7 @@ internal sealed class ImpactWaveActivity(
     internal List<ImpactTerrainChange> TerrainChanges { get; } = [];
     internal int NextTerrainChange;
     internal HashSet<int> TeleportedCritters { get; } = [];
+    internal bool PlayerTeleported { get; set; }
 }
 
 internal readonly record struct ImpactTerrainChange(float Distance, GridPosition Position,
