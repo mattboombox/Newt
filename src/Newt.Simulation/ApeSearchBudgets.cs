@@ -86,7 +86,7 @@ public sealed partial class SimulationWorld
                 if (!TryGetPathNeighbor(GetPosition(node.Tile), direction, out var next) ||
                     !(settler ? IsApeSettlerTransitTile(index, next) : CanCritterOccupyTile(index, next)) ||
                     reserved?.Contains(GetPosition(next)) is true ||
-                    !settler && _occupants[next] >= 0 && _occupants[next] != index &&
+                    !settler && _occupancy[next] >= 0 && _occupancy[next] != index &&
                         !CanShoveMovementBlocker(index, next, reserved) && !CanSwapPastMovementBlocker(index, next, reserved, node.Tile)) continue;
                 var steps = node.Steps + 1;
                 if (search.Steps.TryGetValue(next, out var known) && known <= steps) continue;

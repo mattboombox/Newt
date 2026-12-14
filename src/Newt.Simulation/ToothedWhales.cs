@@ -27,7 +27,7 @@ public sealed partial class SimulationWorld
             FindHunterPrey(whaleIndex, CritterSpecies.ToothedWhale,
                 ToothedWhalePerceptionRadius, reservedPrey, nonCombatPreyOnly: true) is { } food)
         {
-            var prey = _occupants[GetIndex(food)];
+            var prey = _occupancy[GetIndex(food)];
             _toothedWhaleHunts[whaleId] = (_critterIds[prey].Value, Tick + ToothedWhalePursuitTicks);
             return food;
         }
@@ -50,7 +50,7 @@ public sealed partial class SimulationWorld
             ToothedWhalePerceptionRadius, reservedPrey);
         if (target is { } position)
         {
-            var prey = _occupants[GetIndex(position)];
+            var prey = _occupancy[GetIndex(position)];
             _toothedWhaleHunts[whaleId] = (_critterIds[prey].Value, Tick + ToothedWhalePursuitTicks);
         }
         return target;

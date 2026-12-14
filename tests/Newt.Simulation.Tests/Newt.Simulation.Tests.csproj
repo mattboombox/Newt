@@ -26,6 +26,7 @@
     <Compile Include="..\..\src\Newt.Game\PlanetoidNetFold.cs" Link="PlanetoidNetFold.cs" />
     <Compile Include="..\..\src\Newt.Game\PlanetoidCameraLimits.cs" Link="PlanetoidCameraLimits.cs" />
     <!-- Test host timing policy without loading MonoGame or a graphics device. -->
+    <Compile Include="..\..\src\Newt.Game\InactivityAutoSpeed.cs" Link="InactivityAutoSpeed.cs" />
     <Compile Include="..\..\src\Newt.Game\SimulationSpeedGuard.cs" Link="SimulationSpeedGuard.cs" />
     <Compile Include="..\..\src\Newt.Game\StoneColors.cs" Link="StoneColors.cs" />
     <Compile Include="..\..\src\Newt.Game\TerrainShading.cs" Link="TerrainShading.cs" />
@@ -42,6 +43,7 @@
     <Compile Include="..\..\src\Newt.Game\CloudPerforations.cs" Link="CloudPerforations.cs" />
     <Compile Include="..\..\src\Newt.Game\SkyBoundaryFade.cs" Link="SkyBoundaryFade.cs" />
     <Compile Include="..\..\src\Newt.Game\SystemStarSettings.cs" Link="SystemStarSettings.cs" />
+    <Compile Include="..\..\src\Newt.Game\StartingWorldEnvironment.cs" Link="StartingWorldEnvironment.cs" />
     <Compile Include="..\..\src\Newt.Game\SystemOrbitGeometry.cs" Link="SystemOrbitGeometry.cs" />
     <Compile Include="..\..\src\Newt.Game\SkyVisuals.cs" Link="SkyVisuals.cs" />
     <Compile Include="..\..\src\Newt.Game\SystemSceneGeometry.cs" Link="SystemSceneGeometry.cs" />

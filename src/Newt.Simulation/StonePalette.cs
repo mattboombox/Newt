@@ -9,21 +9,35 @@ public enum StonePalette : byte
 
 public static class StonePalettes
 {
-    public static IReadOnlyList<StonePalette> All { get; }=Array.AsReadOnly(Enum.GetValues<StonePalette>());
+    private static readonly StonePalette[] Available=Enum.GetValues<StonePalette>().Where(p=>p is not StonePalette.Mixed).ToArray();
+    public static IReadOnlyList<StonePalette> All { get; }=Array.AsReadOnly(Available);
+    public static StonePalette Normalize(StonePalette palette)=>palette is StonePalette.Mixed?StonePalette.Slate:palette;
+    public static StonePalette Cycle(StonePalette palette,int direction)
+    {
+        var index=Array.IndexOf(Available,Normalize(palette));
+        return Available[((index+direction)%Available.Length+Available.Length)%Available.Length];
+    }
     public static int Count=>All.Count;
-    public static StonePalette Pick(Random random)=>random.Next(2)==0?StonePalette.Mixed:All[1+random.Next(Count-1)];
+    public static StonePalette Pick(Random random)=>All[random.Next(Count)];
     public static StonePalette FromSeed(ulong seed)
     {
         var hash=unchecked(seed+0x9E3779B97F4A7C15UL);
         hash=unchecked((hash^(hash>>30))*0xBF58476D1CE4E5B9UL);
         hash=unchecked((hash^(hash>>27))*0x94D049BB133111EBUL);hash^=hash>>31;
-        return (hash&1)==0?StonePalette.Mixed:All[1+(int)((hash>>1)%(ulong)(Count-1))];
+        return All[(int)(hash%(ulong)Count)];
     }
 }
 
 public sealed partial class SimulationWorld
 {
-    public StonePalette StoneColor { get; internal set; } = StonePalette.Mixed;
+    public StonePalette AtmosphereColor {get;internal set;}=StonePalette.Cream;
+    public void SetAtmosphereColor(StonePalette palette)
+    {
+        if(!Enum.IsDefined(palette))throw new ArgumentOutOfRangeException(nameof(palette));
+        AtmosphereColor=StonePalettes.Normalize(palette);
+    }
+    private StonePalette _stoneColor=StonePalette.Slate;
+    public StonePalette StoneColor { get=>StonePalettes.Normalize(_stoneColor); internal set=>_stoneColor=StonePalettes.Normalize(value); }
     public const int MixedStonePaletteCount=4;
     public ulong MixedStoneSeed {get;private set;}
     private ulong _mixedStoneSource;

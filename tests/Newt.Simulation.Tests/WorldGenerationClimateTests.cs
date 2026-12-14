@@ -27,7 +27,7 @@ public sealed class WorldGenerationClimateTests
                     continue;
                 }
                 Assert.Equal(world.UniformClimateTemperature.Value, world.GetTemperature(tile));
-                Assert.Equal(temperature is TemperatureBand.Subzero ? TemperatureBand.Freezing : temperature is TemperatureBand.Scorching ? TemperatureBand.Hot : temperature, world.GetTemperatureBand(tile));
+                Assert.Equal(temperature is TemperatureBand.Subzero ? TemperatureBand.Freezing : temperature is TemperatureBand.Scorching or TemperatureBand.Infernal ? TemperatureBand.Hot : temperature, world.GetTemperatureBand(tile));
             }
         }
     }

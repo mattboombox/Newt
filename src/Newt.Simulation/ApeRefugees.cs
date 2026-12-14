@@ -64,7 +64,7 @@ public sealed partial class SimulationWorld
             var next = OffsetTile(current, direction);
             if (!Contains(next) || !IsMovementDiagonalClear(current, direction) || reserved?.Contains(next) is true) continue;
             var tile = GetIndex(next);
-            if (_occupants[tile] >= 0 || _sandwormTiles.ContainsKey(tile) ||
+            if (_occupancy[tile] >= 0 || _sandwormTiles.ContainsKey(tile) ||
                 !(_apeSettlerTargets.ContainsKey(id) ? IsApeSettlerTransitTile(index, tile) : CanCritterLiveOn(index, tile))) continue;
             var score = WrappedManhattanDistance(refugee.Origin, next) * 4 +
                 direction.X * refugee.Direction.X + direction.Y * refugee.Direction.Y;

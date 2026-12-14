@@ -44,7 +44,7 @@ public sealed partial class SimulationWorld
     private bool TryRoutedTeleport(int index, int destination, IReadOnlySet<GridPosition>? reserved = null)
     {
         if (IsCritterHeld(_critterIds[index]) || !IsLandTeleportHop(GetIndex(_positions[index]), destination) ||
-            _occupants[destination] >= 0 || _sandwormTiles.ContainsKey(destination) || !CanCritterLiveOn(index, destination) ||
+            _occupancy[destination] >= 0 || _sandwormTiles.ContainsKey(destination) || !CanCritterLiveOn(index, destination) ||
             reserved?.Contains(GetPosition(destination)) is true) return false;
         var guard = -1;
         var guardDestination = -1;
@@ -59,7 +59,7 @@ public sealed partial class SimulationWorld
                 var tile = OffsetTile(portal, direction);
                 if (!Contains(tile) || !IsMovementDiagonalClear(portal, direction)) continue;
                 var next = GetIndex(tile);
-                if (_occupants[next] < 0 && !_teleporters.Contains(next) && !_sandwormTiles.ContainsKey(next) &&
+                if (_occupancy[next] < 0 && !_teleporters.Contains(next) && !_sandwormTiles.ContainsKey(next) &&
                     IsRoadLandTerrain(next) && CanCritterLiveOn(guard, next) && reserved?.Contains(tile) is not true)
                 { guardDestination = next; break; }
             }
@@ -71,8 +71,8 @@ public sealed partial class SimulationWorld
 
         void Relocate(int traveler, int tile)
         {
-            _occupants[GetIndex(_positions[traveler])] = -1;
-            _occupants[tile] = traveler;
+            _occupancy[GetIndex(_positions[traveler])] = -1;
+            _occupancy[tile] = traveler;
             _positions[traveler] = GetPosition(tile);
             _preyTargets[traveler] = -1;
             _surfacePaths.Remove(_critterIds[traveler].Value);

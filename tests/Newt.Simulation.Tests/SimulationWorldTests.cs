@@ -1143,7 +1143,6 @@ public sealed class SimulationWorldTests
             CritterSpecies.Squid,
             CritterSpecies.MegaToad,
             CritterSpecies.Therapsid,
-            CritterSpecies.Monkey,
             CritterSpecies.Ape,
             CritterSpecies.ApeFarmer,
             CritterSpecies.ApeLumberjack,

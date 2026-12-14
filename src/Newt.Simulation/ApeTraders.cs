@@ -92,7 +92,7 @@ public sealed partial class SimulationWorld
                 break;
             var position = GetPosition(tile);
             var form = IsTraderWater(tile) ? CritterSpecies.ApeTraderSailor : CritterSpecies.ApeTrader;
-            if (step > journey.FurthestStep && _occupants[tile] < 0 &&
+            if (step > journey.FurthestStep && _occupancy[tile] < 0 &&
                 CanTraderWarriorFollow(index, tile) &&
                 reserved?.Contains(position) is not true && CanLiveOn(form, tile) &&
                 GetApeSettlerPathEstimate(GetIndex(current), tile) <= ApeTraderRecoverySteps)
@@ -368,8 +368,8 @@ public sealed partial class SimulationWorld
         var path = FindTraderPath(market, village);
         if (path is null)
             return false;
-        var spawnStep = _occupants[market] < 0 ? 0 :
-            path.Count > 1 && _occupants[path[1]] < 0 && !IsTraderWater(path[1]) ? 1 : -1;
+        var spawnStep = _occupancy[market] < 0 ? 0 :
+            path.Count > 1 && _occupancy[path[1]] < 0 && !IsTraderWater(path[1]) ? 1 : -1;
         if (spawnStep < 0) return false;
         var id = AddCritter(CritterSpecies.ApeTrader, GetPosition(path[spawnStep]));
         var index = _critterIndicesById[id.Value];
@@ -407,7 +407,7 @@ public sealed partial class SimulationWorld
                 IsTraderWater(tile) != (_species[index] is CritterSpecies.ApeTraderSailor) ||
                 reservedPrey?.Contains(position) is true)
                 continue;
-            var blocker = _occupants[tile];
+            var blocker = _occupancy[tile];
             // Wait for another trader to pass rather than shoving it back and forth.
             if (blocker >= 0 && _species[blocker] is (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor))
                 continue;
@@ -430,7 +430,7 @@ public sealed partial class SimulationWorld
         {
             foreach (var next in RoadNeighbors(tile))
             {
-                if (parents.ContainsKey(next) || _occupants[next] >= 0 ||
+                if (parents.ContainsKey(next) || _occupancy[next] >= 0 ||
                     reservedPrey?.Contains(GetPosition(next)) is true ||
                     !CanLiveOn(_species[index], next) ||
                     IsTraderWater(next) != (_species[index] is CritterSpecies.ApeTraderSailor))
@@ -465,7 +465,7 @@ public sealed partial class SimulationWorld
     }
     private bool TryPassTrader(int index, TraderJourney journey, int next, IReadOnlySet<GridPosition>? reservedPrey)
     {
-        var other = _occupants[next];
+        var other = _occupancy[next];
         var current = GetIndex(_positions[index]);
         if (other < 0 || _species[other] is not (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) ||
             !_traderJourneys.TryGetValue(_critterIds[other].Value, out var otherJourney) ||
@@ -484,8 +484,8 @@ public sealed partial class SimulationWorld
         var destination = _positions[other];
         _positions[index] = destination;
         _positions[other] = origin;
-        _occupants[next] = index;
-        _occupants[current] = other;
+        _occupancy[next] = index;
+        _occupancy[current] = other;
         journey.Step++;
         otherJourney.Step = otherStep;
         RecordTraderProgress(journey);

@@ -37,7 +37,7 @@ public sealed partial class SimulationWorld
         }
         if (kind is PlagueKind.Zombie && lichOrigin is { } origin)
             immuneRemainder = GetOrCreatePlagueImmunityRemainder(origin, immuneRemainder);
-        var index = _occupants[GetIndex(position)];
+        var index = _occupancy[GetIndex(position)];
         if (index < 0 || (kind is not PlagueKind.Mega && _critterIds[index].Value % 2 == immuneRemainder) ||
             (!(IsLivingApe(_species[index]) || kind is PlagueKind.Mega && _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor || kind is PlagueKind.Zombie && _species[index] is CritterSpecies.Dog or CritterSpecies.Wolf) ||
                 _species[index] is CritterSpecies.ApeSailor && kind is not PlagueKind.Mega))

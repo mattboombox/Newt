@@ -5,6 +5,7 @@ public sealed partial class SimulationWorld
     public void SetStoneColor(StonePalette palette)
     {
         if(!Enum.IsDefined(palette))throw new ArgumentOutOfRangeException(nameof(palette));
+        palette=StonePalettes.Normalize(palette);
         if(StoneColor==palette)return;
         StoneColor=palette;TerrainGeometryChanged?.Invoke(null);
     }
@@ -14,11 +15,26 @@ public sealed partial class SimulationWorld
     {
         if(!Enum.IsDefined(options.Temperature)||!Enum.IsDefined(options.Atmosphere)||
             !Enum.IsDefined(options.Shielding)||!Enum.IsDefined(options.LifeLevel))throw new ArgumentOutOfRangeException(nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.OrbitalColdLevels);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.StellarExposure);
+        if(options.AtmosphereColor is {} atmospherePalette)SetAtmosphereColor(atmospherePalette);
+        if(IsGasGiant)
+        {
+            if(options.StoneColor is {} gasPalette)SetStoneColor(gasPalette);
+            GlobalTemperatureOffset=WorldTemperatureSettings.Offset(options.Temperature);
+            OrbitalColdLevels=options.OrbitalColdLevels;SeasonsEnabled=options.SeasonsEnabled;
+            ConfigureRadiation(options.StellarExposure,(MagneticShielding)Math.Clamp(2+TerraformNet(1),0,2));
+            TerrainGeometryChanged?.Invoke(null);
+            return;
+        }
         if(options.MixedStoneSeed is {} mixedSeed)SetMixedStoneSeed(mixedSeed);
         if(options.StoneColor is {} palette)SetStoneColor(palette);
         var previousLife=LifeLevel;var previousAtmosphere=Atmosphere;
+        ArgumentOutOfRangeException.ThrowIfNegative(options.OrbitalColdLevels);
+        var coldChanged=OrbitalColdLevels!=options.OrbitalColdLevels;
+        OrbitalColdLevels=options.OrbitalColdLevels;
         var uniform=options.UniformClimate && (IsRingHabitat || Body is WorldBody.Nexus);
-        var climateChanged=uniform!=(UniformClimateTemperature is not null) || ConfiguredTemperature!=options.Temperature;
+        var climateChanged=coldChanged || uniform!=(UniformClimateTemperature is not null) || ConfiguredTemperature!=options.Temperature;
         if(climateChanged)
         {
             var previous=ConfiguredTemperature;
@@ -28,7 +44,7 @@ public sealed partial class SimulationWorld
         }
         var seasons=options.SeasonsEnabled && !IsRingHabitat && Body is not WorldBody.Nexus;
         climateChanged|=seasons!=SeasonsEnabled;SeasonsEnabled=seasons;
-        SetMoistureLevel(AllowedMoisture(options.Moisture,options.Temperature));
+        SetMoistureLevel(AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels)));
         if(Atmosphere!=options.Atmosphere)SetAtmosphere(options.Atmosphere);
         if(Shielding!=options.Shielding)
         {

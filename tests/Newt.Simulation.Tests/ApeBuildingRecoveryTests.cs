@@ -63,6 +63,7 @@ public sealed class ApeBuildingRecoveryTests
         var tile = Home.Y * world.Width + Home.X;
         ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageFood", Private)!.GetValue(world)!)[tile] = 10;
         ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[tile] = 20;
+        world.AddApeVillageWealth(tile,10);
         Assert.False(world.TryBuildApeStructure(tile, kind));
         RebuildAt(world, SimulationWorld.ApeUniqueBuildingRebuildDelayTicks - 1);
         Assert.Empty(Buildings(world, kind));

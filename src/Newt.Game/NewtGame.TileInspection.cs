@@ -32,6 +32,11 @@ public sealed partial class NewtGame
 
     private void DrawTileInspectionIcon(GridPosition tile, Rectangle bounds)
     {
+        if (_world.IsGasGiant)
+        {
+            _spriteBatch!.Draw(_pixel!, bounds, GiantSurfaceColor(tile));
+            return;
+        }
         var temperature = _world.GetTemperatureBand(tile);
         var color = GetTileColor(tile, UnfrozenBedTerrain(tile), _world.GetBiome(tile), temperature, useMapView: false);
         if (_world.GetSurfaceCover(tile) is SurfaceCover.Lava)

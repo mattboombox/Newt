@@ -39,7 +39,7 @@ public sealed partial class SimulationWorld
 
     private int GetLichAt(GridPosition position) => !Contains(position) ? -1 :
         _necropolisOwners.TryGetValue(GetIndex(position), out var owner) ? owner :
-            _occupants[GetIndex(position)] is var index && index >= 0 && _species[index] is CritterSpecies.Lich
+            _occupancy[GetIndex(position)] is var index && index >= 0 && _species[index] is CritterSpecies.Lich
                 ? _critterIds[index].Value : -1;
 
     public GridPosition? GetWarToolParticipant(GridPosition position) =>
@@ -159,7 +159,7 @@ public sealed partial class SimulationWorld
         var current = GetIndex(_positions[index]);
         var neighbors = WarTravelNeighbors(current).ToArray();
         foreach (var tile in neighbors)
-            if (!IsLandTeleportHop(current, tile) && _occupants[tile] is var enemy && enemy >= 0 && AreLichWarEnemies(index, enemy) &&
+            if (!IsLandTeleportHop(current, tile) && _occupancy[tile] is var enemy && enemy >= 0 && AreLichWarEnemies(index, enemy) &&
                 CanCritterLiveOn(index, tile) && reserved?.Contains(GetPosition(tile)) is not true)
                 return GetPosition(tile);
         var distances = IsLichArmyMember(index, war.LichId!.Value) ? war.BlueDistances : war.Distances;
@@ -168,8 +168,8 @@ public sealed partial class SimulationWorld
             reserved?.Contains(GetPosition(tile)) is not true && Distance(tile) < Distance(current))
             .OrderBy(Distance).ThenBy(tile => tile))
         {
-            if (IsLandTeleportHop(current, tile) && _occupants[tile] >= 0) continue;
-            if (_occupants[tile] >= 0 && (AreLichWarEnemies(index, _occupants[tile]) ||
+            if (IsLandTeleportHop(current, tile) && _occupancy[tile] >= 0) continue;
+            if (_occupancy[tile] >= 0 && (AreLichWarEnemies(index, _occupancy[tile]) ||
                 !TryShoveMovementBlocker(index, tile, reserved)))
                 continue;
             MoveCritter(index, tile, GetPosition(tile), activateTeleporter: false);

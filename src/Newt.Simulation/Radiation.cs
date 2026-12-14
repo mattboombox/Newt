@@ -17,7 +17,7 @@ public static class RadiationSystem
     public static int ShieldTransmissionPercent(MagneticShielding shielding) =>
         shielding switch {MagneticShielding.Strong=>10,MagneticShielding.Weak=>50,_=>100};
     public static int AtmosphereTransmissionPercent(AtmosphereKind atmosphere) =>
-        atmosphere switch {AtmosphereKind.Normal=>10,AtmosphereKind.Thin=>50,AtmosphereKind.Trace=>90,_=>100};
+        atmosphere switch {AtmosphereKind.Thick=>5,AtmosphereKind.Normal=>10,AtmosphereKind.Thin=>50,AtmosphereKind.Trace=>90,_=>100};
     public static int Background(int exposure,MagneticShielding shielding,AtmosphereKind atmosphere)
     {
         var magnetic=ShieldTransmissionPercent(shielding);
@@ -40,8 +40,8 @@ public static class RadiationSystem
 
 public sealed partial class SimulationWorld
 {
-    private readonly bool[] _radiationDamageFlashes;
-    private readonly int[] _radiationExposureTicks;
+    private bool[] _radiationDamageFlashes;
+    private int[] _radiationExposureTicks;
     internal static int RadiationDamageIntervalTicks(int radiation) => radiation<=40?0:
         5*TicksPerSecond-(Math.Clamp(radiation,41,100)-41)*3*TicksPerSecond/59;
     private void DrainRadiationEnergy(int index)
@@ -56,7 +56,8 @@ public sealed partial class SimulationWorld
         SetDamageFlash(index,radiation:true);
     }
     private readonly Dictionary<int,int> _radiationContamination=[];
-    public MagneticShielding Shielding {get;internal set;}=MagneticShielding.Strong;
+    private MagneticShielding _shielding=MagneticShielding.Strong;
+    public MagneticShielding Shielding {get=>_shielding;internal set=>_shielding=value;}
     public int StellarRadiationExposure {get;internal set;}=40;
     public int BackgroundRadiation=>Body is WorldBody.ONeillCylinder?0:
         RadiationSystem.Background(StellarRadiationExposure,Shielding,Atmosphere);
@@ -66,6 +67,7 @@ public sealed partial class SimulationWorld
     public int GetSurfaceRadiation(GridPosition tile)
     {
         var baseline=BackgroundRadiation;
+        if(IsGasGiant)return baseline;
         if(baseline==0)return 0;
         var height=Math.Clamp(GetElevation(tile)-SeaLevel,-1f,1f);
         // Coordinate noise is stable across ticks, loads and unrelated simulation randomness.
@@ -87,6 +89,7 @@ public sealed partial class SimulationWorld
         if(stellarExposure<0||!Enum.IsDefined(shielding))throw new ArgumentOutOfRangeException(nameof(stellarExposure));
         var before=BackgroundRadiation;
         StellarRadiationExposure=stellarExposure;Shielding=shielding;
+        if(IsGasGiant){RadiationRevision++;return;}
         if(before==BackgroundRadiation)return;
         RadiationRevision++;
         ClimateSystem.RebuildBiomesFromCurrentMoisture(this);
@@ -95,6 +98,7 @@ public sealed partial class SimulationWorld
     /// <summary>Persistent local contamination for future nuclear weapons and reactor disasters.</summary>
     public void AddNuclearContamination(GridPosition tile,int amount)
     {
+        if(IsGasGiant)return;
         if(amount<0)throw new ArgumentOutOfRangeException(nameof(amount));
         if(amount==0)return;
         var index=GetIndex(tile);

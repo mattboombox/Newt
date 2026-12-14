@@ -21,6 +21,7 @@ public static class Impacts
     {
         ArgumentNullException.ThrowIfNull(world);
         if (!world.Contains(center)) throw new ArgumentOutOfRangeException(nameof(center));
+        if(world.IsGasGiant){world.RemoveCritterAt(center);world.RemoveTeleporterAt(center);world.RemoveTerraformBuilding(center);return new(center,0,0,0,0);}
         world.SetElevation(center, world.GetElevation(center) - 0.04f);
         ClearImpactEntities(world, center);
         world.SetSurfaceCover(center, SurfaceCover.Stone, world.Tick + 18 * SimulationWorld.TicksPerSecond);
@@ -39,6 +40,7 @@ public static class Impacts
         if(!world.Contains(center))throw new ArgumentOutOfRangeException(nameof(center));
         if(megatons is <1 or >10)throw new ArgumentOutOfRangeException(nameof(megatons));
         var radius=8*MathF.Cbrt(megatons);
+        if(world.IsGasGiant){world.ImpactWaves.Add(new ImpactWaveActivity(center,radius,0.65f,1,WaveKind.Nuke));return new(center,megatons,0,(int)MathF.Ceiling(radius),0);}
         var wave=new ImpactWaveActivity(center,radius,0.65f,1,WaveKind.Nuke);
         // Spherical shock fronts omit their center; nuclear fallout and crater
         // clearing must include it exactly once on every world shape.
@@ -96,6 +98,12 @@ public static class Impacts
             throw new ArgumentOutOfRangeException(nameof(magnitude));
         }
 
+        if(world.IsGasGiant)
+        {
+            var radius=rifleSized?1:fragmentRadius??(2+6*magnitude);
+            world.ImpactWaves.Add(new ImpactWaveActivity(center,radius,0.8f,magnitude));
+            return new MeteorImpactResult(center,magnitude,0,(int)radius,0);
+        }
         var requestedMagnitude = magnitude;
         var sizeMultiplier = Math.Max(1f, magnitude);
         magnitude = Math.Min(magnitude, MaximumMagnitude);
@@ -151,6 +159,18 @@ public static class Impacts
 
     internal static void Advance(SimulationWorld world)
     {
+        if(world.IsGasGiant)
+        {
+            for(var index=world.ImpactWaves.Count-1;index>=0;index--)
+            {
+                var wave=world.ImpactWaves[index];wave.CurrentRadius=Math.Min(wave.MaximumRadius,wave.CurrentRadius+wave.Speed);
+                if(SimulationWorld.IsMagicWave(wave.Kind))world.AdvanceMagicWave(wave);
+                else if(wave.Kind is WaveKind.MassTeleport)world.AdvanceMassTeleportWave(wave);
+                else world.ApplyAtmosphericBlast(wave);
+                if(wave.CurrentRadius>=wave.MaximumRadius)world.ImpactWaves.RemoveAt(index);
+            }
+            return;
+        }
         for (var index = world.ImpactFragments.Count - 1; index >= 0; index--)
         {
             var fragment = world.ImpactFragments[index];

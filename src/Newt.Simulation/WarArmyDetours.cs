@@ -12,7 +12,7 @@ public sealed partial class SimulationWorld
         var current = GetIndex(_positions[index]);
         if (detour.War != war.Id || detour.ExpectedTile != current || Tick >= detour.Expires ||
             !detour.Steps.TryPeek(out var next) || !(ArePathNeighbors(current, next) || IsLandTeleportHop(current, next)) ||
-            !CanCritterLiveOn(index, next) || _occupants[next] >= 0 ||
+            !CanCritterLiveOn(index, next) || _occupancy[next] >= 0 ||
             reserved?.Contains(GetPosition(next)) is true)
         {
             _warArmyDetours.Remove(id);
@@ -42,7 +42,7 @@ public sealed partial class SimulationWorld
             foreach (var next in WarTravelNeighbors(route.Tile))
             {
                 if (previous.ContainsKey(next) || !CanCritterLiveOn(index, next) ||
-                    _occupants[next] >= 0 || reserved?.Contains(GetPosition(next)) is true ||
+                    _occupancy[next] >= 0 || reserved?.Contains(GetPosition(next)) is true ||
                     (long)distance(next) > (long)baseline + 4) continue;
                 previous[next] = route.Tile;
                 if (distance(next) < baseline)

@@ -12,9 +12,9 @@ public sealed partial class NewtGame
 
     private void PunchImpactClouds3D()
     {
-        if (_clouds3D.Count == 0 || _world.ActiveImpactWaveCount == 0) return;
+        if (_world.IsGasGiant || _clouds3D.Count == 0 || _world.ActiveImpactWaveCount == 0) return;
         var circumference = IsPlanetoid3D ? MathHelper.TwoPi * PlanetoidGeometry.Radius(_world.Width) : _world.Width;
-        var drift = (float)(_environmentAnimationSeconds * CloudDriftTilesPerSecond % circumference);
+        var drift = CloudDrift3D(_environmentAnimationSeconds,circumference);
         var angle = MathHelper.TwoPi * drift / circumference;
         var rotation = Matrix.Identity;
         if (IsPlanetoid3D) rotation = Matrix.CreateRotationY(angle);
@@ -68,6 +68,7 @@ public sealed partial class NewtGame
 
     private void PunchCameraClouds3D(Matrix view)
     {
+        if(_world.IsGasGiant)return;
         const float minimumFallSpeed = 12f;
         var flying = _firstPersonFlying && _firstPersonFallVelocity <= 0;
         var fallingQuickly = IsWalkingCamera && _firstPersonFallVelocity >= minimumFallSpeed;
@@ -92,6 +93,7 @@ public sealed partial class NewtGame
 
     private void PunchCloudSegment3D(Vector3 from, Vector3 to, float radius)
     {
+        if(_world.IsGasGiant)return;
         var distance = Vector3.Distance(from, to);
         var samples = Math.Max(1, (int)MathF.Ceiling(distance / 0.25f));
         for (var i = 0; i <= samples; i++)
@@ -100,11 +102,12 @@ public sealed partial class NewtGame
 
     private void PunchCloudPoint3D(Vector3 point, float radius)
     {
+        if(_world.IsGasGiant)return;
         if (_clouds3D.Count == 0) return;
         // Undo exactly the wind transform used to draw the cloud cells. Holes stay
         // attached to the cloud as it drifts, including over wrapped/cube-face seams.
         var circumference = IsPlanetoid3D ? MathHelper.TwoPi * PlanetoidGeometry.Radius(_world.Width) : _world.Width;
-        var drift = (float)(_environmentAnimationSeconds * CloudDriftTilesPerSecond % circumference);
+        var drift = CloudDrift3D(_environmentAnimationSeconds,circumference);
         var angle = MathHelper.TwoPi * drift / circumference;
         if (IsPlanetoid3D) point = Vector3.Transform(point, Matrix.CreateRotationY(-angle));
         else if (IsRing3D)

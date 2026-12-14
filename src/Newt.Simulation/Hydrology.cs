@@ -53,14 +53,22 @@ public static class Hydrology
     public static bool IsSnowmeltSource(SimulationWorld world, GridPosition position)
     {
         ArgumentNullException.ThrowIfNull(world);
-        return IsUplandRiverSource(world, position, allowHills: true);
+        return IsUplandRiverSource(world, position, allowHills: true) || IsGentleRiverSource(world,position);
     }
 
     private static bool IsPlayerRiverSource(SimulationWorld world, GridPosition position) =>
         IsUplandRiverSource(world, position, allowHills: true);
 
     private static bool IsWatershedSource(SimulationWorld world, GridPosition position) =>
-        IsUplandRiverSource(world, position, allowHills: true);
+        IsUplandRiverSource(world, position, allowHills: true) || IsGentleRiverSource(world,position);
+
+    // Marble's rain-fed headwaters do not need artificial hills. The ordinary
+    // downhill flow and basin rules still determine where their water travels.
+    private static bool IsGentleRiverSource(SimulationWorld world,GridPosition position) =>
+        !world.NaturalSpringUpliftEnabled && IsValidSource(world,position) &&
+        world.GetSurfaceCover(position) is SurfaceCover.None &&
+        world.GetTerrain(position) is Terrain.Plains or Terrain.Hills or Terrain.Highlands or
+            Terrain.Lowlands or Terrain.Canyon or Terrain.Trench;
 
     private static bool IsUplandRiverSource(
         SimulationWorld world,
@@ -1019,7 +1027,7 @@ public static class Hydrology
         Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice;
 
     internal static bool IsValidSource(SimulationWorld world, GridPosition source) =>
-        world.Contains(source) && world.GetTerrain(source) is not Terrain.MegaWall &&
+        !world.IsGasGiant && !world.HasMoltenSurface && world.Contains(source) && world.GetTerrain(source) is not Terrain.MegaWall &&
         !IsOcean(world.GetTerrain(source)) && world.GetElevation(source) > 0;
 }
 

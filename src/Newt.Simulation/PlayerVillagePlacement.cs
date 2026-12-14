@@ -83,7 +83,7 @@ public sealed partial class SimulationWorld
                 Biome.Forest => ApeStructureKind.Orchard,
                 _ => ApeStructureKind.Farm,
             };
-        if (_occupants[tile] >= 0 || _apeConstructionSites.ContainsKey(tile) || HasBlockingApeStructure(tile) ||
+        if (_occupancy[tile] >= 0 || _apeConstructionSites.ContainsKey(tile) || HasBlockingApeStructure(tile) ||
             _teleporters.Contains(tile) || _wolfDenCharges.ContainsKey(tile) || _necropolisOwners.ContainsKey(tile) ||
             _megaSpiderWebFood.ContainsKey(tile) || !IsValidApeAuxiliaryTile(tile, kind))
             return false;

@@ -16,4 +16,6 @@ public readonly record struct WorldGenerationOptions(
     LifeLevel LifeLevel = LifeLevel.Complex,
     StonePalette? StoneColor = null,
     ulong? MixedStoneSeed = null,
-    WorldMoisture Moisture = WorldMoisture.Normal);
+    WorldMoisture Moisture = WorldMoisture.Normal,
+    int OrbitalColdLevels = 0,
+    StonePalette? AtmosphereColor = null);

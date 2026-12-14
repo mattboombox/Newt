@@ -46,7 +46,7 @@ public sealed class ApeRefugeeTests
     public void SurrenderRequiresNoWarriorsAndStrictlyMoreAttackersThanResidents(int attackers, int defenders, bool warrior, bool surrenders)
     {
         var (world, ids) = Create(attackers, defenders, 0, warrior);
-        Assert.True(world.TryStartApeWar(Attacker, Defender, bloodWar: true));
+        Assert.True(WarTestSetup.StartFundedWar(world,Attacker, Defender, bloodWar: true));
         world.AdvanceApeWars();
         Assert.Equal(!surrenders, world.IsApeVillageAtWar(Attacker));
         Assert.Equal(!surrenders, world.GetApeStructure(Defender) is ApeStructureKind.Village);
@@ -68,7 +68,7 @@ public sealed class ApeRefugeeTests
     public void RefugeeSettlersUseTenPercentWithAffordableMinimumOneAndDeductCostBeforeSpoils(int population, int food, int settlers)
     {
         var (world, ids) = Create(population * 2, population, food);
-        Assert.True(world.TryStartApeWar(Attacker, Defender, bloodWar: true));
+        Assert.True(WarTestSetup.StartFundedWar(world,Attacker, Defender, bloodWar: true));
         world.AdvanceApeWars();
         var refugees = ids.Select(id => { Assert.True(world.TryGetCritter(id, out var ape)); return ape; }).ToArray();
         Assert.Equal(settlers, refugees.Count(c => c.IsColonist));
@@ -113,7 +113,7 @@ public sealed class ApeRefugeeTests
     public void RefugeesScatterBeforeFeedingReproductionOrSettlingAndThenResume()
     {
         var (world, ids) = Create(6, 3, 25);
-        Assert.True(world.TryStartApeWar(Attacker, Defender, bloodWar: true));
+        Assert.True(WarTestSetup.StartFundedWar(world,Attacker, Defender, bloodWar: true));
         world.AdvanceApeWars();
         var move = typeof(SimulationWorld).GetMethod("TryMoveApe", Private)!;
         var reproduce = typeof(SimulationWorld).GetMethod("TryPrepareApeReproduction", Private)!;

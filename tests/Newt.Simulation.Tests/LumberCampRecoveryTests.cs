@@ -122,7 +122,7 @@ public sealed class LumberCampRecoveryTests
         Assert.Equal(camps, world.GetCritterCount(CritterSpecies.ApeLumberjack));
         Assert.Equal(0, world.GetApeVillageFood(Home));
         Assert.DoesNotContain(Positions(world), tile => world.GetApeStructure(tile) is ApeStructureKind.Market);
-        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, 40L * SimulationWorld.TicksPerSecond);
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, 120L * SimulationWorld.TicksPerSecond);
         foreach (var camp in Camps(world)) typeof(SimulationWorld).GetMethod("AdvanceApeLumberCamp", Private)!
             .Invoke(world, [home, camp.Y * world.Width + camp.X]);
         Assert.Equal(camps * 2, world.GetApeVillageWood(Home));
@@ -231,7 +231,7 @@ public sealed class LumberCampRecoveryTests
         Assert.Single(Camps());
         Assert.True(world.IsApeStructureOperational(camp));
         var produce = typeof(SimulationWorld).GetMethod("AdvanceApeLumberCamp", flags)!;
-        tick.SetValue(world, 68L * SimulationWorld.TicksPerSecond);
+        tick.SetValue(world, 152L * SimulationWorld.TicksPerSecond);
         produce.Invoke(world, [home, camp.Y * world.Width + camp.X]);
         Assert.True(world.GetApeVillageWood(village) > 0);
     }

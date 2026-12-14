@@ -42,7 +42,7 @@ public sealed partial class SimulationWorld
             status = "Needs 25 stored blood from hunting";
             return false;
         }
-        var spawn = RoadNeighbors(origin).FirstOrDefault(tile => _occupants[tile] < 0 &&
+        var spawn = RoadNeighbors(origin).FirstOrDefault(tile => _occupancy[tile] < 0 &&
             CanLiveOn(CritterSpecies.Vampire, tile) && !_apeStructures.ContainsKey(tile) &&
             !_vampireLairs.Contains(tile) && !_teleporters.Contains(tile), -1);
         if (spawn < 0)
@@ -163,7 +163,7 @@ public sealed partial class SimulationWorld
         _energy[index] = CritterNutritions.Get(CritterSpecies.Vampire).InitialEnergy;
         foreach (var tile in RoadNeighbors(colony.Target))
         {
-            if (_occupants[tile] >= 0 || !CanLiveOn(CritterSpecies.Vampire, tile) ||
+            if (_occupancy[tile] >= 0 || !CanLiveOn(CritterSpecies.Vampire, tile) ||
                 _surfaceWater[tile] is not SurfaceWaterKind.None ||
                 _apeStructures.ContainsKey(tile) || _vampireLairs.Contains(tile) ||
                 _wolfDenCharges.ContainsKey(tile) || _megaSpiderWebFood.ContainsKey(tile) || _teleporters.Contains(tile))

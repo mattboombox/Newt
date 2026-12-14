@@ -141,7 +141,8 @@ public sealed partial class SimulationWorld
     private System.Numerics.Vector3[]? _planetoidTileDirections;
     private readonly List<GridPosition> _additionalOceanSeeds = [];
     private readonly int[] _occupants;
-    private readonly CritterId[] _critterIds;
+    private readonly OccupancyMap _occupancy;
+    private CritterId[] _critterIds;
     private readonly Dictionary<int, int> _critterIndicesById = [];
     private readonly Dictionary<int, int> _wolfDenHomes = [];
     private readonly Dictionary<int, int> _wolfDenTargets = [];
@@ -184,14 +185,14 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<int, (CritterSpecies ParentSpecies, long UntilTick)>
         _reproductionTruces = [];
     private readonly HashSet<int> _lethallyDisplacedCritterIds = [];
-    private readonly CritterSpecies[] _species;
-    private readonly GridPosition[] _positions;
-    private readonly long[] _nextMovementTicks;
-    private readonly int[] _energy;
-    private readonly long[] _nextMetabolismTicks;
-    private readonly int[] _preyTargets;
-    private readonly long[] _damageFlashUntilTicks;
-    private readonly bool[] _sicknessDamageFlashes;
+    private CritterSpecies[] _species;
+    private GridPosition[] _positions;
+    private long[] _nextMovementTicks;
+    private int[] _energy;
+    private long[] _nextMetabolismTicks;
+    private int[] _preyTargets;
+    private long[] _damageFlashUntilTicks;
+    private bool[] _sicknessDamageFlashes;
     private readonly Dictionary<int, long> _apeFeedingBlockedUntilTicks = [];
     private readonly int[] _speciesCounts = new int[Enum.GetValues<CritterSpecies>().Length];
     private ulong _randomState;
@@ -201,7 +202,7 @@ public sealed partial class SimulationWorld
     private int _nextApeVillageId = 1;
     private int _count;
 
-    public SimulationWorld(int width, int height, Terrain defaultTerrain, ulong seed = 1)
+    public SimulationWorld(int width, int height, Terrain defaultTerrain, ulong seed = 1,bool surfaceFree=false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
@@ -209,7 +210,9 @@ public sealed partial class SimulationWorld
         Width = width;
         Height = height;
         Seed = seed == 0 ? 1 : seed;
-        _terrain = new Terrain[checked(width * height)];
+        IsGasGiant=surfaceFree;
+        _occupancy=new OccupancyMap(this);
+        _terrain = new Terrain[surfaceFree?0:checked(width * height)];
         Array.Fill(_terrain, defaultTerrain);
         _elevation = new float[_terrain.Length];
         _temperature = new float[_terrain.Length];
@@ -250,6 +253,11 @@ public sealed partial class SimulationWorld
         OceanSeed = new GridPosition(width / 2, height / 2);
     }
 
+    public bool IsGasGiant {get;}
+    public bool HasSurface=>!IsGasGiant;
+    public int StoredSurfaceTileCount=>_terrain.Length;
+    public const float GasGiantNavigationHeight=8.92f;
+    public const float GasGiantLayerElevation=(GasGiantNavigationHeight-0.25f)/4-1;
     public int Width { get; }
 
     public int Height { get; }
@@ -261,7 +269,8 @@ public sealed partial class SimulationWorld
     /// <summary>Reports changes to terrain mesh inputs. A null position invalidates the whole map.</summary>
     public event Action<GridPosition?>? TerrainGeometryChanged;
 
-    public AtmosphereKind Atmosphere { get; internal set; } = AtmosphereKind.Normal;
+    private AtmosphereKind _atmosphere=AtmosphereKind.Normal;
+    public AtmosphereKind Atmosphere {get=>IsGasGiant?AtmosphereKind.Thick:_atmosphere;internal set=>_atmosphere=IsGasGiant?AtmosphereKind.Thick:value;}
     public bool HasOceans { get; internal set; } = true;
 
     public long Tick { get; private set; }
@@ -300,7 +309,8 @@ public sealed partial class SimulationWorld
     internal bool NaturalSpringUpliftEnabled { get; set; } = true;
     public bool NaturalSpringsEnabled { get; internal set; } = true;
 
-    public LifeLevel LifeLevel { get; internal set; } = LifeLevel.Complex;
+    private LifeLevel _lifeLevel=LifeLevel.Complex;
+    public LifeLevel LifeLevel { get=>IsGasGiant?LifeLevel.Sterile:AtmosphereSettings.AllowedLife(Atmosphere,_lifeLevel); internal set=>_lifeLevel=IsGasGiant?LifeLevel.Sterile:AtmosphereSettings.AllowedLife(Atmosphere,value); }
     public bool LifeEnabled { get=>LifeLevel is not LifeLevel.Sterile; internal set=>LifeLevel=value?LifeLevel.Complex:LifeLevel.Sterile; }
 
     public int EvolutionChanceSteps { get; private set; } = CritterEvolution.DefaultChanceSteps;
@@ -332,6 +342,7 @@ public sealed partial class SimulationWorld
     public int WolfDenCount => _wolfDenCharges.Count;
 
     public int TeleporterCount => _teleporters.Count;
+    public IEnumerable<GridPosition> TeleporterPositions=>_teleporters.Select(GetPosition);
 
     public int ApeVillageCount => _apeStructures.Count(pair => pair.Value is ApeStructureKind.Village);
 
@@ -340,16 +351,17 @@ public sealed partial class SimulationWorld
     public bool Contains(GridPosition position) =>
         position.X >= 0 && position.X < Width && position.Y >= 0 && position.Y < Height;
 
-    public Terrain GetTerrain(GridPosition position) => _terrain[GetIndex(position)];
+    public Terrain GetTerrain(GridPosition position) => IsGasGiant?Terrain.Atmosphere:_terrain[GetIndex(position)];
 
     /// <summary>Returns absolute ground elevation. Compare with <see cref="SeaLevel"/> for water depth.</summary>
-    public float GetElevation(GridPosition position) => _elevation[GetIndex(position)];
+    public float GetElevation(GridPosition position) => IsGasGiant?GasGiantLayerElevation:_elevation[GetIndex(position)];
 
     /// <summary>Returns temperature from zero (freezing) to one (hot climate), or 1.2 for lava.</summary>
     public float GetTemperature(GridPosition position)
     {
+        if(IsGasGiant)return MagicTemperature(GetIndex(position),WorldTemperatureSettings.Uniform(EffectiveTemperature));
         var index = GetIndex(position);
-        return MagicTemperature(index, _surfaceCovers[index] is SurfaceCover.Lava ? ClimateSystem.LavaTemperature : _temperature[index]);
+        return MagicTemperature(index, IsMoltenTile(position) || _surfaceCovers[index] is SurfaceCover.Lava ? ClimateSystem.LavaTemperature : _temperature[index]);
     }
 
     /// <summary>Changes whenever a climate field value changes, including within a climate band.</summary>
@@ -359,14 +371,14 @@ public sealed partial class SimulationWorld
         ClimateSystem.ClassifyTemperature(GetTemperature(position));
 
     /// <summary>Returns normalized moisture, from zero (arid) to one (saturated).</summary>
-    public float GetMoisture(GridPosition position) => _moisture[GetIndex(position)];
+    public float GetMoisture(GridPosition position) => IsGasGiant?0:_moisture[GetIndex(position)];
 
     public MoistureBand GetMoistureBand(GridPosition position) =>
         ClimateSystem.ClassifyMoisture(GetMoisture(position));
 
-    public Biome GetBiome(GridPosition position) => _biomes[GetIndex(position)];
+    public Biome GetBiome(GridPosition position) => IsGasGiant?Biome.None:_biomes[GetIndex(position)];
 
-    public SurfaceCover GetSurfaceCover(GridPosition position) => _surfaceCovers[GetIndex(position)];
+    public SurfaceCover GetSurfaceCover(GridPosition position) => IsGasGiant?SurfaceCover.None:IsMoltenTile(position) ? SurfaceCover.Lava : _surfaceCovers[GetIndex(position)];
 
     public int? GetWolfDenCharges(GridPosition position) =>
         _wolfDenCharges.TryGetValue(GetIndex(position), out var charges) ? charges : null;
@@ -546,16 +558,17 @@ public sealed partial class SimulationWorld
 
     public int GetTileNutrition(GridPosition position)
     {
+        if(IsGasGiant)return 0;
         var tileIndex = GetIndex(position);
         RefreshTileNutrition(tileIndex);
         return _tileNutrition[tileIndex] + _depositedTileNutrition[tileIndex] + _whaleFallNutrition[tileIndex];
     }
 
     public int GetTileNutritionCapacity(GridPosition position) =>
-        CalculateTileNutritionCapacity(GetIndex(position));
+        IsGasGiant?0:CalculateTileNutritionCapacity(GetIndex(position));
 
     public int GetWhaleFallNutrition(GridPosition position) =>
-        _whaleFallNutrition[GetIndex(position)];
+        IsGasGiant?0:_whaleFallNutrition[GetIndex(position)];
 
     private void DepositWhaleFall(int tile)
     {
@@ -610,9 +623,10 @@ public sealed partial class SimulationWorld
 
     private bool CanPlaceTeleporter(GridPosition position, int tileIndex) =>
         !_necropolisOwners.ContainsKey(tileIndex) &&
-        !_teleporters.Contains(tileIndex) && _occupants[tileIndex] < 0 &&
-        _terrain[tileIndex] is not Terrain.MegaWall &&
-        _surfaceCovers[tileIndex] is SurfaceCover.None &&
+        !_teleporters.Contains(tileIndex) && _occupancy[tileIndex] < 0 &&
+        (IsGasGiant || _terrain[tileIndex] is not Terrain.MegaWall &&
+        _surfaceCovers[tileIndex] is SurfaceCover.None) &&
+        !_terraformBuildings.ContainsKey(position) &&
         !_wolfDenCharges.ContainsKey(tileIndex) && !_megaSpiderWebFood.ContainsKey(tileIndex) &&
         !_apeStructures.ContainsKey(tileIndex) &&
         !_volcanoes.Any(volcano => volcano.Position == position);
@@ -684,7 +698,7 @@ public sealed partial class SimulationWorld
     }
 
     public SurfaceWaterKind GetSurfaceWater(GridPosition position) =>
-        _surfaceWater[GetIndex(position)];
+        IsGasGiant?SurfaceWaterKind.None:_surfaceWater[GetIndex(position)];
 
     /// <summary>
     /// Counts the cardinally connected lake under a tile, including frozen lakes
@@ -692,6 +706,7 @@ public sealed partial class SimulationWorld
     /// </summary>
     public int GetLakeTileCount(GridPosition position)
     {
+        if(IsGasGiant)return 0;
         var start = GetIndex(position);
         if (_surfaceWater[start] is not SurfaceWaterKind.FreshwaterLake)
         {
@@ -737,6 +752,7 @@ public sealed partial class SimulationWorld
 
     public float? GetWaterSurfaceElevation(GridPosition position)
     {
+        if(IsGasGiant)return null;
         if (GetTerrain(position) is Terrain.Glacier && GetSurfaceTerrain(position) is not Terrain.Glacier)
             return SeaLevel;
         var elevation = _waterSurfaceElevations[GetIndex(position)];
@@ -750,12 +766,12 @@ public sealed partial class SimulationWorld
     }
 
     public RiverConnection GetRiverConnections(GridPosition position) =>
-        _riverConnections[GetIndex(position)];
+        IsGasGiant?RiverConnection.None:_riverConnections[GetIndex(position)];
 
     public RiverConnection GetRiverOutflows(GridPosition position) =>
-        _riverOutflows[GetIndex(position)];
+        IsGasGiant?RiverConnection.None:_riverOutflows[GetIndex(position)];
 
-    public bool IsOccupied(GridPosition position) => _occupants[GetIndex(position)] >= 0;
+    public bool IsOccupied(GridPosition position) => _occupancy[GetIndex(position)] >= 0;
 
     public void SetTerrain(GridPosition position, Terrain terrain)
         => SetTerrain(position, terrain, validateApeStructure: true);
@@ -768,6 +784,7 @@ public sealed partial class SimulationWorld
         Terrain terrain,
         bool validateApeStructure)
     {
+        if(IsGasGiant)return;
         var index = GetIndex(position);
         if (_terrain[index] != terrain)
         {
@@ -779,7 +796,7 @@ public sealed partial class SimulationWorld
             {
                 ClearMegaWallFreshwater(position, index);
                 RemoveTeleporterAt(position);
-                var occupant = _occupants[index];
+                var occupant = _occupancy[index];
                 if (occupant >= 0 && !CanOccupyMegaWall(_species[occupant], index))
                     RemoveCritterAt(position);
             }
@@ -794,6 +811,7 @@ public sealed partial class SimulationWorld
 
     internal void SetElevation(GridPosition position, float elevation)
     {
+        if(IsGasGiant)return;
         var index = GetIndex(position);
         var height = Math.Clamp(elevation, MinimumGroundElevation, MaximumGroundElevation);
         if (_elevation[index] == height) return;
@@ -824,7 +842,7 @@ public sealed partial class SimulationWorld
         RemoveMegaSpiderWebAt(position);
         RemoveTeleporterAt(position);
         RemoveApeStructureAt(position);
-        var occupant = _occupants[index];
+        var occupant = _occupancy[index];
         // Wall rebuilds must preserve flying drones stationed at the fabricator.
         // Empty structural tiles must not run the defensive population scan in
         // RemoveCritterAt: Nexus has hundreds of thousands of exterior wall tiles.
@@ -835,9 +853,10 @@ public sealed partial class SimulationWorld
 
     internal void SetTemperature(GridPosition position, float temperature)
     {
+        if(IsGasGiant)return;
         var index = GetIndex(position);
         var previous = _temperature[index];
-        _temperature[index] = Math.Clamp(temperature, 0, 1);
+        _temperature[index] = Math.Clamp(temperature,0,EffectiveTemperature is TemperatureBand.Infernal?ClimateSystem.LavaTemperature:1);
         if (previous != _temperature[index]) ClimateRevision++;
         if (_surfaceWater[index] is SurfaceWaterKind.FreshwaterLake &&
             (previous < ClimateSystem.FreezingThreshold) != (_temperature[index] < ClimateSystem.FreezingThreshold))
@@ -849,6 +868,7 @@ public sealed partial class SimulationWorld
 
     internal void SetMoisture(GridPosition position, float moisture)
     {
+        if(IsGasGiant)return;
         var index = GetIndex(position);
         var value = Math.Clamp(moisture, 0, 1);
         if (_moisture[index] == value) return;
@@ -858,6 +878,7 @@ public sealed partial class SimulationWorld
 
     internal void SetBiome(GridPosition position, Biome biome)
     {
+        if(IsGasGiant)return;
         var index = GetIndex(position);
         if(LifeLevel is not LifeLevel.Complex)biome=Biome.None;
         if (_surfaceCovers[index] is not SurfaceCover.Stone)
@@ -887,6 +908,7 @@ public sealed partial class SimulationWorld
 
     internal void SetSurfaceCover(GridPosition position, SurfaceCover cover, long untilTick)
     {
+        if(IsGasGiant)return;
         var index = GetIndex(position);
         var previousCover = _surfaceCovers[index];
         _surfaceCovers[index] = cover;
@@ -1059,6 +1081,7 @@ public sealed partial class SimulationWorld
 
     internal System.Numerics.Vector3 GetPlanetoidTileDirection(GridPosition position)
     {
+        if(IsGasGiant)return PlanetoidLayout.Direction(position.X+0.5f,position.Y+0.5f,PlanetoidLayout.FaceSize(Width),PlanetoidLayout.FaceAt(position.X,position.Y,PlanetoidLayout.FaceSize(Width)));
         if (_planetoidTileDirections is null)
         {
             var size = PlanetoidLayout.FaceSize(Width);
@@ -1439,7 +1462,7 @@ public sealed partial class SimulationWorld
 
     public CritterId AddCritter(CritterSpecies species, GridPosition position)
     {
-        if (!LifeEnabled)
+        if (!LifeEnabled && !(IsGasGiant && species is CritterSpecies.Custodian))
         {
             throw new InvalidOperationException("Life is disabled in this world.");
         }
@@ -1450,7 +1473,7 @@ public sealed partial class SimulationWorld
             throw new InvalidOperationException("A sandworm needs two adjacent empty desert tiles.");
         }
         var tileIndex = GetIndex(position);
-        if (_occupants[tileIndex] >= 0)
+        if (_occupancy[tileIndex] >= 0)
         {
             throw new InvalidOperationException($"Tile {position} is already occupied.");
         }
@@ -1470,6 +1493,7 @@ public sealed partial class SimulationWorld
         bool spawnLichArmy = true)
     {
 
+        EnsureAtmosphericCritterCapacity();
         var index = _count++;
         var id = new CritterId(_nextCritterId++);
         _critterIds[index] = id;
@@ -1488,7 +1512,7 @@ public sealed partial class SimulationWorld
         _radiationExposureTicks[index] = 0;
         _atmosphereExposureTicks[index] = 0;
         _atmosphereDamageFlashes[index] = false;
-        _occupants[tileIndex] = index;
+        _occupancy[tileIndex] = index;
         _speciesCounts[(int)species]++;
         if (species is CritterSpecies.Custodian)
             _custodianCreatedTicks[id.Value] = Tick;
@@ -1499,7 +1523,7 @@ public sealed partial class SimulationWorld
 
     public bool TryAddCritter(CritterSpecies species, GridPosition position)
     {
-        if (!LifeEnabled || !Contains(position))
+        if ((!LifeEnabled && !(IsGasGiant && species is CritterSpecies.Custodian)) || !Contains(position))
         {
             return false;
         }
@@ -1507,7 +1531,7 @@ public sealed partial class SimulationWorld
             return TrySpawnSandworm(position, out _);
 
         var index = GetIndex(position);
-        if (_occupants[index] >= 0 || !CanLiveOn(species, index))
+        if (_occupancy[index] >= 0 || !CanLiveOn(species, index))
         {
             return false;
         }
@@ -1523,6 +1547,12 @@ public sealed partial class SimulationWorld
     /// </summary>
     public bool TrySpawnCritter(CritterSpecies species, GridPosition position)
     {
+        if(IsGasGiant)
+        {
+            if(species is not CritterSpecies.Custodian || !TryAddCritter(species,position))return false;
+            if(NextInt(4)==0)_custodianCreatedTicks[_critterIds[_occupancy[GetIndex(position)]].Value]=Tick-CustodianAncientAgeTicks;
+            return true;
+        }
         if (!Contains(position) || Body is WorldBody.Nexus && !NexusLayout.Contains(this, position))
         {
             return false;
@@ -1538,7 +1568,7 @@ public sealed partial class SimulationWorld
         }
 
         var tileIndex = GetIndex(position);
-        if (_occupants[tileIndex] >= 0 || !CanOccupyMegaWall(species, tileIndex))
+        if (_occupancy[tileIndex] >= 0 || !CanOccupyMegaWall(species, tileIndex))
         {
             return false;
         }
@@ -1549,8 +1579,9 @@ public sealed partial class SimulationWorld
         if (species is CritterSpecies.Dog && dogVillage < 0)
             species = CritterSpecies.Wolf;
         AddCritterUnchecked(species, position, tileIndex);
+        if(species is CritterSpecies.Custodian && NextInt(4)==0)_custodianCreatedTicks[_critterIds[_occupancy[tileIndex]].Value]=Tick-CustodianAncientAgeTicks;
         if (dogVillage >= 0)
-            SetApeVillageHome(_critterIds[_occupants[tileIndex]].Value, dogVillage);
+            SetApeVillageHome(_critterIds[_occupancy[tileIndex]].Value, dogVillage);
         if(wasSterile)EnablePlanktonRecovery();
         return true;
     }
@@ -1574,7 +1605,7 @@ public sealed partial class SimulationWorld
             {
                 var position = new GridPosition(x, y);
                 var tileIndex = GetIndex(position);
-                if (IsPlanktonSeedHabitat(position) && _occupants[tileIndex] < 0)
+                if (IsPlanktonSeedHabitat(position) && _occupancy[tileIndex] < 0)
                 {
                     TryAddCritter(CritterSpecies.Plankton, position);
                 }
@@ -1686,7 +1717,7 @@ public sealed partial class SimulationWorld
     {
         if (Contains(position))
         {
-            var index = _occupants[GetIndex(position)];
+            var index = _occupancy[GetIndex(position)];
             if (index >= 0)
             {
                 critter = GetCritter(index);
@@ -1703,6 +1734,7 @@ public sealed partial class SimulationWorld
     {
         if (IsMapTypeTransitioning) return;
         Tick++;
+        if(IsGasGiant){SeasonSystem.Advance(this);AdvanceMagicEffects();AdvanceAtmosphericCritters();NaturalEvents.Advance(this);Impacts.Advance(this);return;}
         SeasonSystem.Advance(this);
         NaturalEvents.Advance(this);
         Impacts.Advance(this);
@@ -1953,6 +1985,7 @@ public sealed partial class SimulationWorld
                 SetDamageFlash(index);
             }
 
+            if(IsMoltenTile(_positions[index]) && CritterHabitats.GetHabitat(species) is not CritterHabitat.Flier)_energy[index]=0;
             DrainAtmosphereEnergy(index);
             DrainRadiationEnergy(index);
             DrainPlagueEnergy(index);
@@ -2100,13 +2133,13 @@ public sealed partial class SimulationWorld
             {
                 // Births may cross habitat boundaries; offspring recover from stranding normally.
                 var birthTile = GetIndex(birth.Position);
-                var added = LifeEnabled && _occupants[birthTile] < 0 && CanOccupyMegaWall(birth.Species, birthTile);
+                var added = LifeEnabled && _occupancy[birthTile] < 0 && CanOccupyMegaWall(birth.Species, birthTile);
                 if (added)
                     AddCritterUnchecked(birth.Species, birth.Position, birthTile);
                 if (added)
                 {
                     RecordCritterBirth(birth.Parent, birth.ParentSpecies);
-                    var offspringIndex = _occupants[GetIndex(birth.Position)];
+                    var offspringIndex = _occupancy[GetIndex(birth.Position)];
                     var offspringId = _critterIds[offspringIndex].Value;
                     _reproductionTruces[offspringId] = (
                         birth.ParentSpecies,
@@ -2114,7 +2147,7 @@ public sealed partial class SimulationWorld
                 }
                 if (added && birth.Species is (CritterSpecies.Ape or CritterSpecies.Dog) && birth.ApeVillage >= 0)
                 {
-                    var offspringIndex = _occupants[GetIndex(birth.Position)];
+                    var offspringIndex = _occupancy[GetIndex(birth.Position)];
                     if (offspringIndex >= 0 && _species[offspringIndex] is CritterSpecies.Ape or CritterSpecies.Dog)
                     {
                         if (_species[offspringIndex] is CritterSpecies.Ape && _barbarianVillageTiles.Contains(birth.ApeVillage) &&
@@ -2134,10 +2167,10 @@ public sealed partial class SimulationWorld
                     }
                 }
                 if (added && birth.Species is CritterSpecies.Vampire)
-                    _vampireHomes[_critterIds[_occupants[GetIndex(birth.Position)]].Value] = birth.ApeVillage;
+                    _vampireHomes[_critterIds[_occupancy[GetIndex(birth.Position)]].Value] = birth.ApeVillage;
                 if (added && birth.Species is CritterSpecies.Wolf &&
                     wolfBirthDens?.TryGetValue(birth.Position, out var parentDen) is true)
-                    AssignWolfToDenOrFoundNew(_occupants[birthTile], parentDen);
+                    AssignWolfToDenOrFoundNew(_occupancy[birthTile], parentDen);
             }
         }
 
@@ -2409,7 +2442,7 @@ public sealed partial class SimulationWorld
             HasBlockingApeStructure(villageTile) || _wolfDenCharges.ContainsKey(villageTile) || _necropolisOwners.ContainsKey(villageTile) ||
             _megaSpiderWebFood.ContainsKey(villageTile) ||
             _teleporters.Contains(villageTile) ||
-            (!allowOccupiedCenter && _occupants[villageTile] >= 0 && _occupants[villageTile] != apeIndex) ||
+            (!allowOccupiedCenter && _occupancy[villageTile] >= 0 && _occupancy[villageTile] != apeIndex) ||
             !CanBuildApeStructureOn(villageTile, ApeStructureKind.Village) ||
             !CanLiveOn(CritterSpecies.Ape, villageTile) ||
             (requireVillageSpacing && !IsFarEnoughFromApeVillages(villageTile)))
@@ -2438,7 +2471,7 @@ public sealed partial class SimulationWorld
                 var candidateTile = GetIndex(candidate);
                 if (!TryGetPathNeighbor(village, direction, out var reachableTile) || reachableTile != candidateTile)
                     continue;
-                if (_occupants[candidateTile] >= 0 || HasBlockingApeStructure(candidateTile) ||
+                if (_occupancy[candidateTile] >= 0 || HasBlockingApeStructure(candidateTile) ||
                     _teleporters.Contains(candidateTile) ||
                     _wolfDenCharges.ContainsKey(candidateTile) || _necropolisOwners.ContainsKey(candidateTile) ||
                     _megaSpiderWebFood.ContainsKey(candidateTile) ||
@@ -2997,7 +3030,7 @@ public sealed partial class SimulationWorld
         foreach (var species in residents)
         {
             var availableTiles = candidates.Where(tile => !tiles.Contains(tile) &&
-                _occupants[tile] < 0 && !_apeStructures.ContainsKey(tile) && CanLiveOn(species, tile));
+                _occupancy[tile] < 0 && !_apeStructures.ContainsKey(tile) && CanLiveOn(species, tile));
             var spawn = availableTiles.FirstOrDefault();
             if (!availableTiles.Any())
                 return null;
@@ -3109,7 +3142,7 @@ public sealed partial class SimulationWorld
                 }
 
                 var tileIndex = GetIndex(OffsetTile(structure, direction));
-                if (_occupants[tileIndex] < 0 && !_apeStructures.ContainsKey(tileIndex) &&
+                if (_occupancy[tileIndex] < 0 && !_apeStructures.ContainsKey(tileIndex) &&
                     CanLiveOn(CritterSpecies.Ape, tileIndex))
                 {
                     return tileIndex;
@@ -3343,7 +3376,7 @@ public sealed partial class SimulationWorld
                 var candidateTile = GetIndex(candidate);
                 if (!TryGetPathNeighbor(structurePosition, direction, out var reachableTile) || reachableTile != candidateTile)
                     continue;
-                if (_occupants[candidateTile] < 0 && !_apeConstructionSites.ContainsKey(candidateTile) && !HasBlockingApeStructure(candidateTile) &&
+                if (_occupancy[candidateTile] < 0 && !_apeConstructionSites.ContainsKey(candidateTile) && !HasBlockingApeStructure(candidateTile) &&
                     !_teleporters.Contains(candidateTile) &&
                     !_wolfDenCharges.ContainsKey(candidateTile) &&
                     !_megaSpiderWebFood.ContainsKey(candidateTile) &&
@@ -3633,7 +3666,7 @@ public sealed partial class SimulationWorld
 
     private bool TryRecruitApeSailor(int villageTile, int harborTile)
     {
-        if (_occupants[harborTile] >= 0)
+        if (_occupancy[harborTile] >= 0)
         {
             return false;
         }
@@ -3721,7 +3754,7 @@ public sealed partial class SimulationWorld
 
     private bool TryRecruitApeWarrior(int villageTile, int militaryDistrictTile)
     {
-        if (_occupants[militaryDistrictTile] >= 0 || _apeVillageWealth.GetValueOrDefault(villageTile) < 1)
+        if (_occupancy[militaryDistrictTile] >= 0 || _apeVillageWealth.GetValueOrDefault(villageTile) < 1)
         {
             return false;
         }
@@ -3916,7 +3949,7 @@ public sealed partial class SimulationWorld
         !_megaSpiderWebFood.ContainsKey(tileIndex) && !_teleporters.Contains(tileIndex) &&
         (_wolfDenCharges.ContainsKey(tileIndex) || HasWolfDenSpacing(tileIndex)) &&
         WolfDenHasSpace(tileIndex, _critterIds[wolfIndex].Value) &&
-        (_occupants[tileIndex] < 0 || _occupants[tileIndex] == wolfIndex) &&
+        (_occupancy[tileIndex] < 0 || _occupancy[tileIndex] == wolfIndex) &&
         CanLiveOn(CritterSpecies.Wolf, tileIndex);
 
     internal CritterSpecies ChooseOffspringSpecies(CritterSpecies parentSpecies,GridPosition? reproductionTile=null)
@@ -3953,7 +3986,7 @@ public sealed partial class SimulationWorld
         }
 
         var tileIndex = GetIndex(position);
-        var critterIndex = _occupants[tileIndex];
+        var critterIndex = _occupancy[tileIndex];
         if (critterIndex < 0)
         {
             return false;
@@ -4070,7 +4103,7 @@ public sealed partial class SimulationWorld
                     continue;
                 }
 
-                var occupant = _occupants[GetIndex(OffsetTile(eggPosition, new(offsetX, offsetY)))];
+                var occupant = _occupancy[GetIndex(OffsetTile(eggPosition, new(offsetX, offsetY)))];
                 if (occupant >= 0 && CanPursuePreyAtDistance(
                     CritterSpecies.Squid,
                     _species[occupant],
@@ -4106,7 +4139,7 @@ public sealed partial class SimulationWorld
             }
 
             var tileIndex = GetIndex(candidate);
-            if (_occupants[tileIndex] >= 0 || !CanOccupyMegaWall(offspringSpecies, tileIndex))
+            if (_occupancy[tileIndex] >= 0 || !CanOccupyMegaWall(offspringSpecies, tileIndex))
                 continue;
 
             if (!prefersWater || CanLiveOn(offspringSpecies, tileIndex))
@@ -4146,9 +4179,9 @@ public sealed partial class SimulationWorld
             if (!TryGetPathNeighbor(current, direction, out var destinationIndex)) continue;
             var candidate = GetPosition(destinationIndex);
             if (reservedPrey?.Contains(candidate) is true) continue;
-            if (_occupants[destinationIndex] >= 0)
+            if (_occupancy[destinationIndex] >= 0)
             {
-                var preyIndex = _occupants[destinationIndex];
+                var preyIndex = _occupancy[destinationIndex];
                 if (_species[critterIndex] is CritterSpecies.Fish &&
                     _species[preyIndex] is CritterSpecies.Worm &&
                     TryShoveWorm(critterIndex, destinationIndex, reservedPrey))
@@ -4209,7 +4242,7 @@ public sealed partial class SimulationWorld
             }
 
             var destinationIndex = GetIndex(candidate);
-            if (_occupants[destinationIndex] < 0 && CanLiveOn(species, destinationIndex))
+            if (_occupancy[destinationIndex] < 0 && CanLiveOn(species, destinationIndex))
             {
                 MoveCritter(critterIndex, destinationIndex, candidate);
                 return null;
@@ -4229,7 +4262,7 @@ public sealed partial class SimulationWorld
             var candidate = OffsetTile(current, direction);
             if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height ||
-                _occupants[GetIndex(candidate)] >= 0 ||
+                _occupancy[GetIndex(candidate)] >= 0 ||
                 !CanOccupyMegaWall(species, GetIndex(candidate)) ||
                 IsWhaleMountain(species, GetIndex(candidate)))
             {
@@ -4286,7 +4319,7 @@ public sealed partial class SimulationWorld
                 }
                 var candidate = OffsetTile(origin, new(offsetX, offsetY));
                 var candidateIndex = GetIndex(candidate);
-                if (_occupants[candidateIndex] >= 0 || !CanLiveOn(species, candidateIndex))
+                if (_occupancy[candidateIndex] >= 0 || !CanLiveOn(species, candidateIndex))
                 {
                     continue;
                 }
@@ -4419,7 +4452,7 @@ public sealed partial class SimulationWorld
         {
             var defensiveTarget = FindHunterPrey(critterIndex, predatorSpecies, perceptionRadius, reservedPrey);
             preferredTarget ??= defensiveTarget;
-            if (defensiveTarget is { } position && IsBarbarianApe(_occupants[GetIndex(position)]))
+            if (defensiveTarget is { } position && IsBarbarianApe(_occupancy[GetIndex(position)]))
             {
                 preferredTarget = position;
                 engagingRivalFaction = true;
@@ -4475,7 +4508,7 @@ public sealed partial class SimulationWorld
         }
 
         _preyTargets[critterIndex] = GetIndex(target.Value);
-        RememberChieftainTarget(critterIndex, _occupants[GetIndex(target.Value)]);
+        RememberChieftainTarget(critterIndex, _occupancy[GetIndex(target.Value)]);
         var current = _positions[critterIndex];
         var currentDistance = WrappedManhattanDistance(current, target.Value);
         var bestDistance = currentDistance;
@@ -4487,9 +4520,9 @@ public sealed partial class SimulationWorld
             if (!TryGetPathNeighbor(current, direction, out var destinationIndex)) continue;
             var candidate = GetPosition(destinationIndex);
             if (reservedPrey?.Contains(candidate) is true) continue;
-            if (_occupants[destinationIndex] >= 0)
+            if (_occupancy[destinationIndex] >= 0)
             {
-                var preyIndex = _occupants[destinationIndex];
+                var preyIndex = _occupancy[destinationIndex];
                 if (candidate == target &&
                     (CanCritterLiveOn(critterIndex, destinationIndex) ||
                         CanWolfStrikeAdjacentFish(critterIndex, preyIndex) ||
@@ -4535,7 +4568,7 @@ public sealed partial class SimulationWorld
             return TryMove(critterIndex, reservedPrey);
         }
 
-        if (_occupants[GetIndex(best.Value)] >= 0 &&
+        if (_occupancy[GetIndex(best.Value)] >= 0 &&
             !TryShoveMovementBlocker(critterIndex, GetIndex(best.Value), reservedPrey))
             return TryMove(critterIndex, reservedPrey);
         MoveCritter(critterIndex, GetIndex(best.Value), best.Value);
@@ -4677,7 +4710,7 @@ public sealed partial class SimulationWorld
 
                 var candidate = OffsetTile(current, new(offsetX, offsetY));
                 var candidateIndex = GetIndex(candidate);
-                if (_occupants[candidateIndex] >= 0 ||
+                if (_occupancy[candidateIndex] >= 0 ||
                     !CanFeedFromEnvironment(species, candidateIndex))
                 {
                     continue;
@@ -4718,7 +4751,7 @@ public sealed partial class SimulationWorld
 
             var candidateIndex = GetIndex(candidate);
             if (!CanLiveOn(species, candidateIndex) ||
-                (_occupants[candidateIndex] >= 0 &&
+                (_occupancy[candidateIndex] >= 0 &&
                     !CanShoveMovementBlocker(critterIndex, candidateIndex, reservedPrey) &&
                     !(species is CritterSpecies.Fish &&
                         CanShoveWorm(critterIndex, candidateIndex, reservedPrey))))
@@ -4740,7 +4773,7 @@ public sealed partial class SimulationWorld
         }
 
         var destinationIndex = GetIndex(best.Value);
-        if (_occupants[destinationIndex] >= 0 &&
+        if (_occupancy[destinationIndex] >= 0 &&
             !TryShoveMovementBlocker(critterIndex, destinationIndex, reservedPrey) &&
             !(species is CritterSpecies.Fish &&
                 TryShoveWorm(critterIndex, destinationIndex, reservedPrey)))
@@ -5103,7 +5136,7 @@ public sealed partial class SimulationWorld
         var nextTile = route.Tiles.Peek();
         if (reservedPrey?.Contains(GetPosition(nextTile)) is true)
             return null;
-        if (_occupants[nextTile] >= 0 && !TryShoveMovementBlocker(apeIndex, nextTile, reservedPrey) &&
+        if (_occupancy[nextTile] >= 0 && !TryShoveMovementBlocker(apeIndex, nextTile, reservedPrey) &&
             !TrySwapPastMovementBlocker(apeIndex, nextTile, reservedPrey))
         {
             _apeWorkerPaths.Remove(apeId);
@@ -5177,7 +5210,7 @@ public sealed partial class SimulationWorld
         }
 
         var destinationIndex = route.Tiles.Peek();
-        if (_occupants[destinationIndex] >= 0 &&
+        if (_occupancy[destinationIndex] >= 0 &&
             !TryShoveMovementBlocker(apeIndex, destinationIndex, reservedPrey: null) &&
             !TrySwapPastMovementBlocker(apeIndex, destinationIndex, null))
         {
@@ -5241,7 +5274,7 @@ public sealed partial class SimulationWorld
                         !sailorRoute ? IsApeSettlerTransitTile(apeIndex, neighborTile) :
                         CanLiveOn(CritterSpecies.ApeSailor, neighborTile)) ||
                     reservedPrey?.Contains(GetPosition(neighborTile)) is true ||
-                    (_occupants[neighborTile] >= 0 && _occupants[neighborTile] != apeIndex &&
+                    (_occupancy[neighborTile] >= 0 && _occupancy[neighborTile] != apeIndex &&
                         (pathSpecies is CritterSpecies.Custodian ||
                             !CanShoveMovementBlocker(apeIndex, neighborTile, reservedPrey) &&
                             !CanSwapPastMovementBlocker(apeIndex, neighborTile, reservedPrey, node.Tile))) ||
@@ -5465,7 +5498,7 @@ public sealed partial class SimulationWorld
             !ArePathNeighbors(current, route.Tiles.Peek()) ||
             !CanLiveOn(CritterSpecies.ApeSailor, route.Tiles.Peek()) ||
             reservedPrey?.Contains(GetPosition(route.Tiles.Peek())) is true ||
-            (_occupants[route.Tiles.Peek()] >= 0 &&
+            (_occupancy[route.Tiles.Peek()] >= 0 &&
                 !CanShoveMovementBlocker(index, route.Tiles.Peek(), reservedPrey)))
         {
             var path = FindApeSettlerPath(index, current, villageTile, goals, reservedPrey);
@@ -5600,7 +5633,7 @@ public sealed partial class SimulationWorld
             }
             var candidateIndex = GetIndex(candidate);
             if (!CanCritterLiveOn(critterIndex, candidateIndex) ||
-                (_occupants[candidateIndex] >= 0 &&
+                (_occupancy[candidateIndex] >= 0 &&
                     !CanShoveMovementBlocker(critterIndex, candidateIndex, reservedPrey) &&
                     !CanSquadLeaderSwap(critterIndex, candidateIndex, reservedPrey)))
             {
@@ -5617,7 +5650,7 @@ public sealed partial class SimulationWorld
         if (best is not null)
         {
             var destination = GetIndex(best.Value);
-            if (_occupants[destination] >= 0 && !TryShoveMovementBlocker(critterIndex, destination, reservedPrey))
+            if (_occupancy[destination] >= 0 && !TryShoveMovementBlocker(critterIndex, destination, reservedPrey))
             {
                 if (CanSquadLeaderSwap(critterIndex, destination, reservedPrey))
                     TrySwapPastMovementBlocker(critterIndex, destination, reservedPrey);
@@ -5651,7 +5684,7 @@ public sealed partial class SimulationWorld
             }
             var candidateIndex = GetIndex(candidate);
             if (!CanLiveOn(CritterSpecies.Wolf, candidateIndex) ||
-                (_occupants[candidateIndex] >= 0 &&
+                (_occupancy[candidateIndex] >= 0 &&
                     !CanShoveMovementBlocker(critterIndex, candidateIndex, reservedPrey)))
             {
                 continue;
@@ -5737,7 +5770,7 @@ public sealed partial class SimulationWorld
                 }
 
                 var position = OffsetTile(current, new(offsetX, offsetY));
-                var occupant = _occupants[GetIndex(position)];
+                var occupant = _occupancy[GetIndex(position)];
                 if (occupant >= 0 &&
                     CanEatInCurrentContext(occupant, critterIndex) &&
                     CanHuntPreyOnCurrentTile(occupant, critterIndex))
@@ -5769,7 +5802,7 @@ public sealed partial class SimulationWorld
 
             var candidateIndex = GetIndex(candidate);
             if (!CanCritterLiveOn(critterIndex, candidateIndex) ||
-                (_occupants[candidateIndex] >= 0 &&
+                (_occupancy[candidateIndex] >= 0 &&
                     !CanShoveMovementBlocker(critterIndex, candidateIndex)))
             {
                 continue;
@@ -5847,7 +5880,7 @@ public sealed partial class SimulationWorld
                 }
 
                 var position = OffsetTile(current, new(offsetX, offsetY));
-                var occupant = _occupants[GetIndex(position)];
+                var occupant = _occupancy[GetIndex(position)];
                 if (occupant >= 0 && _species[occupant] is CritterSpecies.MegaToad)
                 {
                     threats[threatCount++] = position;
@@ -5877,7 +5910,7 @@ public sealed partial class SimulationWorld
             }
 
             var candidateIndex = GetIndex(candidate);
-            if ((_occupants[candidateIndex] >= 0 &&
+            if ((_occupancy[candidateIndex] >= 0 &&
                     !CanShoveMovementBlocker(critterIndex, candidateIndex)) ||
                 (ordinaryHabitat
                     ? !IsNewtOrdinaryTile(candidateIndex)
@@ -5981,7 +6014,7 @@ public sealed partial class SimulationWorld
             }
 
             var candidateIndex = GetIndex(candidate);
-            if ((_occupants[candidateIndex] >= 0 &&
+            if ((_occupancy[candidateIndex] >= 0 &&
                     !CanShoveMovementBlocker(critterIndex, candidateIndex)) ||
                 !IsNewtTransitTile(candidateIndex) ||
                 WrappedManhattanDistance(candidate, target.Value) >= bestDistance)
@@ -6069,7 +6102,7 @@ public sealed partial class SimulationWorld
                     continue;
                 }
                 var candidateIndex = GetIndex(candidate);
-                var occupant = _occupants[candidateIndex];
+                var occupant = _occupancy[candidateIndex];
                 var distance = Math.Abs(offsetX) + Math.Abs(offsetY);
                 if (occupant < 0 || occupant == critterIndex ||
                     (rivalFactionsOnly && !AreRivalApeFactions(critterIndex, occupant)) ||
@@ -6121,8 +6154,8 @@ public sealed partial class SimulationWorld
         foreach (var direction in MovementDirections)
             if (OffsetTile(predatorPosition, direction) == preyPosition &&
                 !IsMovementDiagonalClear(predatorPosition, direction)) return;
-        var predatorIndex = _occupants[GetIndex(predatorPosition)];
-        var preyIndex = _occupants[GetIndex(preyPosition)];
+        var predatorIndex = _occupancy[GetIndex(predatorPosition)];
+        var preyIndex = _occupancy[GetIndex(preyPosition)];
         if (predatorIndex < 0 || preyIndex < 0)
         {
             return;
@@ -6188,8 +6221,8 @@ public sealed partial class SimulationWorld
         GridPosition attackerPosition,
         GridPosition defenderPosition)
     {
-        var attackerIndex = _occupants[GetIndex(attackerPosition)];
-        var defenderIndex = _occupants[GetIndex(defenderPosition)];
+        var attackerIndex = _occupancy[GetIndex(attackerPosition)];
+        var defenderIndex = _occupancy[GetIndex(defenderPosition)];
         if (attackerIndex < 0 || defenderIndex < 0)
         {
             return;
@@ -6247,8 +6280,8 @@ public sealed partial class SimulationWorld
 
     private void CommitPredation(GridPosition predatorPosition, GridPosition preyPosition, bool combatKill = false)
     {
-        var predatorIndex = _occupants[GetIndex(predatorPosition)];
-        var preyIndex = _occupants[GetIndex(preyPosition)];
+        var predatorIndex = _occupancy[GetIndex(predatorPosition)];
+        var preyIndex = _occupancy[GetIndex(preyPosition)];
         if (predatorIndex < 0 || preyIndex < 0 ||
             !CanEatInCurrentContext(predatorIndex, preyIndex))
         {
@@ -6305,7 +6338,7 @@ public sealed partial class SimulationWorld
 
     private void FeedPredatorAt(GridPosition predatorPosition, CritterSpecies preySpecies)
     {
-        var predatorIndex = _occupants[GetIndex(predatorPosition)];
+        var predatorIndex = _occupancy[GetIndex(predatorPosition)];
         if (predatorIndex < 0)
         {
             return;
@@ -6819,7 +6852,7 @@ public sealed partial class SimulationWorld
             if (!IsMovementDiagonalClear(current, direction)) continue;
             if (candidate.Y < 0 || candidate.Y >= Height || reservedPrey?.Contains(candidate) is true)
                 continue;
-            var occupant = _occupants[GetIndex(candidate)];
+            var occupant = _occupancy[GetIndex(candidate)];
             if (occupant >= 0 && CanStrikeAdjacentFeederCrab(critterIndex, occupant) &&
                 CanPursuePrey(critterIndex, occupant))
                 return candidate;
@@ -7221,7 +7254,7 @@ public sealed partial class SimulationWorld
         IReadOnlySet<GridPosition>? reservedPrey = null)
     {
         if (IsOwnTraderWarrior(moverIndex, destinationIndex)) return true;
-        if (_occupants[destinationIndex] < 0)
+        if (_occupancy[destinationIndex] < 0)
         {
             return true;
         }
@@ -7235,13 +7268,13 @@ public sealed partial class SimulationWorld
         IReadOnlySet<GridPosition>? reservedPrey = null)
     {
         if (_species[moverIndex] is CritterSpecies.ApeLumberjack && reservedPrey?.Contains(_positions[moverIndex]) is true) return false;
-        if (_occupants[destinationIndex] is var siteBlocker && siteBlocker >= 0 &&
+        if (_occupancy[destinationIndex] is var siteBlocker && siteBlocker >= 0 &&
             HasConstructionSiteTrafficPriority(moverIndex, siteBlocker))
             return reservedPrey?.Contains(_positions[siteBlocker]) is not true &&
                 (FindConstructionSiteShoveTile(moverIndex, siteBlocker, reservedPrey) >= 0 ||
                  CanSwapPastMovementBlocker(moverIndex, destinationIndex, reservedPrey));
         if (CanPreferApeSwap(moverIndex, destinationIndex, reservedPrey)) return true;
-        var blockerIndex = _occupants[destinationIndex];
+        var blockerIndex = _occupancy[destinationIndex];
         return blockerIndex >= 0 && !IsCaughtInMegaSpiderWeb(blockerIndex) &&
             (CanShovePlankton(moverIndex, destinationIndex, reservedPrey) ||
                 CanShoveCritter(moverIndex, destinationIndex, reservedPrey) ||
@@ -7254,7 +7287,7 @@ public sealed partial class SimulationWorld
         IReadOnlySet<GridPosition>? reservedPrey = null)
     {
         if (_species[moverIndex] is CritterSpecies.ApeLumberjack && reservedPrey?.Contains(_positions[moverIndex]) is true) return false;
-        if (_occupants[destinationIndex] is var siteBlocker && siteBlocker >= 0 &&
+        if (_occupancy[destinationIndex] is var siteBlocker && siteBlocker >= 0 &&
             HasConstructionSiteTrafficPriority(moverIndex, siteBlocker))
         {
             if (reservedPrey?.Contains(_positions[siteBlocker]) is true) return false;
@@ -7262,13 +7295,13 @@ public sealed partial class SimulationWorld
             if (free < 0) return TrySwapPastMovementBlocker(moverIndex, destinationIndex, reservedPrey);
             if (!MoveCritter(siteBlocker, free, GetPosition(free), activateTeleporter: false)) return false;
             DelayShovedApeMovement(siteBlocker);
-            return _occupants[destinationIndex] < 0 || _occupants[destinationIndex] == moverIndex ||
+            return _occupancy[destinationIndex] < 0 || _occupancy[destinationIndex] == moverIndex ||
                 IsOwnTraderWarrior(siteBlocker, destinationIndex) &&
                 TryShoveMovementBlocker(moverIndex, destinationIndex, reservedPrey);
         }
         if (CanPreferApeSwap(moverIndex, destinationIndex, reservedPrey))
             return TrySwapPastMovementBlocker(moverIndex, destinationIndex, reservedPrey);
-        var blockerIndex = _occupants[destinationIndex];
+        var blockerIndex = _occupancy[destinationIndex];
         return blockerIndex >= 0 && !IsCaughtInMegaSpiderWeb(blockerIndex) &&
             (TryShovePlankton(moverIndex, destinationIndex, reservedPrey) ||
                 TryShoveCritter(moverIndex, destinationIndex, reservedPrey) ||
@@ -7280,7 +7313,7 @@ public sealed partial class SimulationWorld
         int destinationIndex,
         IReadOnlySet<GridPosition>? reservedPrey)
     {
-        var blockerIndex = _occupants[destinationIndex];
+        var blockerIndex = _occupancy[destinationIndex];
         return blockerIndex >= 0 &&
             _species[blockerIndex] is not CritterSpecies.Plankton &&
             CanMoverDisplace(moverIndex, blockerIndex) &&
@@ -7299,7 +7332,7 @@ public sealed partial class SimulationWorld
             return false;
         }
 
-        var blockerIndex = _occupants[destinationIndex];
+        var blockerIndex = _occupancy[destinationIndex];
         var shoveDestination = FindCritterShoveDestination(
             moverIndex,
             blockerIndex,
@@ -7308,7 +7341,7 @@ public sealed partial class SimulationWorld
         DelayShovedApeMovement(blockerIndex);
         // A trader's escort follows into its previous tile. Clear that escort too,
         // rather than telling the mover it can overwrite a still-occupied tile.
-        return _occupants[destinationIndex] < 0 || _occupants[destinationIndex] == moverIndex ||
+        return _occupancy[destinationIndex] < 0 || _occupancy[destinationIndex] == moverIndex ||
             IsOwnTraderWarrior(blockerIndex, destinationIndex) &&
             TryShoveMovementBlocker(moverIndex, destinationIndex, reservedPrey);
     }
@@ -7334,12 +7367,12 @@ public sealed partial class SimulationWorld
 
             var candidateIndex = GetIndex(candidate);
             if (!ArePathNeighbors(GetIndex(blockerPosition), candidateIndex)) continue;
-            if (_occupants[candidateIndex] < 0 && CanCritterLiveOn(blockerIndex, candidateIndex) &&
+            if (_occupancy[candidateIndex] < 0 && CanCritterLiveOn(blockerIndex, candidateIndex) &&
                 CanBeShovedOnto(blockerIndex, candidateIndex) && CanTraderRecoverFromShove(blockerIndex, candidateIndex))
             {
                 return candidate;
             }
-            if (strandedDestination is null && _occupants[candidateIndex] < 0 &&
+            if (strandedDestination is null && _occupancy[candidateIndex] < 0 &&
                 CanBeShovedOnto(blockerIndex, candidateIndex) &&
                 !CanCritterLiveOn(blockerIndex, candidateIndex))
                 strandedDestination = candidate;
@@ -7353,7 +7386,7 @@ public sealed partial class SimulationWorld
         int destinationIndex,
         IReadOnlySet<GridPosition>? reservedPrey = null)
     {
-        var planktonIndex = _occupants[destinationIndex];
+        var planktonIndex = _occupancy[destinationIndex];
         if (planktonIndex < 0 || planktonIndex == moverIndex ||
             !CanDisplacePlankton(_species[moverIndex]) ||
             _species[planktonIndex] is not CritterSpecies.Plankton ||
@@ -7381,7 +7414,7 @@ public sealed partial class SimulationWorld
             return false;
         }
 
-        var planktonIndex = _occupants[destinationIndex];
+        var planktonIndex = _occupancy[destinationIndex];
         var shoveDestination = FindPlanktonShoveDestination(
             moverIndex,
             planktonIndex,
@@ -7428,7 +7461,7 @@ public sealed partial class SimulationWorld
             }
 
             var candidateIndex = GetIndex(candidate);
-            if (_occupants[candidateIndex] < 0 &&
+            if (_occupancy[candidateIndex] < 0 &&
                 CanLiveOn(CritterSpecies.Plankton, candidateIndex))
             {
                 return candidate;
@@ -7443,7 +7476,7 @@ public sealed partial class SimulationWorld
         int destinationIndex,
         IReadOnlySet<GridPosition>? reservedPrey)
     {
-        var newtIndex = _occupants[destinationIndex];
+        var newtIndex = _occupancy[destinationIndex];
         if (newtIndex < 0 ||
             _species[newtIndex] is not (CritterSpecies.Newt or CritterSpecies.Snail) ||
             (_species[moverIndex] is not CritterSpecies.Fish &&
@@ -7467,7 +7500,7 @@ public sealed partial class SimulationWorld
             return false;
         }
 
-        var newtIndex = _occupants[destinationIndex];
+        var newtIndex = _occupancy[destinationIndex];
         var shoveDestination = FindNewtShoveDestination(
             moverIndex,
             newtIndex,
@@ -7493,7 +7526,7 @@ public sealed partial class SimulationWorld
             }
 
             var candidateIndex = GetIndex(candidate);
-            if (_occupants[candidateIndex] < 0 && CanLiveOn(CritterSpecies.Newt, candidateIndex))
+            if (_occupancy[candidateIndex] < 0 && CanLiveOn(CritterSpecies.Newt, candidateIndex))
             {
                 return candidate;
             }
@@ -7507,7 +7540,7 @@ public sealed partial class SimulationWorld
         int destinationIndex,
         IReadOnlySet<GridPosition>? reservedPrey)
     {
-        var wormIndex = _occupants[destinationIndex];
+        var wormIndex = _occupancy[destinationIndex];
         if (wormIndex < 0 || IsCaughtInMegaSpiderWeb(wormIndex) ||
             !CanDisplace(_species[moverIndex], _species[wormIndex]) ||
             _species[wormIndex] is not CritterSpecies.Worm ||
@@ -7530,7 +7563,7 @@ public sealed partial class SimulationWorld
             return false;
         }
 
-        var wormIndex = _occupants[destinationIndex];
+        var wormIndex = _occupancy[destinationIndex];
         var shoveDestination = FindWormShoveDestination(
             moverIndex,
             wormIndex,
@@ -7556,7 +7589,7 @@ public sealed partial class SimulationWorld
             }
 
             var candidateIndex = GetIndex(candidate);
-            if (_occupants[candidateIndex] < 0 && CanLiveOn(CritterSpecies.Worm, candidateIndex))
+            if (_occupancy[candidateIndex] < 0 && CanLiveOn(CritterSpecies.Worm, candidateIndex))
             {
                 return candidate;
             }
@@ -7593,7 +7626,7 @@ public sealed partial class SimulationWorld
                     break;
                 }
 
-                var occupant = _occupants[candidateIndex];
+                var occupant = _occupancy[candidateIndex];
                 if (occupant < 0)
                 {
                     if (CanLiveOn(CritterSpecies.Plankton, candidateIndex))
@@ -7634,7 +7667,7 @@ public sealed partial class SimulationWorld
             var destination = new GridPosition(
                 Mod(firstPosition.X + shove.Value.Direction.X * step, Width),
                 firstPosition.Y + shove.Value.Direction.Y * step);
-            var planktonIndex = _occupants[GetIndex(source)];
+            var planktonIndex = _occupancy[GetIndex(source)];
             MoveCritter(planktonIndex, GetIndex(destination), destination, activateTeleporter: false);
         }
 
@@ -7662,25 +7695,25 @@ public sealed partial class SimulationWorld
                 if (OffsetTile(origin, direction) == destination && !IsMovementDiagonalClear(origin, direction)) return false;
         var movingSpecies = _species[critterIndex];
         if (_mountainTunnels.TryGetValue(TunnelKey(GetIndex(origin), destinationIndex), out var directTunnel) &&
-            (!IsTunnelUsable(directTunnel) || (_occupants[destinationIndex] >= 0 && !IsOwnTraderWarrior(critterIndex, destinationIndex)) ||
+            (!IsTunnelUsable(directTunnel) || (_occupancy[destinationIndex] >= 0 && !IsOwnTraderWarrior(critterIndex, destinationIndex)) ||
                 !CanCritterOccupyTile(critterIndex, destinationIndex))) return false;
         if (TryGetTunnelExit(GetIndex(origin), destinationIndex, out var tunnelExit))
         {
-            if (_occupants[tunnelExit] >= 0 || !CanCritterLiveOn(critterIndex, tunnelExit)) return false;
+            if (_occupancy[tunnelExit] >= 0 || !CanCritterLiveOn(critterIndex, tunnelExit)) return false;
             destinationIndex = tunnelExit;
             destination = GetPosition(tunnelExit);
         }
         if (!CanOccupyMegaWall(movingSpecies, destinationIndex) || IsWhaleMountain(movingSpecies, destinationIndex))
             return false;
 
-        var occupant = _occupants[destinationIndex];
+        var occupant = _occupancy[destinationIndex];
         if (occupant >= 0 && occupant != critterIndex &&
             !_lethallyDisplacedCritterIds.Contains(_critterIds[occupant].Value) &&
             !(IsOwnTraderWarrior(critterIndex, destinationIndex) && CanTraderWarriorFollow(critterIndex, destinationIndex)))
             return false;
 
-        if (_occupants[GetIndex(origin)] == critterIndex) _occupants[GetIndex(origin)] = -1;
-        _occupants[destinationIndex] = critterIndex;
+        if (_occupancy[GetIndex(origin)] == critterIndex) _occupancy[GetIndex(origin)] = -1;
+        _occupancy[destinationIndex] = critterIndex;
         _positions[critterIndex] = destination;
         MoveTraderWarriorWithTrader(critterIndex, GetIndex(origin));
         if (activateTeleporter)
@@ -7701,7 +7734,7 @@ public sealed partial class SimulationWorld
         }
 
         var sourceTile = GetIndex(position);
-        var critterIndex = _occupants[sourceTile];
+        var critterIndex = _occupancy[sourceTile];
         if (critterIndex < 0 || _species[critterIndex] is CritterSpecies.Sandworm || !_teleporters.Contains(sourceTile))
         {
             return false;
@@ -7714,8 +7747,8 @@ public sealed partial class SimulationWorld
         }
 
         var arrivalTile = GetIndex(arrival.Value);
-        _occupants[sourceTile] = -1;
-        _occupants[arrivalTile] = critterIndex;
+        _occupancy[sourceTile] = -1;
+        _occupancy[arrivalTile] = critterIndex;
         _positions[critterIndex] = arrival.Value;
         _preyTargets[critterIndex] = -1;
         CritterTeleported?.Invoke(arrival.Value);
@@ -7736,10 +7769,11 @@ public sealed partial class SimulationWorld
 
     private GridPosition? FindRandomUnoccupiedTeleporterArrival(CritterSpecies? species)
     {
+        if(IsGasGiant)return RandomAtmosphericArrival();
         var candidates = new List<int>();
         for (var tileIndex = 0; tileIndex < _terrain.Length; tileIndex++)
         {
-            if (_occupants[tileIndex] < 0 && !_teleporters.Contains(tileIndex) &&
+            if (_occupancy[tileIndex] < 0 && !_teleporters.Contains(tileIndex) &&
                 _terrain[tileIndex] is not Terrain.MegaWall && !IsWhaleMountain(species, tileIndex))
             {
                 candidates.Add(tileIndex);
@@ -7773,8 +7807,8 @@ public sealed partial class SimulationWorld
 
                 var candidate = OffsetTile(portal, direction);
                 var candidateTile = GetIndex(candidate);
-                if (_occupants[candidateTile] < 0 && !_teleporters.Contains(candidateTile) &&
-                    _terrain[candidateTile] is not Terrain.MegaWall &&
+                if (_occupancy[candidateTile] < 0 && !_teleporters.Contains(candidateTile) &&
+                    (IsGasGiant || _terrain[candidateTile] is not Terrain.MegaWall) &&
                     !IsWhaleMountain(species, candidateTile) && !arrivals.Contains(candidateTile))
                 {
                     arrivals.Add(candidateTile);
@@ -7841,7 +7875,7 @@ public sealed partial class SimulationWorld
                 continue;
             }
 
-            var spawnedWolfIndex = _occupants[GetIndex(spawnPosition.Value)];
+            var spawnedWolfIndex = _occupancy[GetIndex(spawnPosition.Value)];
             var spawnedWolfId = _critterIds[spawnedWolfIndex].Value;
             _wolfDenHomes[spawnedWolfId] = denTile;
             _wolfDenCharges[denTile] = charges - 1;
@@ -7853,7 +7887,7 @@ public sealed partial class SimulationWorld
     private GridPosition? FindWolfDenSpawnPosition(GridPosition denPosition)
     {
         var denTile = GetIndex(denPosition);
-        if (_occupants[denTile] < 0 && CanLiveOn(CritterSpecies.Wolf, denTile))
+        if (_occupancy[denTile] < 0 && CanLiveOn(CritterSpecies.Wolf, denTile))
         {
             return denPosition;
         }
@@ -7869,7 +7903,7 @@ public sealed partial class SimulationWorld
             }
             var candidate = OffsetTile(denPosition, direction);
             var tileIndex = GetIndex(candidate);
-            if (_occupants[tileIndex] < 0 && CanLiveOn(CritterSpecies.Wolf, tileIndex))
+            if (_occupancy[tileIndex] < 0 && CanLiveOn(CritterSpecies.Wolf, tileIndex))
             {
                 return candidate;
             }
@@ -7889,7 +7923,7 @@ public sealed partial class SimulationWorld
         // leaving an unreachable immortal entry.
         while (true)
         {
-            var critterIndex = _occupants[tileIndex];
+            var critterIndex = _occupancy[tileIndex];
             if (critterIndex < 0 || critterIndex >= _count ||
                 _positions[critterIndex] != position)
             {
@@ -7906,7 +7940,7 @@ public sealed partial class SimulationWorld
 
             if (critterIndex < 0)
             {
-                _occupants[tileIndex] = -1;
+                _occupancy[tileIndex] = -1;
                 return removed;
             }
 
@@ -7937,7 +7971,7 @@ public sealed partial class SimulationWorld
         DetachTraderWarrior(_critterIds[critterIndex].Value);
         _postwarReturningApes.Remove(_critterIds[critterIndex].Value);
         var tileIndex = GetIndex(_positions[critterIndex]);
-        if (!transferring) DepositShipwreck(critterIndex, tileIndex);
+        if (!transferring && !IsGasGiant) DepositShipwreck(critterIndex, tileIndex);
         _discardedApeEquipment.Remove(_critterIds[critterIndex].Value);
         var lastIndex = _count - 1;
         var removedId = _critterIds[critterIndex];
@@ -7981,9 +8015,9 @@ public sealed partial class SimulationWorld
         {
             _nextPlanktonRecoveryTick = Tick + PlanktonRecoveryIntervalTicks;
         }
-        if (_occupants[tileIndex] == critterIndex)
+        if (_occupancy[tileIndex] == critterIndex)
         {
-            _occupants[tileIndex] = -1;
+            _occupancy[tileIndex] = -1;
         }
         if (critterIndex != lastIndex)
         {
@@ -8003,9 +8037,9 @@ public sealed partial class SimulationWorld
             _atmosphereExposureTicks[critterIndex] = _atmosphereExposureTicks[lastIndex];
             _atmosphereDamageFlashes[critterIndex] = _atmosphereDamageFlashes[lastIndex];
             var movedTileIndex = GetIndex(_positions[critterIndex]);
-            if (_occupants[movedTileIndex] == lastIndex)
+            if (_occupancy[movedTileIndex] == lastIndex)
             {
-                _occupants[movedTileIndex] = critterIndex;
+                _occupancy[movedTileIndex] = critterIndex;
             }
         }
 
@@ -8015,9 +8049,9 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    private bool IsPlanktonSeedHabitat(GridPosition position) =>
-        GetSurfaceTerrain(position) is Terrain.Ocean ||
-        (GetSurfaceTerrain(position) is Terrain.Ice && GetSurfaceWater(position) is SurfaceWaterKind.None);
+    private bool IsPlanktonSeedHabitat(GridPosition position) => !HasMoltenSurface &&
+        (GetSurfaceTerrain(position) is Terrain.Ocean ||
+        (GetSurfaceTerrain(position) is Terrain.Ice && GetSurfaceWater(position) is SurfaceWaterKind.None));
 
     private bool EnsurePlanktonPopulation()
     {
@@ -8034,7 +8068,7 @@ public sealed partial class SimulationWorld
             {
                 var position = new GridPosition(x, y);
                 var index = y * Width + x;
-                if (!IsPlanktonSeedHabitat(position) || _occupants[index] >= 0 ||
+                if (!IsPlanktonSeedHabitat(position) || _occupancy[index] >= 0 ||
                     _surfaceCovers[index] is not SurfaceCover.None)
                 {
                     continue;
@@ -8072,12 +8106,13 @@ public sealed partial class SimulationWorld
         species is CritterSpecies.ToothedWhale or CritterSpecies.BaleenWhale;
 
     private bool IsWhaleMountain(CritterSpecies? species, int tileIndex) =>
-        _terrain[tileIndex] is Terrain.Mountain && IsWhaleSpecies(species);
+        !IsGasGiant && _terrain[tileIndex] is Terrain.Mountain && IsWhaleSpecies(species);
 
     private bool CanOccupyMegaWall(CritterSpecies species, int tileIndex) =>
-        _terrain[tileIndex] is not Terrain.MegaWall || species is CritterSpecies.Custodian;
+        IsGasGiant || _terrain[tileIndex] is not Terrain.MegaWall || species is CritterSpecies.Custodian;
 
     private bool CanLiveOn(CritterSpecies species, int tileIndex) =>
+        IsGasGiant ? species is CritterSpecies.Custodian :
         species is CritterSpecies.Sandworm ? IsSandwormHabitat(GetPosition(tileIndex)) :
         CanOccupyMegaWall(species, tileIndex) &&
         (Body is not WorldBody.Nexus || (species is CritterSpecies.Custodian
@@ -8114,7 +8149,7 @@ public sealed partial class SimulationWorld
     private bool CanCritterLiveOn(int critterIndex, int tileIndex)
     {
         if (TryGetTunnelExit(GetIndex(_positions[critterIndex]), tileIndex, out var exit))
-            return _occupants[exit] < 0 && CanCritterOccupyTile(critterIndex, exit);
+            return _occupancy[exit] < 0 && CanCritterOccupyTile(critterIndex, exit);
         return CanCritterOccupyTile(critterIndex, tileIndex);
     }
 

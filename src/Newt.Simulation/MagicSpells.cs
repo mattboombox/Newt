@@ -31,10 +31,10 @@ public sealed partial class SimulationWorld
     {
         if (!Contains(center) || !IsMagicWave(kind) || !float.IsFinite(magnitude)) return false;
         var wave = new ImpactWaveActivity(center, 1 + 20 * Math.Clamp(magnitude, 0, 1), 0.35f, magnitude, kind) { PlanetoidFront = [] };
-        for (var tile = 0; tile < _terrain.Length; tile++)
+        foreach(var tile in SpellCandidateTiles(center,wave.MaximumRadius))
         {
             var position = GetPosition(tile);
-            if (!Contains(position) || _terrain[tile] is Terrain.MegaWall) continue;
+            if (!Contains(position) || GetTerrain(position) is Terrain.MegaWall) continue;
             var distance = Impacts.DistortedDistance(this, center, position);
             if (distance <= wave.MaximumRadius + Impacts.ShockFrontThickness) wave.PlanetoidFront.Add((position, distance));
         }
@@ -77,7 +77,7 @@ public sealed partial class SimulationWorld
         void AffectCritter(GridPosition position)
         {
             var tile = GetIndex(position);
-            var index = _occupants[tile];
+            var index = _occupancy[tile];
             if (index < 0 && _sandwormTiles.TryGetValue(tile, out var worm)) _critterIndicesById.TryGetValue(worm, out index);
             if (index < 0) return;
             var id = _critterIds[index];
@@ -110,7 +110,7 @@ public sealed partial class SimulationWorld
     {
         var tile = GetIndex(position);
         if (!LifeEnabled || _count >= _species.Length || _apeStructures.GetValueOrDefault(tile) is not ApeStructureKind.Ruin ||
-            _occupants[tile] >= 0 || !CanLiveOn(CritterSpecies.UndeadApe, tile)) return;
+            _occupancy[tile] >= 0 || !CanLiveOn(CritterSpecies.UndeadApe, tile)) return;
         var species = NextInt(4) switch { 0 => CritterSpecies.UndeadApe, 1 => CritterSpecies.UndeadDog, 2 => CritterSpecies.UndeadWarrior, _ => CritterSpecies.UndeadBeast };
         RemoveApeStructureAt(position);
         var id = AddCritter(species, position);
@@ -150,6 +150,7 @@ public sealed partial class SimulationWorld
     private void RefreshMagicClimate(GridPosition position)
     {
         ClimateRevision++;
+        if(IsGasGiant)return;
         TerrainClassifier.RefreshImpactLandform(this, position);
         ClimateSystem.RebuildBiomeAt(this, position);
         TerrainGeometryChanged?.Invoke(position);
@@ -187,7 +188,14 @@ public sealed partial class SimulationWorld
         var origin = _positions[index];
         var nearest = -1; var distance = int.MaxValue;
         if (_count <= 1) return;
-        for (var radius = 1; radius <= Width / 2 + Height && nearest < 0; radius++)
+        if(IsGasGiant)
+            for(var other=0;other<_count;other++)
+            {
+                if(other==index || IsCritterHeld(_critterIds[other]))continue;
+                var candidate=WrappedManhattanDistance(origin,_positions[other]);
+                if(candidate<distance){nearest=other;distance=candidate;}
+            }
+        for (var radius = 1; !IsGasGiant && radius <= Width / 2 + Height && nearest < 0; radius++)
         for (var dy = -radius; dy <= radius && nearest < 0; dy++)
         {
             var dx = radius - Math.Abs(dy);
@@ -195,7 +203,7 @@ public sealed partial class SimulationWorld
             {
                 var position = OffsetTile(origin, new(dx * sign, dy));
                 if (!Contains(position)) continue;
-                var other = _occupants[GetIndex(position)];
+                var other = _occupancy[GetIndex(position)];
                 if (other < 0 || other == index || IsCritterHeld(_critterIds[other])) continue;
                 nearest = other; distance = WrappedManhattanDistance(origin, _positions[other]); break;
             }
@@ -215,7 +223,7 @@ public sealed partial class SimulationWorld
         var best = -1;
         foreach (var direction in _species[index] is CritterSpecies.Sandworm ? CardinalDirections : MovementDirections)
         {
-            if (!TryGetPathNeighbor(origin, direction, out var next) || _occupants[next] >= 0 || !CanCritterOccupyTile(index, next)) continue;
+            if (!TryGetPathNeighbor(origin, direction, out var next) || _occupancy[next] >= 0 || !CanCritterOccupyTile(index, next)) continue;
             var candidate = WrappedManhattanDistance(GetPosition(next), target);
             if (candidate >= distance) continue;
             distance = candidate; best = next;
@@ -234,16 +242,16 @@ public sealed partial class SimulationWorld
     public bool TryBanishCritterTo(SimulationWorld destination, CritterId id)
     {
         if (!_critterIndicesById.TryGetValue(id.Value, out var index) || IsCritterHeld(id) || IsCritterFrozen(id)) return false;
-        if (!destination.LifeEnabled || destination._count >= destination._species.Length || ReferenceEquals(this, destination)) return false;
+        if ((!destination.LifeEnabled && !(destination.IsGasGiant && _species[index] is CritterSpecies.Custodian)) || !destination.IsGasGiant && destination._count >= destination._species.Length || ReferenceEquals(this, destination)) return false;
         var key = (_species[index], _sandworms.TryGetValue(id.Value, out var worm) ? worm.Tiles.Count : 0);
         var stamp = (destination.Tick, destination._transportRevision, destination.ClimateRevision, destination._count);
         if (destination._blockedBanishArrivals.TryGetValue(key, out var blocked) && blocked == stamp) return false;
         var original = _positions[index];
         if (!TryPickUpCritter(original, out _)) return false;
         for (var probe = 0; probe < 128; probe++)
-            if (TryTransferHeldCritterTo(destination, id, destination.GetPosition(NextInt(destination._terrain.Length)), out var arrived))
+            if (TryTransferHeldCritterTo(destination, id, destination.GetPosition(NextInt(destination.IsGasGiant?destination.Width*destination.Height:destination._terrain.Length)), out var arrived))
             { destination._pendingBanishArrivals.Add(arrived.Value); return true; }
-        var start = NextInt(destination._terrain.Length);
+        var start = NextInt(destination.IsGasGiant?destination.Width*destination.Height:destination._terrain.Length);
         for (var offset = 0; offset < destination._terrain.Length; offset++)
             if (TryTransferHeldCritterTo(destination, id, destination.GetPosition((start + offset) % destination._terrain.Length), out var arrived))
             { destination._pendingBanishArrivals.Add(arrived.Value); return true; }

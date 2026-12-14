@@ -108,7 +108,7 @@ public sealed partial class SimulationWorld
         }
         // Congested or temporarily unreachable patrol goals must not park a squad.
         foreach (var neighbor in RoadNeighbors(current))
-            if (_occupants[neighbor] is var blocker && blocker >= 0 && AreFriendlyMilitary(index, blocker) &&
+            if (_occupancy[neighbor] is var blocker && blocker >= 0 && AreFriendlyMilitary(index, blocker) &&
                 TrySwapPastMovementBlocker(index, neighbor, reserved)) return;
     }
 }

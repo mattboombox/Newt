@@ -59,7 +59,7 @@ public sealed partial class NewtGame
     private (Vector2 Position, float PixelSize) SystemSunAppearance()
     {
         var (view, projection) = SharedSystemMatrices();
-        if (!ProjectCelestial(SystemScenePoint(Vector3.Zero), view, projection, out var screen, out var depth)) return (screen, 1);
+        if (!ProjectCelestial(SystemScenePoint(SystemCanonicalStar(0)), view, projection, out var screen, out var depth)) return (screen, 1);
         var pixels = CelestialImagePixels(SystemSceneGeometry.SunRadius * SystemSceneScale, depth, projection);
         return (screen,SystemStarPixelSize(pixels,overview:true));
     }
@@ -70,7 +70,10 @@ public sealed partial class NewtGame
 
     private float SkySpaceBlend3D(Vector3 eye, float height)
     {
-        var blend = ThreeDGeometry.SkyBlackBlend(height, _world.Body);
+        if (_world.IsGasGiant) return 1;
+        var blend = _world.Atmosphere is AtmosphereKind.Thick
+            ? MathHelper.SmoothStep(0,1,(height-CloudBaseHeight3D-CloudThickness3D)/3f)
+            : ThreeDGeometry.SkyBlackBlend(height, _world.Body);
         if (_mapShape is WorldMapShape.Board)
         {
             var localEye = LocalPoint3D(eye);

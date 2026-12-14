@@ -2,8 +2,8 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
-    private readonly int[] _atmosphereExposureTicks;
-    private readonly bool[] _atmosphereDamageFlashes;
+    private int[] _atmosphereExposureTicks;
+    private bool[] _atmosphereDamageFlashes;
     private static bool IsEnvironmentalDamageImmune(CritterSpecies species) =>
         IsLichUndead(species) || species is CritterSpecies.Vampire or CritterSpecies.Custodian;
     internal static bool IsThinAtmosphereImmune(CritterSpecies species) =>

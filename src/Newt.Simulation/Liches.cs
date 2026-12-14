@@ -56,7 +56,7 @@ public sealed partial class SimulationWorld
             var tile = GetIndex(position);
             if (!CanLiveOn(CritterSpecies.UndeadWarrior, tile))
                 continue;
-            var occupant = _occupants[tile];
+            var occupant = _occupancy[tile];
             CritterId warrior;
             if (occupant < 0)
                 warrior = AddCritter(CritterSpecies.UndeadWarrior, position);
@@ -89,6 +89,7 @@ public sealed partial class SimulationWorld
     }
     internal int GetCritterMovementIntervalTicks(int index)
     {
+        if(IsGasGiant)return GetMovementIntervalTicks(_species[index]);
         var tile = GetIndex(_positions[index]);
         var inWater = _terrain[tile] is Terrain.Shallows or Terrain.Ocean or Terrain.DeepOcean ||
             (_terrain[tile] is not Terrain.Ice && _surfaceWater[tile] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake);

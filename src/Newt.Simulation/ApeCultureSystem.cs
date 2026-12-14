@@ -145,7 +145,7 @@ public sealed partial class SimulationWorld
     private IEnumerable<int> FindCultureRecruitmentTiles(int building)
     {
         var center = GetPosition(building);
-        return Enumerable.Range(0, _terrain.Length).Where(tile => _occupants[tile] < 0 &&
+        return Enumerable.Range(0, _terrain.Length).Where(tile => _occupancy[tile] < 0 &&
             WrappedManhattanDistance(center, GetPosition(tile)) <= 8 && CanLiveOn(CritterSpecies.Ape, tile) &&
             !_teleporters.Contains(tile) && !_megaSpiderWebFood.ContainsKey(tile) && !_vampireLairs.Contains(tile))
             .OrderBy(tile => WrappedManhattanDistance(center, GetPosition(tile))).ThenBy(tile => tile);

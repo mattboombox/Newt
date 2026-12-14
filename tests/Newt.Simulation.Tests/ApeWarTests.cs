@@ -9,7 +9,7 @@ public sealed class ApeWarTests
     public void WarHistoryKeepsStoppedConflictAndCasualties()
     {
         var world = CreateWorld();
-        Assert.True(world.TryStartApeWar(First, Second, false));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, false));
         var active = Assert.Single(world.GetActiveApeWars());
         var entry = Assert.Single(world.WarHistory);
         Assert.Equal(active.Id, entry.Id);
@@ -49,7 +49,7 @@ public sealed class ApeWarTests
         var targets = (Dictionary<int, (int OriginVillageTile, int TargetVillageTile)>)typeof(SimulationWorld)
             .GetField("_apeSettlerTargets", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         targets[settler.Value] = (First.Y * world.Width + First.X, 25 * world.Width + 45);
-        Assert.True(world.TryStartApeWar(First, Second, blood));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, blood));
         Assert.True(world.TryGetCritter(settler, out var colonist));
         Assert.Equal(CritterSpecies.Ape, colonist.Species);
         Assert.False(world.TryGetApeWarSide(settler, out _));
@@ -79,7 +79,7 @@ public sealed class ApeWarTests
         }
         typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
             .SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
-        for (var i = 0; i < 5000; i++) Assert.False(world.TryStartVillageWar(home));
+        for (var i = 0; i < 5000; i++) Assert.False(WarTestSetup.TryStartFundedVillageWar(world,home));
         Assert.Empty(world.GetActiveApeWars());
     }
 
@@ -94,7 +94,7 @@ public sealed class ApeWarTests
             BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         homes[wolf.Value] = den.Y * world.Width + den.X;
         Assert.Equal(den, world.GetWarToolParticipant(den));
-        Assert.True(world.TryStartApeWar(First, den));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, den));
         Assert.False(world.TryStartApeWar(Second, den));
         var soldier = Residents(world, First).First(c => c.Species == CritterSpecies.ApeWarrior);
         int Index(CritterId id) => Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == id);
@@ -140,7 +140,7 @@ public sealed class ApeWarTests
         var world = CreateWorld();
         var den = new GridPosition(First.X + distance, First.Y + 3);
         Assert.True(world.TryPlaceWolfDen(den));
-        Assert.Equal(starts, world.TryStartApeWar(First, den));
+        Assert.Equal(starts, WarTestSetup.StartFundedWar(world,First, den));
         Assert.Equal(starts, world.IsApeVillageAtWar(First));
         if (!starts) return;
         Assert.Equal("Wolf Den", Assert.Single(world.GetActiveApeWars()).Defender);
@@ -156,7 +156,7 @@ public sealed class ApeWarTests
         var den = new GridPosition(First.X + 8, First.Y + 3);
         Assert.True(world.TryPlaceWolfDen(den));
         var recruit = Residents(world, First).First(c => c.Species == CritterSpecies.Ape).Id;
-        Assert.True(world.TryStartApeWar(First, den));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, den));
         Assert.True(world.TryGetCritter(recruit, out var soldier));
         Assert.Equal(CritterSpecies.ApeWarrior, soldier.Species);
         world.RemoveCritterAt(den);
@@ -181,7 +181,7 @@ public sealed class ApeWarTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void InterVillageWarsLimitUnfundedAttackersAndRecruitAllDefenders(bool blood)
+    public void InterVillageWarsChargeBothSidesAndLimitRecruitsToAffordableBudgets(bool blood)
     {
         var world = CreateWorld();
         var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes",
@@ -193,11 +193,15 @@ public sealed class ApeWarTests
             var home = side == 0 ? First : Second;
             homes[id.Value] = home.Y * world.Width + home.X;
         }
-        var attackerCount = Residents(world, First).Length;
-        Assert.True(world.TryStartApeWar(First, Second, blood));
-        Assert.Equal(25, Residents(world, First).Count(critter => critter.Species is CritterSpecies.ApeWarrior));
-        Assert.Equal(attackerCount - 25, Residents(world, First).Count(critter => critter.Species is CritterSpecies.Ape));
-        Assert.All(Residents(world, Second), defender => Assert.Equal(CritterSpecies.ApeWarrior, defender.Species));
+        var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        var wood=(Dictionary<int,int>)typeof(SimulationWorld).GetField("_apeVillageWood",flags)!.GetValue(world)!;
+        var wealth=(Dictionary<int,int>)typeof(SimulationWorld).GetField("_apeVillageWealth",flags)!.GetValue(world)!;
+        var a=First.Y*world.Width+First.X;var d=Second.Y*world.Width+Second.X;
+        wood[a]=7;wealth[a]=5;wood[d]=4;wealth[d]=3;
+        Assert.True(world.TryStartApeWar(First,Second,blood));
+        Assert.Equal(5,Residents(world,First).Count(c=>c.Species is CritterSpecies.ApeWarrior));
+        Assert.Equal(3,Residents(world,Second).Count(c=>c.Species is CritterSpecies.ApeWarrior));
+        Assert.Equal(2,wood[a]);Assert.Equal(1,wood[d]);Assert.Equal(0,wealth[a]);Assert.Equal(0,wealth[d]);
     }
 
     [Theory]
@@ -206,7 +210,7 @@ public sealed class ApeWarTests
     public void OngoingInterVillageWarDraftsNewUnemployedResidentsAndRestoresThemOnPeace(bool camp)
     {
         var world = camp ? CreateCampWarWorld(false) : CreateWorld();
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes",
             BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         var recruit = world.AddCritter(CritterSpecies.Ape, new(40, 26));
@@ -242,7 +246,7 @@ public sealed class ApeWarTests
         var enemy = world.AddCritter(CritterSpecies.ApeWarrior, enemyPosition);
         Assert.True(world.TryAssignApeToVillage(warrior, defending ? second : first));
         Assert.True(world.TryAssignApeToVillage(enemy, defending ? first : second));
-        Assert.True(world.TryStartApeWar(first, second));
+        Assert.True(WarTestSetup.StartFundedWar(world,first, second));
         var index = Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == warrior);
         typeof(SimulationWorld).GetMethod("TryMoveWarApe", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(world, [index, null]);
@@ -256,7 +260,7 @@ public sealed class ApeWarTests
     public void DefendersPatrolRespectReservationsAndStillAttackInvaders(bool blood, bool camp)
     {
         var world = camp ? CreateCampWarWorld(false) : CreateWorld();
-        Assert.True(world.TryStartApeWar(First, Second, blood));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, blood));
         var defender = Residents(world, Second).First(c => c.Species == CritterSpecies.ApeWarrior).Id;
         var mover = typeof(SimulationWorld).GetMethod("TryMoveWarApe", BindingFlags.Instance | BindingFlags.NonPublic)!;
         Assert.True(world.TryGetCritter(defender, out var starting));
@@ -300,7 +304,7 @@ public sealed class ApeWarTests
         homes[dog.Value] = Second.Y * world.Width + Second.X;
         var roles = Residents(world, Second).ToDictionary(c => c.Id, c => c.Species);
         Assert.Equal(Second, world.GetWarToolParticipant(Second));
-        Assert.True(world.TryStartApeWar(Second, First, blood));
+        Assert.True(WarTestSetup.StartFundedWar(world,Second, First, blood));
         var war = Assert.Single(world.GetActiveApeWars());
         Assert.Equal("Raid", war.WarType);
         Assert.Equal(11, war.Armies.Attacking.Fighters);
@@ -336,7 +340,7 @@ public sealed class ApeWarTests
         Assert.True(world.TrySpawnBarbarianApeVillage(third));
         var roles = Residents(world, Second).Concat(Residents(world, third))
             .ToDictionary(c => c.Id, c => c.Species);
-        Assert.True(world.TryStartApeWar(Second, third));
+        Assert.True(WarTestSetup.StartFundedWar(world,Second, third));
         var war = Assert.Single(world.GetActiveApeWars());
         Assert.Equal("Clan War", war.WarType);
         Assert.Equal(10, war.Armies.Attacking.Fighters);
@@ -367,7 +371,7 @@ public sealed class ApeWarTests
         Assert.DoesNotContain(world.GetActiveApeWars(), war => war.Id == wars[0].Id);
         Assert.True(world.TryStopApeWar(First));
         Assert.True(world.TryStopApeWar(Second));
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var betweenVillages = Assert.Single(world.GetActiveApeWars());
         Assert.Equal($"Village #{world.GetApeVillageId(First)}", betweenVillages.Attacker);
         Assert.Equal($"Village #{world.GetApeVillageId(Second)}", betweenVillages.Defender);
@@ -385,7 +389,7 @@ public sealed class ApeWarTests
         var world = CreateWorld();
         var inspected = Residents(world, First).First().Id;
         Assert.Null(world.GetApeWarStatus(inspected));
-        Assert.True(civil ? world.TryStartApeCivilWar(First) : world.TryStartApeWar(First, Second, blood));
+        Assert.True(civil ? world.TryStartApeCivilWar(First) : WarTestSetup.StartFundedWar(world,First, Second, blood));
         var status = world.GetApeWarStatus(inspected)!;
         var active = Assert.Single(world.GetActiveApeWars());
         Assert.Equal(status, active.Armies);
@@ -438,7 +442,7 @@ public sealed class ApeWarTests
             var id = world.AddCritter(CritterSpecies.Ape, new(1 + i % 45, 20 + i / 45));
             homes[id.Value] = First.Y * world.Width + First.X;
         }
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var expedition = Residents(world, First).Where(c => world.TryGetApeWarSide(c.Id, out var attacking) && attacking).ToArray();
         Assert.Equal(Residents(world, Second).Length * 2, expedition.Length);
         Assert.Contains(expedition, c => c.Id == attackingDog);
@@ -454,7 +458,7 @@ public sealed class ApeWarTests
     public void WarBehaviorShowsKindRoleAndVillage(bool civil, bool blood, string kind)
     {
         var world = CreateWorld();
-        Assert.True(civil ? world.TryStartApeCivilWar(First) : world.TryStartApeWar(First, Second, blood));
+        Assert.True(civil ? world.TryStartApeCivilWar(First) : WarTestSetup.StartFundedWar(world,First, Second, blood));
         var targetVillage = world.GetApeVillageId(civil ? First : Second);
         var sides = new HashSet<bool>();
         for (var i = 0; i < world.CritterCount; i++)
@@ -498,7 +502,7 @@ public sealed class ApeWarTests
     {
         var world = CreateCampWarWorld(coastal);
         var roles = Residents(world, Second).ToDictionary(c => c.Id, c => c.Species);
-        Assert.True(world.TryStartApeWar(First, Second, requestedBloodWar));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, requestedBloodWar));
         var wars = (System.Collections.IDictionary)typeof(SimulationWorld)
             .GetField("_apeWars", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         var war = wars[First.Y * world.Width + First.X]!;
@@ -538,7 +542,7 @@ public sealed class ApeWarTests
         }
         typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!
             .SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
-        for (var attempt = 0; attempt < 10000 && !world.IsApeVillageAtWar(First); attempt++) world.TryStartVillageWar(tile);
+        for (var attempt = 0; attempt < 10000 && !world.IsApeVillageAtWar(First); attempt++) WarTestSetup.TryStartFundedVillageWar(world,tile);
         var war = Assert.Single(world.GetActiveApeWars());
         Assert.Equal(Second, war.DefenderPosition);
     }
@@ -556,7 +560,7 @@ public sealed class ApeWarTests
         if (blood)
             typeof(SimulationWorld).GetMethod("ChangeCritterSpecies", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .Invoke(world, [indices[resident.Id.Value], CritterSpecies.ApeScholar, true, true]);
-        Assert.True(civil ? world.TryStartApeCivilWar(First) : world.TryStartApeWar(First, Second, blood));
+        Assert.True(civil ? world.TryStartApeCivilWar(First) : WarTestSetup.StartFundedWar(world,First, Second, blood));
         var record = typeof(SimulationWorld).GetMethod("RecordWarriorCombatKill", BindingFlags.Instance | BindingFlags.NonPublic)!;
         for (var i = 0; i < 5; i++) record.Invoke(world, [indices[resident.Id.Value]]);
         var seaPosition = new GridPosition(20, 20);
@@ -589,7 +593,7 @@ public sealed class ApeWarTests
         foreach (var regular in regulars)
             change.Invoke(world, [indices[regular.Id.Value], CritterSpecies.ApeWarrior, true, true]);
         var levy = Residents(world, First).First(c => c.Species == CritterSpecies.Ape);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var record = typeof(SimulationWorld).GetMethod("RecordWarriorCombatKill", BindingFlags.Instance | BindingFlags.NonPublic)!;
         for (var i = 0; i < 5; i++) record.Invoke(world, [indices[levy.Id.Value]]);
         Assert.True(world.TryStopApeWar(First));
@@ -610,7 +614,7 @@ public sealed class ApeWarTests
         var warrior = world.AddCritter(CritterSpecies.ApeWarrior, new(15, 10));
         Assert.True(world.TryAssignApeToVillage(warrior, First));
         for (var y = 9; y <= 11; y++) world.AddCritter(civilian, new(16, y));
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var indices = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterIndicesById", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         typeof(SimulationWorld).GetMethod("TryMoveWarApe", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(world, [indices[warrior.Value], null]);
@@ -665,7 +669,7 @@ public sealed class ApeWarTests
         var canLive = typeof(SimulationWorld).GetMethod("CanCritterLiveOn", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var water = 15 * world.Width + 20;
         Assert.Equal(species == CritterSpecies.ApeWarrior, (bool)canLive.Invoke(world, [indices[id.Value], water])!);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         Assert.True((bool)canLive.Invoke(world, [indices[id.Value], water])!);
         var move = typeof(SimulationWorld).GetMethod("TryMoveWarApe", BindingFlags.Instance | BindingFlags.NonPublic)!;
         move.Invoke(world, [indices[id.Value], null]);
@@ -692,7 +696,7 @@ public sealed class ApeWarTests
     {
         var world = CreateWorld();
         Assert.False(world.TryStartApeWar(First, First));
-        Assert.True(world.TryStartApeWar(First, Second, blood));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, blood));
         foreach (var village in new[] { First, Second })
         {
             Assert.True(world.IsApeVillageAtWar(village));
@@ -715,7 +719,7 @@ public sealed class ApeWarTests
         }
         var initial = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
             .ToDictionary(c => c.Id, c => c.Position);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var moved = false;
         for (var tick = 0; tick < 400; tick++)
         {
@@ -760,7 +764,7 @@ public sealed class ApeWarTests
                 if (obstruction == 1) reserved.Add(new(x, y));
                 if (obstruction == 2 && x != 16) world.SetTerrain(new(x, y), Terrain.Mountain);
             }
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var indices = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterIndicesById", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         var mover = typeof(SimulationWorld).GetMethod("TryMoveWarApe", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var visited = new HashSet<GridPosition> { start };
@@ -806,9 +810,9 @@ public sealed class ApeWarTests
         var loserFood = world.GetApeVillageFood(loser);
         var winnerFood = world.GetApeVillageFood(winner);
         var wood = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         wood[loser.Y * world.Width + loser.X] = 12;
         wood[winner.Y * world.Width + winner.X] = 3;
-        Assert.True(world.TryStartApeWar(First, Second));
         var army = Residents(world, loser).Where(c => c.Species == CritterSpecies.ApeWarrior).ToArray();
         foreach (var c in army.Take(8)) world.RemoveCritterAt(c.Position);
         world.AdvanceApeWars();
@@ -836,7 +840,7 @@ public sealed class ApeWarTests
         world.StoreApeVillageFood(Second, 5);
         var attackingFood = world.GetApeVillageFood(First);
         var defendingFood = world.GetApeVillageFood(Second);
-        Assert.True(world.TryStartApeWar(First, Second, bloodWar));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, bloodWar));
         foreach (var fighter in Residents(world, First).Where(c => c.Species == CritterSpecies.ApeWarrior).ToArray())
             world.RemoveCritterAt(fighter.Position);
         world.AdvanceApeWars();
@@ -851,7 +855,7 @@ public sealed class ApeWarTests
     public void ArmiesMarchAndFightWhenWarIsStartedFromBuildings()
     {
         var world = CreateWorld();
-        Assert.True(world.TryStartApeWar(new(9, 10), new(29, 10)));
+        Assert.True(WarTestSetup.StartFundedWar(world,new(9, 10), new(29, 10)));
         var mover = typeof(SimulationWorld).GetMethod("TryMoveWarApe", BindingFlags.Instance | BindingFlags.NonPublic)!;
         var indices = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterIndicesById", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         var fought = false;
@@ -878,7 +882,7 @@ public sealed class ApeWarTests
     public void OpposingWarriorsCanFightDuringWar()
     {
         var world = CreateWorld();
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var first = Residents(world, First).First(c => c.Species == CritterSpecies.ApeWarrior);
         var second = Residents(world, Second).First(c => c.Species == CritterSpecies.ApeWarrior);
         world.CommitEncounter(first.Position, second.Position);
@@ -902,7 +906,7 @@ public sealed class ApeWarTests
             Assert.True(world.TryAssignApeToVillage(worker, village));
             workers.Add(worker);
         }
-        Assert.True(world.TryStartApeWar(First, Second, bloodWar));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, bloodWar));
         var attacker = Residents(world, First).First(c => c.Species == CritterSpecies.ApeWarrior);
         var defender = Residents(world, Second).First(c => c.Species == CritterSpecies.ApeWarrior);
         var indices = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_critterIndicesById", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
@@ -923,7 +927,7 @@ public sealed class ApeWarTests
         world.RemoveCritterAt(Residents(world, Second).First().Position);
         var worker = world.AddCritter(CritterSpecies.ApeLumberjack, new(20, 25));
         Assert.True(world.TryAssignApeToVillage(worker, Second));
-        Assert.True(world.TryStartApeWar(First, Second, bloodWar: true));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, bloodWar: true));
         // A worker arriving after mobilization is still a blood-war target.
         world.RemoveCritterAt(new(20, 25));
         worker = world.AddCritter(CritterSpecies.ApeLumberjack, new(20, 25));
@@ -959,7 +963,7 @@ public sealed class ApeWarTests
         world.RemoveCritterAt(resident.Position);
         var standing = world.AddCritter(CritterSpecies.ApeWarrior, resident.Position);
         Assert.True(world.TryAssignApeToVillage(standing, First));
-        Assert.True(world.TryStartApeWar(First, Second, bloodWar: true));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, bloodWar: true));
         var army = Residents(world, First).Where(c => c.Species == CritterSpecies.ApeWarrior).ToArray();
         Assert.Equal(10, army.Length);
         foreach (var unit in army.Take(8)) world.RemoveCritterAt(unit.Position);
@@ -984,7 +988,7 @@ public sealed class ApeWarTests
         var firstFood = world.GetApeVillageFood(First);
         var secondFood = world.GetApeVillageFood(Second);
         Assert.False(world.TryStopApeWar(First));
-        Assert.True(world.TryStartApeWar(First, Second, bloodWar));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, bloodWar));
         // Associated buildings must work just like clicking the village itself.
         Assert.True(world.TryStopApeWar(stopDefender ? new(29, 10) : new(9, 10)));
         Assert.False(world.IsApeVillageAtWar(First));
@@ -994,7 +998,7 @@ public sealed class ApeWarTests
         Assert.All(Residents(world, First).Concat(Residents(world, Second)),
             c => Assert.Equal(CritterSpecies.Ape, c.Species));
         Assert.False(world.TryStopApeWar(Second));
-        Assert.True(world.TryStartApeWar(First, Second, bloodWar));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, bloodWar));
     }
 
     [Theory]
@@ -1003,7 +1007,7 @@ public sealed class ApeWarTests
     public void DefenderCanStopWarAfterAllAttackersDisappear(bool bloodWar)
     {
         var world = CreateWorld();
-        Assert.True(world.TryStartApeWar(First, Second, bloodWar));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, bloodWar));
         foreach (var resident in Residents(world, First)) world.RemoveCritterAt(resident.Position);
         Assert.True(world.TryStopApeWar(Second));
         Assert.False(world.IsApeVillageAtWar(Second));
@@ -1171,7 +1175,7 @@ public sealed class ApeWarTests
             Assert.True(world.TryAssignApeToVillage(id, Second));
             ids.Add(id);
         }
-        Assert.True(world.TryStartApeWar(First, Second, bloodWar: true));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, bloodWar: true));
         for (var i = 0; i < ids.Count; i++)
         {
             Assert.True(world.TryGetCritter(ids[i], out var fighter));
@@ -1223,7 +1227,7 @@ public sealed class ApeWarTests
     }
 
     [Fact]
-    public void NaturalVillageWarRequiresStrictlyFewerUnemployedDefenders()
+    public void NaturalVillageWarRequiresAffordableAttackerPotentialAboveUnemployedDefenders()
     {
         foreach (var defenders in new[] { 0, 1, 2 })
         {
@@ -1242,11 +1246,15 @@ public sealed class ApeWarTests
             }
             NaturalEvents.SetEnabled(world, true);
             typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!.SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
+            WarTestSetup.Fund(world);
+            var a=First.Y*world.Width+First.X;
+            ((Dictionary<int,int>)typeof(SimulationWorld).GetField("_apeVillageWood",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(world)!)[a]=1;
+            ((Dictionary<int,int>)typeof(SimulationWorld).GetField("_apeVillageWealth",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(world)!)[a]=1;
             var started = false;
             for (var attempt = 0; attempt < 5000 && !started; attempt++)
                 started = world.TryStartVillageWar(First.Y * world.Width + First.X);
             Assert.Equal(defenders == 0, started);
-            if (!started) Assert.True(world.TryStartApeWar(First, Second)); // Manual tools retain their behavior.
+            if (!started) Assert.True(WarTestSetup.StartFundedWar(world,First, Second)); // Manual tools retain their behavior.
         }
     }
 
@@ -1257,7 +1265,7 @@ public sealed class ApeWarTests
         var tile = First.Y * world.Width + First.X;
         var tickProperty = typeof(SimulationWorld).GetProperty(nameof(SimulationWorld.Tick))!;
         tickProperty.SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
-        for (var i = 0; i < 200; i++) Assert.False(world.TryStartVillageWar(tile));
+        for (var i = 0; i < 200; i++) Assert.False(WarTestSetup.TryStartFundedVillageWar(world,tile));
         // Populate both villages independently of housing/economic progression.
         var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         while (world.CritterCount > 0) world.RemoveCritterAt(world.GetCritter(0).Position);
@@ -1268,10 +1276,10 @@ public sealed class ApeWarTests
             homes[id.Value] = (i < 100 ? First : Second).Y * world.Width + (i < 100 ? First : Second).X;
         }
         tickProperty.SetValue(world, 0L);
-        for (var i = 0; i < 200; i++) Assert.False(world.TryStartVillageWar(tile));
+        for (var i = 0; i < 200; i++) Assert.False(WarTestSetup.TryStartFundedVillageWar(world,tile));
         tickProperty.SetValue(world, (long)SimulationWorld.VillageWarCooldownTicks);
         NaturalEvents.SetEnabled(world, false);
-        for (var i = 0; i < 200; i++) Assert.False(world.TryStartVillageWar(tile));
+        for (var i = 0; i < 200; i++) Assert.False(WarTestSetup.TryStartFundedVillageWar(world,tile));
         NaturalEvents.SetEnabled(world, true);
         var variants = new HashSet<string>();
         for (var outbreak = 0; outbreak < 60; outbreak++)
@@ -1282,7 +1290,7 @@ public sealed class ApeWarTests
             var recruits = world.AddCritter(CritterSpecies.Ape, new(46 + outbreak % 3, 3 + outbreak / 3));
             homes[recruits.Value] = tile;
             var started = false;
-            for (var attempt = 0; attempt < 5000 && !started; attempt++) started = world.TryStartVillageWar(tile);
+            for (var attempt = 0; attempt < 5000 && !started; attempt++) started = WarTestSetup.TryStartFundedVillageWar(world,tile);
             Assert.True(started);
             var wars = (System.Collections.IDictionary)typeof(SimulationWorld)
                 .GetField("_apeWars", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
@@ -1290,9 +1298,9 @@ public sealed class ApeWarTests
             var type = war.GetType();
             variants.Add((bool)type.GetField("CivilWar")!.GetValue(war)! ? "civil" :
                 (bool)type.GetField("BloodWar")!.GetValue(war)! ? "blood" : "normal");
-            Assert.False(world.TryStartVillageWar(tile));
+            Assert.False(WarTestSetup.TryStartFundedVillageWar(world,tile));
             Assert.True(world.TryStopApeWar(First));
-            for (var attempt = 0; attempt < 20; attempt++) Assert.False(world.TryStartVillageWar(tile));
+            for (var attempt = 0; attempt < 20; attempt++) Assert.False(WarTestSetup.TryStartFundedVillageWar(world,tile));
             tickProperty.SetValue(world, world.Tick + SimulationWorld.VillageWarCooldownTicks);
         }
         Assert.Equal(3, variants.Count);
@@ -1309,7 +1317,7 @@ public sealed class ApeWarTests
         var trader = world.AddCritter(species, position);
         var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
         homes[trader.Value] = Second.Y * world.Width + Second.X;
-        Assert.True(world.TryStartApeWar(First, Second, bloodWar: true));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second, bloodWar: true));
         Assert.True(world.TryGetCritter(trader, out var snapshot));
         Assert.Equal(species, snapshot.Species);
         foreach (var resident in Residents(world, Second).Where(c => c.Id != trader))

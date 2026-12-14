@@ -76,7 +76,7 @@ public sealed partial class SimulationWorld
         TryGetVillageDefenseSquad(blocker, out _, out var followerSquad) && followerSquad.LeaderId == squad.LeaderId;
 
     private bool CanSquadLeaderSwap(int mover, int destination, IReadOnlySet<GridPosition>? reserved) =>
-        _occupants[destination] is var blocker && blocker >= 0 && IsDefenseSquadLeaderOf(mover, blocker) &&
+        _occupancy[destination] is var blocker && blocker >= 0 && IsDefenseSquadLeaderOf(mover, blocker) &&
         CanSwapPastMovementBlocker(mover, destination, reserved);
 
     internal bool TryMoveVillageDefenseWarrior(
@@ -97,7 +97,7 @@ public sealed partial class SimulationWorld
             if (FindHunterPrey(leader, CritterSpecies.ApeWarrior, ApeDefenderPerceptionRadius,
                 reservedPrey: null, defenseCenter: home) is { } targetPosition)
             {
-                squad.Target = _critterIds[_occupants[GetIndex(targetPosition)]];
+                squad.Target = _critterIds[_occupancy[GetIndex(targetPosition)]];
             }
             squad.SearchedForTarget = true;
         }

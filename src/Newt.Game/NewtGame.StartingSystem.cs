@@ -7,7 +7,7 @@ public sealed partial class NewtGame
 {
     private static WorldMapType RandomWorldType(Random random,IReadOnlyList<WorldMapType> types)
     {
-        // Earth and Mars each have one fifth the weight of other world types.
+        // Earth and Mars are uncommon compared with procedural world types.
         static int Weight(WorldMapType type)=>type is WorldMapType.Earth or WorldMapType.Mars?1:5;
         var roll=random.Next(types.Sum(Weight));
         foreach(var type in types){roll-=Weight(type);if(roll<0)return type;}
@@ -18,7 +18,7 @@ public sealed partial class NewtGame
         [WorldMapShape.RingWorld,WorldMapShape.ONeillCylinder,WorldMapShape.Nexus];
 
     private static (WorldMapShape Shape, WorldMapType Type)[] StartingWorldChoices(
-        Random random, WorldMapShape startingShape, WorldMapType startingType)
+        Random random, WorldMapShape startingShape, WorldMapType startingType, int[]? orbitSlots=null)
     {
         var choices = new (WorldMapShape Shape, WorldMapType Type)[StartingWorldCount];
         choices[1] = (startingShape, startingType);
@@ -33,12 +33,12 @@ public sealed partial class NewtGame
         {
             var shape=slot==megaSlot?megaShape:WorldMapShape.Planetoid;
             var types = GetMenuMapTypes(shape)
-                .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon))
+                .Where(type => !WorldGenerator.IsGiantType(type) && type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon))
                 .Where(type => type is not (WorldMapType.Earth or WorldMapType.Mars) || used.All(world => world.Type != type))
                 .ToArray();
             // Procedural types may repeat, rather than forcing Earth and Mars
             // into every five-planetoid system merely to keep all layouts unique.
-            choices[slot] = (shape, RandomWorldType(random,types));
+            choices[slot] = (shape, shape is WorldMapShape.Planetoid && (orbitSlots?[slot]??slot)>=2 && random.Next(4)==0 ? WorldMapType.GasGiant : RandomWorldType(random,types));
             used.Add(choices[slot]);
         }
         return choices;
@@ -46,9 +46,9 @@ public sealed partial class NewtGame
 
     private static WorldMapShape RandomStartingShape(Random random)=>random.Next(10)==0
         ?NaturalMegastructures[random.Next(NaturalMegastructures.Length)]:WorldMapShape.Planetoid;
-    private static int[] StartingWorldSlots(Random random)
+    private int[] StartingWorldSlots(Random random)
     {
-        var slots=Enumerable.Range(0,SystemOrbitCount).Where(slot=>slot!=SystemStarterSlot)
+        var slots=Enumerable.Range(0,SystemOrbitCount).Where(slot=>slot!=SystemStarterSlot && SystemOrbitAvailable(slot))
             .OrderBy(_=>random.Next()).Take(StartingWorldCount-1).ToList();
         slots.Insert(1,SystemStarterSlot);return slots.ToArray();
     }
@@ -67,12 +67,10 @@ public sealed partial class NewtGame
     }
 
     private static AtmosphereKind StartingAtmosphere(Random random, bool starter) =>
-        starter ? AtmosphereKind.Normal : (AtmosphereKind)random.Next(Enum.GetValues<AtmosphereKind>().Length);
-
-    private static LifeLevel StartingLife(Random random,bool starter)=>starter?LifeLevel.Complex:(LifeLevel)random.Next(3);
+        StartingWorldEnvironment.Atmosphere(random, starter);
 
     private static MagneticShielding StartingShielding(Random random,bool starter) =>
-        starter?MagneticShielding.Strong:(MagneticShielding)random.Next(Enum.GetValues<MagneticShielding>().Length);
+        StartingWorldEnvironment.Shielding(random, starter);
 
     private static TemperatureBand GeneratedWorldTemperature(Random random,WorldMapShape shape,TemperatureBand orbit) =>
         shape is WorldMapShape.ONeillCylinder
@@ -81,18 +79,32 @@ public sealed partial class NewtGame
 
     private void RandomizeStartingClimate(bool starter = true)
     {
-        _generationMoisture=starter?WorldMoisture.Normal:(WorldMoisture)Random.Shared.Next(4);
-        _generationStoneColor=null;_generationMixedStoneSeed=null;
-        (_generationSeasonsEnabled, _generationUniformClimate) = StartingClimate(Random.Shared, _mapShape);
-        _generationAtmosphere = !starter && _mapType is WorldMapType.Mars ? AtmosphereKind.Trace : StartingAtmosphere(Random.Shared,starter);
-        _generationLifeLevel=AtmosphereSettings.HasLiquidWater(_generationAtmosphere)?StartingLife(Random.Shared,starter):LifeLevel.Sterile;
-        _generationShielding=StartingShielding(Random.Shared,starter);
         _generationTemperature=GeneratedWorldTemperature(Random.Shared,_mapShape,_generationTemperature);
+        _generationStoneColor=null;_generationAtmosphereColor=null;_generationMixedStoneSeed=null;
+        (_generationSeasonsEnabled, _generationUniformClimate) = StartingClimate(Random.Shared, _mapShape);
+        _generationAtmosphere = StartingAtmosphere(Random.Shared,starter);
+        var effectiveTemperature = AtmosphereSettings.WarmedTemperature(
+            _generationTemperature, _generationAtmosphere, SetupOrbitalColdLevels);
+        _generationMoisture = StartingWorldEnvironment.Moisture(Random.Shared, starter, effectiveTemperature);
+        _generationLifeLevel=StartingWorldEnvironment.Life(Random.Shared,starter,_generationAtmosphere);
+        _generationShielding=StartingShielding(Random.Shared,starter);
     }
 
     private void RegenerateSystem()
     {
-        _systemStarType=SystemStarType.Normal;
+        if(_systemGenerationSteps is not null)return;
+        _systemGenerationSteps=RegenerateSystemStages().GetEnumerator();
+        _systemGenerationStep=0;
+        _systemGenerationLabel="Preparing system";
+        _systemGenerationNeedsDraw=true;
+        _systemGenerationFinished=false;
+        _accumulator=TimeSpan.Zero;
+        IsMouseVisible=true;
+    }
+
+    private IEnumerable<string> RegenerateSystemStages()
+    {
+        (_systemStarType,_systemBinary,_systemCompanionType)=SystemStarSettings.RandomConfiguration(Random.Shared);
         _systemStarSelected=false;
         foreach (var saved in _systemWorlds) saved?.Preview?.Dispose();
         Array.Clear(_systemWorlds);
@@ -122,19 +134,20 @@ public sealed partial class NewtGame
         _playerView = PlayerView.FreeCamera;
         _mapShape = RandomStartingShape(Random.Shared);
         var types = GetMenuMapTypes(_mapShape)
-            .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon)).ToArray();
+            .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon or WorldMapType.Marble or WorldMapType.GasGiant or WorldMapType.IceGiant)).ToArray();
         _mapType = RandomWorldType(Random.Shared,types);
-        _preset = StartingSystemPreset(Random.Shared, _mapShape);
+        _preset = StandardSystemPreset(_mapShape);
         _seed = CreateRandomSeed();
         _generationTemperature = TemperatureBand.Temperate;
         RandomizeStartingClimate();
+        yield return $"Generating world 1 / {StartingWorldCount} - {GetMapShapeName(_mapShape)}";
         GenerateWorld();
-        PopulateStartingSystem();
+        foreach(var stage in PopulateStartingSystemStages())yield return stage;
         ResetSystemWorldCamera();
         _systemViewOpen = true;
         _systemSelectedSlot = -1;
         _systemTransition = 1;
-        _systemOrbitLineFade = 0;
+        _systemOrbitLineFade = 1;
         _systemCameraYaw = 0;
         _systemCameraPitch = 1.05f;
         _waitingForInputRelease = true;
@@ -143,35 +156,52 @@ public sealed partial class NewtGame
 
     private void PopulateStartingSystem()
     {
-        var choices = StartingWorldChoices(Random.Shared, _mapShape, _mapType);
+        foreach(var stage in PopulateStartingSystemStages()) { }
+    }
+
+    private IEnumerable<string> PopulateStartingSystemStages()
+    {
         var orbitSlots=StartingWorldSlots(Random.Shared);
+        var choices = StartingWorldChoices(Random.Shared, _mapShape, _mapType,orbitSlots);
         var hasSmallPlanetoid = _mapShape is WorldMapShape.Planetoid && _preset == WorldPreset.PlanetoidSmall;
         StoreSystemWorld();
+        yield return $"Capturing world 1 / {StartingWorldCount}";
         CaptureSystemDeparture(new GameTime());
+        var completedWorlds=1;
         foreach (var choice in Enumerable.Range(0,StartingWorldCount).Where(index => index != 1))
         {
             var slot=orbitSlots[choice];
             (_mapShape, _mapType) = choices[choice];
-            _preset = _mapShape is WorldMapShape.Planetoid && hasSmallPlanetoid
+            _preset = WorldGenerator.IsGiantType(_mapType)?(Random.Shared.Next(2)==0?WorldPreset.PlanetoidLarge:WorldPreset.PlanetoidHuge):_mapShape is WorldMapShape.Planetoid && hasSmallPlanetoid
                 ? WorldPreset.PlanetoidStandard : StartingSystemPreset(Random.Shared, _mapShape);
             if (_mapShape is WorldMapShape.Planetoid && _preset == WorldPreset.PlanetoidSmall)
                 hasSmallPlanetoid = true;
             _seed = CreateRandomSeed();
-            RandomizeStartingClimate(starter: false);
-            _generationTemperature = GeneratedWorldTemperature(Random.Shared,_mapShape,SystemOrbitTemperature(slot));
             _systemActiveSlot = slot;
+            _generationTemperature = SystemOrbitTemperature(slot);
+            RandomizeStartingClimate(starter: false);
+            if(WorldGenerator.IsGiantType(_mapType))
+            {
+                _generationAtmosphere=AtmosphereKind.Thick;_generationShielding=MagneticShielding.Strong;
+                _generationLifeLevel=LifeLevel.Sterile;_generationMoisture=WorldMoisture.None;
+            }
+            yield return $"Generating world {completedWorlds+1} / {StartingWorldCount} - {GetMapShapeName(_mapShape)}";
             GenerateWorld();
             StoreSystemWorld();
+            yield return $"Capturing world {completedWorlds+1} / {StartingWorldCount}";
             CaptureSystemDeparture(new GameTime());
+            completedWorlds++;
         }
+        yield return "Finishing system";
         EnterSystemWorld(SystemStarterSlot);
         _generationSeasonsEnabled = _world.SeasonsEnabled;
         _generationUniformClimate = _world.UniformClimateTemperature is not null;
-        _generationTemperature = ConfiguredWorldTemperature(_world);
+        _generationTemperature = _world.ConfiguredTemperature;
         _generationMoisture=_world.MoistureLevel;
         _generationAtmosphere = _world.Atmosphere;
         _generationShielding=_world.Shielding;
         _generationStoneColor=_world.StoneColor;
+        _generationAtmosphereColor=_world.AtmosphereColor;
         _generationMixedStoneSeed=_world.MixedStoneSeed;
         _generationLifeLevel=_world.LifeLevel;
         _systemTransition = 1;

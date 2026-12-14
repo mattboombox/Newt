@@ -29,6 +29,7 @@ public static class Volcanism
     public static bool PlaceStone(SimulationWorld world, GridPosition position)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return false;
         if (!world.Contains(position) || world.IsOccupied(position) ||
             world.GetTerrain(position) is Terrain.MegaWall)
         {
@@ -43,6 +44,7 @@ public static class Volcanism
     public static bool PlaceLava(SimulationWorld world, GridPosition position)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return false;
         if (!world.Contains(position) || world.GetTerrain(position) is Terrain.MegaWall ||
             !DepositLava(world, position, 0.03f))
         {
@@ -57,6 +59,7 @@ public static class Volcanism
     public static bool CreateLightningStrike(SimulationWorld world, GridPosition position)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return false;
         if (!world.Contains(position) || world.GetTerrain(position) is Terrain.MegaWall) return false;
         // Both natural and tool strikes melt occupied ground. Remove its
         // occupant immediately, rather than leaving it alive to walk out.
@@ -85,6 +88,17 @@ public static class Volcanism
         ArgumentNullException.ThrowIfNull(world);
         if (!world.Contains(center)) throw new ArgumentOutOfRangeException(nameof(center));
         if (power < 0 || power > 4) throw new ArgumentOutOfRangeException(nameof(power));
+        if(world.IsGasGiant)
+        {
+            var hits=0;
+            for(var dy=-power;dy<=power;dy++)for(var dx=-power;dx<=power;dx++)
+            {
+                if(dx*dx+dy*dy>power*power)continue;
+                var tile=world.OffsetTile(center,new(dx,dy));if(!world.Contains(tile))continue;
+                if(world.RemoveCritterAt(tile))hits++;world.RemoveTeleporterAt(tile);world.RemoveTerraformBuilding(tile);
+            }
+            return hits;
+        }
         var melted = 0;
         var visited = new HashSet<GridPosition>();
         for (var dy = -power; dy <= power; dy++)
@@ -105,6 +119,7 @@ public static class Volcanism
     public static bool ClearGeologicalCover(SimulationWorld world, GridPosition position)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return false;
         if (!world.Contains(position) || world.GetSurfaceCover(position) is SurfaceCover.None)
         {
             return false;
@@ -119,7 +134,9 @@ public static class Volcanism
         GridPosition position,
         VolcanoState state = VolcanoState.Active)
     {
+
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return false;
         if (!world.Contains(position))
         {
             throw new ArgumentOutOfRangeException(nameof(position));
@@ -151,6 +168,7 @@ public static class Volcanism
     public static bool TriggerEruption(SimulationWorld world, GridPosition position)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return false;
         var volcano = world.Volcanoes.FirstOrDefault(candidate => candidate.Position == position);
         if (volcano is null || volcano.State is VolcanoState.Extinct)
         {

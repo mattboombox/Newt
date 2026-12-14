@@ -10,6 +10,7 @@ public sealed class ApeVillageMergingTests
         for (ulong seed = 1; seed <= 32; seed++)
         {
             var world = ContactWorld(seed, cultured: true, buildingsTouch: false);
+            WarTestSetup.Fund(world);
             world.MergeAdjacentApeVillages();
             Assert.Equal(2, world.ApeVillageCount);
             Assert.Single(world.GetActiveApeWars());
@@ -29,6 +30,7 @@ public sealed class ApeVillageMergingTests
         for (ulong seed = 1; seed <= 32; seed++)
         {
             var world = ContactWorld(seed, cultured: false, buildingsTouch: true);
+            WarTestSetup.Fund(world);
             world.MergeAdjacentApeVillages();
             var war = world.GetActiveApeWars().SingleOrDefault();
             if (war is null) continue;
@@ -63,6 +65,7 @@ public sealed class ApeVillageMergingTests
         {
             var world = ContactWorld(seed, cultured: false, buildingsTouch: true);
             var population = world.CritterCount;
+            WarTestSetup.Fund(world);
             world.MergeAdjacentApeVillages();
             if (world.GetActiveApeWars().Count > 0) continue;
             Assert.Equal(1, world.ApeVillageCount);
@@ -100,11 +103,12 @@ public sealed class ApeVillageMergingTests
         Assert.True(world.TrySpawnTestApeVillage(second));
         AddResident(world, first, CritterSpecies.ApeWarrior);
         AddResident(world, second, CritterSpecies.ApeWarrior);
-        Assert.True(world.TryStartApeWar(first, second, blood));
+        Assert.True(WarTestSetup.StartFundedWar(world,first, second, blood));
         var soldiers = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
             .Where(critter => critter.Species is CritterSpecies.ApeWarrior)
             .Select(critter => (critter.Id, Home: world.GetApeHomeVillage(critter.Id))).ToArray();
         GrowUntilTouching(world, first, second);
+        WarTestSetup.Fund(world);
         world.MergeAdjacentApeVillages();
         // Also protect direct merge callers, which do not go through the adjacency guard.
         typeof(SimulationWorld).GetMethod("MergeApeVillageInto",
@@ -135,6 +139,7 @@ public sealed class ApeVillageMergingTests
         GridPosition older = new(15, 15), newer = new(30, 15);
         Assert.True(world.TrySpawnTestApeVillage(older));
         Assert.True(world.TrySpawnTestApeVillage(newer));
+        WarTestSetup.Fund(world);
         world.MergeAdjacentApeVillages(); // Cache the initial, separate settlements.
         var kingdom = kingdomIsOlder ? older : newer;
         var village = kingdomIsOlder ? newer : older;
@@ -154,10 +159,12 @@ public sealed class ApeVillageMergingTests
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             typeof(SimulationWorld).GetField("_apeVillageMergeCheckNeeded", flags)!.SetValue(world, false);
+            WarTestSetup.Fund(world);
             world.MergeAdjacentApeVillages();
             Assert.Equal(2, world.ApeVillageCount);
             typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, 5L * SimulationWorld.TicksPerSecond);
         }
+        WarTestSetup.Fund(world);
         world.MergeAdjacentApeVillages();
         Assert.Equal(2, world.ApeVillageCount);
         var war = Assert.Single(world.GetActiveApeWars());
@@ -186,6 +193,7 @@ public sealed class ApeVillageMergingTests
         Assert.Equal(first, world.GetSettlementTerritoryOwner(new(23, 15)));
         Assert.Equal(second, world.GetSettlementTerritoryOwner(new(24, 15)));
 
+        WarTestSetup.Fund(world);
         world.MergeAdjacentApeVillages();
 
         var war = Assert.Single(world.GetActiveApeWars());
@@ -212,6 +220,7 @@ public sealed class ApeVillageMergingTests
         var residents = world.GetApeVillageResidentCount(lord) + world.GetApeVillageResidentCount(vassal);
         PlaceHousingLine(world, 16, 29);
 
+        WarTestSetup.Fund(world);
         world.MergeAdjacentApeVillages();
 
         Assert.Equal(1, world.ApeVillageCount);
@@ -271,6 +280,7 @@ public sealed class ApeVillageMergingTests
         var food = world.GetApeVillageFood(older) + world.GetApeVillageFood(newer);
         var wood = world.GetApeVillageWood(older) + world.GetApeVillageWood(newer);
 
+        WarTestSetup.Fund(world);
         world.MergeAdjacentApeVillages();
 
         Assert.Equal(1, world.ApeVillageCount);
@@ -291,6 +301,7 @@ public sealed class ApeVillageMergingTests
         Assert.Equal(Math.Min(food, world.GetApeVillageFoodCapacity(older)), world.GetApeVillageFood(older));
         Assert.Equal(Math.Min(wood, world.GetApeVillageWoodCapacity(older)), world.GetApeVillageWood(older));
         Assert.False(world.TryBuildApeStructure(Tile(world, older), ApeStructureKind.Library));
+        WarTestSetup.Fund(world);
         world.MergeAdjacentApeVillages();
         Assert.Equal(1, world.ApeVillageCount);
     }
@@ -303,10 +314,12 @@ public sealed class ApeVillageMergingTests
         var second = new GridPosition(30, 15);
         Assert.True(world.TrySpawnTestApeVillage(first));
         Assert.True(world.TrySpawnTestApeVillage(second));
+        WarTestSetup.Fund(world);
         world.MergeAdjacentApeVillages();
         Assert.Equal(2, world.ApeVillageCount);
         world.ApeVillageMergingEnabled = false;
         GrowUntilTouching(world, first, second);
+        WarTestSetup.Fund(world);
         world.MergeAdjacentApeVillages();
         Assert.Equal(2, world.ApeVillageCount);
         world.ApeVillageMergingEnabled = true;
@@ -330,6 +343,7 @@ public sealed class ApeVillageMergingTests
         Assert.True(world.RemoveCritterAt(guard.Position));
         AddResident(world, camp, CritterSpecies.ApeWarrior);
         GrowUntilTouching(world, village, camp);
+        WarTestSetup.Fund(world);
         world.MergeAdjacentApeVillages();
         Assert.Equal(2, world.ApeVillageCount);
         Assert.True(world.IsBarbarianVillage(camp));
@@ -404,6 +418,7 @@ public sealed class ApeVillageMergingTests
     {
         for (var attempt = 0; attempt < 10 && world.ApeVillageCount > 1; attempt++)
         {
+            WarTestSetup.Fund(world);
             world.MergeAdjacentApeVillages();
             foreach (var war in world.GetActiveApeWars())
                 Assert.True(world.TryStopApeWar(war.AttackerPosition!.Value));

@@ -3,7 +3,7 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     private const int UnemployedApeMovementMultiplier = 4;
-    private readonly bool[] _slowApeMovementScheduled;
+    private bool[] _slowApeMovementScheduled;
 
     private bool UsesSlowUnemployedApeMovement(int index)
     {

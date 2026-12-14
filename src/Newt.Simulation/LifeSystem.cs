@@ -13,6 +13,8 @@ public static class LifeSystem
     {
         ArgumentNullException.ThrowIfNull(world);
         if(!Enum.IsDefined(level))throw new ArgumentOutOfRangeException(nameof(level));
+        level=AtmosphereSettings.AllowedLife(world.Atmosphere,level);
+        if(world.IsGasGiant){world.LifeLevel=LifeLevel.Sterile;return;}
         var previous=world.LifeLevel;
         world.ResetBiomeTerraforming();
         world.ClearClimateBiomeChanges();

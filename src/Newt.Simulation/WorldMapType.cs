@@ -15,4 +15,6 @@ public enum WorldMapType
     ONeillCylinder,
     DryWorld, // Legacy ID; no longer offered in the UI.
     Marble,
+    GasGiant,
+    IceGiant,
 }

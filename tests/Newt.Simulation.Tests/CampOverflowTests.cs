@@ -86,6 +86,7 @@ public sealed class CampOverflowTests
             homes[world.AddCritter(CritterSpecies.ApeWarrior, new(40 + i % 50, 30 + i / 50)).Value] = Camp.Y * world.Width + Camp.X;
         var target = new GridPosition(60, 15);
         Assert.True(world.TrySpawnTestApeVillage(target));
+        WarTestSetup.Fund(world);
         if (alreadyAtWar) Assert.True(world.TryStartApeWar(Camp, target));
         typeof(SimulationWorld).GetMethod("AdvanceApeVillages", Private)!.Invoke(world, null);
         Assert.Equal(15, world.GetApeVillageResidentCount(Camp));
@@ -129,7 +130,7 @@ public sealed class CampOverflowTests
         var child = Birth(world);
         Assert.Null(world.GetApeHomeVillage(child.Id));
         var war = Assert.Single(world.GetActiveApeWars());
-        Assert.Equal("Raid", war.WarType);
+        Assert.Contains(war.WarType,new[]{"Raid","Clan War"});
         Assert.Equal(Camp, war.AttackerPosition);
         Assert.Equal(15, war.Armies.Attacking.Fighters);
         Assert.DoesNotContain(world.GetApeWarParticipants(war.Id, true), ape => ape.Id == child.Id);

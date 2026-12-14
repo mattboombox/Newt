@@ -24,7 +24,7 @@ public static class SeasonSystem
         // North leans toward canonical -X: angle zero is northern midsummer.
         world.OrbitalSeasonPhase = ((orbitAngle / Math.Tau + 0.25) % 1 + 1) % 1;
         world.OrbitalSeasonPeriodSeconds = periodSeconds;
-        if (refreshClimate && world.SeasonsEnabled) TerrainClassifier.RebuildAll(world);
+        if (refreshClimate && world.SeasonsEnabled && !world.IsGasGiant) TerrainClassifier.RebuildAll(world);
     }
 
     public static void SetEnabled(SimulationWorld world, bool enabled)
@@ -41,7 +41,7 @@ public static class SeasonSystem
 
         world.EnableGradualClimateBiomes();
         world.SeasonsEnabled = enabled;
-        TerrainClassifier.RebuildAll(world);
+        if(!world.IsGasGiant)TerrainClassifier.RebuildAll(world);
     }
 
     public static Season GetSeason(SimulationWorld world, GridPosition position)
@@ -106,7 +106,7 @@ public static class SeasonSystem
 
     internal static float GetSummerTemperatureOffset(SimulationWorld world, float signedLatitude)
     {
-        if (!world.SeasonsEnabled || world.UniformClimateTemperature is not null) return 0;
+        if (world.IsGasGiant || !world.SeasonsEnabled || world.UniformClimateTemperature is not null) return 0;
         var distanceFromEquatorialBand = Math.Max(0, Math.Abs(signedLatitude) - EquatorialBand);
         var influence = distanceFromEquatorialBand / (1 - EquatorialBand);
         influence = influence * influence * (3 - 2 * influence);
@@ -123,6 +123,7 @@ public static class SeasonSystem
         world.SeasonTick++;
         if (world.OrbitalSeasonPhase is { } phase)
             world.OrbitalSeasonPhase = (phase + 1 / (world.OrbitalSeasonPeriodSeconds * SimulationWorld.TicksPerSecond)) % 1;
+        if(world.IsGasGiant)return;
         // Inner orbits have shorter seasons, so do not let the old one-minute
         // refresh interval lag behind an entire season. Keep the staged rebuild.
         var refreshTicks = world.OrbitalSeasonPhase is not null

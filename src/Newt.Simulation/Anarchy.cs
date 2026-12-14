@@ -26,7 +26,7 @@ public sealed partial class SimulationWorld
             CanBuildApeStructureOn(tile, ApeStructureKind.Village) && CanLiveOn(CritterSpecies.Ape, tile) &&
             _surfaceCovers[tile] is SurfaceCover.None && !_wolfDenCharges.ContainsKey(tile) &&
             !_megaSpiderWebFood.ContainsKey(tile) && !_teleporters.Contains(tile) &&
-            (_occupants[tile] < 0 || recruits.Contains(_critterIds[_occupants[tile]].Value));
+            (_occupancy[tile] < 0 || recruits.Contains(_critterIds[_occupancy[tile]].Value));
         // Residential districts are reusable sites; nearby free ground fills any remaining need.
         var sites = Enumerable.Range(0, _terrain.Length)
             .Where(tile => WrappedManhattanDistance(villagePosition, GetPosition(tile)) <= ApeVillageClaimRadius && Suitable(tile))

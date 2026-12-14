@@ -50,7 +50,7 @@ public sealed partial class SimulationWorld
     // The checks are local; no vacancy search or worker path rebuild is needed here.
     private bool CanPreferApeSwap(int mover, int destination, IReadOnlySet<GridPosition>? reserved)
     {
-        var blocker = _occupants[destination];
+        var blocker = _occupancy[destination];
         return blocker >= 0 &&
             (_species[blocker] is (CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or
                 CritterSpecies.ApeScholar or CritterSpecies.ApeSailor or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop) ||
@@ -70,15 +70,15 @@ public sealed partial class SimulationWorld
     {
         if (!CanSwapPastMovementBlocker(mover, destination, reserved))
             return false;
-        var blocker = _occupants[destination];
+        var blocker = _occupancy[destination];
         var origin = GetIndex(_positions[mover]);
 
         var from = _positions[mover];
         var to = _positions[blocker];
         _positions[mover] = to;
         _positions[blocker] = from;
-        _occupants[destination] = mover;
-        _occupants[origin] = blocker;
+        _occupancy[destination] = mover;
+        _occupancy[origin] = blocker;
         _nextMovementTicks[blocker] = Math.Max(_nextMovementTicks[blocker],
             Tick + GetMovementIntervalTicks(_species[blocker]));
         DelayShovedApeMovement(blocker);
@@ -90,7 +90,7 @@ public sealed partial class SimulationWorld
     private bool CanSwapPastMovementBlocker(int mover, int destination,
         IReadOnlySet<GridPosition>? reserved, int? fromTile = null)
     {
-        var blocker = _occupants[destination];
+        var blocker = _occupancy[destination];
         var origin = fromTile ?? GetIndex(_positions[mover]);
         if ((!IsTravelingSettler(mover) &&
                 _species[mover] is not (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or

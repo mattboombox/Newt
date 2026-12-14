@@ -117,6 +117,9 @@ public sealed partial class SimulationWorld
     public GridPosition? GetSettlementTerritoryOwner(GridPosition position)
     {
         if (!Contains(position)) return null;
+        // Atmospheric grids have no ground territory to rasterize. Keep direct
+        // building ownership available without allocating a terrain-sized map.
+        if (IsGasGiant) return GetApeStructureVillage(position);
         if (_terrain[GetIndex(position)] is Terrain.MegaWall) return null;
         if (_settlementTerritoryOwners is null || _settlementMapRevision != TransportRevision)
             RebuildSettlementTerritory();

@@ -45,6 +45,10 @@ public sealed partial class NewtGame
         public VertexPositionColor[] Vertices { get; set; } = [];
         public CloudFaceShade3D[] Shades { get; set; } = [];
         public double ShadedAt { get; set; } = -1;
+        public StonePalette? GiantPalette { get; set; }
+        public ulong GiantMixedSeed { get; set; }
+        public WorldMapType? GiantKind { get; set; }
+        public TemperatureBand? GiantTemperature {get;set;}
         public NexusCloudCell3D[] NexusCells { get; set; } = [];
         public DynamicVertexBuffer? Buffer { get; set; }
         public long UploadedWeatherStep { get; set; } = -1;
@@ -91,7 +95,9 @@ public sealed partial class NewtGame
             _cloudAtmosphereChangedAt3D=double.NegativeInfinity;return;
         }
         if(_cloudAtmosphere3D==_world.Atmosphere)return;
-        _cloudAtmosphereFrom3D=_cloudAtmosphere3D;
+        var previousAtmosphere=_cloudAtmosphere3D;
+        if((previousAtmosphere is AtmosphereKind.Thick)!=(_world.Atmosphere is AtmosphereKind.Thick))ResetClouds3D();
+        _cloudAtmosphereFrom3D=previousAtmosphere;
         _cloudAtmosphere3D=_world.Atmosphere;
         _cloudAtmosphereChangedAt3D=seconds;
         _cloudWeatherStep3D=-1;
@@ -100,7 +106,7 @@ public sealed partial class NewtGame
     private float CloudAtmosphereOpacity3D(int x,int y,int face)
     {
         var age=_cloudColorTime3D-_cloudAtmosphereChangedAt3D;
-        if(age>=CloudAtmosphereFadeSeconds3D)return 1;
+        if(_capturingSystemPreview || age>=CloudAtmosphereFadeSeconds3D)return 1;
         var previousDensity=CloudField3D(x,y,face,moisture:false)-
             (_cloudAtmosphereFrom3D switch{AtmosphereKind.Trace=>0.35f,AtmosphereKind.Thin=>0.25f,_=>0});
         if(_cloudAtmosphereFrom3D is not AtmosphereKind.None &&
@@ -145,6 +151,9 @@ public sealed partial class NewtGame
             // Match the sample spacing even when neighboring cube edges run in opposite directions.
             _cloudFaceSize3D = (int)MathF.Ceiling(size / (CloudCellSize3D * CloudNoiseStride3D)) *
                 CloudNoiseStride3D;
+            // A continuous giant deck needs a smooth globe, not several cloud cells per terrain tile.
+            // Bound its mesh on Huge worlds too; color bands supply the visible detail.
+            if(_world.IsGiant)_cloudFaceSize3D=Math.Min(_cloudFaceSize3D,64);
             _cloudCellWidth3D = _cloudCellHeight3D = size / (float)_cloudFaceSize3D;
             for (var face = 0; face < 6; face++)
                 AddPatches(new Rectangle(face % 3 * _cloudFaceSize3D, face / 3 * _cloudFaceSize3D,
@@ -157,6 +166,12 @@ public sealed partial class NewtGame
             var height = _world.Height - 2 * CloudWallInset3D;
             _cloudRows3D = (int)MathF.Ceiling(height / CloudCellSize3D);
             if (_cloudRows3D <= 0) return;
+            if(_world.IsGiant)
+            {
+                var reduction=Math.Max(1f,MathF.Sqrt(_cloudColumns3D*(float)_cloudRows3D/24576f));
+                _cloudColumns3D=Math.Max(4,(int)(_cloudColumns3D/reduction)/4*4);
+                _cloudRows3D=Math.Max(4,(int)(_cloudRows3D/reduction)/4*4);
+            }
             _cloudCellWidth3D = _world.Width / (float)_cloudColumns3D;
             _cloudCellHeight3D = height / _cloudRows3D;
             AddPatches(new Rectangle(0, 0, _cloudColumns3D, _cloudRows3D), -1);
@@ -191,9 +206,9 @@ public sealed partial class NewtGame
         ? NexusCloudElevation3D : SimulationWorld.MegaWallElevation) -
         (_world.Body is WorldBody.Nexus ? 0 : CloudWallClearance3D) - CloudThickness3D;
 
-    private float CloudDensity3D(int x, int y, int face) => CloudField3D(x, y, face, moisture: false) -
+    private float CloudDensity3D(int x, int y, int face) => _world.IsGiant?1f:CloudField3D(x, y, face, moisture: false) -
         (_world.Atmosphere switch {AtmosphereKind.Trace=>0.35f,AtmosphereKind.Thin=>0.25f,_=>0});
-    private float CloudMoisture3D(int x, int y, int face) => CloudField3D(x, y, face, moisture: true);
+    private float CloudMoisture3D(int x, int y, int face) => _world.IsGiant?0.5f:CloudField3D(x, y, face, moisture: true);
 
     private float CloudField3D(int x, int y, int face, bool moisture)
     {
@@ -354,6 +369,7 @@ public sealed partial class NewtGame
 
     private float CloudWetness3D(int x, int y, int face)
     {
+        if(_world.IsGiant)return 0;
         CloudBankSize3D(x, y, face);
         return _cloudFades3D.TryGetValue((x, y, face), out var fade) ? fade.At(_cloudColorTime3D) : 0;
     }
@@ -362,7 +378,8 @@ public sealed partial class NewtGame
     {
         var cell = CloudNeighbor3D(x, y, face, dx, dy);
         if (cell.Face < 0 && (cell.Y < 0 || cell.Y >= _cloudRows3D)) return CloudKind.None;
-        if (_cloudPerforations3D.Contains(cell)) return CloudKind.None;
+        if (!_world.IsGasGiant && _cloudPerforations3D.Contains(cell)) return CloudKind.None;
+        if(_world.IsGiant)return CloudKind.White;
         var size = CloudBankSize3D(cell.X, cell.Y, cell.Face);
         return WeatherVisuals.CloudBank(size, _cloudFades3D.TryGetValue(cell, out var fade) && fade.Wet);
     }
@@ -441,19 +458,26 @@ public sealed partial class NewtGame
         return IsRing3D ? WorldPoint3D(point) : point;
     }
 
+    private float CloudDrift3D(double seconds,float circumference)=>_world.IsGiant
+        ? (float)(seconds*0.035%MathHelper.TwoPi)*circumference/MathHelper.TwoPi
+        : (float)(seconds*CloudDriftTilesPerSecond%circumference);
+
     private void DrawClouds3D(double elapsedSeconds, BoundingFrustum frustum, Rectangle bounds, float daylight,
         Matrix view, Matrix projection)
     {
         ObserveCloudAtmosphere3D(elapsedSeconds);
         if (_world.Atmosphere is AtmosphereKind.None) { ResetPrecipitation3D(); return; }
         _cloudColorTime3D = elapsedSeconds;
-        PunchCameraClouds3D(view);
-        PunchImpactClouds3D();
-        InvalidatePuncturedCloudPatches3D();
+        if(!_capturingSystemPreview)
+        {
+            PunchCameraClouds3D(view);
+            PunchImpactClouds3D();
+            InvalidatePuncturedCloudPatches3D();
+        }
         _precipitationEmitters3D.Clear();
         var isNexus = _world.Body is WorldBody.Nexus;
         var curved = IsPlanetoid3D || IsRing3D;
-        var weatherStep = (long)(elapsedSeconds / CloudWeatherStepSeconds3D);
+        var weatherStep = _world.IsGiant?0:(long)(elapsedSeconds / CloudWeatherStepSeconds3D);
         if (weatherStep != _cloudWeatherStep3D)
         {
             _cloudWeatherStep3D = weatherStep;
@@ -466,7 +490,7 @@ public sealed partial class NewtGame
 
         var height = CloudBaseHeight3D + CloudThickness3D;
         var circumference = IsPlanetoid3D ? MathHelper.TwoPi * PlanetoidGeometry.Radius(_world.Width) : _world.Width;
-        var drift = (float)(elapsedSeconds * CloudDriftTilesPerSecond % circumference);
+        var drift = CloudDrift3D(elapsedSeconds,circumference);
         var angle = MathHelper.TwoPi * drift / circumference;
         var rotation = Matrix.Identity;
         if (IsPlanetoid3D)
@@ -476,7 +500,7 @@ public sealed partial class NewtGame
             var axis = new Vector3(0, RingGeometry.Radius(_world.Width), 0);
             rotation = Matrix.CreateTranslation(-axis) * Matrix.CreateRotationZ(angle) * Matrix.CreateTranslation(axis);
         }
-        CollectPrecipitationEmitters3D(height - CloudThickness3D, rotation, drift, view);
+        if(!_world.IsGiant)CollectPrecipitationEmitters3D(height - CloudThickness3D, rotation, drift, view);
 
         // First find the nearest cloud surface without writing color. The color pass
         // then blends that surface exactly once, independent of patch or face order.
@@ -498,7 +522,10 @@ public sealed partial class NewtGame
         if (effect is BasicEffect basic)
             basic.DiffuseColor = new Vector3(daylight * daylight);
         else
+        {
             effect.Parameters["CloudLighting"].SetValue(1f);
+            effect.Parameters["SurfaceBrightness"].SetValue(1f);
+        }
 
         var cameraTileX = (int)LocalPoint3D(Matrix.Invert(view).Translation).X;
         var clipLeft = isNexus ? 0 : bounds.IsEmpty ? cameraTileX - 48 : bounds.Left;
@@ -546,13 +573,13 @@ public sealed partial class NewtGame
         GraphicsDevice.BlendState = BlendState.Opaque;
         GraphicsDevice.DepthStencilState = DepthStencilState.Default;
         GraphicsDevice.RasterizerState = RasterizerState.CullNone;
-        DrawPrecipitation3D(elapsedSeconds, height - CloudThickness3D, daylight, view, projection);
+        if(!_world.IsGiant)DrawPrecipitation3D(elapsedSeconds, height - CloudThickness3D, daylight, view, projection);
 
         void DrawPatch(CloudPatch3D patch, Matrix transform, float? clippedShift = null)
         {
             // Keep drawing the last mesh while visible patches catch up with the new weather sample.
             if (depthOnly && (patch.HolesDirty ||
-                patch.WeatherStep != _cloudWeatherStep3D && cloudRebuildTimeMs < CloudRebuildBudgetMs3D))
+                patch.WeatherStep != _cloudWeatherStep3D && (_capturingSystemPreview || cloudRebuildTimeMs < CloudRebuildBudgetMs3D)))
             {
                 var start = Stopwatch.GetTimestamp();
                 BuildCloudPatch3D(patch, height, isNexus);
@@ -582,7 +609,9 @@ public sealed partial class NewtGame
                 patch.PrunedWeatherStep = _cloudWeatherStep3D;
             }
             // Refresh color every frame independently of the three-second geometry samples.
-            if (patch.ShadedAt != elapsedSeconds)
+            if (_world.IsGiant
+                ? patch.ShadedAt<0 || patch.GiantPalette!=_world.AtmosphereColor || patch.GiantMixedSeed!=_world.MixedStoneSeed || patch.GiantKind!=_world.GiantType || patch.GiantTemperature!=_world.EffectiveTemperature || elapsedSeconds<_cloudAtmosphereChangedAt3D+CloudAtmosphereFadeSeconds3D+0.1
+                : patch.ShadedAt != elapsedSeconds)
             {
                 var changed = false;
                 foreach (var shade in patch.Shades)
@@ -590,6 +619,15 @@ public sealed partial class NewtGame
                     var wetness = CloudWetness3D(shade.X, shade.Y, patch.Face);
                     var color = CloudOpacityColor3D(Color.Lerp(shade.White, new Color(52, 63, 80, 210), 0.82f * wetness),
                         CloudAtmosphereOpacity3D(shade.X,shade.Y,patch.Face));
+                    if(_world.IsGiant)
+                    {
+                        var faceSize=PlanetoidLayout.FaceSize(_world.Width);
+                        var tile=IsPlanetoid3D
+                            ?new GridPosition(Math.Clamp(shade.X*faceSize/_cloudFaceSize3D,0,_world.Width-1),Math.Clamp(shade.Y*faceSize/_cloudFaceSize3D,0,_world.Height-1))
+                            :new GridPosition(Math.Clamp((int)(shade.X*_cloudCellWidth3D),0,_world.Width-1),Math.Clamp((int)(shade.Y*_cloudCellHeight3D),0,_world.Height-1));
+                        var tint=GiantSurfaceColor(tile);
+                        color=new Color(tint.R,tint.G,tint.B,(byte)(225*CloudAtmosphereOpacity3D(shade.X,shade.Y,patch.Face)));
+                    }
                     if (patch.Vertices[shade.Vertex].Color == color) continue;
                     for (var vertex = shade.Vertex; vertex < shade.Vertex + 6; vertex++)
                         patch.Vertices[vertex].Color = color;
@@ -597,6 +635,10 @@ public sealed partial class NewtGame
                 }
                 if (changed) patch.UploadedWeatherStep = -1;
                 patch.ShadedAt = elapsedSeconds;
+                patch.GiantPalette=_world.AtmosphereColor;
+                patch.GiantMixedSeed=_world.MixedStoneSeed;
+                patch.GiantKind=_world.GiantType;
+                patch.GiantTemperature=_world.EffectiveTemperature;
             }
             var vertices = patch.Vertices;
             var count = vertices.Length;
@@ -754,7 +796,16 @@ public sealed partial class NewtGame
     private void AddCloudSlab3D(Vector3 a, Vector3 b, Vector3 c, Vector3 d,
         Vector3 e, Vector3 f, Vector3 g, Vector3 h, CloudEdges3D edges, float wetness = 0,float opacity=1)
     {
-        Color Shade(Color color) => CloudOpacityColor3D(Color.Lerp(color, new Color(52, 63, 80, 210), 0.82f * wetness),opacity);
+        Color Shade(Color color)
+        {
+            if(_world.IsGiant && _world.Body is WorldBody.Nexus)
+            {
+                var tile=new GridPosition(Math.Clamp((int)a.X,0,_world.Width-1),Math.Clamp((int)a.Z,0,_world.Height-1));
+                var tint=GiantSurfaceColor(tile);
+                return new Color(tint.R,tint.G,tint.B,(byte)(225*opacity));
+            }
+            return CloudOpacityColor3D(Color.Lerp(color,new Color(52,63,80,210),0.82f*wetness),opacity);
+        }
         AddCloudFace3D(a, b, c, d, Shade(CloudTop3D));
         AddCloudFace3D(e, h, g, f, Shade(CloudBottom3D));
         if ((edges & CloudEdges3D.North) != 0) AddCloudFace3D(e, f, b, a, Shade(CloudNorth3D));

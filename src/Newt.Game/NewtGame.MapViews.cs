@@ -261,7 +261,8 @@ public sealed partial class NewtGame
             DrawText(_view3D ? "System orbit paths in the sky" : "Tab: view orbital paths in 3D",
                 bounds.X + 12, bounds.Y + 34, UiText);
             var others = _systemWorlds.Where((world, slot) => world is not null && slot != _systemActiveSlot).Count();
-            DrawText($"Other worlds: {others}", bounds.X + 12, bounds.Y + 54, UiMuted);
+            DrawText($"Star: {SystemStarDescription}", bounds.X + 12, bounds.Y + 54, UiText);
+            DrawText($"Other worlds: {others}", bounds.X + 12, bounds.Y + 74, UiMuted);
             return;
         }
         if (_mapView is MapView.Normal)

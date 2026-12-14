@@ -29,18 +29,18 @@ public sealed partial class SimulationWorld
                 var position = OffsetTile(origin, new(dx, dy));
                 if (!Contains(position)) continue;
                 var tile = GetIndex(position);
-                if (seen.Add(tile) && _occupants[tile] < 0 && !_sandwormTiles.ContainsKey(tile) && !_teleporters.Contains(tile) &&
+                if (seen.Add(tile) && _occupancy[tile] < 0 && !_sandwormTiles.ContainsKey(tile) && !_teleporters.Contains(tile) &&
                     !_apeStructures.ContainsKey(tile) && !_necropolisOwners.ContainsKey(tile)) destinations.Add(tile);
             }
             var recalled = false;
             foreach (var escort in escorts)
             {
-                var slot = destinations.FindIndex(tile => _occupants[tile] < 0 && CanCritterLiveOn(escort, tile));
+                var slot = destinations.FindIndex(tile => _occupancy[tile] < 0 && CanCritterLiveOn(escort, tile));
                 if (slot < 0) continue;
                 var destination = destinations[slot];
                 destinations.RemoveAt(slot);
-                _occupants[GetIndex(_positions[escort])] = -1;
-                _occupants[destination] = escort;
+                _occupancy[GetIndex(_positions[escort])] = -1;
+                _occupancy[destination] = escort;
                 _positions[escort] = GetPosition(destination);
                 _preyTargets[escort] = -1;
                 _surfacePaths.Remove(_critterIds[escort].Value);

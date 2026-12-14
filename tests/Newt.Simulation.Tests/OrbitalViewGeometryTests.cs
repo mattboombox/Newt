@@ -10,7 +10,8 @@ public sealed class OrbitalViewGeometryTests
     {
         Assert.False(MapViewScale.IsDataView(MapView.Orbital));
         Assert.Equal(MapView.Orbital, MapViewScale.Next(MapView.Economy));
-        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Orbital));
+        Assert.Equal(MapView.Radiation, MapViewScale.Next(MapView.Orbital));
+        Assert.Equal(MapView.Normal, MapViewScale.Next(MapView.Radiation));
         Assert.Equal(MapViewScale.SurfaceOverlay(MapView.Normal, true, false),
             MapViewScale.SurfaceOverlay(MapView.Orbital, true, false));
     }

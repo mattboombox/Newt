@@ -121,7 +121,7 @@ public sealed class MapTypeTransitionTests
         NaturalEvents.SetEnabled(world, false);
         SeasonSystem.SetEnabled(world, false);
         world.SentienceEnabled = false;
-        var targetOptions = options with { MapType = WorldMapType.DryWorld };
+        var targetOptions = options with { MapType = WorldMapType.DryWorld, SeasonsEnabled=false };
         var target = WorldGenerator.Generate(targetOptions);
         world.BeginMapTypeTransition(options with { MapType = WorldMapType.AllOcean });
         world.AdvanceMapTypeTransition();

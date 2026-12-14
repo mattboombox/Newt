@@ -17,8 +17,8 @@ public sealed partial class SimulationWorld
         for (var index = 0; index < CritterCount; index++)
         {
             var target = _preyTargets[index];
-            if (target < 0 || target >= _occupants.Length || _occupants[target] < 0) continue;
-            var victim = _occupants[target];
+            if (target < 0 || target >= _occupants.Length || _occupancy[target] < 0) continue;
+            var victim = _occupancy[target];
             if (_species[victim] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor ||
                 _warriorTraders.ContainsKey(_critterIds[victim].Value))
                 attackers.Add(_critterIds[index]);
@@ -43,7 +43,7 @@ public sealed partial class SimulationWorld
             var tile = OffsetTile(position, direction);
             if (!Contains(tile)) continue;
             var index = GetIndex(tile);
-            if (_occupants[index] >= 0 || _apeStructures.ContainsKey(index) ||
+            if (_occupancy[index] >= 0 || _apeStructures.ContainsKey(index) ||
                 !(CanLiveOn(CritterSpecies.Ape, index) || CanLiveOn(CritterSpecies.ApeSailor, index))) continue;
             // Military movement supports both land and sailor habitat. The checks
             // above validate that union, including lakes on hills and mountains.
@@ -58,8 +58,8 @@ public sealed partial class SimulationWorld
     }
 
     private bool IsOwnTraderWarrior(int trader, int tile) =>
-        _traderWarriors.TryGetValue(_critterIds[trader].Value, out var warrior) && _occupants[tile] >= 0 &&
-        _critterIds[_occupants[tile]].Value == warrior;
+        _traderWarriors.TryGetValue(_critterIds[trader].Value, out var warrior) && _occupancy[tile] >= 0 &&
+        _critterIds[_occupancy[tile]].Value == warrior;
 
     private int TraderWarriorFollowTile(int trader, int destination, int previous)
     {
@@ -69,7 +69,7 @@ public sealed partial class SimulationWorld
         if (step > 0)
         {
             var candidate = journey.Tiles[step - 1];
-            if (_occupants[candidate] < 0 || _occupants[candidate] == trader || IsOwnTraderWarrior(trader, candidate))
+            if (_occupancy[candidate] < 0 || _occupancy[candidate] == trader || IsOwnTraderWarrior(trader, candidate))
                 return candidate;
         }
         return previous;
@@ -80,7 +80,7 @@ public sealed partial class SimulationWorld
         if (!_traderWarriors.TryGetValue(_critterIds[trader].Value, out var warriorId) ||
             IsCritterHeld(new CritterId(warriorId)) || !_critterIndicesById.TryGetValue(warriorId, out var warrior)) return true;
         var follow = TraderWarriorFollowTile(trader, destination, GetIndex(_positions[trader]));
-        return (_occupants[follow] < 0 || _occupants[follow] == trader || _occupants[follow] == warrior) &&
+        return (_occupancy[follow] < 0 || _occupancy[follow] == trader || _occupancy[follow] == warrior) &&
             CanCritterOccupyTile(warrior, follow);
     }
 
@@ -89,11 +89,11 @@ public sealed partial class SimulationWorld
         if (!_traderWarriors.TryGetValue(_critterIds[trader].Value, out var id) ||
             IsCritterHeld(new CritterId(id)) || !_critterIndicesById.TryGetValue(id, out var warrior)) return;
         var destination = TraderWarriorFollowTile(trader, GetIndex(_positions[trader]), previous);
-        if (_occupants[destination] >= 0 && _occupants[destination] != warrior || !CanCritterOccupyTile(warrior, destination)) return;
+        if (_occupancy[destination] >= 0 && _occupancy[destination] != warrior || !CanCritterOccupyTile(warrior, destination)) return;
         var old = GetIndex(_positions[warrior]);
-        if (_occupants[old] == warrior) _occupants[old] = -1;
+        if (_occupancy[old] == warrior) _occupancy[old] = -1;
         _positions[warrior] = GetPosition(destination);
-        _occupants[destination] = warrior;
+        _occupancy[destination] = warrior;
         _surfacePaths.Remove(id);
     }
 

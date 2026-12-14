@@ -12,7 +12,8 @@ public sealed partial class NewtGame
     private readonly List<VertexPositionColor> _dynamicWater3D = [];
     private readonly List<VertexPositionColor> _dynamicIce3D = [];
     private SimulationWorld? _chunkWorld3D;
-    private (float SeaLevel, bool HasOceans) _chunkWaterSettings3D;
+    private byte[]? _giantDetailTiles3D;
+    private (float SeaLevel, bool HasOceans,bool HasLavaOcean) _chunkWaterSettings3D;
 
     private bool IsMegaCylinder3D => _preset == WorldPreset.ONeillCylinderMega &&
         _world.Body is WorldBody.ONeillCylinder;
@@ -29,12 +30,14 @@ public sealed partial class NewtGame
         public ChunkMesh3D? Terrain { get; set; }
         public ChunkMesh3D? Water { get; set; }
         public ChunkMesh3D? Ice { get; set; }
+        public ChunkMesh3D? Lava { get; set; }
 
         public void DisposeBuffers()
         {
             Terrain?.Buffer.Dispose();
             Water?.Buffer.Dispose();
             Ice?.Buffer.Dispose();
+            Lava?.Buffer.Dispose();
         }
     }
 
@@ -42,9 +45,11 @@ public sealed partial class NewtGame
 
     private void EnsureTerrainChunks3D()
     {
+        if(_world.IsGasGiant)return;
         if (_chunkWorld3D == _world) return;
         ReleaseTerrainChunks3D();
         _chunkWorld3D = _world;
+        _giantDetailTiles3D=_world.LifeLevel is LifeLevel.Sterile?new byte[_world.Width*_world.Height]:null;
         _chunkWorld3D.TerrainGeometryChanged += InvalidateTerrainChunks3D;
         for (var y = 0; y < _world.Height; y += MeshChunkSize3D)
         for (var x = 0; x < _world.Width; x += MeshChunkSize3D)
@@ -134,6 +139,7 @@ public sealed partial class NewtGame
         if (_chunkWorld3D is not null)
             _chunkWorld3D.TerrainGeometryChanged -= InvalidateTerrainChunks3D;
         _chunkWorld3D = null;
+        _giantDetailTiles3D=null;
         foreach (var chunk in _terrainChunks3D)
             chunk.DisposeBuffers();
         _terrainChunks3D.Clear();
@@ -142,6 +148,11 @@ public sealed partial class NewtGame
 
     private void InvalidateTerrainChunks3D(GridPosition? changed)
     {
+        if(_giantDetailTiles3D is {} detailTiles)
+        {
+            if(changed is {} edited)detailTiles[edited.Y*_world.Width+edited.X]=0;
+            else Array.Clear(detailTiles);
+        }
         if (MegaWallHeightAffected(changed)) _megaWallHeightsDirty = true;
         if (changed is not { } tile)
         {
@@ -187,7 +198,7 @@ public sealed partial class NewtGame
             _chunkMapViewSettings = mapViewSettings;
             InvalidateTerrainChunks3D(null);
         }
-        var waterSettings = (_world.SeaLevel, _world.HasOceans);
+        var waterSettings = (_world.SeaLevel, _world.HasOceans,_world.HasMoltenSurface);
         if (_chunkWaterSettings3D != waterSettings)
         {
             _chunkWaterSettings3D = waterSettings;
@@ -240,6 +251,8 @@ public sealed partial class NewtGame
         var terrainStarts = new int[tiles.Width + 1];
         var waterStarts = new int[tiles.Width + 1];
         var iceStarts = new int[tiles.Width + 1];
+        var lavaStarts = new int[tiles.Width+1];
+        var lava=new List<VertexPositionColor>();
         var hasPlayableTiles = false;
         for (var x = tiles.Left; x < tiles.Right; x++)
         {
@@ -249,21 +262,39 @@ public sealed partial class NewtGame
                 hasPlayableTiles = true;
                 var tile = new GridPosition(x, y);
                 // Lava pulses over time and is drawn by the dynamic pass.
-                if (_world.GetSurfaceCover(tile) is SurfaceCover.Lava) continue;
+                if (!_world.IsMoltenTile(tile) && _world.GetSurfaceCover(tile) is SurfaceCover.Lava) continue;
                 AddColumn3D(tile, TileHeight3D(tile), TerrainColumnColor3D(tile));
                 AddWaterTile3D(tile, x, y, water, ice);
+                if(_world.IsMoltenTile(tile))
+                {
+                    var height=ThreeDGeometry.ColumnHeight(SimulationWorld.LavaLevel)+0.005f;
+                    var color=MapViewActive?MapViewColor(tile):GetLavaColor(tile);
+                    Vector3 Point(float px,float py)
+                    {
+                        var point=new Vector3(px,height,py);
+                        return IsPlanetoid3D?WorldPoint3D(point,tile):point;
+                    }
+                    var a=new VertexPositionColor(Point(x,y),color);
+                    var b=new VertexPositionColor(Point(x+1,y),color);
+                    var c=new VertexPositionColor(Point(x+1,y+1),color);
+                    var d=new VertexPositionColor(Point(x,y+1),color);
+                    lava.AddRange([a,b,c,a,c,d]);
+                }
             }
             var nextColumn = x - tiles.Left + 1;
             terrainStarts[nextColumn] = _terrainVertices3D.Count;
             waterStarts[nextColumn] = water.Count;
             iceStarts[nextColumn] = ice.Count;
+            lavaStarts[nextColumn]=lava.Count;
         }
         CurveWaterVertices3D(water);
         CurveWaterVertices3D(ice);
+        CurveWaterVertices3D(lava);
         chunk.DisposeBuffers();
         chunk.Terrain = UploadChunk3D(_terrainVertices3D, terrainStarts);
         chunk.Water = UploadChunk3D(water, waterStarts);
         chunk.Ice = UploadChunk3D(ice, iceStarts);
+        chunk.Lava=UploadChunk3D(lava,lavaStarts);
         chunk.HasPlayableTiles = hasPlayableTiles;
         chunk.Dirty = false;
     }
@@ -277,9 +308,9 @@ public sealed partial class NewtGame
         return new ChunkMesh3D(buffer, columnStarts);
     }
 
-    private void DrawTerrainChunks3D(Func<TerrainChunk3D, ChunkMesh3D?> select)
+    private void DrawTerrainChunks3D(Func<TerrainChunk3D, ChunkMesh3D?> select,Effect? overrideEffect=null)
     {
-        var effect = TerrainSceneEffect3D;
+        var effect = overrideEffect??TerrainSceneEffect3D;
         foreach (var pass in effect.CurrentTechnique.Passes)
         {
             int? appliedOffset = null;

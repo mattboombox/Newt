@@ -31,7 +31,7 @@ public sealed partial class SimulationWorld
         };
         // The same surface distance drives both the effect and its gameplay,
         // including wrapping and the seams of a planetoid atlas.
-        for (var tile = 0; tile < _terrain.Length; tile++)
+        foreach(var tile in SpellCandidateTiles(center,radius))
         {
             var position = GetPosition(tile);
             if (!Contains(position)) continue;
@@ -62,7 +62,7 @@ public sealed partial class SimulationWorld
         {
             var tile = GetIndex(position);
             SetSurfaceCover(position, SurfaceCover.Stone, Tick + Volcanism.BaseStoneLifetimeTicks);
-            var index = _occupants[tile];
+            var index = _occupancy[tile];
             if (index >= 0) TeleportTouched(index);
             if (_sandwormTiles.TryGetValue(tile, out var wormId))
                 TeleportTouched(_critterIndicesById[wormId]);
@@ -80,14 +80,14 @@ public sealed partial class SimulationWorld
         // Random probes make ordinary arrivals cheap; a final complete search
         // still finds a valid destination for rare habitats in a crowded world.
         for (var attempt = 0; attempt < 128; attempt++)
-            if (TryArrival(NextInt(_terrain.Length), avoidPulse: true)) return true;
-        var start = NextInt(_terrain.Length);
+            if (TryArrival(NextInt(IsGasGiant?Width*Height:_terrain.Length), avoidPulse: true)) return true;
+        var start = NextInt(IsGasGiant?Width*Height:_terrain.Length);
         for (var offset = 0; offset < _terrain.Length; offset++)
             if (TryArrival((start + offset) % _terrain.Length, avoidPulse: true)) return true;
         // A small isolated habitat may lie wholly inside the pulse.
         // Still relocate within it if no safe arrival outside the pulse exists.
         for (var attempt = 0; attempt < 128; attempt++)
-            if (TryArrival(NextInt(_terrain.Length), avoidPulse: false)) return true;
+            if (TryArrival(NextInt(IsGasGiant?Width*Height:_terrain.Length), avoidPulse: false)) return true;
         for (var offset = 0; offset < _terrain.Length; offset++)
             if (TryArrival((start + offset) % _terrain.Length, avoidPulse: false)) return true;
         return false;
@@ -95,7 +95,7 @@ public sealed partial class SimulationWorld
         bool TryArrival(int tile, bool avoidPulse)
         {
             var destination = GetPosition(tile);
-            if (!Contains(destination) || _occupants[tile] >= 0 || _sandwormTiles.ContainsKey(tile) ||
+            if (!Contains(destination) || _occupancy[tile] >= 0 || _sandwormTiles.ContainsKey(tile) ||
                 _teleporters.Contains(tile) || !CanCritterOccupyTile(index, tile)) return false;
             if (avoidPulse && Impacts.DistortedDistance(this, wave.Center, destination) <=
                 wave.MaximumRadius + Impacts.ShockFrontThickness) return false;
@@ -115,7 +115,7 @@ public sealed partial class SimulationWorld
                         if (avoidPulse && Impacts.DistortedDistance(this, wave.Center, next) <=
                             wave.MaximumRadius + Impacts.ShockFrontThickness) return false;
                         var nextTile = GetIndex(next);
-                        if (_occupants[nextTile] >= 0 || _sandwormTiles.ContainsKey(nextTile) ||
+                        if (_occupancy[nextTile] >= 0 || _sandwormTiles.ContainsKey(nextTile) ||
                             relocated.Contains(nextTile)) return false;
                         relocated.Add(nextTile);
                         found = true;
@@ -129,8 +129,8 @@ public sealed partial class SimulationWorld
                 worm.Tiles.AddRange(relocated);
                 foreach (var next in relocated) _sandwormTiles[next] = id;
             }
-            _occupants[GetIndex(_positions[index])] = -1;
-            _occupants[tile] = index;
+            _occupancy[GetIndex(_positions[index])] = -1;
+            _occupancy[tile] = index;
             _positions[index] = destination;
             _preyTargets[index] = -1;
             CritterTeleported?.Invoke(destination);

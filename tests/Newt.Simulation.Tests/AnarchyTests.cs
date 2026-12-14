@@ -105,7 +105,7 @@ public sealed class AnarchyTests
             Assert.True(world.IsBarbarianVillage(district));
             Assert.Equal(ApeStructureKind.Village, world.GetApeStructure(district));
             Assert.False(auxiliary.ContainsKey(district.Y * world.Width + district.X));
-            Assert.Equal(5, world.GetApeVillagePopulationCapacity(district));
+            Assert.Equal(15, world.GetApeVillagePopulationCapacity(district));
             Assert.Equal(15, world.GetApeVillageHousingCapacity(district));
             var residents = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
                 .Where(c => world.GetApeHomeVillage(c.Id) == district && c.Species != CritterSpecies.Dog).ToArray();

@@ -12,6 +12,8 @@ float4x4 ViewProjection;
 float3 SunDirection;
 float3 DaylightRamp;
 float CloudLighting;
+float SurfaceBrightness;
+float StellarDaylight;
 
 struct VertexInput
 {
@@ -40,8 +42,8 @@ float4 ShadeSurface(PixelInput input) : COLOR0
 {
     float sunElevation = dot(normalize(input.GlobePosition), SunDirection);
     float daylight = smoothstep(DaylightRamp.y, DaylightRamp.z, sunElevation);
-    float light = lerp(DaylightRamp.x, 1, daylight);
-    return float4(input.Color.rgb * lerp(light, light * light, CloudLighting), input.Color.a);
+    float light = lerp(DaylightRamp.x, 1, daylight * StellarDaylight);
+    return float4(input.Color.rgb * SurfaceBrightness * lerp(light, light * light, CloudLighting), input.Color.a);
 }
 
 technique PlanetoidDaylight

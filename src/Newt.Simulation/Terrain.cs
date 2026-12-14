@@ -18,4 +18,5 @@ public enum Terrain : byte
     // Append to preserve the numeric values used by existing terrain data.
     Highlands,
     Glacier,
+    Atmosphere, // Virtual coordinate layer; no ground data.
 }

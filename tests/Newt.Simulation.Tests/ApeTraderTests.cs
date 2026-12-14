@@ -86,6 +86,7 @@ public sealed class ApeTraderTests
         world.SetTerrain(previous.Position, terrain);
         world.SetSurfaceWater(previous.Position, water);
         var index = Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == trader.Id);
+        TraderTestSetup.Fund(world,First,units:1);
         typeof(SimulationWorld).GetMethod("EnsureTraderWarrior", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(world, [index]);
         var guard = world.GetTraderWarrior(trader.Id);
@@ -371,7 +372,7 @@ public sealed class ApeTraderTests
             var village = i < 2 ? First : Second;
             homes[id.Value] = village.Y * world.Width + village.X;
         }
-        Assert.True(civilWar ? world.TryStartApeCivilWar(First) : world.TryStartApeWar(First, Second, bloodWar));
+        Assert.True(civilWar ? world.TryStartApeCivilWar(First) : WarTestSetup.StartFundedWar(world,First, Second, bloodWar));
         var war = Assert.Single(world.GetActiveApeWars());
         Assert.Null(world.GetApeWarStatus(guard));
         Assert.False(world.TryGetApeWarSide(guard, out _));
@@ -395,6 +396,7 @@ public sealed class ApeTraderTests
         world.RemoveCritterAt(market);
         var resident = world.AddCritter(CritterSpecies.Ape, market);
         world.StoreApeVillageFood(First, 10);
+        TraderTestSetup.Fund(world,First,units:2);
         Assert.True(world.TryRecruitApeMarketTrader(market.Y * world.Width + market.X));
         Assert.Equal(1, world.GetApeMarketTraderCount(market));
         Assert.True(world.TryGetCritter(resident, out var stillThere));
@@ -643,7 +645,7 @@ public sealed class ApeTraderTests
         var trades = new List<MarketTrade>();
         world.MarketTradeCompleted += trades.Add;
         world.AdvanceMarketTrading();
-        var amount = food ? 5 : 2;
+        const int amount = 5;
         Assert.Equal(amount, stores[first]);
         Assert.Equal(capacity - amount, stores[second]);
         Assert.Equal(100 - amount, wealth[first]);
@@ -667,12 +669,12 @@ public sealed class ApeTraderTests
     }
 
     [Theory]
-    [InlineData(8, 30, 0, 0)]
-    [InlineData(9, 30, 0, 1)]
+    [InlineData(8, 30, 0, 5)]
+    [InlineData(9, 30, 0, 5)]
     [InlineData(100, 4, 0, 0)]
-    [InlineData(100, 5, 0, 1)]
-    [InlineData(100, 30, 1, 1)]
-    [InlineData(100, 30, 2, 0)]
+    [InlineData(100, 5, 0, 0)]
+    [InlineData(100, 30, 1, 4)]
+    [InlineData(100, 30, 2, 3)]
     public void PurchasesRespectWageReserveSellerPlanAndBuyerPlan(int buyerWealth, int sellerWood, int buyerWood, int purchased)
     {
         var world = CreateWorld();
@@ -766,7 +768,7 @@ public sealed class ApeTraderTests
         var first = First.Y * world.Width + First.X;
         var second = Second.Y * world.Width + Second.X;
         var owners = Stores("_apeAuxiliaryVillages");
-        for (var i = 0; i < 130; i++)
+        for (var i = 0; i < 160; i++)
         {
             var tile = 1500 + i;
             typeof(SimulationWorld).GetMethod("SetApeStructure", flags)!.Invoke(world,
@@ -798,7 +800,7 @@ public sealed class ApeTraderTests
             (world.GetApeVillageResidentCount(First) + world.GetApeVillageDogCount(First))), targets.FoodReserve);
         Assert.True(targets.FoodSaleReserve >= targets.GrowthFoodTarget);
         Assert.True(targets.WoodSaleReserve > targets.WoodTarget);
-        Assert.Equal(2 * world.GetApeVillageWages(First), targets.WealthReserve);
+        Assert.Equal(2 * world.GetApeVillageWages(First)+2, targets.WealthReserve);
     }
 
     private static SimulationWorld CreateWorld(bool sea = false, bool markets = true)
@@ -945,6 +947,7 @@ public sealed class ApeTraderTests
             world.GetApeStructure(new(tile % world.Width, tile / world.Width)) is ApeStructureKind.NavalDistrict))
             PopulateSeaTradeVillages(world);
         var village = world.GetApeStructureVillage(market)!.Value;
+        TraderTestSetup.Fund(world,village,units:2);
         world.StoreApeVillageFood(village, SimulationWorld.ApeTraderRecruitmentFoodCost);
         Assert.True(world.TryRecruitApeMarketTrader(market.Y * world.Width + market.X));
         return Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
@@ -1143,6 +1146,7 @@ public sealed class ApeTraderTests
         var secondMarket = AddMarket(world, Second);
         var first = Recruit(world, firstMarket);
         world.StoreApeVillageFood(Second, 3);
+        TraderTestSetup.Fund(world,Second,units:2);
         Assert.True(world.TryRecruitApeMarketTrader(secondMarket.Y * world.Width + secondMarket.X));
         var second = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
             .Single(critter => critter.Id != first.Id && critter.Species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor);
@@ -1196,6 +1200,7 @@ public sealed class ApeTraderTests
         var secondMarket = AddMarket(world, Second);
         var first = Recruit(world, firstMarket);
         world.StoreApeVillageFood(Second, 3);
+        TraderTestSetup.Fund(world,Second,units:2);
         Assert.True(world.TryRecruitApeMarketTrader(secondMarket.Y * world.Width + secondMarket.X));
         var second = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
             .Single(critter => critter.Id != first.Id && critter.Species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor);
@@ -1380,7 +1385,7 @@ public sealed class ApeTraderTests
     }
 
     [Fact]
-    public void MarketConstructionCostsFourWoodAtFiftyResidentsWithoutAConnectedVillage()
+    public void MarketConstructionCostsTenWoodAtFiftyResidentsWithoutAConnectedVillage()
     {
         var world = CreateWorld(markets: false);
         ConstructionTestSetup.EnsureLumberjack(world, First);
@@ -1391,7 +1396,7 @@ public sealed class ApeTraderTests
         wood[tile] = 0;
         var food = world.GetApeVillageFood(First);
         Assert.False(world.TryPurchaseApeStructure(tile, ApeStructureKind.Market));
-        wood[tile] = 4;
+        wood[tile] = 10;
         Assert.True(world.TryPurchaseApeStructure(tile, ApeStructureKind.Market));
         Assert.Equal(0, world.GetApeVillageWood(First));
         Assert.Equal(food, world.GetApeVillageFood(First));
@@ -1413,6 +1418,7 @@ public sealed class ApeTraderTests
         {
             world.RemoveCritterAt(market);
             world.StoreApeVillageFood(First, 3);
+            TraderTestSetup.Fund(world,First,units:2);
             world.AdvanceOneTick();
         }
         Assert.Equal(1, world.GetApeMarketTraderCount(market));
@@ -1564,7 +1570,7 @@ public sealed class ApeTraderTests
         woods[First.Y * world.Width + First.X] = 20;
         var trader = Recruit(world, market);
         Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape).InitialEnergy, trader.Energy);
-        Assert.Equal(20, world.GetApeVillageWood(First));
+        Assert.Equal(16, world.GetApeVillageWood(First));
         for (var i = 0; i < 5; i++)
             trader = Move(world, trader);
         var indices = (Dictionary<int, int>)typeof(SimulationWorld)
@@ -1578,7 +1584,7 @@ public sealed class ApeTraderTests
         woods[Second.Y * world.Width + Second.X] = wood;
         trader = Arrive(world, trader, world.GetApeTraderDestination(trader.Id)!.Value);
         Assert.Equal(8, trader.Energy);
-        Assert.Equal(20, world.GetApeVillageWood(First));
+        Assert.Equal(16, world.GetApeVillageWood(First));
         Assert.Equal(food, world.GetApeVillageFood(Second));
         Assert.Equal(wood, world.GetApeVillageWood(Second));
         energies[indices[trader.Id.Value]] = 2;

@@ -126,7 +126,8 @@ public sealed partial class NewtGame
     private void PrepareSystemDepthOrder(Vector3 eye, bool includeActiveWorld)
     {
         _systemDepthOrder.Clear();
-        _systemDepthOrder.Add((-1, Vector3.Distance(eye, SystemScenePoint(Vector3.Zero))));
+        _systemDepthOrder.Add((-1, Vector3.Distance(eye, SystemScenePoint(SystemCanonicalStar(0)))));
+        if(_systemBinary)_systemDepthOrder.Add((-3,Vector3.Distance(eye,SystemScenePoint(SystemCanonicalStar(1)))));
         for (var slot = 0; slot < _systemWorlds.Length; slot++)
         {
             if (slot == _systemActiveSlot && !includeActiveWorld) continue;
@@ -139,17 +140,19 @@ public sealed partial class NewtGame
 
     private void DrawCelestialBody(int slot, Matrix view, Matrix projection, float opacity, bool overview)
     {
-        var canonical = slot < 0 ? Vector3.Zero : SystemCanonicalWorld(slot);
+        var canonical = slot < 0 ? SystemCanonicalStar(slot==-3?1:0) : SystemCanonicalWorld(slot);
         if (!ProjectCelestial(SystemScenePoint(canonical), view, projection, out var screen, out var depth)) return;
         var radius = (slot < 0 ? SystemSceneGeometry.SunRadius : SystemSceneGeometry.WorldRadius * SystemWorldImageScale(slot)) * SystemSceneScale;
         var pixels = CelestialImagePixels(radius, depth, projection);
         if (slot < 0)
         {
-            var pixelSize=SystemStarPixelSize(pixels,overview);
+            var starType=slot==-3?_systemCompanionType:_systemStarType;
+            var pixelSize=SystemStarPixelSize(pixels,overview,starType);
             if (screen.X < -pixelSize * 16 || screen.X > GraphicsDevice.Viewport.Width + pixelSize * 16 ||
                 screen.Y < -pixelSize * 16 || screen.Y > GraphicsDevice.Viewport.Height + pixelSize * 16) return;
             var tint = Color.White;
-            var atmosphere = Newt.Simulation.AtmosphereSettings.SkyStrength(_world.Atmosphere) * (overview ? SystemTravelDaylight : 1);
+            var atmosphere = _world.IsGasGiant ? 0 :
+                Newt.Simulation.AtmosphereSettings.SkyStrength(_world.Atmosphere) * (overview ? SystemTravelDaylight : 1);
             if (atmosphere > 0 && _world.Body is not Newt.Simulation.WorldBody.ONeillCylinder)
             {
                 var eye = Matrix.Invert(overview ? _systemDepartureStartView : view).Translation;
@@ -160,8 +163,8 @@ public sealed partial class NewtGame
                 var space = outside ? 1 : SkySpaceBlend3D(eye, local.Y);
                 tint = Color.Lerp(Color.White, SunColor3D(Vector3.Dot(AlignedSystemSunDirection(), up), space), atmosphere);
             }
-            tint=new Color(tint.ToVector3()*SystemStarTint.ToVector3());
-            DrawSunSprite(screen, pixelSize, tint * opacity);
+            tint=new Color(tint.ToVector3()*StarTint(starType).ToVector3());
+            DrawSystemStarSprite(screen,pixelSize,tint,opacity,starType);
         }
         else if (_systemWorlds[slot]?.Preview is { } image && opacity > 0)
         {

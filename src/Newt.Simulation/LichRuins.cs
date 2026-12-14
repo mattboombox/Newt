@@ -14,7 +14,7 @@ public sealed partial class SimulationWorld
             var position = OffsetTile(origin, direction);
             if (!Contains(position) || !IsMovementDiagonalClear(origin, direction)) continue;
             var tile = GetIndex(position);
-            if (_apeStructures.GetValueOrDefault(tile) is not ApeStructureKind.Ruin || _occupants[tile] >= 0 ||
+            if (_apeStructures.GetValueOrDefault(tile) is not ApeStructureKind.Ruin || _occupancy[tile] >= 0 ||
                 !CanLiveOn(CritterSpecies.UndeadApe, tile)) continue;
             var species = NextInt(4) switch
             {

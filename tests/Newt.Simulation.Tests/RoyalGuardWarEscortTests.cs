@@ -30,7 +30,7 @@ public sealed class RoyalGuardWarEscortTests
         homes[opponent.Value] = 855;
         var cultures = (Dictionary<int, ApeCulture>)typeof(SimulationWorld).GetField("_apeVillageCultures", flags)!.GetValue(world)!;
         cultures[830] = ApeCulture.Monarchy;
-        Assert.True(world.TryStartApeWar(defending ? enemy : home, defending ? home : enemy));
+        Assert.True(WarTestSetup.StartFundedWar(world,defending ? enemy : home, defending ? home : enemy));
         var move = typeof(SimulationWorld).GetMethod("TryMoveWarApe", flags)!;
         var index = Enumerable.Range(0, world.CritterCount).Single(i => world.GetCritter(i).Id == guard);
         move.Invoke(world, [index, null]);

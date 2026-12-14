@@ -33,6 +33,7 @@ public sealed partial class SimulationWorld
 
     private bool IsMovementDiagonalClear(GridPosition position, GridPosition direction)
     {
+        if(IsGasGiant)return true;
         if (direction.X == 0 || direction.Y == 0) return true;
         var next = OffsetTile(position, direction);
         if (Contains(next))
@@ -63,7 +64,7 @@ public sealed partial class SimulationWorld
     {
         var id = _critterIds[index].Value;
         var current = GetIndex(_positions[index]);
-        stopAdjacent |= _occupants[target] >= 0 && _occupants[target] != index &&
+        stopAdjacent |= _occupancy[target] >= 0 && _occupancy[target] != index &&
             !CanShoveMovementBlocker(index, target, reserved) &&
             !CanSwapPastMovementBlocker(index, target, reserved);
         if (!_surfacePaths.TryGetValue(id, out var route) || route.Target != target ||
@@ -81,13 +82,13 @@ public sealed partial class SimulationWorld
             route = (target, stopAdjacent, current, path);
         }
         var next = route.Steps.Peek();
-        if (_occupants[next] is var ally && ally >= 0 && AreFriendlyMilitary(index, ally) &&
+        if (_occupancy[next] is var ally && ally >= 0 && AreFriendlyMilitary(index, ally) &&
             TrySwapPastMovementBlocker(index, next, reserved))
         {
             _surfacePaths.Remove(id);
             return null;
         }
-        if (_occupants[next] >= 0 && !TryShoveMovementBlocker(index, next, reserved))
+        if (_occupancy[next] >= 0 && !TryShoveMovementBlocker(index, next, reserved))
         {
             TrySwapPastMovementBlocker(index, next, reserved);
             _surfacePaths.Remove(id);

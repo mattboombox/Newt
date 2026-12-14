@@ -64,7 +64,7 @@ public sealed partial class NewtGame
     private bool BanishCritterToOtherWorlds(SimulationWorld source, CritterId id)
     {
         foreach (var destination in _systemWorlds.Where(world => world is not null &&
-            !ReferenceEquals(world.World, source) && world.World.LifeEnabled).OrderBy(_ => Random.Shared.Next()))
+            !ReferenceEquals(world.World, source) && (world.World.LifeEnabled || world.World.IsGasGiant && source.TryGetCritter(id,out var critter) && critter.Species is CritterSpecies.Custodian)).OrderBy(_ => Random.Shared.Next()))
             if (source.TryBanishCritterTo(destination!.World, id)) return true;
         return false;
     }

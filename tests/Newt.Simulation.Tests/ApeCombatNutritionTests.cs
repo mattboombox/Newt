@@ -18,7 +18,7 @@ public sealed class ApeCombatNutritionTests
             var second = new GridPosition(30, 10);
             Assert.True(world.TrySpawnTestApeVillage(first));
             Assert.True(world.TrySpawnTestApeVillage(second));
-            Assert.True(world.TryStartApeWar(first, second, bloodWar: true));
+            Assert.True(WarTestSetup.StartFundedWar(world,first, second, bloodWar: true));
             var fighters = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter)
                 .Where(c => c.Species is CritterSpecies.ApeWarrior).ToArray();
             var a = fighters.First(c => world.GetApeHomeVillage(c.Id) == first);

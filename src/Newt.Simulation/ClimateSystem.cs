@@ -23,8 +23,10 @@ public static class ClimateSystem
     public static void RebuildTemperature(SimulationWorld world)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return;
 
-        var subzero=world.ConfiguredTemperature is TemperatureBand.Subzero;
+        var atmosphereOffset=world.AtmosphereTemperatureOffset;
+        var subzero=world.EffectiveTemperature is TemperatureBand.Subzero;
         for (var y = 0; y < world.Height; y++)
         {
             var rowLatitude = 1 - (y + 0.5f) / world.Height * 2;
@@ -33,7 +35,7 @@ public static class ClimateSystem
                 var position = new GridPosition(x, y);
                 if (world.UniformClimateTemperature is { } uniform)
                 {
-                    var value=uniform + world.GlobalTemperatureOffset+world.GetTerraformLocalTemperatureOffset(position);
+                    var value=uniform + world.GlobalTemperatureOffset+atmosphereOffset+world.GetTerraformLocalTemperatureOffset(position);
                     world.SetTemperature(position,subzero?Math.Min(value,FreezingThreshold-0.01f):value);
                     continue;
                 }
@@ -52,7 +54,7 @@ public static class ClimateSystem
                 var temperature = world.Body is WorldBody.Nexus
                     ? NexusLayout.Temperature(world, position) + variation * 0.15f + world.GlobalTemperatureOffset
                     : baseline - elevationCooling + variation + world.GlobalTemperatureOffset;
-                temperature+=world.GetTerraformLocalTemperatureOffset(position);
+                temperature+=atmosphereOffset+world.GetTerraformLocalTemperatureOffset(position);
                 world.SetTemperature(position,subzero?Math.Min(temperature,FreezingThreshold-0.01f):temperature);
             }
         }
@@ -64,6 +66,7 @@ public static class ClimateSystem
     public static void RebuildMoistureAndBiomes(SimulationWorld world)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return;
 
         var oceanDistance = CalculateDistances(world, DistanceSource.Saltwater);
         var riverDistance = CalculateDistances(world, DistanceSource.River);
@@ -166,7 +169,7 @@ public static class ClimateSystem
         // Stone is represented ecologically by the absence of a biome. The
         // surface cover remains only as transient recovery-timer metadata for
         // impacts and cooled lava.
-        if(world.LifeLevel is not LifeLevel.Complex || world.IsTerraformBiomePending(position))return Biome.None;
+        if(world.HasMoltenSurface || world.LifeLevel is not LifeLevel.Complex || world.IsTerraformBiomePending(position))return Biome.None;
         if (world.GetTerrain(position) is Terrain.Glacier) return Biome.Arctic;
         if (world.Atmosphere is (AtmosphereKind.None or AtmosphereKind.Trace))
             return biome is Biome.Arctic ? Biome.Arctic : Biome.None;
@@ -257,6 +260,7 @@ public static class ClimateSystem
             world.GlobalTemperatureOffset + amount,
             SimulationWorld.MinimumGlobalClimateOffset,
             SimulationWorld.MaximumGlobalClimateOffset);
+        if(world.IsGasGiant)return;
         world.NotifyTerraformTemperatureChange(previous);
         TerrainClassifier.RebuildAll(world);
         WorldGenerator.ReconcileNaturalSprings(world);

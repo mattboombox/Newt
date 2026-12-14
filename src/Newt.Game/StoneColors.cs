@@ -7,7 +7,7 @@ internal static class StoneColors
 {
     internal static string Name(StonePalette palette)=>palette switch
     {
-        StonePalette.WarmGray=>"Warm gray",StonePalette.DustyPink=>"Dusty pink",
+        StonePalette.Mixed=>"Slate",StonePalette.WarmGray=>"Warm gray",StonePalette.DustyPink=>"Dusty pink",
         StonePalette.RustRed=>"Rust red",StonePalette.OchreGold=>"Ochre gold",
         StonePalette.MossGreen=>"Moss green",StonePalette.BlueGreen=>"Blue green",
         StonePalette.BlueGray=>"Blue gray",StonePalette.LavenderGray=>"Lavender gray",
@@ -84,7 +84,8 @@ internal static class StoneColors
 
     internal static (byte R,byte G,byte B) Sample(SimulationWorld world,GridPosition tile)=>SampleColor(world,tile,true);
     internal static (byte R,byte G,byte B) SampleFormation(SimulationWorld world,GridPosition tile)=>SampleColor(world,tile,false);
-    private static (byte R,byte G,byte B) SampleColor(SimulationWorld world,GridPosition tile,bool grain)
+    internal static (byte R,byte G,byte B) SampleAtmosphere(SimulationWorld world,GridPosition tile)=>SampleColor(world,tile,true,world.AtmosphereColor);
+    private static (byte R,byte G,byte B) SampleColor(SimulationWorld world,GridPosition tile,bool grain,StonePalette? overridePalette=null)
     {
         Vector3 point;
         if(world.Body is WorldBody.Planetoid)
@@ -96,30 +97,14 @@ internal static class StoneColors
             var radius=world.Width/(MathF.Tau*18);
             point=new(MathF.Cos(angle)*radius,(tile.Y+0.5f)/18,MathF.Sin(angle)*radius);
         }
-        var source=world.Seed^(world.StoneColor is StonePalette.Mixed?world.MixedStoneSeed:0);
+        var source=world.Seed;
         var seed=unchecked((uint)(source^(source>>32)));
         var broad=Smooth(0.22f,0.78f,Fractal(point*0.65f,seed));
-        Vector3 color;
-        if(world.StoneColor is StonePalette.Mixed)
-        {
-            var assortment=world.MixedStoneColors;
-            var first=0;var second=0;var best=float.NegativeInfinity;var next=float.NegativeInfinity;
-            for(var i=0;i<assortment.Count;i++)
-            {
-                var score=Fractal(point*0.7f,unchecked(seed^(uint)assortment[i]*0x9E3779B9u));
-                if(score>best){next=best;second=first;best=score;first=i;}
-                else if(score>next){next=score;second=i;}
-            }
-            // Independent lithology fields form irregular territories, rather than
-            // arranging the selected colors as repeated bands of one noise value.
-            var a=PaletteColor(assortment[first],point,seed,broad);
-            var b=PaletteColor(assortment[second],point,seed,broad);
-            color=Vector3.Lerp(b,a,0.5f+0.5f*Smooth(0,0.12f,best-next));
-        }
-        else color=PaletteColor(world.StoneColor,point,seed,broad);
+        var palette=overridePalette??world.StoneColor;
+        var color=PaletteColor(palette,point,seed,broad);
         var hash=unchecked(world.Seed^(ulong)(uint)tile.X*2654435761UL^(ulong)(uint)tile.Y*2246822519UL);
         hash=unchecked((hash^(hash>>30))*0xBF58476D1CE4E5B9UL);
-        if(grain)color*=(int)world.StoneColor<Dark.Length?0.96f+(hash%101)/1250f:0.98f+(hash%101)/2500f;
+        if(grain)color*=(int)palette<Dark.Length?0.96f+(hash%101)/1250f:0.98f+(hash%101)/2500f;
         return((byte)Math.Clamp(MathF.Round(color.X),0,255),(byte)Math.Clamp(MathF.Round(color.Y),0,255),(byte)Math.Clamp(MathF.Round(color.Z),0,255));
     }
 }

@@ -140,7 +140,7 @@ public sealed partial class SimulationWorld
         var home = _apeVillageHomes[_critterIds[index].Value];
         var crowding = 0;
         foreach (var next in RoadNeighbors(tile))
-            if (_occupants[next] is var ally && ally >= 0 && ally != index &&
+            if (_occupancy[next] is var ally && ally >= 0 && ally != index &&
                 _apeVillageHomes.GetValueOrDefault(_critterIds[ally].Value, -1) == home &&
                 (IsApeMilitary(_species[ally]) || IsBarbarianWarFighter(ally))) crowding++;
         return crowding;

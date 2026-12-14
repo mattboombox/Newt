@@ -273,7 +273,7 @@ public sealed class ApeTrafficTests
     }
 
     [Fact]
-    public void SwapPushesLandCivilianIntoOceanWhereExposureCanKillIt()
+    public void SwapAllowsLumberjackToSurviveInOcean()
     {
         var world = new SimulationWorld(10, 10, Terrain.Plains, seed: 1);
         world.SetTerrain(new(4, 5), Terrain.Ocean);
@@ -285,11 +285,11 @@ public sealed class ApeTrafficTests
         Assert.Equal(CritterSpecies.ApeLumberjack, world.GetCritter(1).Species);
         var schedules = (long[])typeof(SimulationWorld).GetField("_nextMovementTicks",
             BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(world)!;
-        var delay = 4 * SimulationWorld.GetMovementIntervalTicks(CritterSpecies.ApeLumberjack);
+        var delay = SimulationWorld.GetMovementIntervalTicks(CritterSpecies.ApeLumberjack);
         Assert.True(schedules[1] >= world.Tick + delay);
         for (var tick = 0; tick < delay; tick++)
             world.AdvanceOneTick();
-        Assert.False(world.TryGetCritter(farmer, out _));
+        Assert.True(world.TryGetCritter(farmer, out _));
     }
 
     [Fact]

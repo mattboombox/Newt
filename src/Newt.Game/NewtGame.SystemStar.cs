@@ -8,73 +8,148 @@ public sealed partial class NewtGame
 {
     private SystemStarType _systemStarType;
     private bool _systemStarSelected;
-    private bool SystemOrbitAvailable(int slot) => slot >= SystemStarSettings.EngulfedOrbits(_systemStarType);
-    private Color SystemStarTint => _systemStarType switch
+    private bool _systemBinary,_starDraftBinary;
+    private SystemStarType _systemCompanionType=SystemStarType.RedDwarf,_starDraftType,_starDraftCompanion=SystemStarType.RedDwarf;
+    private int SystemRadiationPower=>SystemStarSettings.RadiationPower(_systemStarType,_systemBinary,_systemCompanionType);
+    private string SystemStarDescription=>SystemStarSettings.Name(_systemStarType)+(_systemBinary?$" + {SystemStarSettings.Name(_systemCompanionType)}":"");
+    private Vector3 SystemCanonicalStar(int index)
     {
-        SystemStarType.RedGiant => new Color(255,85,55),
-        SystemStarType.RedDwarf => new Color(255,115,80),
-        SystemStarType.BlueSupergiant => new Color(150,205,255),
-        _ => Color.White,
+        if(!_systemBinary)return Vector3.Zero;
+        var angle=(float)(SystemSceneSeconds*Math.Tau/45);
+        var offset=new Vector3(MathF.Cos(angle),0,MathF.Sin(angle))*0.75f;
+        return index==0?offset:-offset;
+    }
+    private void OpenSystemStarEditor()
+    {
+        _starDraftType=_systemStarType;_starDraftBinary=_systemBinary;_starDraftCompanion=_systemCompanionType;
+        _systemStarSelected=true;_systemSelectedSlot=-1;_systemLastClickedSlot=-1;
+    }
+    private bool SystemOrbitAvailable(int slot) => slot >= SystemStarSettings.EngulfedOrbits(_systemStarType);
+    private Color SystemStarTint=>StarTint(_systemStarType);
+    private static Color StarTint(SystemStarType type)=>type switch
+    {
+        SystemStarType.RedGiant=>new Color(255,85,55),SystemStarType.RedDwarf=>new Color(255,115,80),
+        SystemStarType.NeutronStar=>new Color(180,220,255),SystemStarType.BlackHole=>Color.Black,SystemStarType.BrownDwarf=>new Color(125,58,32),
+        SystemStarType.WhiteDwarf=>new Color(225,240,255),SystemStarType.BlueSupergiant=>new Color(150,205,255),
+        _=>new Color(255,235,150),
     };
-    private float SystemStarPixelSize(float pixels,bool overview)
+    private float StellarDaylight3D=>_capturingSystemPreview || !_dayNightCycleEnabled || _world.Body is WorldBody.ONeillCylinder
+        ?1:SystemStarSettings.VisibleLight(_systemStarType,_systemBinary,_systemCompanionType);
+    private void DrawSystemStarSprite(Vector2 center,float pixelSize,Color tint,float opacity,SystemStarType type)
+    {
+        if(type is not SystemStarType.BlackHole){DrawSunSprite(center,pixelSize,tint*opacity);return;}
+        // A quiet black hole has no luminous accretion disk. A muted edge keeps it selectable.
+        for(var row=-8;row<=8;row++)
+        {
+            var half=(int)MathF.Floor(MathF.Sqrt(64-row*row));
+            _spriteBatch!.Draw(_pixel,new Vector2(center.X-half*pixelSize-pixelSize/2,center.Y+row*pixelSize-pixelSize/2),null,
+                new Color(60,66,76)*opacity,0,Vector2.Zero,new Vector2((2*half+1)*pixelSize,pixelSize),Microsoft.Xna.Framework.Graphics.SpriteEffects.None,0);
+        }
+        for(var row=-7;row<=7;row++)
+        {
+            var half=(int)MathF.Floor(MathF.Sqrt(49-row*row));
+            _spriteBatch!.Draw(_pixel,new Vector2(center.X-half*pixelSize-pixelSize/2,center.Y+row*pixelSize-pixelSize/2),null,
+                Color.Black*opacity,0,Vector2.Zero,new Vector2((2*half+1)*pixelSize,pixelSize),Microsoft.Xna.Framework.Graphics.SpriteEffects.None,0);
+        }
+    }
+    private float SystemStarPixelSize(float pixels,bool overview,SystemStarType? type=null)
     {
         var hugeScale=SystemSceneGeometry.WorldImageScale(WorldMapShape.Planetoid,WorldPreset.PlanetoidHuge);
         var large=Math.Max(pixels*SystemSceneGeometry.WorldRadius*hugeScale/SystemSceneGeometry.SunRadius*1.15f,28*hugeScale*1.15f);
         var size=overview?MathHelper.Lerp(pixels,large,SystemCameraTraveling?SystemTravelBlend:1):pixels;
-        return SystemStarSettings.SpritePixelScale(size,_systemStarType);
+        return SystemStarSettings.SpritePixelScale(size,type??_systemStarType);
     }
     private Rectangle SystemStarPreviousBounds => new(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+40,28,28);
     private Rectangle SystemStarNextBounds => new(SystemSelectionBounds.Right-40,SystemSelectionBounds.Y+40,28,28);
+    private Rectangle SystemBinaryBounds=>new(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+80,220,28);
+    private Rectangle SystemCompanionPreviousBounds=>new(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+120,28,28);
+    private Rectangle SystemCompanionNextBounds=>new(SystemSelectionBounds.Right-40,SystemSelectionBounds.Y+120,28,28);
+    private Rectangle SystemStarApplyBounds=>new(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+160,100,28);
+    private Rectangle SystemStarCancelBounds=>new(SystemSelectionBounds.X+124,SystemSelectionBounds.Y+160,100,28);
     private bool PointerOverSystemStar(Point pointer)
     {
-        var appearance=SystemSunAppearance();
-        if(Vector2.DistanceSquared(pointer.ToVector2(),appearance.Position)>MathF.Pow(appearance.PixelSize*7.5f,2))return false;
         var (view,projection)=SharedSystemMatrices();
-        ProjectCelestial(SystemScenePoint(Vector3.Zero),view,projection,out _,out var sunDepth);
-        for(var slot=0;slot<_systemWorlds.Length;slot++)
-            if(_systemWorlds[slot]?.Preview is not null && SystemWorldHitBounds(slot).Contains(pointer) &&
-                ProjectCelestial(SystemScenePoint(SystemCanonicalWorld(slot)),view,projection,out _,out var depth) && depth<sunDepth)
-                return false;
-        return true;
+        for(var index=0;index<(_systemBinary?2:1);index++)
+        {
+            if(!ProjectCelestial(SystemScenePoint(SystemCanonicalStar(index)),view,projection,out var screen,out var sunDepth))continue;
+            var pixels=CelestialImagePixels(SystemSceneGeometry.SunRadius*SystemSceneScale,sunDepth,projection);
+            var size=SystemStarPixelSize(pixels,true,index==0?_systemStarType:_systemCompanionType);
+            if(Vector2.DistanceSquared(pointer.ToVector2(),screen)>MathF.Pow(size*7.5f,2))continue;
+            var covered=false;
+            for(var slot=0;slot<_systemWorlds.Length;slot++)
+                if(_systemWorlds[slot]?.Preview is not null && SystemWorldHitBounds(slot).Contains(pointer) &&
+                    ProjectCelestial(SystemScenePoint(SystemCanonicalWorld(slot)),view,projection,out _,out var depth) && depth<sunDepth)covered=true;
+            if(!covered)return true;
+        }
+        return false;
+    }
+    private void HandleSystemStarEditor(Point pointer)
+    {
+        var direction=SystemStarPreviousBounds.Contains(pointer)?-1:SystemStarNextBounds.Contains(pointer)?1:0;
+        if(direction!=0)
+        {
+            var choices=_starDraftBinary?SystemStarSettings.SmallStars:Enum.GetValues<SystemStarType>();
+            _starDraftType=choices[Mod(Array.IndexOf(choices,_starDraftType)+direction,choices.Length)];
+        }
+        else if(SystemBinaryBounds.Contains(pointer) && SystemStarSettings.AllowsBinary(_starDraftType))_starDraftBinary=!_starDraftBinary;
+        else if(_starDraftBinary && (SystemCompanionPreviousBounds.Contains(pointer)||SystemCompanionNextBounds.Contains(pointer)))
+        {
+            var choices=SystemStarSettings.SmallStars;
+            _starDraftCompanion=choices[Mod(Array.IndexOf(choices,_starDraftCompanion)+(SystemCompanionPreviousBounds.Contains(pointer)?-1:1),choices.Length)];
+        }
+        else if(SystemStarApplyBounds.Contains(pointer))SetSystemStarConfiguration(_starDraftType,_starDraftBinary,_starDraftCompanion);
+        else if(SystemStarCancelBounds.Contains(pointer))_systemStarSelected=false;
     }
     private void DrawSystemStarPanel()
     {
-        DrawUiPanel(SystemSelectionBounds);
-        _spriteBatch!.DrawString(_hudFont!,"STAR",new Vector2(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+12),UiAccent);
-        DrawSystemButton(SystemStarPreviousBounds,"<");
-        DrawSystemButton(SystemStarNextBounds,">");
-        _spriteBatch.DrawString(_hudFont!,SystemStarSettings.Name(_systemStarType),
-            new Vector2(SystemSelectionBounds.X+54,SystemSelectionBounds.Y+46),UiText);
-        var count=SystemStarSettings.EngulfedOrbits(_systemStarType);
-        var note=count>0?$"Engulfs {count} inner orbit{(count==1?"":"s")}":"Changes orbital temperatures";
-        _spriteBatch.DrawString(_hudFont!,note,new Vector2(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+82),UiMuted);
-        _spriteBatch.DrawString(_hudFont!,"Radiation per orbit (before shielding / atmosphere)",
-            new Vector2(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+108),UiAccent);
+        var bounds=SystemSelectionBounds;
+        DrawUiPanel(bounds);
+        _spriteBatch!.DrawString(_hudFont!,"EDIT STAR",new Vector2(bounds.X+12,bounds.Y+12),UiAccent);
+        DrawSystemButton(SystemStarPreviousBounds,"<");DrawSystemButton(SystemStarNextBounds,">");
+        _spriteBatch.DrawString(_hudFont!,SystemStarSettings.Name(_starDraftType),new Vector2(bounds.X+54,bounds.Y+46),UiText);
+        var allowed=SystemStarSettings.AllowsBinary(_starDraftType);
+        DrawSystemButton(SystemBinaryBounds,allowed?$"Binary: {(_starDraftBinary?"On":"Off")}":"Binary unavailable");
+        if(_starDraftBinary)
+        {
+            DrawSystemButton(SystemCompanionPreviousBounds,"<");DrawSystemButton(SystemCompanionNextBounds,">");
+            _spriteBatch.DrawString(_hudFont!,"Companion: "+SystemStarSettings.Name(_starDraftCompanion),new Vector2(bounds.X+54,bounds.Y+126),UiText);
+        }
+        DrawSystemButton(SystemStarApplyBounds,"Apply");DrawSystemButton(SystemStarCancelBounds,"Cancel");
+        var count=SystemStarSettings.EngulfedOrbits(_starDraftType);
+        var note=count>0?$"Apply destroys worlds in {count} inner orbit{(count==1?"":"s")}":"Changes apply only when confirmed";
+        _spriteBatch.DrawString(_hudFont!,note,new Vector2(bounds.X+12,bounds.Y+200),UiMuted);
+        _spriteBatch.DrawString(_hudFont!,$"Radiation power: {SystemStarSettings.RadiationPower(_starDraftType,_starDraftBinary,_starDraftCompanion)} / before shielding & atmosphere",new Vector2(bounds.X+12,bounds.Y+226),UiAccent);
         for(var slot=0;slot<_systemWorlds.Length;slot++)
         {
-            var exposure=RadiationSystem.StellarExposure(SystemStarSettings.RadiationPower(_systemStarType),slot);
-            var engulfed=SystemOrbitAvailable(slot)?"":" / Engulfed";
-            _spriteBatch.DrawString(_hudFont!,$"Orbit {slot+1} / {SystemOrbitTemperature(slot)}: {exposure}{engulfed}",
-                new Vector2(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+132+slot*22),
-                SystemOrbitAvailable(slot)?UiText:UiMuted);
+            var exposure=RadiationSystem.StellarExposure(SystemStarSettings.RadiationPower(_starDraftType,_starDraftBinary,_starDraftCompanion),slot);
+            var available=slot>=count;
+            var temperature=SystemStarSettings.Temperature(_starDraftType,slot,_starDraftBinary,_starDraftCompanion);
+            _spriteBatch.DrawString(_hudFont!,$"Orbit {slot+1} / {temperature} / Rad {exposure}{(available?"":" / Engulfed")}",
+                new Vector2(bounds.X+12,bounds.Y+250+slot*22),available?UiText:UiMuted);
         }
     }
     private void SetSystemStar(SystemStarType type)
     {
-        if(type==_systemStarType)return;
-        var previous=_systemStarType;
-        _systemStarType=type;
+        SetSystemStarConfiguration(type,false,_systemCompanionType);
+    }
+    private void SetSystemStarConfiguration(SystemStarType type,bool binary,SystemStarType companion)
+    {
+        if(!Enum.IsDefined(type)||!Enum.IsDefined(companion)||binary && (!SystemStarSettings.AllowsBinary(type)||!SystemStarSettings.AllowsBinary(companion)))throw new ArgumentOutOfRangeException(nameof(type));
+        if(type==_systemStarType && binary==_systemBinary && (!binary || companion==_systemCompanionType))return;
+        var previous=_systemStarType;var previousBinary=_systemBinary;var previousCompanion=_systemCompanionType;
+        _systemStarType=type;_systemBinary=binary;_systemCompanionType=companion;
         for(var slot=0;slot<_systemWorlds.Length;slot++)
         {
             if(!SystemOrbitAvailable(slot)){DestroySystemWorld(slot);continue;}
             if(_systemWorlds[slot] is not {} saved)continue;
-            var before=SystemStarSettings.Temperature(previous,slot);
+            var before=SystemStarSettings.Temperature(previous,slot,previousBinary,previousCompanion);
             var after=SystemOrbitTemperature(slot);
             var delta=saved.World.UniformClimateTemperature is null
                 ? SystemStarSettings.ClimateOffset(after)-SystemStarSettings.ClimateOffset(before)
                 : SystemStarSettings.UniformTemperature(after)-SystemStarSettings.UniformTemperature(before);
             if(Math.Abs(delta)>0.00001f)ClimateSystem.AdjustGlobalTemperature(saved.World,delta);
-            saved.World.ConfigureRadiation(RadiationSystem.StellarExposure(SystemStarSettings.RadiationPower(type),slot),saved.World.Shielding);
+            saved.World.SetOrbitalColdLevels(SystemStarSettings.ColdLevels(type,slot,_systemBinary,_systemCompanionType));
+            saved.World.ConfigureRadiation(RadiationSystem.StellarExposure(SystemRadiationPower,slot),saved.World.Shielding);
         }
         _systemSelectedSlot=-1;
         _systemStarSelected=true;
@@ -83,7 +158,7 @@ public sealed partial class NewtGame
         _systemTransition=1;
         _systemViewOpen=true;
         RefreshSystemWorldPreviews();
-        if(_systemActiveSlot>=0)_generationTemperature=ConfiguredWorldTemperature(_world);
+        if(_systemActiveSlot>=0)_generationTemperature=_world.ConfiguredTemperature;
     }
     private void RefreshSystemWorldPreviews()
     {

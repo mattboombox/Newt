@@ -7,6 +7,7 @@ public sealed partial class SimulationWorld
     /// <summary>The water surface above permanent ground ice, or the exposed terrain.</summary>
     public Terrain GetSurfaceTerrain(GridPosition tile)
     {
+        if(IsGasGiant)return Terrain.Atmosphere;
         var index=GetIndex(tile);
         return _terrain[index] is Terrain.Glacier && _oceanCoveredGlaciers.Contains(index) &&
             HasOceans && AtmosphereSettings.HasLiquidWater(Atmosphere) && _elevation[index]<SeaLevel
@@ -29,14 +30,20 @@ public sealed partial class SimulationWorld
 
     public void SetAtmosphere(AtmosphereKind atmosphere)
     {
+        if(IsGasGiant)return;
         if(!Enum.IsDefined(atmosphere))throw new ArgumentOutOfRangeException(nameof(atmosphere));
         if(Atmosphere==atmosphere)return;
         EnableGradualClimateBiomes();
         var before=Array.IndexOf(TerraformAtmospheres,Atmosphere);
+        var previousLife=LifeLevel;
         Atmosphere=atmosphere;
-        if(!AtmosphereSettings.HasLiquidWater(atmosphere))LifeSystem.SetLevel(this,LifeLevel.Sterile);
+        var permittedLife=AtmosphereSettings.HasLiquidWater(atmosphere)?AtmosphereSettings.AllowedLife(atmosphere,previousLife):LifeLevel.Sterile;
+        LifeLevel=permittedLife;
+        if(permittedLife!=previousLife || atmosphere is AtmosphereKind.Thick)
+            LifeSystem.SetLevel(this,permittedLife);
         if(!_applyingTerraformAtmosphere && _terraformBases[2] is {} baseline)
-            _terraformBases[2]=Math.Clamp(baseline+Array.IndexOf(TerraformAtmospheres,atmosphere)-before,0,3);
+            _terraformBases[2]=Math.Clamp(baseline+Array.IndexOf(TerraformAtmospheres,atmosphere)-before,0,TerraformAtmospheres.Length-1);
+        SetMoistureLevel(MoistureLevel);
         RecalculateAtmosphereTerrain();
     }
     private void RecalculateAtmosphereTerrain()

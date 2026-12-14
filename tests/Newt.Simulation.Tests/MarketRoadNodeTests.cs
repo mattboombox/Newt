@@ -75,7 +75,7 @@ public sealed class MarketRoadNodeTests
     }
 
     [Fact]
-    public void FiftiethResidentUnlocksMarketButConstructionRequiresFourWood()
+    public void FiftiethResidentUnlocksMarketButConstructionRequiresTenWood()
     {
         var world = World();
         GridPosition village = new(20, 20);
@@ -98,7 +98,7 @@ public sealed class MarketRoadNodeTests
         world.AdvanceApeTraders();
         Assert.Null(world.GetApeVillageConstruction(village));
         Assert.True(world.CanBuildApeMarket(village));
-        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[index] = 4;
+        ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", Private)!.GetValue(world)!)[index] = 10;
         Assert.True(world.TryPurchaseApeStructure(index, ApeStructureKind.Market));
         Assert.Equal(ApeStructureKind.Market, world.GetApeVillageConstruction(village)!.Value.Structure);
         ConstructionTestSetup.Finish(world, village);

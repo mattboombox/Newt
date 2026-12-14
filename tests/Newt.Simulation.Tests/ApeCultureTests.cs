@@ -131,7 +131,7 @@ public sealed class ApeCultureTests
     private static readonly GridPosition First = new(15, 15), Second = new(35, 15);
     private static SimulationWorld World(ulong seed = 17)
     {
-        var world = new SimulationWorld(80, 40, Terrain.Plains, seed) { ApeVillageMergingEnabled = false, SeasonsEnabled = false };
+        var world = new SimulationWorld(80, 40, Terrain.Plains, seed) { ApeVillageMergingEnabled = false, SeasonsEnabled = false, HasOceans=false };
         NaturalEvents.SetEnabled(world, false);
         foreach (var p in Positions(world)) world.SetBiome(p, Biome.Grassland);
         Assert.True(world.TrySpawnTestApeVillage(First));
@@ -210,14 +210,17 @@ public sealed class ApeCultureTests
             ConstructionTestSetup.EnsureLumberjack(w, First);
             Add(w, First, CritterSpecies.Ape, 250 - Residents(w, First).Length);
             var population = w.CritterCount;
-            ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(w)!)[Tile(w, First)] = 6;
+            ((Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageWood", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(w)!)[Tile(w, First)] = 10;
             w.TryDevelopApeCulture(Tile(w, First));
             ConstructionTestSetup.Finish(w, First);
             var culture = w.GetApeVillageCulture(First);
-            observed.Add(culture);
+            var chosen=((Dictionary<int,ApeCulture>)typeof(SimulationWorld).GetField("_apeVillageCultureChoices",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(w)!)[Tile(w,First)];
+            observed.Add(chosen);
             Assert.Equal(population, w.CritterCount);
             var war = Residents(w, First).Any(c => w.TryGetApeWarSide(c.Id, out _));
-            Assert.NotNull(culture);
+            Assert.Equal(chosen,culture);
+            if(war && Assert.Single(w.GetActiveApeWars()).WarType=="Cultural Revolution")
+                Assert.Equal(SettlementFaction.Village,w.GetSettlementTerritoryFaction(First));
             warOutcomes.Add(war);
             if (war)
             {
@@ -274,7 +277,7 @@ public sealed class ApeCultureTests
         Add(w, First, CritterSpecies.ApeWarrior, count);
         Add(w, First, CritterSpecies.Ape, 3);
         Convert(w, First);
-        Assert.True(w.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(w,First, Second));
         Assert.Equal(bombers, Residents(w, First).Count(c => c.Species == CritterSpecies.ApeBomber));
         Assert.All(Residents(w, First).Where(c => c.Species == CritterSpecies.ApeWarrior), c => Assert.True(w.UsesLudditeWarriorAppearance(c.Id)));
         Assert.True(w.TryStopApeWar(First));
@@ -411,7 +414,7 @@ public sealed class ApeCultureTests
     {
         var w = World(); Assert.True(w.TrySpawnTestApeVillage(Second));
         Add(w, First, CritterSpecies.ApeWarrior, 1); Convert(w, First);
-        Assert.True(w.TryStartApeWar(First, Second, true));
+        Assert.True(WarTestSetup.StartFundedWar(w,First, Second, true));
         var bomber = Residents(w, First).Single(c => c.Species == CritterSpecies.ApeBomber);
         var victim = Residents(w, Second).First(c => c.Species == CritterSpecies.ApeWarrior);
         // Give the bomber room to take a counterhit before its own hit spends its reserve.
@@ -435,19 +438,23 @@ public sealed class ApeCultureTests
     {
         var w = World(); Add(w, First, CritterSpecies.ApeWarrior, 4); Convert(w, First);
         w.AddCritter(CritterSpecies.Lich, Second);
-        Assert.True(w.TryStartApeWar(Second, First));
+        Assert.True(WarTestSetup.StartFundedWar(w,Second, First));
         Assert.Contains(Residents(w, First), c => c.Species == CritterSpecies.ApeBomber);
         Assert.True(w.TryStopApeWar(First));
         Assert.DoesNotContain(Residents(w, First), c => c.Species == CritterSpecies.ApeBomber);
     }
 
     [Fact]
-    public void PeacefulMergeKeepsOnlyCultureAndRemovesIncomingTechnologyAndScholars()
+    public void VassalMergeKeepsLudditeCultureAndRemovesIncomingTechnologyAndScholars()
     {
         var w = World(); Assert.True(w.TrySpawnTestApeVillage(Second));
         Add(w, First, CritterSpecies.ApeScholar, 2);
         LegacyApeResearch.Seed(w, Tile(w, First));
         Convert(w, Second);
+        Assert.True(w.TryEstablishVassalage(Tile(w,Second),Tile(w,First)));
+        for(var x=First.X+1;x<Second.X;x++)
+        {var site=new GridPosition(x,First.Y);if(w.GetApeStructure(site) is null){w.RemoveCritterAt(site);Assert.True(w.TryPlaceApeBuilding(site,ApeStructureKind.ResidentialDistrict));}}
+        WarTestSetup.Fund(w);
         for (var i = 0; i < 1500 && w.ApeVillageCount > 1; i++)
         {
             Assert.True(w.TryBuildApeStructure(Tile(w, First), ApeStructureKind.ResidentialDistrict));
@@ -482,6 +489,9 @@ public sealed class ApeCultureTests
         Add(w, First, CritterSpecies.ApeWarrior, 5); Add(w, Second, CritterSpecies.ApeWarrior, 5);
         Convert(w, First);
         Assert.True(w.TryAssignApeCulture(Second, ApeCulture.Monarchy, true));
+        for(var x=First.X+1;x<Second.X;x++)
+        {var site=new GridPosition(x,First.Y);if(w.GetApeStructure(site) is null){w.RemoveCritterAt(site);Assert.True(w.TryPlaceApeBuilding(site,ApeStructureKind.ResidentialDistrict));}}
+        WarTestSetup.Fund(w);
         for (var i = 0; i < 1500; i++)
         {
             w.TryBuildApeStructure(Tile(w, First), ApeStructureKind.ResidentialDistrict);
@@ -491,7 +501,8 @@ public sealed class ApeCultureTests
         }
         Assert.True(w.IsApeVillageAtWar(First)); Assert.Equal(2, w.ApeVillageCount);
         var war = ((System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeWars", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(w)!)[Tile(w, First)]!;
-        Assert.True((bool)war.GetType().GetField("BloodWar")!.GetValue(war)!);
+        Assert.False((bool)war.GetType().GetField("BloodWar")!.GetValue(war)!);
+        Assert.Equal("Conquest",Assert.Single(w.GetActiveApeWars()).WarType);
         var attacker = (int)war.GetType().GetField("Attacker")!.GetValue(war)!;
         var winner = (Tile(w, First) == attacker) == attackerWins ? First : Second;
         var loser = winner == First ? Second : First;

@@ -66,16 +66,17 @@ public sealed class TerraformingTests
         world.RemoveTerraformBuilding(tile);Assert.Equal(MagneticShielding.Weak,world.Shielding);
     }
     [Fact]
-    public void AtmosphereUsesNoneTraceThinNormalOrderAndReturnsOnRemoval()
+    public void AtmosphereUsesNoneTraceThinNormalThickOrderAndReturnsOnRemoval()
     {
         var world=World(AtmosphereKind.Trace);
         Assert.True(world.TryPlaceTerraformBuilding(new(5,5),TerraformBuildingKind.AtmosphereGenerator));Assert.Equal(AtmosphereKind.Thin,world.Atmosphere);
         Assert.True(world.HasOceans);Assert.True(world.NaturalSpringsEnabled);
         Assert.True(Place(TerraformBuildingKind.AtmosphereGenerator));Assert.Equal(AtmosphereKind.Normal,world.Atmosphere);
+        Assert.True(Place(TerraformBuildingKind.AtmosphereGenerator));Assert.Equal(AtmosphereKind.Thick,world.Atmosphere);
         Assert.False(world.TryPlaceTerraformBuilding(new(9,5),TerraformBuildingKind.AtmosphereGenerator));
-        Assert.True(Place(TerraformBuildingKind.AtmosphericScrubber));Assert.Equal(AtmosphereKind.Trace,world.Atmosphere);
-        Assert.False(world.HasOceans);Assert.False(world.NaturalSpringsEnabled);
-        Assert.Equal(2,world.TerraformBuildings.Count);
+        Assert.True(Place(TerraformBuildingKind.AtmosphericScrubber));Assert.Equal(AtmosphereKind.Thin,world.Atmosphere);
+        Assert.True(world.HasOceans);Assert.True(world.NaturalSpringsEnabled);
+        Assert.Equal(3,world.TerraformBuildings.Count);
         foreach(var tile in world.TerraformBuildings.Keys.ToArray())world.RemoveTerraformBuilding(tile);
         Assert.Equal(AtmosphereKind.Trace,world.Atmosphere);
         bool Place(TerraformBuildingKind kind)
@@ -103,7 +104,9 @@ public sealed class TerraformingTests
         Assert.False(world.TryPlaceTerraformBuilding(new(5,5),TerraformBuildingKind.FieldGenerator));
         Assert.True(world.TryPlaceTerraformBuilding(new(7,5),TerraformBuildingKind.GeothermalHeater));
         Assert.Equal(TemperatureBand.Scorching,world.ConfiguredTemperature);
-        Assert.False(world.TryPlaceTerraformBuilding(new(9,5),TerraformBuildingKind.GeothermalHeater));
+        Assert.True(world.TryPlaceTerraformBuilding(new(9,5),TerraformBuildingKind.GeothermalHeater));
+        Assert.Equal(TemperatureBand.Infernal,world.ConfiguredTemperature);
+        Assert.False(world.TryPlaceTerraformBuilding(new(11,5),TerraformBuildingKind.GeothermalHeater));
         Assert.Equal(0,world.CritterCount);
         world.SetTerrain(new(9,5),Terrain.Mountain);
         Assert.False(world.TryPlaceTerraformBuilding(new(9,5),TerraformBuildingKind.FieldGenerator));
@@ -126,7 +129,7 @@ public sealed class TerraformingTests
         Assert.Equal(TemperatureBand.Hot,world.ConfiguredTemperature);
     }
     [Theory]
-    [InlineData(TerraformBuildingKind.GeothermalHeater,TemperatureBand.Scorching)]
+    [InlineData(TerraformBuildingKind.GeothermalHeater,TemperatureBand.Infernal)]
     [InlineData(TerraformBuildingKind.HeatExtractor,TemperatureBand.Subzero)]
     public void StoneColorEditWithClampedTemperatureBuildingDoesNotRequestZeroAdjustment(
         TerraformBuildingKind kind,TemperatureBand temperature)

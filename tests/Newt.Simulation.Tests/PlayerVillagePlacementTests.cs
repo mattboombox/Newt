@@ -123,7 +123,7 @@ public sealed class PlayerVillagePlacementTests
     {
         var world = CreateWorld();
         world.StoreApeVillageFood(Village, 3);
-        for (var x = 11; x <= 15; x++)
+        for (var x = 11; x <= (kind is ApeStructureKind.NavalDistrict?11:15); x++)
         {
             var target = new GridPosition(x, 10);
             if (kind is ApeStructureKind.NavalDistrict)

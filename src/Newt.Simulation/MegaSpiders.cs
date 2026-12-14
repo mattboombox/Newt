@@ -25,7 +25,7 @@ public sealed partial class SimulationWorld
             {
                 var position = OffsetTile(current, new(dx, dy));
                 var tile = GetIndex(position);
-                var prey = _occupants[tile];
+                var prey = _occupancy[tile];
                 if (prey >= 0 && _species[prey] is not CritterSpecies.MegaSpider &&
                     CanPursuePrey(spiderIndex, prey) &&
                     IsPreyPursuitAllowedAtDistance(CritterSpecies.MegaSpider, _species[prey],
@@ -70,7 +70,7 @@ public sealed partial class SimulationWorld
         }
 
         var tileIndex = GetIndex(position);
-        var occupant = _occupants[tileIndex];
+        var occupant = _occupancy[tileIndex];
         if (!IsValidMegaSpiderWebTile(tileIndex) ||
             _megaSpiderWebFood.ContainsKey(tileIndex) ||
             _wolfDenCharges.ContainsKey(tileIndex) || _necropolisOwners.ContainsKey(tileIndex) ||
@@ -224,7 +224,7 @@ public sealed partial class SimulationWorld
         if (_megaSpiderWebHomes.TryGetValue(spiderId, out var webTile) &&
             _megaSpiderWebFood.ContainsKey(webTile))
         {
-            var trappedIndex = _occupants[webTile];
+            var trappedIndex = _occupancy[webTile];
             if (trappedIndex >= 0 && trappedIndex != spiderIndex &&
                 IsCaughtInMegaSpiderWeb(trappedIndex))
             {
@@ -271,7 +271,7 @@ public sealed partial class SimulationWorld
         }
 
         _megaSpiderWebFood[webTile] = (int)Math.Min((long)storedFood + foodEnergy, MegaSpiderWebFoodCapacity);
-        if (_occupants[webTile] < 0)
+        if (_occupancy[webTile] < 0)
         {
             MoveCritter(spiderIndex, webTile, GetPosition(webTile));
         }
@@ -300,12 +300,12 @@ public sealed partial class SimulationWorld
                 continue;
             }
             var candidateTile = GetIndex(candidate);
-            if (candidateTile == webTile && _occupants[candidateTile] >= 0)
+            if (candidateTile == webTile && _occupancy[candidateTile] >= 0)
             {
                 continue;
             }
             if (!CanLiveOn(CritterSpecies.MegaSpider, candidateTile) ||
-                (_occupants[candidateTile] >= 0 &&
+                (_occupancy[candidateTile] >= 0 &&
                     !CanShoveMovementBlocker(spiderIndex, candidateTile, reservedPrey)))
             {
                 continue;
@@ -321,7 +321,7 @@ public sealed partial class SimulationWorld
         if (best is not null)
         {
             var destinationTile = GetIndex(best.Value);
-            if (_occupants[destinationTile] >= 0 &&
+            if (_occupancy[destinationTile] >= 0 &&
                 !TryShoveMovementBlocker(spiderIndex, destinationTile, reservedPrey))
             {
                 return null;

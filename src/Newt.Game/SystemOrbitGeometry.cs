@@ -6,7 +6,7 @@ namespace Newt.Game;
 internal static class SystemOrbitGeometry
 {
     internal static float Radius(int slot) => 3 + slot * 2;
-    internal const float OverviewDistance = 48;
+    internal const float OverviewDistance = 56;
     internal static double PeriodSeconds(int slot) => Math.Tau * (slot + 1) / 0.035;
     internal static float Angle(float initialAngle, int slot, double seconds) =>
         initialAngle + (float)(seconds * 0.035 / (slot + 1));

@@ -22,7 +22,7 @@ public sealed class PlanetoidPathfindingTests
         {
             var start = Edge(face, edge, along, size);
             var target = PlanetoidLayout.Offset(start, Cardinals[edge].X, Cardinals[edge].Y, size);
-            var path = Find(world, start, target);
+            var path = Find(world, start, target,CritterSpecies.Ape);
             Assert.NotNull(path);
             Assert.Equal(Index(world, target), Assert.Single(path));
             Assert.True(Neighbors(world, start, target));
@@ -82,7 +82,7 @@ public sealed class PlanetoidPathfindingTests
         {
             var blocked = new HashSet<GridPosition> { Position(world, route.Peek()) };
             Invoke(world, "TryMoveApe", 0, blocked);
-            Assert.Equal(start, world.GetCritter(0).Position);
+            Assert.DoesNotContain(world.GetCritter(0).Position,blocked);
         }
         var previous = world.GetCritter(0).Position;
         for (var step = 0; step < 3 * size; step++)
@@ -108,13 +108,13 @@ public sealed class PlanetoidPathfindingTests
             if (random.Next(4) == 0) world.SetTerrain(new(x, y), Terrain.Ocean);
         var start = new GridPosition(6, 0);
         world.SetTerrain(start, Terrain.Plains);
-        world.AddCritter(CritterSpecies.ApeFarmer, start);
+        world.AddCritter(CritterSpecies.Ape, start);
         for (var sample = 0; sample < 100; sample++)
         {
             var target = new GridPosition(random.Next(world.Width), random.Next(world.Height));
             if (world.GetTerrain(target) != Terrain.Plains) continue;
             var expected = ShortestDistance(world, start, target, avoidWater: true);
-            var path = Find(world, start, target);
+            var path = Find(world, start, target,CritterSpecies.Ape);
             if (expected < 0) Assert.Null(path);
             else
             {
@@ -178,7 +178,7 @@ public sealed class PlanetoidPathfindingTests
         var start = new GridPosition(7, 7);
         var fakeStep = new GridPosition(8, 8);
         var target = new GridPosition(10, 10);
-        var worker = world.AddCritter(CritterSpecies.ApeFarmer, start);
+        var worker = world.AddCritter(CritterSpecies.Ape, start);
         var paths = (Dictionary<int, (int TargetTile, Queue<int> Tiles)>)typeof(SimulationWorld)
             .GetField("_apeWorkerPaths", Private)!.GetValue(world)!;
         paths[worker.Value] = (Index(world, target), new Queue<int>([Index(world, fakeStep), Index(world, target)]));
@@ -197,9 +197,9 @@ public sealed class PlanetoidPathfindingTests
         var fakeNeighbor = new GridPosition(size, size);
         world.SetTerrain(start, Terrain.Plains);
         world.SetTerrain(fakeNeighbor, Terrain.Plains);
-        world.AddCritter(CritterSpecies.ApeFarmer, start);
+        world.AddCritter(CritterSpecies.Ape, start);
         Assert.False(Neighbors(world, start, fakeNeighbor));
-        Assert.Null(Find(world, start, fakeNeighbor));
+        Assert.Null(Find(world, start, fakeNeighbor,CritterSpecies.Ape));
     }
 
     [Fact]

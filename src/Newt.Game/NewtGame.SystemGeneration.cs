@@ -1,0 +1,66 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace Newt.Game;
+
+public sealed partial class NewtGame
+{
+    private IEnumerator<string>? _systemGenerationSteps;
+    private int _systemGenerationStep;
+    private string _systemGenerationLabel="";
+    private bool _systemGenerationNeedsDraw,_systemGenerationFinished;
+    private const int SystemGenerationStageCount=StartingWorldCount*2+2;
+
+    private void AdvanceSystemRegeneration()
+    {
+        if(_systemGenerationSteps is null || _systemGenerationNeedsDraw)return;
+        if(_systemGenerationFinished)
+        {
+            _systemGenerationSteps.Dispose();_systemGenerationSteps=null;
+            _waitingForInputRelease=true;
+            _lastPerformanceUpdateTimestamp=0;
+            ResetSpeedGuard();
+            return;
+        }
+        // Every stage gets a presented frame before its work starts. Catch-up
+        // updates therefore cannot skip the progress screen between worlds.
+        var more=_systemGenerationSteps.MoveNext();
+        _systemGenerationStep=Math.Min(SystemGenerationStageCount,_systemGenerationStep+1);
+        _systemGenerationFinished=!more;
+        _systemGenerationLabel=more?_systemGenerationSteps.Current:"Ready";
+        _systemGenerationNeedsDraw=true;
+    }
+
+    private void DrawSystemGenerationProgress(GameTime time)
+    {
+        if(_spriteBatch is null || _pixel is null || _hudFont is null)return;
+        // Draw the canonical overview while the active world is being replaced.
+        // Completed worlds appear as their previews become available.
+        var viewState=(_systemViewOpen,_systemTransition,_systemVisitingSlot,_systemActiveSlot,_systemCapturePending,_systemSkyFrameValid,_systemOrbitLineFade);
+        try
+        {
+            _systemViewOpen=true;_systemTransition=1;_systemVisitingSlot=-1;
+            _systemActiveSlot=-1;_systemCapturePending=false;_systemSkyFrameValid=false;_systemOrbitLineFade=1;
+            DrawSystemView(time);
+        }
+        finally
+        {
+            (_systemViewOpen,_systemTransition,_systemVisitingSlot,_systemActiveSlot,_systemCapturePending,_systemSkyFrameValid,_systemOrbitLineFade)=viewState;
+        }
+        var width=Math.Min(500,GraphicsDevice.Viewport.Width-24);
+        var panel=new Rectangle((GraphicsDevice.Viewport.Width-width)/2,Math.Max(12,GraphicsDevice.Viewport.Height-162),width,146);
+        var progress=_systemGenerationStep/(float)SystemGenerationStageCount;
+        _spriteBatch.Begin(samplerState:SamplerState.PointClamp);
+        DrawUiPanel(panel);
+        _spriteBatch.DrawString(_hudFont,"GENERATING SYSTEM",new Vector2(panel.X+16,panel.Y+14),UiAccent);
+        _spriteBatch.DrawString(_hudFont,_systemGenerationLabel,new Vector2(panel.X+16,panel.Y+46),UiText);
+        var bar=new Rectangle(panel.X+16,panel.Y+80,panel.Width-32,18);
+        _spriteBatch.Draw(_pixel,bar,UiMuted);
+        _spriteBatch.Draw(_pixel,new Rectangle(bar.X+1,bar.Y+1,bar.Width-2,bar.Height-2),UiButton);
+        var fill=(int)((bar.Width-2)*progress);
+        if(fill>0)_spriteBatch.Draw(_pixel,new Rectangle(bar.X+1,bar.Y+1,fill,bar.Height-2),UiAccent);
+        _spriteBatch.DrawString(_hudFont,$"{progress:P0}",new Vector2(panel.X+16,panel.Y+110),UiMuted);
+        _spriteBatch.End();
+        _systemGenerationNeedsDraw=false;
+    }
+}

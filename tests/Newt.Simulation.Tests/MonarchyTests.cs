@@ -177,7 +177,7 @@ public sealed class MonarchyTests
         {
             var opponent = new GridPosition(35, 15);
             Assert.True(world.TrySpawnTestApeVillage(opponent));
-            Assert.True(world.TryStartApeWar(Village, opponent));
+            Assert.True(WarTestSetup.StartFundedWar(world,Village, opponent));
         }
         var warriors = Residents(world).Where(c => c.Species == CritterSpecies.ApeWarrior).ToArray();
         Assert.NotEmpty(warriors);

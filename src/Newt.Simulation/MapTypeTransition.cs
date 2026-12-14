@@ -14,6 +14,8 @@ public sealed partial class SimulationWorld
     /// <summary>Prepares new geography without replacing the population or settlements.</summary>
     public void BeginMapTypeTransition(WorldGenerationOptions options)
     {
+        if(IsGasGiant || WorldGenerator.IsGiantType(options.MapType))
+            throw new ArgumentException("Surface-free worlds require a new world instance.",nameof(options));
         var shape = Body switch
         {
             WorldBody.RingWorld => WorldMapShape.RingWorld,
@@ -93,9 +95,11 @@ public sealed partial class SimulationWorld
         {
             Body = target.Body;
             StoneColor=target.StoneColor;
+            AtmosphereColor=target.AtmosphereColor;
             SetMixedStoneSeed(target.MixedStoneSeed);
 
             Atmosphere = target.Atmosphere;
+            OrbitalColdLevels=target.OrbitalColdLevels;
             MoistureLevel = target.MoistureLevel;
             NaturalSpringUpliftEnabled = target.NaturalSpringUpliftEnabled;
             Shielding = target.Shielding;

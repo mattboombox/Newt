@@ -16,7 +16,7 @@ public sealed partial class NewtGame
                 break;
             case WorldTool.Temperature: ClimateSystem.AdjustGlobalTemperature(_world, direction * ClimateSystem.GlobalClimateEditStep); break;
             case WorldTool.Atmosphere:
-                var atmospheres=new[]{AtmosphereKind.None,AtmosphereKind.Trace,AtmosphereKind.Thin,AtmosphereKind.Normal};
+                var atmospheres=new[]{AtmosphereKind.None,AtmosphereKind.Trace,AtmosphereKind.Thin,AtmosphereKind.Normal,AtmosphereKind.Thick};
                 var level=Array.IndexOf(atmospheres,_world.Atmosphere);
                 _world.SetAtmosphere(atmospheres[Math.Clamp(level+direction,0,atmospheres.Length-1)]);
                 _generationAtmosphere=_world.Atmosphere;
@@ -34,9 +34,7 @@ public sealed partial class NewtGame
     private bool _worldSettingsOpen, _draggingWorldSettings;
     private Point? _worldSettingsPosition;
     private Point _worldSettingsDragOffset;
-    private static readonly WorldTool[] WorldSettingsRows = [WorldTool.Temperature,
-        WorldTool.Moisture, WorldTool.EvolutionChance, WorldTool.Sentience, WorldTool.Seasons,
-        WorldTool.DayNightCycle, WorldTool.Life];
+    private static readonly WorldTool[] WorldSettingsRows = [WorldTool.EvolutionChance, WorldTool.Sentience, WorldTool.DayNightCycle];
 
     private Rectangle WorldSettingsBounds
     {
@@ -90,7 +88,7 @@ public sealed partial class NewtGame
                 {
                     var area = new Rectangle(bounds.X + 18, bounds.Y + 56 + row * 34, bounds.Width - 36, 30);
                     if (!area.Contains(mouse.Position)) continue;
-                    if (row < 4)
+                    if (WorldSettingsRows[row] is WorldTool.EvolutionChance)
                     {
                         if (new Rectangle(bounds.X + 160, area.Y, 30, 30).Contains(mouse.Position)) ChangeWorldSetting(WorldSettingsRows[row], -1);
                         else if (new Rectangle(bounds.Right - 52, area.Y, 30, 30).Contains(mouse.Position)) ChangeWorldSetting(WorldSettingsRows[row], 1);
@@ -111,7 +109,7 @@ public sealed partial class NewtGame
                 break;
             case WorldTool.Temperature: ClimateSystem.AdjustGlobalTemperature(_world, direction * ClimateSystem.GlobalClimateEditStep); break;
             case WorldTool.Atmosphere:
-                var atmospheres=new[]{AtmosphereKind.None,AtmosphereKind.Trace,AtmosphereKind.Thin,AtmosphereKind.Normal};
+                var atmospheres=new[]{AtmosphereKind.None,AtmosphereKind.Trace,AtmosphereKind.Thin,AtmosphereKind.Normal,AtmosphereKind.Thick};
                 var level=Array.IndexOf(atmospheres,_world.Atmosphere);
                 _world.SetAtmosphere(atmospheres[Math.Clamp(level+direction,0,atmospheres.Length-1)]);
                 _generationAtmosphere=_world.Atmosphere;
@@ -163,7 +161,7 @@ public sealed partial class NewtGame
             var area = new Rectangle(bounds.X + 18, bounds.Y + 56 + row * 34, bounds.Width - 36, 30);
             if (area.Contains(Mouse.GetState().Position)) _spriteBatch.Draw(_pixel, area, UiHover);
             _spriteBatch.DrawString(_hudFont, GetToolName(tool), new Vector2(bounds.X + 26, area.Y + 4), Color.White);
-            if (row < 4)
+            if (WorldSettingsRows[row] is WorldTool.EvolutionChance)
                 foreach (var next in new[] { false, true })
                 {
                     var arrow = new Rectangle(next ? bounds.Right - 52 : bounds.X + 160, area.Y, 30, 30);

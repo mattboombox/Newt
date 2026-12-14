@@ -126,7 +126,7 @@ public sealed partial class SimulationWorld
             var index = _critterIndicesById[id];
             var work = new[] { job.Site }.Concat(RoadNeighbors(job.Site)).Distinct()
                 .Where(tile => CanCritterLiveOn(index, tile) && !job.Workers.ContainsValue(tile) &&
-                    (_occupants[tile] < 0 || _occupants[tile] == index ||
+                    (_occupancy[tile] < 0 || _occupancy[tile] == index ||
                      tile == job.Site && CanShoveMovementBlocker(index, tile, null)))
                 .OrderBy(tile => tile == job.Site ? 0 : 1)
                 .ThenBy(tile => WrappedManhattanDistance(_positions[index], GetPosition(tile))).ThenBy(tile => tile)
@@ -203,7 +203,7 @@ public sealed partial class SimulationWorld
                 }
             if (job.Work >= ApeConstructionWorkTicks)
             {
-                var occupant = _occupants[job.Site];
+                var occupant = _occupancy[job.Site];
                 if (occupant < 0 || job.Workers.ContainsKey(_critterIds[occupant].Value))
                 {
                     CompleteApeConstruction(job);
@@ -243,7 +243,7 @@ public sealed partial class SimulationWorld
         var current = GetIndex(_positions[index]);
         var target = job.Workers[id];
         if (current != job.Site &&
-            ArePathNeighbors(current, job.Site) && _occupants[job.Site] is var occupant && occupant >= 0 &&
+            ArePathNeighbors(current, job.Site) && _occupancy[job.Site] is var occupant && occupant >= 0 &&
             !job.Workers.ContainsKey(_critterIds[occupant].Value))
         {
             // Clear the foundation as soon as a builder arrives, including
@@ -290,6 +290,6 @@ public sealed partial class SimulationWorld
 
     private int FindConstructionSiteShoveTile(int mover, int blocker, IReadOnlySet<GridPosition>? reserved) =>
         RoadNeighbors(GetIndex(_positions[blocker])).FirstOrDefault(tile =>
-            _occupants[tile] < 0 && reserved?.Contains(GetPosition(tile)) is not true &&
+            _occupancy[tile] < 0 && reserved?.Contains(GetPosition(tile)) is not true &&
             CanCritterOccupyTile(blocker, tile) && CanTraderRecoverFromShove(blocker, tile), -1);
 }

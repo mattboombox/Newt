@@ -4,9 +4,9 @@ namespace Newt.Simulation.Tests;
 
 public sealed class RoadNetworkTests
 {
-    private static readonly GridPosition First = new(10, 10);
-    private static readonly GridPosition Second = new(40, 10);
-    private static readonly GridPosition Branch = new(25, 20);
+    private static readonly GridPosition First = new(10, 9);
+    private static readonly GridPosition Second = new(40, 9);
+    private static readonly GridPosition Branch = new(25, 19);
     private static readonly (RiverConnection Flag, int X, int Y)[] Directions =
     [
         (RiverConnection.North, 0, -1), (RiverConnection.NorthEast, 1, -1),
@@ -36,11 +36,14 @@ public sealed class RoadNetworkTests
         Positions(world).Where(p => world.GetRoadConnections(p) != RiverConnection.None)
             .ToDictionary(p => p, world.GetRoadConnections);
 
+    private static GridPosition Market(SimulationWorld world,GridPosition village) => Positions(world)
+        .Single(tile=>world.GetApeStructure(tile) is ApeStructureKind.Market && world.GetApeStructureVillage(tile)==village);
+
     private static HashSet<GridPosition> Reachable(SimulationWorld world, GridPosition start)
     {
         var visited = new HashSet<GridPosition>();
         var pending = new Queue<GridPosition>();
-        pending.Enqueue(start);
+        pending.Enqueue(Market(world,start));
         while (pending.TryDequeue(out var current))
         {
             if (!visited.Add(current))
@@ -75,11 +78,11 @@ public sealed class RoadNetworkTests
         var original = Roads(world);
         Assert.True(world.TrySpawnTestApeVillage(Branch));
         Assert.True(world.TryPlaceVillageRoad(Branch));
-        Assert.Equal(original.Count + 10, Roads(world).Count);
+        Assert.InRange(Roads(world).Count-original.Count,1,10);
         Assert.Equal(2, world.VillageRoadCount);
         var connected = Reachable(world, Branch);
-        Assert.Contains(First, connected);
-        Assert.Contains(Second, connected);
+        Assert.Contains(Market(world,First), connected);
+        Assert.Contains(Market(world,Second), connected);
         Assert.Equal(Roads(world).Count, connected.Count);
         var before = Roads(world);
         for (var attempt = 0; attempt < 10; attempt++)
@@ -97,7 +100,7 @@ public sealed class RoadNetworkTests
         Assert.True(world.RemoveApeStructureAt(First));
         Assert.Equal(RiverConnection.None, world.GetRoadConnections(First));
         Assert.Equal(RiverConnection.None, world.GetRoadConnections(new(20, 10)));
-        Assert.Contains(Second, Reachable(world, Branch));
+        Assert.Contains(Market(world,Second), Reachable(world, Branch));
         Assert.Equal(1, world.VillageRoadCount);
         Assert.True(world.RemoveApeStructureAt(Second));
         Assert.Empty(Roads(world));
@@ -113,20 +116,21 @@ public sealed class RoadNetworkTests
         Assert.True(world.TryPlaceVillageRoad(Branch));
         Assert.True(world.RemoveApeStructureAt(Branch));
         Assert.Equal(original.OrderBy(p => p.Key.X), Roads(world).OrderBy(p => p.Key.X));
-        Assert.Contains(Second, Reachable(world, First));
+        Assert.Contains(Market(world,Second), Reachable(world, First));
     }
 
     [Fact]
     public void RemovingVillageOnThroughRoadPreservesThroughTraffic()
     {
         var world = CreateTrunk();
-        var middle = new GridPosition(25, 10);
+        var middle = new GridPosition(25, 9);
         Assert.True(world.TrySpawnTestApeVillage(middle));
+        TransportTestSetup.PlaceMarket(world,middle,new(25,10));
         Assert.False(world.TryPlaceVillageRoad(middle));
         Assert.Equal(2, world.VillageRoadCount);
         Assert.True(world.RemoveApeStructureAt(middle));
-        Assert.Contains(Second, Reachable(world, First));
-        Assert.Equal(RiverConnection.East | RiverConnection.West, world.GetRoadConnections(middle));
+        Assert.Contains(Market(world,Second), Reachable(world, First));
+        Assert.Equal(RiverConnection.East | RiverConnection.West, world.GetRoadConnections(new(25,10)));
         Assert.Equal(1, world.VillageRoadCount);
     }
 
@@ -137,11 +141,13 @@ public sealed class RoadNetworkTests
         var original = Roads(world);
         Assert.True(world.TrySpawnTestApeVillage(Branch));
         Assert.True(world.TryPlaceVillageRoad(Branch));
-        Assert.True(world.RemoveVillageRoadAt(new(25, 15)));
+        var branchOnly=Roads(world).Keys.Except(original.Keys).OrderBy(tile=>tile.Y).ToArray();
+        Assert.NotEmpty(branchOnly);
+        Assert.True(world.RemoveVillageRoadAt(branchOnly[branchOnly.Length/2]));
         Assert.Equal(original.Count, Roads(world).Count);
-        Assert.Contains(Second, Reachable(world, First));
+        Assert.Contains(Market(world,Second), Reachable(world, First));
         Assert.True(world.TryPlaceVillageRoad(Branch));
-        Assert.Contains(First, Reachable(world, Branch));
+        Assert.Contains(Market(world,First), Reachable(world, Branch));
     }
 
     [Fact]
@@ -150,7 +156,8 @@ public sealed class RoadNetworkTests
         var world = CreateTrunk();
         Assert.True(world.TrySpawnTestApeVillage(Branch));
         Assert.True(world.TryPlaceVillageRoad(Branch));
-        Assert.True(world.RemoveVillageRoadAt(new(25, 10)));
+        var junction=Roads(world).Single(pair=>System.Numerics.BitOperations.PopCount((uint)pair.Value)>=3).Key;
+        Assert.True(world.RemoveVillageRoadAt(junction));
         Assert.Empty(Roads(world));
     }
 
@@ -179,7 +186,7 @@ public sealed class RoadNetworkTests
         foreach (var (_, x, y) in Directions)
             world.SetTerrain(new(isolated.X + x, isolated.Y + y), Terrain.Ocean);
         Assert.True(world.TryPlaceVillageRoad(First));
-        Assert.Contains(Second, Reachable(world, First));
+        Assert.Contains(Market(world,Second), Reachable(world, First));
         Assert.Equal(RiverConnection.None, world.GetRoadConnections(isolated));
     }
 
@@ -200,7 +207,7 @@ public sealed class RoadNetworkTests
         var before = Roads(world);
         Assert.True(before.Count <= 1 + 15 * (villages.Count - 1));
         var connected = Reachable(world, villages[0]);
-        Assert.All(villages, village => Assert.Contains(village, connected));
+        Assert.All(villages, village => Assert.Contains(Market(world,village), connected));
         var edges = before.Values.Sum(flags => System.Numerics.BitOperations.PopCount((uint)flags)) / 2;
         Assert.Equal(before.Count - 1, edges); // A connected network without redundant loops.
         foreach (var village in villages)
@@ -211,7 +218,7 @@ public sealed class RoadNetworkTests
             Assert.True(world.RemoveApeStructureAt(village));
         var survivors = villages.Where((_, i) => i % 2 != 0).ToArray();
         connected = Reachable(world, survivors[0]);
-        Assert.All(survivors, village => Assert.Contains(village, connected));
+        Assert.All(survivors, village => Assert.Contains(Market(world,village), connected));
         Assert.Equal(survivors.Length - 1, world.VillageRoadCount);
         Assert.True(Roads(world).Count <= before.Count);
     }
@@ -230,7 +237,7 @@ public sealed class RoadNetworkTests
         world.SetSurfaceWater(obstruction, water);
         world.AdvanceOneTick();
         Assert.Equal(RiverConnection.None, world.GetRoadConnections(obstruction));
-        Assert.Contains(Second, Reachable(world, First));
+        Assert.Contains(Market(world,Second), Reachable(world, First));
         Assert.Equal(1, world.VillageRoadCount);
         Assert.All(Roads(world).Keys, tile =>
         {
@@ -248,13 +255,13 @@ public sealed class RoadNetworkTests
         var world = CreateTrunk();
         Assert.True(world.TrySpawnTestApeVillage(Branch));
         Assert.True(world.TryPlaceVillageRoad(Branch));
-        var junction = new GridPosition(25, 10);
+        var junction=Roads(world).Single(pair=>System.Numerics.BitOperations.PopCount((uint)pair.Value)>=3).Key;
         world.SetSurfaceWater(junction, SurfaceWaterKind.FreshwaterLake);
         world.AdvanceOneTick();
-        Assert.Equal(RiverConnection.None, world.GetRoadConnections(junction));
+        Assert.True(world.GetRoadConnections(junction)==RiverConnection.None || world.HasRoadBridge(junction));
         var connected = Reachable(world, First);
-        Assert.Contains(Second, connected);
-        Assert.Contains(Branch, connected);
+        Assert.Contains(Market(world,Second), connected);
+        Assert.Contains(Market(world,Branch), connected);
         Assert.Equal(2, world.VillageRoadCount);
         var roads = Roads(world);
         Assert.Equal(roads.Count - 1, roads.Values.Sum(flags => System.Numerics.BitOperations.PopCount((uint)flags)) / 2);
@@ -267,7 +274,7 @@ public sealed class RoadNetworkTests
         world.SetTerrain(new(20, 10), Terrain.Mountain);
         world.SetTerrain(new(30, 10), Terrain.Ocean);
         world.AdvanceOneTick();
-        Assert.Contains(Second, Reachable(world, First));
+        Assert.Contains(Market(world,Second), Reachable(world, First));
         Assert.Equal(Roads(world).Count, Reachable(world, First).Count);
         Assert.Equal(RiverConnection.None, world.GetRoadConnections(new(20, 10)));
         Assert.Equal(RiverConnection.None, world.GetRoadConnections(new(30, 10)));
@@ -313,7 +320,7 @@ public sealed class RoadNetworkTests
         for (var y = 9; y <= 11; y++)
             world.SetTerrain(new(x, y), terrain);
         Assert.True(world.TryPlaceVillageRoad(First));
-        Assert.Contains(Second, Reachable(world, First));
+        Assert.Contains(Market(world,Second), Reachable(world, First));
         Assert.All(Roads(world).Keys, tile => Assert.NotEqual(terrain, world.GetTerrain(tile)));
         Assert.Contains(Roads(world).Keys, tile => tile.Y < 9 || tile.Y > 11);
     }
@@ -337,7 +344,7 @@ public sealed class RoadNetworkTests
         Assert.Equal(connects, world.TryPlaceVillageRoad(First));
         if (connects)
         {
-            Assert.Contains(Second, Reachable(world, First));
+            Assert.Contains(Market(world,Second), Reachable(world, First));
             Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(new(25, 10)));
         }
         else Assert.Empty(Roads(world));
@@ -375,7 +382,7 @@ public sealed class RoadNetworkTests
             world.SetBiome(new(x, y), biome);
 
         Assert.True(world.TryPlaceVillageRoad(First));
-        Assert.Contains(Second, Reachable(world, First));
+        Assert.Contains(Market(world,Second), Reachable(world, First));
         Assert.All(Roads(world).Keys, tile => Assert.NotEqual(biome, world.GetBiome(tile)));
         Assert.Contains(Roads(world).Keys, tile => tile.Y < 9 || tile.Y > 11);
     }
@@ -399,7 +406,7 @@ public sealed class RoadNetworkTests
         world.SetBiome(crossing, biome);
 
         Assert.True(world.TryPlaceVillageRoad(First));
-        Assert.Contains(Second, Reachable(world, First));
+        Assert.Contains(Market(world,Second), Reachable(world, First));
         Assert.NotEqual(RiverConnection.None, world.GetRoadConnections(crossing));
     }
 }

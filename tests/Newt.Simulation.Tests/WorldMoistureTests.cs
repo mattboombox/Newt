@@ -5,6 +5,45 @@ public sealed class WorldMoistureTests
     private static SimulationWorld Generate(WorldMoisture moisture,AtmosphereKind atmosphere=AtmosphereKind.Normal,
         TemperatureBand temperature=TemperatureBand.Temperate)=>WorldGenerator.Generate(new(
             new WorldPreset("Test",96,64),42,Moisture:moisture,Atmosphere:atmosphere,Temperature:temperature));
+    [Theory]
+    [InlineData(WorldMoisture.None)]
+    [InlineData(WorldMoisture.Low)]
+    [InlineData(WorldMoisture.Normal)]
+    [InlineData(WorldMoisture.High)]
+    public void InfernalForcesNoneAndRejectsAllRiverSources(WorldMoisture requested)
+    {
+        var world=WorldGenerator.Generate(new(new WorldPreset("Test",96,64),42,MapType:WorldMapType.Marble,
+            Temperature:TemperatureBand.Infernal,Moisture:requested));
+        AssertDry(world);
+        world.SetMoistureLevel(WorldMoisture.High);AssertDry(world);
+        var high=Enumerable.Range(0,world.Width*world.Height).Select(i=>new GridPosition(i%world.Width,i/world.Width)).First(p=>world.GetElevation(p)>0);
+        Assert.Equal(SpringTermination.InvalidSource,Hydrology.StartSpring(world,high,SpringOrigin.Player).Termination);
+        Assert.Equal(SpringTermination.InvalidSource,Hydrology.StartSpring(world,high,SpringOrigin.Natural).Termination);
+        world.WarmUpGeneration();AssertDry(world);
+    }
+    [Fact]
+    public void HeatingOrThickeningEvaporatesExistingRiversAndCoolingAllowsRecovery()
+    {
+        var options=new WorldGenerationOptions(new WorldPreset("Test",96,64),42,MapType:WorldMapType.Marble,Moisture:WorldMoisture.Normal);
+        var world=WorldGenerator.Generate(options);
+        Assert.NotEmpty(world.SpringSources);
+        world.ApplyEnvironmentSettings(options with{Temperature=TemperatureBand.Infernal});AssertDry(world);
+        world.ApplyEnvironmentSettings(options);Assert.NotEmpty(world.SpringSources);
+        world.ApplyEnvironmentSettings(options with{Temperature=TemperatureBand.Scorching,Moisture=WorldMoisture.Low});
+        Assert.Equal(WorldMoisture.Low,world.MoistureLevel);
+        world.SetAtmosphere(AtmosphereKind.Thick);AssertDry(world);
+        world.SetAtmosphere(AtmosphereKind.Normal);world.SetMoistureLevel(WorldMoisture.Low);
+        Assert.Equal(WorldMoisture.Low,world.MoistureLevel);
+    }
+    private static void AssertDry(SimulationWorld world)
+    {
+        Assert.Equal(WorldMoisture.None,world.MoistureLevel);
+        Assert.False(world.HasOceans);Assert.False(world.NaturalSpringsEnabled);
+        Assert.Equal(0,world.ActiveSpringCount);Assert.Empty(world.SpringSources);
+        for(var y=0;y<world.Height;y++)for(var x=0;x<world.Width;x++)
+            Assert.Equal(SurfaceWaterKind.None,world.GetSurfaceWater(new(x,y)));
+    }
+
     [Fact]
     public void MoistureRaisesSeasAndRiverBudgetWithoutChangingTileMoistureOffset()
     {

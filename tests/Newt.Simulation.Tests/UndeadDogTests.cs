@@ -115,10 +115,12 @@ public sealed class UndeadDogTests
     [InlineData(CritterSpecies.UndeadDog)]
     [InlineData(CritterSpecies.UndeadWolfDog)]
     [InlineData(CritterSpecies.UndeadWolf)]
-    public void UnownedUndeadCaninesAlsoRiseAsBeasts(CritterSpecies species)
+    public void OnlySpellRaisedUnownedUndeadCaninesRiseAsBeasts(CritterSpecies species)
     {
         var world = new SimulationWorld(10, 10, Terrain.Plains);
         var id = world.AddCritter(species, new(5, 5));
+        Assert.False(Reanimate(world,id));
+        ((HashSet<int>)typeof(SimulationWorld).GetField("_spellRaisedUndead",Private)!.GetValue(world)!).Add(id.Value);
         Assert.True(Reanimate(world, id));
         Assert.Equal(CritterSpecies.UndeadBeast, world.GetCritter(Index(world, id)).Species);
         Assert.False(Reanimate(world, id));

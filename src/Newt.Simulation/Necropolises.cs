@@ -41,10 +41,10 @@ public sealed partial class SimulationWorld
     {
         if (!LifeEnabled || !Contains(position)) return false;
         var tile = GetIndex(position);
-        if (_occupants[tile] >= 0 || !IsNecropolisSite(tile) || !CanLiveOn(CritterSpecies.Lich, tile)) return false;
+        if (_occupancy[tile] >= 0 || !IsNecropolisSite(tile) || !CanLiveOn(CritterSpecies.Lich, tile)) return false;
         var posts = CardinalDirections.Select(direction => OffsetTile(position, direction))
             .Where(Contains).Select(GetIndex).Concat(RoadNeighbors(tile))
-            .Where(next => next != tile && _occupants[next] < 0 &&
+            .Where(next => next != tile && _occupancy[next] < 0 &&
                 IsNecropolisSite(next) && CanLiveOn(CritterSpecies.UndeadWarrior, next))
             .Distinct().Take(NecropolisGarrisonSize).ToArray();
         // Validate the whole group first so a failed placement creates nothing.
@@ -150,7 +150,7 @@ public sealed partial class SimulationWorld
         foreach (var tile in ReachableNecropolisTiles(state.Tile, 8))
         {
             if (maximum <= 0 || !free && state.Reserve < NecropolisWarriorCost) break;
-            if (_necropolisOwners.ContainsKey(tile) || _occupants[tile] >= 0 ||
+            if (_necropolisOwners.ContainsKey(tile) || _occupancy[tile] >= 0 ||
                 !CanLiveOn(CritterSpecies.UndeadWarrior, tile) || _surfaceCovers[tile] is not SurfaceCover.None)
                 continue;
             var species = !free && (state.RaisedFromKills + 1) % 5 == 0

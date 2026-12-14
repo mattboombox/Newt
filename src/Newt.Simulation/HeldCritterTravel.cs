@@ -14,19 +14,19 @@ public sealed partial class SimulationWorld
             return true;
         }
         if (!_heldCritters.TryGetValue(id.Value, out var held) || !_critterIndicesById.TryGetValue(id.Value, out var index) ||
-            !destination.Contains(position) || destination._count >= destination._species.Length)
+            !destination.Contains(position) || !destination.IsGasGiant && destination._count >= destination._species.Length)
             return false;
         var tile = destination.GetIndex(position);
         var species = _species[index];
-        if (destination._occupants[tile] >= 0 || destination._sandwormTiles.ContainsKey(tile) || !destination.CanLiveOn(species, tile)) return false;
-        var wasSterile=destination.LifeLevel is LifeLevel.Sterile;
+        if (destination._occupancy[tile] >= 0 || destination._sandwormTiles.ContainsKey(tile) || !destination.CanLiveOn(species, tile)) return false;
+        var wasSterile=!destination.IsGasGiant && destination.LifeLevel is LifeLevel.Sterile;
         if(wasSterile)LifeSystem.SetLevel(destination,LifeLevel.Simple,seedPlankton:false);
         // Preserve ID-derived fertility and immunity without colliding with local IDs.
         while (destination._nextCritterId % 2 != id.Value % 2 ||
             GetCritterBirthLimit(new CritterId(destination._nextCritterId), species) != GetCritterBirthLimit(id, species))
             destination._nextCritterId++;
         var newId = destination.AddCritterUnchecked(species, position, tile, spawnLichArmy: false);
-        destination._occupants[tile] = -1;
+        destination._occupancy[tile] = -1;
         destination._heldCritters[newId.Value] = held;
         if (_sandworms.TryGetValue(id.Value, out var worm))
             destination._sandworms[newId.Value] = new(Enumerable.Repeat(tile, worm.Tiles.Count).ToList(), worm.MealUnits);

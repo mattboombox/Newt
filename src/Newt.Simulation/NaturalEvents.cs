@@ -31,6 +31,7 @@ public static class NaturalEvents
     {
         var position = new GridPosition(world.NextInt(world.Width), world.NextInt(world.Height));
         var eventType = world.NextInt(4);
+        if(world.IsGasGiant && eventType!=0)return false;
         if (eventType == 0)
         {
             var magnitude = 0.08f + world.NextUnitFloat() * 0.57f;

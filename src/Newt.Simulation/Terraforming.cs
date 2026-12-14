@@ -11,8 +11,7 @@ public sealed partial class SimulationWorld
     private bool _applyingTerraformAtmosphere;
     internal void NotifyTerraformTemperatureChange(TemperatureBand previous)
     {
-        if(ConfiguredTemperature is TemperatureBand.Scorching && MoistureLevel>WorldMoisture.Low)
-            SetMoistureLevel(WorldMoisture.Low);
+        SetMoistureLevel(MoistureLevel);
         if(_applyingTerraformTemperature || _terraformBases[0] is not {} baseline)return;
         _terraformBases[0]=Math.Clamp(baseline+Array.IndexOf(TerraformTemperatures,ConfiguredTemperature)-Array.IndexOf(TerraformTemperatures,previous),0,TerraformTemperatures.Length-1);
     }
@@ -47,7 +46,7 @@ public sealed partial class SimulationWorld
     private static int TerraformSetting(TerraformBuildingKind kind)=>kind is TerraformBuildingKind.Terraformer?-1:(int)kind/2;
     private static int TerraformDirection(TerraformBuildingKind kind)=>(int)kind%2==0?1:-1;
     private static readonly TemperatureBand[] TerraformTemperatures=WorldTemperatureSettings.Levels;
-    private static readonly AtmosphereKind[] TerraformAtmospheres=[AtmosphereKind.None,AtmosphereKind.Trace,AtmosphereKind.Thin,AtmosphereKind.Normal];
+    private static readonly AtmosphereKind[] TerraformAtmospheres=[AtmosphereKind.None,AtmosphereKind.Trace,AtmosphereKind.Thin,AtmosphereKind.Normal,AtmosphereKind.Thick];
     public TemperatureBand ConfiguredTemperature => UniformClimateTemperature is {} uniform
         ? WorldTemperatureSettings.FromUniform(uniform+GlobalTemperatureOffset):WorldTemperatureSettings.FromOffset(GlobalTemperatureOffset);
     private int TerraformCurrentLevel(int setting)=>setting switch
@@ -58,14 +57,14 @@ public sealed partial class SimulationWorld
     private int TerraformNet(int setting)=>_terraformBuildings.Values.Where(k=>TerraformSetting(k)==setting).Sum(TerraformDirection);
     public bool TryPlaceTerraformBuilding(GridPosition tile,TerraformBuildingKind kind)
     {
-        if(!Enum.IsDefined(kind)||!Contains(tile))return false;
+        if(IsGasGiant && kind is not (TerraformBuildingKind.FieldGenerator or TerraformBuildingKind.FieldDampener) || !Enum.IsDefined(kind)||!Contains(tile) || kind is TerraformBuildingKind.Terraformer && Atmosphere is AtmosphereKind.Thick)return false;
         var setting=TerraformSetting(kind);var direction=TerraformDirection(kind);
         var opposite=setting<0?null:_terraformBuildings.Where(pair=>TerraformSetting(pair.Value)==setting && TerraformDirection(pair.Value)!=direction)
             .OrderBy(pair=>pair.Key==tile?0:1).ThenBy(pair=>GetIndex(pair.Key)).Select(pair=>(GridPosition?)pair.Key).FirstOrDefault();
         var index=GetIndex(tile);
-        if(_terrain[index] is Terrain.MegaWall or Terrain.Mountain or Terrain.Glacier or Terrain.Ocean or Terrain.DeepOcean or Terrain.Shallows or Terrain.Ice ||
-            _surfaceWater[index] is not SurfaceWaterKind.None || _surfaceCovers[index] is not SurfaceCover.None ||
-            _occupants[index]>=0 || _apeStructures.ContainsKey(index)||_apeConstructionSites.ContainsKey(index)||
+        if(!IsGasGiant && (_terrain[index] is Terrain.MegaWall or Terrain.Mountain or Terrain.Glacier or Terrain.Ocean or Terrain.DeepOcean or Terrain.Shallows or Terrain.Ice ||
+            _surfaceWater[index] is not SurfaceWaterKind.None || _surfaceCovers[index] is not SurfaceCover.None) ||
+            _occupancy[index]>=0 || _apeStructures.ContainsKey(index)||_apeConstructionSites.ContainsKey(index)||
             _teleporters.Contains(index)||_wolfDenCharges.ContainsKey(index)||_necropolisOwners.ContainsKey(index)||
             _megaSpiderWebFood.ContainsKey(index)||_volcanoes.Any(v=>v.Position==tile)||
             _terraformBuildings.ContainsKey(tile) && opposite!=tile ||
@@ -77,7 +76,7 @@ public sealed partial class SimulationWorld
         }
         var baseline=_terraformBases[setting]??TerraformCurrentLevel(setting);
         var target=baseline+TerraformNet(setting)+direction*(opposite is null?1:2);
-        if(target<0 || target>(setting==0?TerraformTemperatures.Length-1:setting==1?2:3))return false;
+        if(target<0 || target>(setting==0?TerraformTemperatures.Length-1:setting==1?2:TerraformAtmospheres.Length-1))return false;
         _terraformBases[setting]=baseline;
         if(opposite is {} removed){_terraformBuildings.Remove(removed);TerrainGeometryChanged?.Invoke(removed);}
         _terraformBuildings[tile]=kind;
@@ -97,7 +96,7 @@ public sealed partial class SimulationWorld
     private void ApplyTerraformSetting(int setting)
     {
         if(_terraformBases[setting] is not {} baseline)return;
-        var level=Math.Clamp(baseline+TerraformNet(setting),0,setting==0?TerraformTemperatures.Length-1:setting==1?2:3);
+        var level=Math.Clamp(baseline+TerraformNet(setting),0,setting==0?TerraformTemperatures.Length-1:setting==1?2:TerraformAtmospheres.Length-1);
         if(setting==0)
         {
             RebuildTerraformLocalTemperatures();

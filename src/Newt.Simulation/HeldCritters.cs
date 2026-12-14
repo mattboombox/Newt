@@ -10,9 +10,9 @@ public sealed partial class SimulationWorld
     public bool TryPickUpCritter(GridPosition position, out CritterId id)
     {
         id = default;
-        if (!LifeEnabled || !Contains(position)) return false;
+        if ((!LifeEnabled && !IsGasGiant) || !Contains(position)) return false;
         var tile = GetIndex(position);
-        var index = _occupants[tile];
+        var index = _occupancy[tile];
         if (index < 0 && _sandwormTiles.TryGetValue(tile, out var wormId)) index = _critterIndicesById[wormId];
         if (index < 0) return false;
         id = _critterIds[index];
@@ -22,7 +22,7 @@ public sealed partial class SimulationWorld
             _nextMetabolismTicks[index] == long.MaxValue ? long.MaxValue : Math.Max(1, _nextMetabolismTicks[index] - Tick),
             _plagues.TryGetValue(id.Value, out var infection) ? Math.Max(1, infection.DrainTick - Tick) : null);
         var head = GetIndex(_positions[index]);
-        if (_occupants[head] == index) _occupants[head] = -1;
+        if (_occupancy[head] == index) _occupancy[head] = -1;
         if (_sandworms.TryGetValue(id.Value, out var worm))
             foreach (var segment in worm.Tiles) _sandwormTiles.Remove(segment);
         _preyTargets[index] = -1;
@@ -31,10 +31,10 @@ public sealed partial class SimulationWorld
 
     public bool TryPlaceHeldCritter(CritterId id, GridPosition position)
     {
-        if (!LifeEnabled || !Contains(position) || !_heldCritters.TryGetValue(id.Value, out var held) ||
+        if ((!LifeEnabled && !IsGasGiant) || !Contains(position) || !_heldCritters.TryGetValue(id.Value, out var held) ||
             !_critterIndicesById.TryGetValue(id.Value, out var index)) return false;
         var tile = GetIndex(position);
-        if (_occupants[tile] >= 0 || _sandwormTiles.ContainsKey(tile) || !CanCritterOccupyTile(index, tile)) return false;
+        if (_occupancy[tile] >= 0 || _sandwormTiles.ContainsKey(tile) || !CanCritterOccupyTile(index, tile)) return false;
         if (_sandworms.TryGetValue(id.Value, out var worm))
         {
             List<int>? body = null;
@@ -46,7 +46,7 @@ public sealed partial class SimulationWorld
                 {
                     next = OffsetSandwormTile(next, direction);
                     var segment = GetIndex(next);
-                    if (!IsSandwormHabitat(next) || _occupants[segment] >= 0 ||
+                    if (!IsSandwormHabitat(next) || _occupancy[segment] >= 0 ||
                         _sandwormTiles.ContainsKey(segment) || candidate.Contains(segment)) break;
                     candidate.Add(segment);
                 }
@@ -58,7 +58,7 @@ public sealed partial class SimulationWorld
             foreach (var segment in body) _sandwormTiles[segment] = id.Value;
         }
         _positions[index] = position;
-        _occupants[tile] = index;
+        _occupancy[tile] = index;
         _energy[index] = held.Energy;
         _nextMovementTicks[index] = held.MoveDelay == long.MaxValue ? long.MaxValue : Tick + held.MoveDelay;
         _nextMetabolismTicks[index] = held.MetabolismDelay == long.MaxValue ? long.MaxValue : Tick + held.MetabolismDelay;

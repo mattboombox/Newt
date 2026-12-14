@@ -23,6 +23,7 @@ public static class TerrainClassifier
     public static void RebuildAll(SimulationWorld world)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return;
         RebuildLandforms(world);
         ClimateSystem.RebuildMoistureAndBiomes(world);
     }
@@ -31,6 +32,7 @@ public static class TerrainClassifier
     internal static void RebuildLandforms(SimulationWorld world)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return;
         ClimateSystem.RebuildTemperature(world);
         RebuildLandformsFromCurrentTemperature(world);
     }
@@ -39,6 +41,7 @@ public static class TerrainClassifier
     internal static void RebuildLandformsFromCurrentTemperature(SimulationWorld world)
     {
         ArgumentNullException.ThrowIfNull(world);
+        if(world.IsGasGiant)return;
 
         var ocean = FindOceanConnectedTiles(world);
 

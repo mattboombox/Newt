@@ -131,12 +131,12 @@ public sealed partial class SimulationWorld
             for (var offset = 0; offset < Width * Height; offset++)
             {
                 var tile = (GetIndex(start) + offset) % (Width * Height);
-                if (_occupants[tile] >= 0 || _teleporters.Contains(tile) ||
+                if (_occupancy[tile] >= 0 || _teleporters.Contains(tile) ||
                     IsCustodianFabricator(GetPosition(tile)))
                     continue;
                 if (!TryAddCritter(CritterSpecies.Custodian, GetPosition(tile)))
                     continue;
-                var original = _critterIds[_occupants[tile]];
+                var original = _critterIds[_occupancy[tile]];
                 _custodianCreatedTicks[original.Value] = Tick - CustodianAncientAgeTicks;
                 break;
             }
@@ -170,7 +170,7 @@ public sealed partial class SimulationWorld
                     Body is WorldBody.Nexus && !NexusLayout.Contains(this, position))
                     continue;
                 var tile = GetIndex(position);
-                if (_occupants[tile] < 0 && !_teleporters.Contains(tile))
+                if (_occupancy[tile] < 0 && !_teleporters.Contains(tile))
                     return AddCritter(CritterSpecies.Custodian, position);
             }
         }
@@ -216,7 +216,7 @@ public sealed partial class SimulationWorld
             foreach (var direction in MovementDirections)
             {
                 var candidate = OffsetTile(damagedPosition, direction);
-                if (!Contains(candidate) || !CanLiveOn(CritterSpecies.Custodian, GetIndex(candidate)) || _occupants[GetIndex(candidate)] >= 0 ||
+                if (!Contains(candidate) || !CanLiveOn(CritterSpecies.Custodian, GetIndex(candidate)) || _occupancy[GetIndex(candidate)] >= 0 ||
                     reservedPrey?.Contains(candidate) is true)
                     continue;
                 var distance = WrappedManhattanDistance(candidate, fabricator);
@@ -239,7 +239,7 @@ public sealed partial class SimulationWorld
         var state = _custodianPatrols.GetValueOrDefault(id,
             (Step: 0, Portal: -1, NextPortalVisit: CustodianPortalPatrolSteps, NexusArm: -1));
         if (state.Portal >= 0 && (!_teleporters.Contains(state.Portal) ||
-            _occupants[state.Portal] >= 0 && _occupants[state.Portal] != index))
+            _occupancy[state.Portal] >= 0 && _occupancy[state.Portal] != index))
             state.Portal = -1;
 
         var current = _positions[index];
@@ -270,7 +270,7 @@ public sealed partial class SimulationWorld
             var nearestDistance = int.MaxValue;
             foreach (var tile in _teleporters.OrderBy(tile => tile))
             {
-                if (_occupants[tile] >= 0 && _occupants[tile] != index)
+                if (_occupancy[tile] >= 0 && _occupancy[tile] != index)
                     continue;
                 var distance = WrappedManhattanDistance(current, GetPosition(tile));
                 if (distance < nearestDistance)
@@ -348,7 +348,7 @@ public sealed partial class SimulationWorld
             if (candidate.Y < 0 || candidate.Y >= Height ||
                 !CanLiveOn(CritterSpecies.Custodian, GetIndex(candidate)) ||
                 candidate == repairSite ||
-                _occupants[GetIndex(candidate)] >= 0 || reservedPrey?.Contains(candidate) is true)
+                _occupancy[GetIndex(candidate)] >= 0 || reservedPrey?.Contains(candidate) is true)
                 continue;
             var score = WrappedManhattanDistance(candidate, goal);
             if (score < bestScore)
@@ -396,6 +396,6 @@ public sealed partial class SimulationWorld
         _nexusCustodianRoutes[id] = route;
         return GetPosition(route.Current);
 
-        bool IsBlocked(int tile) => _occupants[tile] >= 0 || reservedPrey?.Contains(GetPosition(tile)) is true;
+        bool IsBlocked(int tile) => _occupancy[tile] >= 0 || reservedPrey?.Contains(GetPosition(tile)) is true;
     }
 }

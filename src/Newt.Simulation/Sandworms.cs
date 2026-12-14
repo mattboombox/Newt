@@ -54,7 +54,7 @@ public sealed partial class SimulationWorld
         id = default;
         if (!IsSandwormHabitat(position)) return false;
         var head = GetIndex(position);
-        if (_occupants[head] >= 0 || _sandwormTiles.ContainsKey(head)) return false;
+        if (_occupancy[head] >= 0 || _sandwormTiles.ContainsKey(head)) return false;
 
         var tail = FindSandwormSpawnTail(position);
         if (tail < 0) return false;
@@ -81,7 +81,7 @@ public sealed partial class SimulationWorld
             var neighbor = OffsetSandwormTile(position, direction);
             if (neighbor == position || !IsSandwormHabitat(neighbor)) continue;
             var tail = GetIndex(neighbor);
-            if (_occupants[tail] >= 0 || _sandwormTiles.ContainsKey(tail)) continue;
+            if (_occupancy[tail] >= 0 || _sandwormTiles.ContainsKey(tail)) continue;
             return tail;
         }
         return -1;
@@ -191,7 +191,7 @@ public sealed partial class SimulationWorld
             worm.MealUnits += _sandworms[preyId].Tiles.Count;
             RemoveCritter(new CritterId(preyId));
         }
-        var prey = _occupants[tile];
+        var prey = _occupancy[tile];
         if (prey >= 0)
         {
             RemoveCritterAtIndex(prey);
@@ -208,13 +208,13 @@ public sealed partial class SimulationWorld
         var secondHead = tiles.Count - SandwormDaughterLength;
         for (var candidate = secondHead; candidate >= SandwormDaughterLength; candidate--)
         {
-            if (_occupants[tiles[candidate]] >= 0) continue;
+            if (_occupancy[tiles[candidate]] >= 0) continue;
             secondHead = candidate;
             break;
         }
 
         var daughter = tiles.GetRange(secondHead, SandwormDaughterLength);
-        var prey = _occupants[daughter[0]];
+        var prey = _occupancy[daughter[0]];
         if (prey >= 0) RemoveCritterAtIndex(prey);
         for (var index = SandwormDaughterLength; index < tiles.Count; index++)
             _sandwormTiles.Remove(tiles[index]);
@@ -261,7 +261,7 @@ public sealed partial class SimulationWorld
             }
             while (_sandwormSearch.TryDequeue(out var entry))
             {
-                if (_occupants[entry.Tile] >= 0 || SandwormPreyAt(worm, entry.Tile) != 0)
+                if (_occupancy[entry.Tile] >= 0 || SandwormPreyAt(worm, entry.Tile) != 0)
                     return entry.FirstStep;
                 var position = GetPosition(entry.Tile);
                 foreach (var direction in CardinalDirections)

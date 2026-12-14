@@ -120,7 +120,7 @@ public sealed class WhaleCarcassTests
             var world = new SimulationWorld(1, 1, Terrain.Ocean) { SeasonsEnabled = false };
             world.SetTemperature(new(0, 0), 0.5f);
             world.AddCritter(CritterSpecies.BaleenWhale, new(0, 0));
-            typeof(SimulationWorld).GetMethod("RemoveCritterAtIndex", Flags)!.Invoke(world, [0]);
+            typeof(SimulationWorld).GetMethod("RemoveCritterAtIndex", Flags)!.Invoke(world, [0, false]);
             var consume = typeof(SimulationWorld).GetMethod("TryConsumeEnvironmentalNutrition", Flags)!;
             consume.Invoke(world, [species, 0]);
             var excluded = species is CritterSpecies.Deer or CritterSpecies.Elk or CritterSpecies.MegaSlug or
@@ -160,7 +160,7 @@ public sealed class WhaleCarcassTests
         var position = new GridPosition(0, 0);
         world.AddCritter(species, position);
         typeof(SimulationWorld).GetMethod("DepositTileNutrition", Flags)!.Invoke(world, [0]);
-        typeof(SimulationWorld).GetMethod("RemoveCritterAtIndex", Flags)!.Invoke(world, [0]);
+        typeof(SimulationWorld).GetMethod("RemoveCritterAtIndex", Flags)!.Invoke(world, [0, false]);
         Assert.Equal(11, world.GetTileNutrition(position));
     }
 }

@@ -12,7 +12,7 @@ public sealed class AttackingArmyRouteTests
         Road(world, Enumerable.Range(10, 31).Select(x => new GridPosition(x, 10)).ToArray());
         var attackers = Enumerable.Range(12, 12).Select(x => Soldier(world, new(x, 10))).ToArray();
         Soldier(world, Second, false);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         for (var turn = 0; turn < 6; turn++)
         {
             typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, (long)turn * 3 * SimulationWorld.TicksPerSecond);
@@ -35,7 +35,7 @@ public sealed class AttackingArmyRouteTests
         var otherGroups = Enumerable.Range(1, 7).Select(x => Soldier(world, new(x, 19))).ToArray();
         var navalLeader = Soldier(world, new(11, 10));
         Soldier(world, Second, false);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         Move(world, roadLeader);
         foreach (var id in otherGroups) Move(world, id);
         Move(world, navalLeader);
@@ -65,7 +65,7 @@ public sealed class AttackingArmyRouteTests
         var world = World();
         Soldier(world, First);
         Soldier(world, Second, false);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var war = ((System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeWars", Private)!.GetValue(world)!)[Tile(world, First)]!;
         var getFront = typeof(SimulationWorld).GetMethod("GetAttackingFrontDistances", Private)!;
         var front = (Dictionary<int, int>)getFront.Invoke(world, [war])!;
@@ -108,7 +108,7 @@ public sealed class AttackingArmyRouteTests
         var world = World();
         var attacker = Soldier(world, new(20, 10));
         var defender = Soldier(world, new(21, 10), false);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var truces = (Dictionary<int, (CritterSpecies ParentSpecies, long UntilTick)>)typeof(SimulationWorld)
             .GetField("_reproductionTruces", Private)!.GetValue(world)!;
         truces[attacker.Value] = (CritterSpecies.ApeWarrior, long.MaxValue);
@@ -128,7 +128,7 @@ public sealed class AttackingArmyRouteTests
         for (var y = 5; y <= 15; y++) world.AddCritter(CritterSpecies.MegaToad, new(21, y));
         world.AddCritter(CritterSpecies.MegaToad, new(20, 5));
         world.AddCritter(CritterSpecies.MegaToad, new(20, 15));
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         for (var step = 0; step < 20; step++) Move(world, attacker);
         Assert.True(world.TryGetCritter(attacker, out var advanced));
         Assert.True(advanced.Position.X > 21);
@@ -190,7 +190,7 @@ public sealed class AttackingArmyRouteTests
         var world = World(); BentRoad(world);
         var attacker = Soldier(world, First);
         Soldier(world, Second, false);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         Move(world, attacker);
         Assert.True(world.TryGetCritter(attacker, out var moved));
         Assert.Equal(9, moved.Position.Y);
@@ -207,7 +207,7 @@ public sealed class AttackingArmyRouteTests
         var world = World(); BentRoad(world);
         var attacker = Soldier(world, First);
         Soldier(world, Second, false);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var war = ((System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeWars", Private)!.GetValue(world)!)
             [Tile(world, First)]!;
         var routes = typeof(SimulationWorld).GetMethod("GetAttackingRoadDistances", Private)!;
@@ -226,7 +226,7 @@ public sealed class AttackingArmyRouteTests
         var attacker = Soldier(world, new(13, 10));
         Soldier(world, new(17, 10), false);
         for (var y = 5; y <= 15; y++) world.SetTerrain(new(15, y), Terrain.Mountain);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         var roundedWall = false;
         var reachedEnemy = false;
         for (var step = 0; step < 35; step++)
@@ -247,7 +247,7 @@ public sealed class AttackingArmyRouteTests
         var attacker = Soldier(world, new(15, 10));
         Soldier(world, new(17, 9)); Soldier(world, new(17, 10)); Soldier(world, new(17, 11));
         Soldier(world, new(16, 8)); Soldier(world, Second, false);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         Move(world, attacker);
         Assert.True(world.TryGetCritter(attacker, out var moved));
         Assert.Equal(new GridPosition(16, 11), moved.Position);
@@ -264,12 +264,15 @@ public sealed class AttackingArmyRouteTests
         }
         Assert.True(world.TryConnectVillageRoad(First, Second, out _));
         Assert.Equal(1, world.RoadTunnelCount);
-        var attacker = Soldier(world, new(24, 10));
+        var entrance=Enumerable.Range(0,world.Width*world.Height)
+            .Select(i=>new GridPosition(i%world.Width,i/world.Width)).SelectMany(world.GetRoadTunnelEntrances)
+            .Single(mouth=>mouth.Road.X<25);
+        var attacker = Soldier(world, entrance.Road);
         Soldier(world, Second, false);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         Move(world, attacker);
         Assert.True(world.TryGetCritter(attacker, out var moved));
-        Assert.Equal(new GridPosition(28, 10), moved.Position);
+        Assert.Equal(entrance.Exit, moved.Position);
     }
 
     [Fact]
@@ -278,7 +281,7 @@ public sealed class AttackingArmyRouteTests
         var world = World(); BentRoad(world);
         Soldier(world, First);
         var defender = Soldier(world, Second, false);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         Move(world, defender);
         var war = ((System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeWars", Private)!.GetValue(world)!)
             [Tile(world, First)]!;
@@ -295,7 +298,7 @@ public sealed class AttackingArmyRouteTests
         var world = World(camp);
         Soldier(world, First);
         var defender = Soldier(world, Second, false);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         for (var step = 0; step < 8; step++) Move(world, defender);
         Assert.True(world.TryGetCritter(defender, out var moved));
         if (camp) Assert.True(moved.Position.X <= 32);
@@ -316,7 +319,7 @@ public sealed class AttackingArmyRouteTests
         Soldier(world, First);
         var defender = Soldier(world, Second, false);
         for (var y = 4; y <= 18; y++) world.SetTerrain(new(30, y), Terrain.Mountain);
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         for (var step = 0; step < 30; step++) Move(world, defender);
         Assert.True(world.TryGetCritter(defender, out var moved));
         Assert.InRange(moved.Position.X, Second.X - 4, Second.X + 4);
@@ -328,7 +331,7 @@ public sealed class AttackingArmyRouteTests
         var world = World();
         Soldier(world, First);
         var defenders = Enumerable.Range(5, 8).Select(y => Soldier(world, new(38, y), false)).ToArray();
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         foreach (var defender in defenders) Move(world, defender);
         var targets = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_warriorPatrolTargets", Private)!.GetValue(world)!;
         var original = defenders.ToDictionary(id => id, id => targets[id.Value]);
@@ -362,7 +365,7 @@ public sealed class AttackingArmyRouteTests
         var world = World();
         var attackers = Enumerable.Range(5, 12).Select(y => Soldier(world, new(12, y))).ToArray();
         var defenders = Enumerable.Range(5, 12).Select(y => Soldier(world, new(38, y), false)).ToArray();
-        Assert.True(world.TryStartApeWar(First, Second));
+        Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         for (var step = 0; step < 18; step++)
         {
             typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, (long)step * SimulationWorld.TicksPerSecond);

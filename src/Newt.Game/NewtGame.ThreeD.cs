@@ -55,13 +55,13 @@ public sealed partial class NewtGame
         (1f, DaySkyBlue3D),
     ];
 
-    private Color AtmosphereSky3D(Color sky) => _world.Atmosphere switch
+    private Color AtmosphereSky3D(Color sky) => _world.IsGasGiant ? Color.Black : new Color((_world.Atmosphere switch
     {
         AtmosphereKind.None => Color.Black,
         AtmosphereKind.Thin => new Color(sky.ToVector3() * 0.3f),
         AtmosphereKind.Trace => new Color(sky.ToVector3() * 0.1f),
         _ => sky,
-    };
+    }).ToVector3()*StellarDaylight3D);
 
     private Color GetDayNightSkyColor3D(float phase)
     {
@@ -174,9 +174,9 @@ public sealed partial class NewtGame
 
     private float TwilightStrength3D(float sunHeight, float altitudeFade)
     {
-        if (_world.Atmosphere is AtmosphereKind.None || !_dayNightCycleEnabled || altitudeFade >= 1 || _world.Body is WorldBody.ONeillCylinder)
+        if (_world.IsGasGiant || _world.Atmosphere is AtmosphereKind.None || !_dayNightCycleEnabled || altitudeFade >= 1 || _world.Body is WorldBody.ONeillCylinder)
             return 0;
-        return AtmosphereSettings.SkyStrength(_world.Atmosphere) * (1 - altitudeFade) * (sunHeight < 0
+        return StellarDaylight3D * AtmosphereSettings.SkyStrength(_world.Atmosphere) * (1 - altitudeFade) * (sunHeight < 0
             ? MathHelper.SmoothStep(0, 1, 1 + sunHeight / 0.42f)
             : MathHelper.SmoothStep(0, 1, 1 - sunHeight / 0.55f));
     }
@@ -351,13 +351,15 @@ public sealed partial class NewtGame
             effect.Parameters["World"].SetValue(world);
     }
 
+    private float ThickSurfaceBrightness3D => !_capturingSystemPreview && _world.Atmosphere is AtmosphereKind.Thick && !_world.IsGasGiant ? 0.82f : 1f;
+
     private float PlanetoidTileBrightness3D(GridPosition tile, Vector3 sun)
     {
         var size = PlanetoidLayout.FaceSize(_world.Width);
         var face = PlanetoidLayout.FaceAt(tile.X, tile.Y, size);
         var direction = Framework(PlanetoidLayout.Direction(tile.X + 0.5f, tile.Y + 0.5f, size, face));
         var ramp = PlanetoidDaylightRamp3D;
-        return MathHelper.SmoothStep(ramp.X, 1, (Vector3.Dot(direction, sun) - ramp.Y) / (ramp.Z - ramp.Y));
+        return ThickSurfaceBrightness3D * MathHelper.Lerp(ramp.X,MathHelper.SmoothStep(ramp.X,1,(Vector3.Dot(direction,sun)-ramp.Y)/(ramp.Z-ramp.Y)),StellarDaylight3D);
     }
     private readonly List<RenderTarget2D> _atlasPages3D = [];
     private readonly List<VertexPositionColor> _terrainVertices3D = [];
@@ -389,6 +391,7 @@ public sealed partial class NewtGame
 
     private void Toggle3DView()
     {
+        if(_world.IsGasGiant)return;
         CancelChartCameraPan();
         if (IsWalkingCamera) ToggleWalkingCamera();
         if (_view3D && IsPlanetoid3D)
@@ -617,6 +620,7 @@ public sealed partial class NewtGame
 
     private float TileHeight3D(GridPosition tile)
     {
+        if(_world.IsGasGiant)return SimulationWorld.GasGiantNavigationHeight;
         RefreshMegaWallHeights();
         if (_megaWallHeights.TryGetValue(tile, out var wall)) return wall;
         return ThreeDGeometry.TunnelPathHeight(_world, tile);
@@ -631,11 +635,11 @@ public sealed partial class NewtGame
         (_world.Body != WorldBody.Nexus || x >= 0 && x < _world.Width &&
             NexusLayout.Contains(_world, new GridPosition(x, y)));
 
-    private float? WaterElevation3D(GridPosition tile) => ThreeDGeometry.WaterElevation(
+    private float? WaterElevation3D(GridPosition tile) => _world.HasMoltenSurface?null:ThreeDGeometry.WaterElevation(
         _world.GetSurfaceTerrain(tile), _world.GetSurfaceWater(tile), _world.HasOceans,
         _world.SeaLevel, _world.GetWaterSurfaceElevation(tile));
 
-    private bool IsIce3D(GridPosition tile) => ThreeDGeometry.IsIce(
+    private bool IsIce3D(GridPosition tile) => !_world.HasMoltenSurface && ThreeDGeometry.IsIce(
         _world.GetSurfaceTerrain(tile), _world.GetSurfaceWater(tile), _world.GetBiome(tile));
 
     private bool IsSurfaceSailor3D(CritterSnapshot critter) => ThreeDGeometry.IsSurfaceSailor(
@@ -666,6 +670,22 @@ public sealed partial class NewtGame
         var near = viewport.Unproject(new Vector3(x, y, 0), projection, view, Matrix.Identity);
         var far = viewport.Unproject(new Vector3(x, y, 1), projection, view, Matrix.Identity);
         var ray = new Ray(near, Vector3.Normalize(far - near));
+        if(_world.IsGasGiant)
+        {
+            // The navigation grid is implicit: intersect its sphere directly,
+            // without creating terrain chunks or scanning coordinate cells.
+            var radius=PlanetoidGeometry.Radius(_world.Width)+SimulationWorld.GasGiantNavigationHeight;
+            var along=Vector3.Dot(ray.Position,ray.Direction);
+            var discriminant=along*along-ray.Position.LengthSquared()+radius*radius;
+            if(discriminant<0)return null;
+            var distance=-along-MathF.Sqrt(discriminant);
+            if(distance<0)distance=-along+MathF.Sqrt(discriminant);
+            if(distance<0)return null;
+            var point=ray.Position+ray.Direction*distance;
+            var local=LocalPoint3D(point);
+            hitDepth=-Vector3.Transform(point,view).Z;
+            return MapTile3D((int)MathF.Floor(local.X),(int)MathF.Floor(local.Z));
+        }
         GridPosition? picked = null;
         var nearest = float.MaxValue;
         EnsureTerrainChunks3D();
@@ -770,9 +790,18 @@ public sealed partial class NewtGame
         var frustum = new BoundingFrustum(view * projection);
         var bounds = VisibleBounds3D(frustum);
         var hovered = _capturingScreenShot ? null : ScreenToWorld(Mouse.GetState().X, Mouse.GetState().Y);
-        PrepareTerrainChunks3D(frustum, bounds);
-        foreach (var chunk in _visibleChunks3D)
-            CollectTerrainDetails3D(chunk.Tiles, frustum, hovered, elapsedSeconds);
+        if(!_world.IsGasGiant)
+        {
+            PrepareTerrainChunks3D(frustum,bounds);
+            foreach(var chunk in _visibleChunks3D)CollectTerrainDetails3D(chunk.Tiles,frustum,hovered,elapsedSeconds);
+        }
+        else
+        {
+            CollectGasGiantBursts3D();
+            if(!MapViewActive || DataViewShowsObjects)
+                foreach(var tile in _world.TeleporterPositions.Concat(_world.TerraformBuildings.Keys))
+                    _cutouts3D.Add(new(new Vector3(tile.X+0.5f,SimulationWorld.GasGiantNavigationHeight+StructureTileLift3D,tile.Y+0.5f),tile,-1,false));
+        }
         for (var i = 0; (!MapViewActive || DataViewShowsObjects) && i < _world.CritterCount; i++)
         {
             var critter = _world.GetCritter(i);
@@ -829,6 +858,8 @@ public sealed partial class NewtGame
                 ? SkyVisuals.InternalLightBrightness(SkyPhase3D())
                 : MathHelper.SmoothStep(0.34f, 1f, (sunHeight + 0.28f) / 0.50f)
             : 1f;
+        if(!UsePlanetoidDaylight3D && !MapViewActive)terrainBrightness=MathHelper.Lerp(0.34f,terrainBrightness,StellarDaylight3D);
+        terrainBrightness *= ThickSurfaceBrightness3D;
         var terrainTint = new Vector3(terrainBrightness);
         var spriteTint = new Color(terrainTint);
         // Render the existing artwork into reusable atlas pages before drawing any depth geometry.
@@ -943,6 +974,8 @@ public sealed partial class NewtGame
             parameters["SunDirection"].SetValue(sunDirection);
             parameters["DaylightRamp"].SetValue(PlanetoidDaylightRamp3D);
             parameters["CloudLighting"].SetValue(0f);
+            parameters["StellarDaylight"].SetValue(StellarDaylight3D);
+            parameters["SurfaceBrightness"].SetValue(ThickSurfaceBrightness3D);
         }
         DrawTerrainChunks3D(static chunk => chunk.Terrain);
         DrawUnbufferedSurface3D(_terrainVertices3D, TerrainSceneEffect3D);
@@ -950,7 +983,8 @@ public sealed partial class NewtGame
         // Lava emits light even on the night side. Draw it at bed height before water.
         _terrainEffect3D.DiffuseColor = Vector3.One;
         DrawUnbufferedSurface3D(_lavaVertices3D, _terrainEffect3D);
-        if (MapViewActive)
+        DrawTerrainChunks3D(static chunk=>chunk.Lava,_terrainEffect3D);
+        if (MapViewActive && !_world.IsGasGiant)
         {
             // Data colors stay on the bed, beneath translucent water and ice.
             if (!DataViewShowsObjects)
@@ -1095,7 +1129,7 @@ public sealed partial class NewtGame
                 translucentCritters.Add((page, translucentQuads));
             DrawCutoutPage(page, quads);
         }
-        if (DataViewShowsObjects)
+        if (DataViewShowsObjects && !_world.IsGasGiant)
         {
             DrawBlendedCutouts(translucentCritters);
             if (SettlementObjectsMapView)
@@ -1117,6 +1151,8 @@ public sealed partial class NewtGame
             DrawBlendedCutouts(translucentCritters);
             DrawWaterSurfaces3D();
             DrawBlendedCutouts(surfaceArt);
+            if(_world.Atmosphere is AtmosphereKind.Thick)
+                DrawClouds3D(elapsedSeconds,frustum,bounds,terrainBrightness,view,projection);
             GraphicsDevice.Viewport = originalViewport;
             return;
         }
@@ -1177,6 +1213,9 @@ public sealed partial class NewtGame
             {
                 if (!ContainsTile3D(x, y)) continue;
                 var tile = MapTile3D(x, y);
+                var detailIndex=tile.Y*_world.Width+tile.X;
+                if(_world.LifeLevel is LifeLevel.Sterile && _giantDetailTiles3D is {} known && known[detailIndex]==1 &&
+                    !hasImpactWave && hovered!=tile)continue;
                 var water = _world.GetSurfaceWater(tile);
                 var river = water is not (SurfaceWaterKind.None or SurfaceWaterKind.FreshwaterLake) &&
                     _world.GetSurfaceCover(tile) is not SurfaceCover.Lava;
@@ -1189,8 +1228,8 @@ public sealed partial class NewtGame
                     _world.GetWolfDenCharges(tile) is not null || _world.GetMegaSpiderWebFood(tile) is not null ||
                     _world.HasTeleporter(tile) || _world.IsCustodianFabricator(tile) ||
                     _world.GetVolcanoState(tile) is { } state && state != VolcanoState.Extinct;
-                var drawColumn = _world.GetSurfaceCover(tile) is SurfaceCover.Lava;
-                var hasWaterSurfaceArt = !drawColumn && !river &&
+                var drawColumn = !_world.IsMoltenTile(tile) && _world.GetSurfaceCover(tile) is SurfaceCover.Lava;
+                var hasWaterSurfaceArt = !_world.HasMoltenSurface && !drawColumn && !river &&
                     (GetRiverMouths(tile) != RiverConnection.None || BeachwardDirection(tile) != Vector2.Zero);
                 var hasSandworm = _world.TryGetSandwormSegment(tile, out _);
                 var hasTunnel = _world.GetRoadTunnelEntrances(tile).Count > 0;
@@ -1198,7 +1237,10 @@ public sealed partial class NewtGame
                 if (!hasImpactWave && !drawColumn && hovered != tile && !whaleFall && !hasGroundArt && !hasStructure &&
                     !hasWaterSurfaceArt && !hasSandworm && !shipwreck && !hasTunnel &&
                     infrastructure == default)
+                {
+                    if(_world.LifeLevel is LifeLevel.Sterile && _giantDetailTiles3D is {} empty)empty[detailIndex]=1;
                     continue;
+                }
 
                 var height = TileHeight3D(tile);
                 var waterElevation = WaterElevation3D(tile);

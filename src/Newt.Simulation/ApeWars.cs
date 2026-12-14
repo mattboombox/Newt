@@ -773,7 +773,7 @@ public sealed partial class SimulationWorld
         while (queue.TryDequeue(out var route))
             foreach (var next in WarTravelNeighbors(route.Tile))
             {
-                if (!seen.Add(next) || !IsWarTransitTile(next) || _occupants[next] >= 0 ||
+                if (!seen.Add(next) || !IsWarTransitTile(next) || _occupancy[next] >= 0 ||
                     reserved?.Contains(GetPosition(next)) is true) continue;
                 var step = route.Step < 0 ? next : route.Step;
                 if (CanLiveOn(_species[index], next))
@@ -803,7 +803,7 @@ public sealed partial class SimulationWorld
         if (war.WolfDen && TryFinishWolfDenWar(war)) return null;
         var neighbors = WarTravelNeighbors(current).ToArray();
         foreach (var tile in neighbors)
-            if (!IsLandTeleportHop(current, tile) && _occupants[tile] is var enemy && enemy >= 0 && CanTargetWarApe(index, enemy) &&
+            if (!IsLandTeleportHop(current, tile) && _occupancy[tile] is var enemy && enemy >= 0 && CanTargetWarApe(index, enemy) &&
                 CanCritterLiveOn(index, tile) && reserved?.Contains(GetPosition(tile)) is not true)
             {
                 _warArmyDetours.Remove(_critterIds[index].Value);
@@ -845,7 +845,7 @@ public sealed partial class SimulationWorld
             distances[tile] < 0 ? int.MaxValue : distances[tile];
         long StepScore(int tile) => (long)Distance(tile) * 4 +
             (attacking || defending ? WarArmyCrowding(index, tile) * 5 : 0);
-        var best = neighbors.Where(tile => CanCritterLiveOn(index, tile) && _occupants[tile] < 0 &&
+        var best = neighbors.Where(tile => CanCritterLiveOn(index, tile) && _occupancy[tile] < 0 &&
                 reserved?.Contains(GetPosition(tile)) is not true && Distance(tile) < Distance(current))
             .OrderBy(StepScore)
             .ThenBy(_ => NextInt(8)).DefaultIfEmpty(-1).First();
@@ -854,7 +854,7 @@ public sealed partial class SimulationWorld
                          reserved?.Contains(GetPosition(tile)) is not true && Distance(tile) < Distance(current))
                          .OrderBy(StepScore).ThenBy(tile => tile))
             {
-                var blocker = _occupants[tile];
+                var blocker = _occupancy[tile];
                 if (blocker < 0 || AreWarEnemies(index, blocker)) continue;
                 if (AreFriendlyMilitary(index, blocker) && TrySwapPastMovementBlocker(index, tile, reserved)) return null;
                 if (TryShoveMovementBlocker(index, tile, reserved))
@@ -925,7 +925,7 @@ public sealed partial class SimulationWorld
             if (route.Depth >= 4) continue;
             foreach (var next in WarTravelNeighbors(route.Tile))
             {
-                if (!seen.Add(next) || !CanCritterLiveOn(index, next) || _occupants[next] >= 0 ||
+                if (!seen.Add(next) || !CanCritterLiveOn(index, next) || _occupancy[next] >= 0 ||
                     reserved?.Contains(GetPosition(next)) is true || distance(next) > baseline)
                     continue;
                 var firstStep = route.FirstStep < 0 ? next : route.FirstStep;

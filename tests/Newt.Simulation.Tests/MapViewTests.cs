@@ -35,7 +35,7 @@ public sealed class MapViewTests
     }
 
     [Fact]
-    public void SettlementChartIncludesRoamingLichAndItsArmy()
+    public void SettlementChartHidesRoamingLichAndItsArmyUntilNecropolis()
     {
         var world = new SimulationWorld(30, 30, Terrain.Plains, seed: 17);
         var id = world.AddCritter(CritterSpecies.Lich, new(15, 15));
@@ -44,11 +44,17 @@ public sealed class MapViewTests
             world.CommitEncounter(new(15, 15), new(16, 15));
         Assert.True(world.TryGetCritter(ape, out var undead));
         Assert.Equal(CritterSpecies.UndeadApe, undead.Species);
+        Assert.Empty(world.GetVillagePopulations());
+        // Found the existing lich's city rather than spawning another lich.
+        var campaigns=(System.Collections.IDictionary)typeof(SimulationWorld).GetField("_lichCampaigns",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(world)!;
+        var state=campaigns[id.Value]!;
+        state.GetType().GetField("Kills")!.SetValue(state,SimulationWorld.NecropolisFoundingKills);
+        typeof(SimulationWorld).GetMethod("AdvanceNecropolises",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.Invoke(world,null);
         var army = Assert.Single(world.GetVillagePopulations());
 
         Assert.Equal(id, army.Lich);
-        Assert.True(army.IsRoamingLich);
-        Assert.Contains("Lich army", army.SettlementName);
+        Assert.False(army.IsRoamingLich);
+        Assert.True(army.IsNecropolis);
         Assert.True(army.Counts[CritterSpecies.UndeadWarrior] > 0);
         Assert.True(army.Counts[CritterSpecies.UndeadApe] > 0);
         foreach (var species in new[] { CritterSpecies.Lich, CritterSpecies.UndeadApe, CritterSpecies.UndeadWarrior })

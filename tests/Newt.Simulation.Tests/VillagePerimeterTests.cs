@@ -27,13 +27,11 @@ public sealed class VillagePerimeterTests
             Assert.True(world.TrySpawnTestApeVillage(home));
             Clear(world);
             var target = PlanetoidLayout.Offset(home, Directions[edge].X, Directions[edge].Y, size);
-            foreach (var direction in Directions)
-            {
-                var neighbor = PlanetoidLayout.Offset(home, direction.X, direction.Y, size);
-                if (neighbor != target) world.SetTerrain(neighbor, Terrain.MegaWall);
-            }
+            for(var y=0;y<world.Height;y++)for(var x=0;x<world.Width;x++)
+            {var neighbor=new GridPosition(x,y);if(neighbor!=home && neighbor!=target)world.SetTerrain(neighbor,Terrain.MegaWall);}
             Assert.True(automatic ? world.TryBuildApeStructure(Index(world, home), kind)
                 : world.TryPlaceApeBuilding(target, kind), $"Face {face}, edge {edge}, {kind}");
+            if(automatic)ConstructionTestSetup.Finish(world,home);
             Assert.Equal(kind, world.GetApeStructure(target));
             Assert.Equal(home, world.GetApeStructureVillage(target));
         }
@@ -115,7 +113,7 @@ public sealed class VillagePerimeterTests
         var numbers = soldiers.Select(world.GetApeWarriorSquadNumber).ToArray();
         Assert.Equal(4, numbers.Count(number => number == 1));
         Assert.Equal(4, numbers.Count(number => number == 2));
-        Assert.True(world.TryStartApeWar(home, other));
+        Assert.True(WarTestSetup.StartFundedWar(world,home, other));
         Assert.Equal(numbers, soldiers.Select(world.GetApeWarriorSquadNumber).ToArray());
         var enemyIndex = world.CritterCount - 1;
         Assert.False((bool)Invoke(world, "CanSwapPastMovementBlocker", 0, Index(world, enemyPosition), null, null)!);

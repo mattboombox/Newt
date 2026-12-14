@@ -604,7 +604,7 @@ public sealed class WorldGeneratorTests
         foreach (var position in AllPositions(world)) world.SetElevation(position, 0.1f);
         typeof(WorldGenerator).GetMethod("StartNaturalSprings",
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(null, [world, world.Seed]);
+            .Invoke(null, [world, world.Seed, false]);
 
         Assert.Equal(WorldGenerator.GetNaturalSpringTargetCount(width, height), world.SpringSources.Count);
         var minimumSquaredDistance = int.MaxValue;
@@ -644,7 +644,7 @@ public sealed class WorldGeneratorTests
         world.SetTerrain(ordinaryMountain, Terrain.Mountain);
         typeof(WorldGenerator).GetMethod("StartNaturalSprings",
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(null, [world, seed]);
+            .Invoke(null, [world, seed, false]);
 
         var budget = WorldGenerator.GetNaturalSpringTargetCount(world.Width, world.Height);
         var snowySources = world.SpringSources.Count(source => peaks.Contains(source.Position));
@@ -664,7 +664,7 @@ public sealed class WorldGeneratorTests
         world.OceanSeed = new(0, 0);
         typeof(WorldGenerator).GetMethod("StartNaturalSprings",
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
-            .Invoke(null, [world, world.Seed]);
+            .Invoke(null, [world, world.Seed, false]);
         Assert.Equal(Terrain.Ice, world.GetTerrain(world.OceanSeed));
         Assert.Equal(0, world.ActiveSpringCount);
         Assert.All(AllPositions(world).Where(tile => tile != world.OceanSeed),

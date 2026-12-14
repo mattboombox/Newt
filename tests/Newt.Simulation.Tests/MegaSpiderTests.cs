@@ -308,7 +308,7 @@ public sealed class MegaSpiderTests
         Assert.All(
             Enum.GetValues<CritterSpecies>().Where(prey => prey is not CritterSpecies.MegaSpider),
             prey => Assert.Equal(
-                prey is not (CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.Custodian),
+                prey is not (CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast or CritterSpecies.Custodian),
                 SimulationWorld.CanEat(CritterSpecies.MegaSpider, prey)));
     }
 

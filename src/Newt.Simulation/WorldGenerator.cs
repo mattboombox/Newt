@@ -16,12 +16,16 @@ public static partial class WorldGenerator
         if (!Enum.IsDefined(options.Shielding) || options.StellarExposure < 0) throw new ArgumentOutOfRangeException(nameof(options));
         if (!Enum.IsDefined(options.Atmosphere)) throw new ArgumentOutOfRangeException(nameof(options));
         if(!Enum.IsDefined(options.LifeLevel))throw new ArgumentOutOfRangeException(nameof(options));
-        if(!AtmosphereSettings.HasLiquidWater(options.Atmosphere))
-            options=options with{LifeLevel=LifeLevel.Sterile};
+        options=options with{LifeLevel=AtmosphereSettings.HasLiquidWater(options.Atmosphere)?AtmosphereSettings.AllowedLife(options.Atmosphere,options.LifeLevel):LifeLevel.Sterile};
         if(options.StoneColor is {} stone && !Enum.IsDefined(stone))throw new ArgumentOutOfRangeException(nameof(options));
         if(!Enum.IsDefined(options.Moisture))throw new ArgumentOutOfRangeException(nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegative(options.OrbitalColdLevels);
+        if(!Enum.IsDefined(options.Temperature))throw new ArgumentOutOfRangeException(nameof(options));
+        if(IsGiantType(options.MapType))return GenerateGasGiant(options);
         var world = GenerateTerrain(options);
-        world.SetMoistureLevel(SimulationWorld.AllowedMoisture(options.Moisture,options.Temperature));
+        world.SetAtmosphereColor(options.AtmosphereColor??GasGiantPalette(options.Seed,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels)));
+        world.OrbitalColdLevels=options.OrbitalColdLevels;
+        world.SetMoistureLevel(SimulationWorld.AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels)));
         world.SetMixedStoneSeed(options.MixedStoneSeed??0);
         world.StoneColor=options.StoneColor??StonePalettes.FromSeed(options.Seed);
         if (!AtmosphereSettings.HasLiquidWater(world.Atmosphere))
@@ -41,6 +45,7 @@ public static partial class WorldGenerator
             world.GlobalTemperatureOffset = temperatureOffset;
             TerrainClassifier.RebuildAll(world);
         }
+        if(world.HasMoltenSurface)ReconcileNaturalSprings(world);
         Glaciers.Seed(world);
         if(options.LifeLevel is not LifeLevel.Complex)
         {
@@ -523,6 +528,14 @@ public static partial class WorldGenerator
 
     internal static void ReconcileNaturalSprings(SimulationWorld world)
     {
+        if(world.HasMoltenSurface)
+        {
+            world.NaturalSpringsEnabled=false;
+            world.RemoveSpringSources(world.SpringSources.Select(source=>source.Position).ToHashSet());
+            world.ClearFreshwater();
+            ClimateSystem.RebuildMoistureAndBiomes(world);
+            return;
+        }
         var budget=world.NaturalRiverBudget;
         var natural=world.SpringSources.Where(source=>source.Origin is SpringOrigin.Natural).ToArray();
         var removed=natural.Any(source=>!Hydrology.IsValidSource(world,source.Position));
