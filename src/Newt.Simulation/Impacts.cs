@@ -108,7 +108,7 @@ public static class Impacts
             world.ImpactWaves.Add(new ImpactWaveActivity(center,radius,0.8f,magnitude) { IsComet = comet });
             return new MeteorImpactResult(center,magnitude,0,(int)radius,0);
         }
-        if(comet)world.SetMoistureLevel((WorldMoisture)Math.Min((int)WorldMoisture.High,(int)world.MoistureLevel+1));
+        if(comet)world.SetMoistureLevel(WorldMoistureSettings.Step(world.MoistureLevel,1));
         var requestedMagnitude = magnitude;
         var sizeMultiplier = Math.Max(1f, magnitude);
         magnitude = Math.Min(magnitude, MaximumMagnitude);

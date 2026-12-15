@@ -5,8 +5,8 @@ namespace Newt.Game;
 internal static class StartingWorldEnvironment
 {
     private static readonly MagneticShielding[] ShieldingLevels = Enum.GetValues<MagneticShielding>();
-    private static readonly WorldMoisture[] MoistureLevels = Enum.GetValues<WorldMoisture>();
-    private static readonly WorldMoisture[] ScorchingMoistureLevels = [WorldMoisture.None, WorldMoisture.Low];
+    private static readonly WorldMoisture[] MoistureLevels = WorldMoistureSettings.Levels;
+    private static readonly WorldMoisture[] ScorchingMoistureLevels = [WorldMoisture.None, WorldMoisture.VeryLow, WorldMoisture.Low];
     private static readonly LifeLevel[] LifeLevels = Enum.GetValues<LifeLevel>();
     private static readonly LifeLevel[] ThickLifeLevels = [LifeLevel.Sterile, LifeLevel.Simple];
 

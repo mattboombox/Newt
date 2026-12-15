@@ -83,7 +83,7 @@ public sealed partial class NewtGame
         string[] lines=["WORLD",SystemOrbitLabel(slot),
             $"{GetMapShapeName(saved.Shape)} / {GetWorldSizeName(saved.Preset)} / {GetMapTypeName(saved.Type)}",
             $"Temp {ConfiguredWorldTemperature(world)}",
-            $"Atmosphere {world.Atmosphere} / Moisture {world.MoistureLevel}",
+            $"Atmosphere {world.Atmosphere} / Moisture {Newt.Simulation.WorldMoistureSettings.Name(world.MoistureLevel)}",
             $"Shield {world.Shielding} / Rad {world.BackgroundRadiation}",
             $"Critters {world.CritterCount} / {world.LifeLevel}",
             world.SeasonsEnabled?"Seasons":"Seasonless"];

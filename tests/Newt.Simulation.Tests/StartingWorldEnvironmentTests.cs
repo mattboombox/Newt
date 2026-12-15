@@ -75,10 +75,11 @@ public sealed class StartingWorldEnvironmentTests
     }
 
     [Fact]
-    public void ScorchingChoosesNoneOrLowWithoutClampingBias()
+    public void ScorchingChoosesOnlyDryMoistureLevelsWithoutClampingBias()
     {
         Assert.Equal(WorldMoisture.None, StartingWorldEnvironment.Moisture(new Draw(0), false, TemperatureBand.Scorching));
-        Assert.Equal(WorldMoisture.Low, StartingWorldEnvironment.Moisture(new Draw(1), false, TemperatureBand.Scorching));
+        Assert.Equal(WorldMoisture.VeryLow, StartingWorldEnvironment.Moisture(new Draw(1), false, TemperatureBand.Scorching));
+        Assert.Equal(WorldMoisture.Low, StartingWorldEnvironment.Moisture(new Draw(2), false, TemperatureBand.Scorching));
         Assert.Equal(WorldMoisture.None, StartingWorldEnvironment.Moisture(new Draw(0), false, TemperatureBand.Infernal));
     }
 

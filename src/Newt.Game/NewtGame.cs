@@ -1746,10 +1746,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 ClimateSystem.AdjustGlobalTemperature(_world, -ClimateSystem.GlobalClimateEditStep);
                 break;
             case WorldTool.Moisture when primaryActivated:
-                _world.SetMoistureLevel((WorldMoisture)Math.Min(3,(int)_world.MoistureLevel+1));
+                _world.SetMoistureLevel(WorldMoistureSettings.Step(_world.MoistureLevel,1));
                 break;
             case WorldTool.Moisture:
-                _world.SetMoistureLevel((WorldMoisture)Math.Max(0,(int)_world.MoistureLevel-1));
+                _world.SetMoistureLevel(WorldMoistureSettings.Step(_world.MoistureLevel,-1));
                 break;
             case WorldTool.EvolutionChance when primaryActivated:
                 _world.AdjustEvolutionChance(1);
@@ -2216,7 +2216,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             _world.CritterCount == 0 ? _world.LifeLevel.ToString() : $"Critters {_world.CritterCount}   {_world.LifeLevel}",
             GetWorldSeasonLine(),
             $"Temp {ConfiguredWorldTemperature(_world)}{TerraformOffsetText(_world.TemperatureTerraformOffset)}{(_world.Atmosphere is AtmosphereKind.Thick?" (+1 air)":"")}",
-            _world.IsGasGiant?"Atmosphere Thick":$"Atmosphere {_world.Atmosphere}{TerraformOffsetText(_world.AtmosphereTerraformOffset)}   Moisture {_world.MoistureLevel}",
+            _world.IsGasGiant?"Atmosphere Thick":$"Atmosphere {_world.Atmosphere}{TerraformOffsetText(_world.AtmosphereTerraformOffset)}   Moisture {WorldMoistureSettings.Name(_world.MoistureLevel)}",
             $"Shield {_world.Shielding}{TerraformOffsetText(_world.ShieldingTerraformOffset)}   Rad {_world.BackgroundRadiation}");
 
         DrawHudLines(toolX + HudPadding, hudY + 8,
@@ -3437,7 +3437,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             else if (_setupRow == 7)
                 _menuShielding=(MagneticShielding)Mod((int)_menuShielding+direction,3);
             else if(_setupRow==8)_menuLifeLevel=(LifeLevel)Mod((int)AtmosphereSettings.AllowedLife(_menuAtmosphere,_menuLifeLevel)+direction,_menuAtmosphere is AtmosphereKind.Thick?2:3);
-            else if(_setupRow==10)_menuMoisture=(WorldMoisture)Mod((int)_menuMoisture+direction,4);
+            else if(_setupRow==10)_menuMoisture=WorldMoistureSettings.Step(_menuMoisture,direction,wrap:true);
             else if(_setupRow==11){_menuAtmosphereColor=StonePalettes.Cycle(_menuAtmosphereColor,direction);PreviewMenuStoneColor();}
             else if(_setupRow==9){_menuStoneColor=StonePalettes.Cycle(_menuStoneColor,direction);PreviewMenuStoneColor();}
         }
@@ -3458,7 +3458,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             if (_setupRow == 6) _menuAtmosphere = (AtmosphereKind)Mod((int)_menuAtmosphere + 1, Enum.GetValues<AtmosphereKind>().Length);
             if (_setupRow == 7) _menuShielding=(MagneticShielding)Mod((int)_menuShielding+1,3);
             if (_setupRow == 8) _menuLifeLevel=(LifeLevel)Mod((int)AtmosphereSettings.AllowedLife(_menuAtmosphere,_menuLifeLevel)+1,_menuAtmosphere is AtmosphereKind.Thick?2:3);
-            if (_setupRow == 10)_menuMoisture=(WorldMoisture)Mod((int)_menuMoisture+1,4);
+            if (_setupRow == 10)_menuMoisture=WorldMoistureSettings.Step(_menuMoisture,1,wrap:true);
             if(_setupRow==11){_menuAtmosphereColor=StonePalettes.Cycle(_menuAtmosphereColor,1);PreviewMenuStoneColor();}
             if (_setupRow == 9){_menuStoneColor=StonePalettes.Cycle(_menuStoneColor,1);PreviewMenuStoneColor();}
             LockGasGiantSetup();
@@ -3659,7 +3659,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             _menuShielding.ToString(),
             (AtmosphereSettings.HasLiquidWater(_menuAtmosphere)?AtmosphereSettings.AllowedLife(_menuAtmosphere,_menuLifeLevel):LifeLevel.Sterile).ToString(),
             StoneColors.Name(_menuStoneColor),
-            SetupIsGasGiant?"Not applicable":(SetupEffectiveTemperature is TemperatureBand.Infernal?WorldMoisture.None:SetupEffectiveTemperature is TemperatureBand.Scorching && _menuMoisture>WorldMoisture.Low?WorldMoisture.Low:_menuMoisture).ToString(),
+            SetupIsGasGiant?"Not applicable":WorldMoistureSettings.Name(SetupEffectiveTemperature is TemperatureBand.Infernal?WorldMoisture.None:SetupEffectiveTemperature is TemperatureBand.Scorching && _menuMoisture is WorldMoisture.Normal or WorldMoisture.High?WorldMoisture.Low:_menuMoisture),
             StoneColors.Name(_menuAtmosphereColor),
         ];
         var mouse = Mouse.GetState();

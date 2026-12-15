@@ -7,6 +7,7 @@ public sealed class WorldMoistureTests
             new WorldPreset("Test",96,64),42,Moisture:moisture,Atmosphere:atmosphere,Temperature:temperature));
     [Theory]
     [InlineData(WorldMoisture.None)]
+    [InlineData(WorldMoisture.VeryLow)]
     [InlineData(WorldMoisture.Low)]
     [InlineData(WorldMoisture.Normal)]
     [InlineData(WorldMoisture.High)]
@@ -47,7 +48,7 @@ public sealed class WorldMoistureTests
     [Fact]
     public void MoistureRaisesSeasAndRiverBudgetWithoutChangingTileMoistureOffset()
     {
-        var worlds=Enum.GetValues<WorldMoisture>().Select(level=>Generate(level)).ToArray();
+        var worlds=WorldMoistureSettings.Levels.Select(level=>Generate(level)).ToArray();
         for(var i=1;i<worlds.Length;i++)
         {
             Assert.True(worlds[i].SeaLevel>worlds[i-1].SeaLevel);
@@ -84,6 +85,40 @@ public sealed class WorldMoistureTests
         w.SetMoistureLevel(WorldMoisture.None);
         w.SetAtmosphere(AtmosphereKind.Thin);
         Assert.False(w.HasOceans);Assert.Equal(0,w.NaturalRiverBudget);
+    }
+
+    [Fact]
+    public void VeryLowHasDeeperSeasAndFewerHeadwatersThanLow()
+    {
+        var veryLow=Generate(WorldMoisture.VeryLow);
+        var low=Generate(WorldMoisture.Low);
+        Assert.Equal(WorldMoisture.VeryLow,veryLow.MoistureLevel);
+        Assert.Equal(-0.7f,veryLow.SeaLevel);
+        Assert.True(veryLow.SeaLevel<low.SeaLevel);
+        Assert.InRange(veryLow.NaturalRiverBudget,1,low.NaturalRiverBudget-1);
+        Assert.True(veryLow.SpringSources.Count(source=>source.Origin is SpringOrigin.Natural)<
+            low.SpringSources.Count(source=>source.Origin is SpringOrigin.Natural));
+        Assert.Equal(0,veryLow.GlobalMoistureOffset);
+        var scorched=Generate(WorldMoisture.VeryLow,temperature:TemperatureBand.Scorching);
+        Assert.Equal(WorldMoisture.VeryLow,scorched.MoistureLevel);
+    }
+
+    [Fact]
+    public void MoistureControlsAndCometsFollowClimateOrderWithoutRenumberingExistingLevels()
+    {
+        Assert.Equal(0,(int)WorldMoisture.None);Assert.Equal(1,(int)WorldMoisture.Low);
+        Assert.Equal(2,(int)WorldMoisture.Normal);Assert.Equal(3,(int)WorldMoisture.High);
+        Assert.Equal(WorldMoisture.VeryLow,WorldMoistureSettings.Step(WorldMoisture.None,1));
+        Assert.Equal(WorldMoisture.VeryLow,WorldMoistureSettings.Step(WorldMoisture.Low,-1));
+        Assert.Equal(WorldMoisture.None,WorldMoistureSettings.Step(WorldMoisture.High,1,wrap:true));
+        Assert.Equal(WorldMoisture.High,WorldMoistureSettings.Step(WorldMoisture.High,1));
+        var world=new SimulationWorld(24,20,Terrain.Plains,42);
+        world.SetMoistureLevel(WorldMoisture.None);
+        foreach(var expected in WorldMoistureSettings.Levels.Skip(1))
+        {
+            Impacts.CreateCometImpact(world,new(12,10),0);
+            Assert.Equal(expected,world.MoistureLevel);
+        }
     }
 }
 

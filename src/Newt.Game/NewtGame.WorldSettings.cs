@@ -22,7 +22,7 @@ public sealed partial class NewtGame
                 _generationAtmosphere=_world.Atmosphere;
                 ResetPrecipitation3D();
                 break;
-            case WorldTool.Moisture: _world.SetMoistureLevel((WorldMoisture)Math.Clamp((int)_world.MoistureLevel+direction,0,3)); break;
+            case WorldTool.Moisture: _world.SetMoistureLevel(WorldMoistureSettings.Step(_world.MoistureLevel,direction)); break;
             case WorldTool.EvolutionChance: _world.AdjustEvolutionChance(direction); break;
             case WorldTool.Sentience: _world.SentienceEnabled = _sentienceEnabled = increase; break;
             case WorldTool.Seasons: SeasonSystem.SetEnabled(_world, increase); break;
@@ -115,7 +115,7 @@ public sealed partial class NewtGame
                 _generationAtmosphere=_world.Atmosphere;
                 ResetPrecipitation3D();
                 break;
-            case WorldTool.Moisture: _world.SetMoistureLevel((WorldMoisture)Math.Clamp((int)_world.MoistureLevel+direction,0,3)); break;
+            case WorldTool.Moisture: _world.SetMoistureLevel(WorldMoistureSettings.Step(_world.MoistureLevel,direction)); break;
             case WorldTool.EvolutionChance: _world.AdjustEvolutionChance(direction); break;
             case WorldTool.Sentience:
                 _sentienceEnabled = !_world.SentienceEnabled;
