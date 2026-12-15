@@ -10,6 +10,7 @@ public sealed partial class NewtGame
     private bool _systemStarSelected;
     private bool _systemBinary,_starDraftBinary;
     private SystemStarType _systemCompanionType=SystemStarType.RedDwarf,_starDraftType,_starDraftCompanion=SystemStarType.RedDwarf;
+    private RadiationSpectrum SystemStellarSpectrum(int slot)=>SystemStarSettings.Exposure(_systemStarType,slot,_systemBinary,_systemCompanionType);
     private int SystemRadiationPower=>SystemStarSettings.RadiationPower(_systemStarType,_systemBinary,_systemCompanionType);
     private string SystemStarDescription=>SystemStarSettings.Name(_systemStarType)+(_systemBinary?$" + {SystemStarSettings.Name(_systemCompanionType)}":"");
     private Vector3 SystemCanonicalStar(int index)
@@ -37,7 +38,22 @@ public sealed partial class NewtGame
         ?1:SystemStarSettings.VisibleLight(_systemStarType,_systemBinary,_systemCompanionType);
     private void DrawSystemStarSprite(Vector2 center,float pixelSize,Color tint,float opacity,SystemStarType type)
     {
-        if(type is not SystemStarType.BlackHole){DrawSunSprite(center,pixelSize,tint*opacity);return;}
+        if(type is not SystemStarType.BlackHole)
+        {
+            DrawSunSprite(center,pixelSize,tint*opacity);
+            if(type is SystemStarType.BrownDwarf)
+            {
+                // Broad cloud belts clipped to the existing stepped solar disc.
+                foreach(var row in new[]{-4,-3,0,1,4,5})
+                {
+                    var half=(int)MathF.Floor(MathF.Sqrt(49-row*row));
+                    var shade=new Color(tint.ToVector3()*(row is 0 or 1?0.42f:0.58f))*opacity;
+                    _spriteBatch!.Draw(_pixel,new Vector2(center.X-half*pixelSize-pixelSize/2,center.Y+row*pixelSize-pixelSize/2),null,
+                        shade,0,Vector2.Zero,new Vector2((2*half+1)*pixelSize,pixelSize),Microsoft.Xna.Framework.Graphics.SpriteEffects.None,0);
+                }
+            }
+            return;
+        }
         // A quiet black hole has no luminous accretion disk. A muted edge keeps it selectable.
         for(var row=-8;row<=8;row++)
         {
@@ -55,16 +71,17 @@ public sealed partial class NewtGame
     private float SystemStarPixelSize(float pixels,bool overview,SystemStarType? type=null)
     {
         var star=type??_systemStarType;
-        var worldSize=SystemStarSettings.SpritePixelScale(pixels,star);
-        if(!overview)return worldSize;
         var hugeScale=SystemSceneGeometry.WorldImageScale(WorldMapShape.Planetoid,WorldPreset.PlanetoidHuge);
-        // Apply readability limits at the closest system zoom, then let the
-        // resulting star shrink with distance instead of staying screen-sized.
-        var zoomRatio=0.25f/_systemCameraZoom;
-        var nearPixels=pixels/zoomRatio;
-        var nearSize=Math.Max(nearPixels*SystemSceneGeometry.WorldRadius*hugeScale/SystemSceneGeometry.SunRadius*1.15f,28*hugeScale*1.15f);
-        var overviewSize=SystemStarSettings.SpritePixelScale(nearSize,star)*zoomRatio;
-        return MathHelper.Lerp(worldSize,overviewSize,SystemCameraTraveling?SystemTravelBlend:1);
+        // Calibrate the shared physical sprite radius to the approved closest
+        // overview size. Apply that same scale in the sky and throughout travel;
+        // screen-size clamps would make nearby stars tiny and cause size pops.
+        var nearDistance=SystemOrbitGeometry.OverviewDistance*MinimumSystemCameraZoom /
+            Math.Max(0.3f,Math.Min(1,GraphicsDevice.Viewport.AspectRatio));
+        var referencePixels=SystemSceneGeometry.ImagePixels(SystemSceneGeometry.SunRadius,nearDistance,
+            1/MathF.Tan(MathHelper.PiOver4/2),GraphicsDevice.Viewport.Height);
+        var nearSize=Math.Max(referencePixels*SystemSceneGeometry.WorldRadius*hugeScale/SystemSceneGeometry.SunRadius*1.15f,28*hugeScale*1.15f);
+        var referenceSize=SystemStarSettings.SpritePixelScale(nearSize,star);
+        return pixels*(referenceSize/referencePixels);
     }
     private Rectangle SystemStarPreviousBounds => new(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+40,28,28);
     private Rectangle SystemStarNextBounds => new(SystemSelectionBounds.Right-40,SystemSelectionBounds.Y+40,28,28);
@@ -125,10 +142,10 @@ public sealed partial class NewtGame
         var count=SystemStarSettings.EngulfedOrbits(_starDraftType);
         var note=count>0?$"Apply destroys worlds in {count} inner orbit{(count==1?"":"s")}":"Changes apply only when confirmed";
         _spriteBatch.DrawString(_hudFont!,note,new Vector2(bounds.X+12,bounds.Y+200),UiMuted);
-        _spriteBatch.DrawString(_hudFont!,$"Radiation power: {SystemStarSettings.RadiationPower(_starDraftType,_starDraftBinary,_starDraftCompanion)} / before shielding & atmosphere",new Vector2(bounds.X+12,bounds.Y+226),UiAccent);
+        _spriteBatch.DrawString(_hudFont!,$"Radiation rating: {SystemStarSettings.RadiationPower(_starDraftType,_starDraftBinary,_starDraftCompanion)} / before protection",new Vector2(bounds.X+12,bounds.Y+226),UiAccent);
         for(var slot=0;slot<_systemWorlds.Length;slot++)
         {
-            var exposure=RadiationSystem.StellarExposure(SystemStarSettings.RadiationPower(_starDraftType,_starDraftBinary,_starDraftCompanion),slot);
+            var exposure=SystemStarSettings.Exposure(_starDraftType,slot,_starDraftBinary,_starDraftCompanion).Total;
             var available=slot>=count;
             var temperature=SystemStarSettings.Temperature(_starDraftType,slot,_starDraftBinary,_starDraftCompanion);
             _spriteBatch.DrawString(_hudFont!,$"Orbit {slot+1} / {temperature} / Rad {exposure}{(available?"":" / Engulfed")}",
@@ -156,7 +173,7 @@ public sealed partial class NewtGame
                 : SystemStarSettings.UniformTemperature(after)-SystemStarSettings.UniformTemperature(before);
             if(Math.Abs(delta)>0.00001f)ClimateSystem.AdjustGlobalTemperature(saved.World,delta);
             saved.World.SetOrbitalColdLevels(SystemStarSettings.ColdLevels(type,slot,_systemBinary,_systemCompanionType));
-            saved.World.ConfigureRadiation(RadiationSystem.StellarExposure(SystemRadiationPower,slot),saved.World.Shielding);
+            saved.World.ConfigureRadiation(SystemStellarSpectrum(slot),saved.World.Shielding);
         }
         _systemSelectedSlot=-1;
         _systemStarSelected=true;

@@ -8,22 +8,37 @@ public static class RadiationSystem
     public const int WastelandThreshold=10;
     public const int BarrenThreshold=40;
     public static int NutritionPenalty(int radiation) => radiation>=25?2:radiation>=10?1:0;
-    public static int StellarExposure(int starPower,int orbit)
+    public const int GalacticBackground=6;
+    public static RadiationSpectrum FieldTransmission(MagneticShielding shielding) => shielding switch
     {
-        if(starPower<0||orbit<0)throw new ArgumentOutOfRangeException(nameof(starPower));
-        var distance=(long)orbit+2;
-        return (int)Math.Min(int.MaxValue,starPower*9L/(distance*distance));
-    }
-    public static int ShieldTransmissionPercent(MagneticShielding shielding) =>
-        shielding switch {MagneticShielding.Strong=>10,MagneticShielding.Weak=>50,_=>100};
-    public static int AtmosphereTransmissionPercent(AtmosphereKind atmosphere) =>
-        atmosphere switch {AtmosphereKind.Thick=>5,AtmosphereKind.Normal=>10,AtmosphereKind.Thin=>50,AtmosphereKind.Trace=>90,_=>100};
-    public static int Background(int exposure,MagneticShielding shielding,AtmosphereKind atmosphere)
+        MagneticShielding.None => new(1,1,1),
+        MagneticShielding.Weak => new(0.4,1,0.95),
+        MagneticShielding.Strong => new(0.1,1,0.65),
+        _ => throw new ArgumentOutOfRangeException(nameof(shielding)),
+    };
+    public static RadiationSpectrum AirTransmission(AtmosphereKind atmosphere) => atmosphere switch
     {
-        var magnetic=ShieldTransmissionPercent(shielding);
-        var air=AtmosphereTransmissionPercent(atmosphere);
-        return (int)Math.Clamp((long)exposure*magnetic*air/10000,0,Maximum);
+        AtmosphereKind.None => new(1,1,1),
+        AtmosphereKind.Trace => new(0.2,0.4,0.8),
+        AtmosphereKind.Thin => new(0.02,0.1,0.8),
+        AtmosphereKind.Normal => new(0,0.01,0.01),
+        AtmosphereKind.Thick => new(0,0,0.0005),
+        _ => throw new ArgumentOutOfRangeException(nameof(atmosphere)),
+    };
+    public static double Transmitted(RadiationSpectrum exposure,MagneticShielding shielding,AtmosphereKind atmosphere)
+    {
+        exposure.Validate();
+        var field=FieldTransmission(shielding);var air=AirTransmission(atmosphere);
+        return exposure.Particles*field.Particles*air.Particles + exposure.Photons*field.Photons*air.Photons +
+            exposure.Hard*field.Hard*air.Hard;
     }
+    public static double TransmittedBackground(MagneticShielding shielding,AtmosphereKind atmosphere) =>
+        GalacticBackground*FieldTransmission(shielding).Hard*AirTransmission(atmosphere).Hard;
+    public static int Background(int exposure,MagneticShielding shielding,AtmosphereKind atmosphere) =>
+        Background(RadiationSpectrum.Solar(exposure),shielding,atmosphere);
+    public static int Background(RadiationSpectrum exposure,MagneticShielding shielding,AtmosphereKind atmosphere) =>
+        (int)Math.Clamp(Math.Round(Transmitted(exposure,shielding,atmosphere)+TransmittedBackground(shielding,atmosphere),
+            MidpointRounding.AwayFromZero),0,Maximum);
     internal static Biome FilterBiome(SimulationWorld world,GridPosition tile,Biome biome)
     {
         var terrain=world.GetTerrain(tile);
@@ -58,9 +73,11 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<int,int> _radiationContamination=[];
     private MagneticShielding _shielding=MagneticShielding.Strong;
     public MagneticShielding Shielding {get=>_shielding;internal set=>_shielding=value;}
-    public int StellarRadiationExposure {get;internal set;}=40;
+    private RadiationSpectrum _stellarRadiation=RadiationSpectrum.Solar(40);
+    public RadiationSpectrum StellarRadiation {get=>_stellarRadiation;internal set{value.Validate();_stellarRadiation=value;}}
+    public int StellarRadiationExposure {get=>StellarRadiation.Total;internal set=>StellarRadiation=RadiationSpectrum.Solar(value);}
     public int BackgroundRadiation=>Body is WorldBody.ONeillCylinder?0:
-        RadiationSystem.Background(StellarRadiationExposure,Shielding,Atmosphere);
+        RadiationSystem.Background(StellarRadiation,Shielding,Atmosphere);
     public long RadiationRevision {get;private set;}
     public int GetRadiation(GridPosition tile)=>Math.Min(RadiationSystem.Maximum,GetSurfaceRadiation(tile)+GetNuclearContamination(tile));
     /// <summary>Stellar radiation after local terrain shielding; nuclear contamination is added separately.</summary>
@@ -85,10 +102,13 @@ public sealed partial class SimulationWorld
     }
     public int GetNuclearContamination(GridPosition tile)=>_radiationContamination.GetValueOrDefault(GetIndex(tile));
     public void ConfigureRadiation(int stellarExposure,MagneticShielding shielding)
+        =>ConfigureRadiation(RadiationSpectrum.Solar(stellarExposure),shielding);
+    public void ConfigureRadiation(RadiationSpectrum spectrum,MagneticShielding shielding)
     {
-        if(stellarExposure<0||!Enum.IsDefined(shielding))throw new ArgumentOutOfRangeException(nameof(stellarExposure));
+        spectrum.Validate();
+        if(!Enum.IsDefined(shielding))throw new ArgumentOutOfRangeException(nameof(shielding));
         var before=BackgroundRadiation;
-        StellarRadiationExposure=stellarExposure;Shielding=shielding;
+        StellarRadiation=spectrum;Shielding=shielding;
         if(IsGasGiant){RadiationRevision++;return;}
         if(before==BackgroundRadiation)return;
         RadiationRevision++;

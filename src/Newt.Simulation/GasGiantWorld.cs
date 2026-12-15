@@ -13,7 +13,7 @@ public static partial class WorldGenerator
             Atmosphere=AtmosphereKind.Thick,Shielding=MagneticShielding.Strong,LifeLevel=LifeLevel.Sterile,
             SeasonsEnabled=options.SeasonsEnabled,GlobalTemperatureOffset=WorldTemperatureSettings.Offset(options.Temperature),
             OrbitalColdLevels=options.OrbitalColdLevels,MoistureLevel=WorldMoisture.None,
-            StoneColor=options.StoneColor??StonePalettes.FromSeed(options.Seed),AtmosphereColor=options.AtmosphereColor??color,StellarRadiationExposure=options.StellarExposure,
+            StoneColor=options.StoneColor??StonePalettes.FromSeed(options.Seed),AtmosphereColor=options.AtmosphereColor??color,StellarRadiation=options.StellarSpectrum??RadiationSpectrum.Solar(options.StellarExposure),
         };
     }
     public static StonePalette GasGiantPalette(ulong seed,TemperatureBand temperature)

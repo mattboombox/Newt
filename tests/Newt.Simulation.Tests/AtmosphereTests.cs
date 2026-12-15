@@ -122,7 +122,7 @@ public sealed class AtmosphereTests
         Assert.NotEmpty(glaciers);
         ClimateSystem.AdjustGlobalTemperature(world,0.8f);
         Assert.All(glaciers,tile=>Assert.Equal(Terrain.Glacier,world.GetTerrain(tile)));
-        Assert.Equal(90,RadiationSystem.AtmosphereTransmissionPercent(AtmosphereKind.Trace));
+        Assert.Equal(new RadiationSpectrum(0.2,0.4,0.8),RadiationSystem.AirTransmission(AtmosphereKind.Trace));
         Assert.True(AtmosphereSettings.SkyStrength(AtmosphereKind.Trace)>0);
     }
     [Fact]

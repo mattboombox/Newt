@@ -119,7 +119,7 @@ public sealed partial class SimulationWorld
             }
             finally { _applyingTerraformTemperature=false; }
         }
-        else if(setting==1){EnableGradualClimateBiomes();ConfigureRadiation(StellarRadiationExposure,(MagneticShielding)level);}
+        else if(setting==1){EnableGradualClimateBiomes();ConfigureRadiation(StellarRadiation,(MagneticShielding)level);}
         else
         {
             _applyingTerraformAtmosphere=true;

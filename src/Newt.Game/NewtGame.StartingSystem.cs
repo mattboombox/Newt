@@ -70,12 +70,12 @@ public sealed partial class NewtGame
     {
         StartingWorldCount=Random.Shared.Next(4,8);
         _systemActiveSlot=SystemStarterSlot;
-        _mapShape=RandomStartingShape(Random.Shared,NeedsEngineeredStarter);
+        _mapShape=NeedsEngineeredStarter?WorldMapShape.ONeillCylinder:RandomStartingShape(Random.Shared);
         var types=GetMenuMapTypes(_mapShape)
             .Where(type=>type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon or WorldMapType.Marble or WorldMapType.GasGiant or WorldMapType.IceGiant)).ToArray();
         _mapType=RandomWorldType(Random.Shared,types);
         _preset=StandardSystemPreset(_mapShape);
-        _generationTemperature=TemperatureBand.Temperate;
+        _generationTemperature=NeedsEngineeredStarter?TemperatureBand.Temperate:SystemOrbitTemperature(SystemStarterSlot);
     }
 
     private static WorldPreset StandardSystemPreset(WorldMapShape shape) => SystemSceneGeometry.StandardPreset(shape);
@@ -104,7 +104,7 @@ public sealed partial class NewtGame
 
     private void RandomizeStartingClimate(bool starter = true)
     {
-        _generationTemperature=starter && NeedsEngineeredStarter?TemperatureBand.Temperate:GeneratedWorldTemperature(Random.Shared,_mapShape,_generationTemperature);
+        _generationTemperature=starter?NeedsEngineeredStarter?TemperatureBand.Temperate:SystemOrbitTemperature(SystemStarterSlot):GeneratedWorldTemperature(Random.Shared,_mapShape,_generationTemperature);
         _generationStoneColor=null;_generationAtmosphereColor=null;_generationMixedStoneSeed=null;
         (_generationSeasonsEnabled, _generationUniformClimate) = StartingClimate(Random.Shared, _mapShape);
         _generationAtmosphere = StartingAtmosphere(Random.Shared,starter);
@@ -158,7 +158,6 @@ public sealed partial class NewtGame
         _playerView = PlayerView.FreeCamera;
         SelectStartingWorld();
         _seed = CreateRandomSeed();
-        _generationTemperature = TemperatureBand.Temperate;
         RandomizeStartingClimate();
         yield return $"Generating world 1 / {StartingWorldCount} - {GetMapShapeName(_mapShape)}";
         GenerateWorld();

@@ -47,9 +47,22 @@ internal static class SystemStarSettings
         WorldTemperatureSettings.Levels[Math.Clamp(TemperatureLevel(type,slot,binary,companion),0,WorldTemperatureSettings.Levels.Length-1)];
     internal static int TemperateSlot(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf) => Enumerable.Range(EngulfedOrbits(type),OrbitCount-EngulfedOrbits(type))
         .FirstOrDefault(slot=>Temperature(type,slot,binary,companion) is TemperatureBand.Temperate,-1);
-    internal static bool RequiresEngineeredStarter(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)=>TemperateSlot(type,binary,companion)<0;
+    internal static int SafeStarterSlot(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)
+    {
+        foreach(var desired in new[]{TemperatureBand.Temperate,TemperatureBand.Cold})
+        for(var slot=EngulfedOrbits(type);slot<OrbitCount;slot++)
+        {
+            if(Temperature(type,slot,binary,companion)!=desired)continue;
+            var radiation=RadiationSystem.Background(Exposure(type,slot,binary,companion),MagneticShielding.Strong,AtmosphereKind.Normal);
+            // Highest possible dry-land elevation/noise multiplier is 132%.
+            if((radiation*132+50)/100<RadiationSystem.WastelandThreshold)return slot;
+        }
+        return -1;
+    }
+    internal static bool RequiresEngineeredStarter(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)=>SafeStarterSlot(type,binary,companion)<0;
     internal static int StartingOrbit(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)=>
-        TemperateSlot(type,binary,companion) is var temperate && temperate>=0?temperate:Math.Max(EngulfedOrbits(type),StarterSlot);
+        SafeStarterSlot(type,binary,companion) is var safe && safe>=0?safe:
+            TemperateSlot(type,binary,companion) is var temperate && temperate>=0?temperate:Math.Max(EngulfedOrbits(type),StarterSlot);
     internal static SystemStarType RandomType(Random random) => PickWeighted(random,StartingStars,GenerationWeight);
     internal static (SystemStarType Primary,bool Binary,SystemStarType Companion) RandomConfiguration(Random random)
     {
@@ -58,8 +71,30 @@ internal static class SystemStarSettings
         return (primary,binary,binary?PickWeighted(random,SmallStars,CompanionWeight):SystemStarType.RedDwarf);
     }
     internal static int RadiationPower(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf) => SingleRadiationPower(type)+(binary && AllowsBinary(type) && AllowsBinary(companion)?SingleRadiationPower(companion):0);
-    private static int SingleRadiationPower(SystemStarType type) => type switch
-    {SystemStarType.RedDwarf=>8,SystemStarType.WhiteDwarf=>80,SystemStarType.NeutronStar=>320,SystemStarType.BlackHole or SystemStarType.BrownDwarf=>0,SystemStarType.RedGiant=>160,SystemStarType.BlueSupergiant=>640,_=>40};
+    // Workbook channel mixes, with hostile-star ratings raised to leave
+    // ecological penalties (or damage) at their Temperate orbit.
+    private static double RadiationHardness(SystemStarType type)=>type switch
+    {
+        SystemStarType.RedDwarf=>36,SystemStarType.WhiteDwarf=>20,SystemStarType.RedGiant=>0.7,
+        SystemStarType.BlueSupergiant=>80,SystemStarType.NeutronStar=>125,
+        SystemStarType.BlackHole or SystemStarType.BrownDwarf=>0,_=>1,
+    };
+    private static int SingleRadiationPower(SystemStarType type)=>(int)Math.Round(65*RadiationHardness(type),MidpointRounding.AwayFromZero);
+    internal static RadiationSpectrum Exposure(SystemStarType type,int slot,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(slot);
+        var referenceOrbit=4+HeatShift(type);
+        var exposure=Math.Round(65*RadiationHardness(type)*Math.Pow((referenceOrbit+1)/(slot+2.0),2),MidpointRounding.AwayFromZero);
+        var (particles,photons)=type switch
+        {
+            SystemStarType.RedDwarf=>(0.55,0.40),SystemStarType.WhiteDwarf=>(0.0,0.95),
+            SystemStarType.RedGiant=>(0.45,0.50),SystemStarType.BlueSupergiant=>(0.40,0.55),
+            SystemStarType.NeutronStar=>(0.10,0.40),_=>(0.35,0.55),
+        };
+        var spectrum=new RadiationSpectrum(exposure*particles,exposure*photons,exposure*(1-particles-photons));
+        if(binary && AllowsBinary(type) && AllowsBinary(companion))spectrum+=Exposure(companion,slot);
+        return spectrum;
+    }
     internal static float Size(SystemStarType type) => type switch
     { SystemStarType.NeutronStar=>0.28f,SystemStarType.BlackHole=>0.3f,SystemStarType.BrownDwarf=>0.3f,SystemStarType.RedGiant=>1.75f,SystemStarType.RedDwarf or SystemStarType.WhiteDwarf=>0.35f,SystemStarType.BlueSupergiant=>2.6f,_=>1 };
     internal static float SpritePixelScale(float imageDiameter,SystemStarType type)=>

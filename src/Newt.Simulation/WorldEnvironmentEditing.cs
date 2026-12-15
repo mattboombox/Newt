@@ -23,7 +23,7 @@ public sealed partial class SimulationWorld
             if(options.StoneColor is {} gasPalette)SetStoneColor(gasPalette);
             GlobalTemperatureOffset=WorldTemperatureSettings.Offset(options.Temperature);
             OrbitalColdLevels=options.OrbitalColdLevels;SeasonsEnabled=options.SeasonsEnabled;
-            ConfigureRadiation(options.StellarExposure,(MagneticShielding)Math.Clamp(2+TerraformNet(1),0,2));
+            ConfigureRadiation(options.StellarSpectrum??RadiationSpectrum.Solar(options.StellarExposure),(MagneticShielding)Math.Clamp(2+TerraformNet(1),0,2));
             TerrainGeometryChanged?.Invoke(null);
             return;
         }
@@ -50,7 +50,7 @@ public sealed partial class SimulationWorld
         {
             if(_terraformBases[1] is {} baseline)
                 _terraformBases[1]=Math.Clamp(baseline+(int)options.Shielding-(int)Shielding,0,2);
-            ConfigureRadiation(StellarRadiationExposure,options.Shielding);
+            ConfigureRadiation(StellarRadiation,options.Shielding);
         }
         if(options.LifeLevel!=previousLife && (Atmosphere==previousAtmosphere || AtmosphereSettings.HasLiquidWater(Atmosphere)))
             LifeSystem.SetLevel(this,options.LifeLevel);

@@ -14,7 +14,7 @@ public static partial class WorldGenerator
         {
             Atmosphere = options.Atmosphere,
             Shielding = options.Shielding,
-            StellarRadiationExposure = options.StellarExposure,
+            StellarRadiation = options.StellarSpectrum ?? RadiationSpectrum.Solar(options.StellarExposure),
             Body = ShapeBody(options.Shape, moon ? WorldBody.Moon : WorldBody.Mars),
         };
         using var stream = typeof(WorldGenerator).Assembly.GetManifestResourceStream(

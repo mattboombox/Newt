@@ -50,9 +50,10 @@ public sealed partial class NewtGame
     private bool _systemViewOpen, _systemCapturePending;
     private bool _capturingSystemPreview;
     private float _systemCameraYaw, _systemCameraPitch = 1.05f;
+    private const float MinimumSystemCameraZoom=0.25f;
     private float _systemCameraZoom = 1f;
     private void ZoomSystemCamera(int wheelDelta) => _systemCameraZoom = Math.Clamp(
-        _systemCameraZoom * MathF.Pow(0.85f,Math.Clamp(wheelDelta/120f,-20,20)),0.25f,3f);
+        _systemCameraZoom * MathF.Pow(0.85f,Math.Clamp(wheelDelta/120f,-20,20)),MinimumSystemCameraZoom,3f);
     private int _systemRenameSlot = -1, _systemVisitingSlot = -1;
     private string _systemRenameText = "";
     private float _systemVisitProgress;
@@ -263,7 +264,7 @@ public sealed partial class NewtGame
             _teleportArrivals[tile] = (_teleportEffectSeconds, WaveKind.BanishArrival);
         _systemActiveSlot = slot;
         _world.SetOrbitalColdLevels(SystemStarSettings.ColdLevels(_systemStarType,slot,_systemBinary,_systemCompanionType));
-        _world.ConfigureRadiation(RadiationSystem.StellarExposure(SystemRadiationPower,slot),_world.Shielding);
+        _world.ConfigureRadiation(SystemStellarSpectrum(slot),_world.Shielding);
         AlignOrbitalSeasons(refreshClimate: true);
         _systemViewOpen = false;
         _systemSelectedSlot = -1;
@@ -439,16 +440,20 @@ public sealed partial class NewtGame
 
     private (string Field,string Exposure,string Surface) SystemWorldRadiationDetails(int slot,SimulationWorld world)
     {
-        var magnetic=RadiationSystem.ShieldTransmissionPercent(world.Shielding);
-        var air=RadiationSystem.AtmosphereTransmissionPercent(world.Atmosphere);
-        var field=$"Magnetic field: {world.Shielding} ({100-magnetic}% protection)";
-        var exposure=$"Exposure: floor({SystemRadiationPower} x 9 / {slot+2}^2) = {world.StellarRadiationExposure}";
-        var expression=$"{world.StellarRadiationExposure} x {magnetic}% field x {air}% air";
+        var field=$"Magnetic field: {world.Shielding} / Atmosphere: {world.Atmosphere}";
+        var spectrum=world.StellarRadiation;
+        var exposure=$"Exposure: {spectrum.Total} (particles {spectrum.Particles:0}, photons {spectrum.Photons:0}, hard {spectrum.Hard:0})";
         if(world.Body is WorldBody.ONeillCylinder)
             return(field,exposure,"Base radiation: 0 (cylinder radiation shielding)");
-        if((long)world.StellarRadiationExposure*magnetic*air/10000>RadiationSystem.Maximum)
-            expression=$"min({RadiationSystem.Maximum}, {expression})";
-        return(field,exposure,$"Base radiation: {expression} = {world.BackgroundRadiation} (before terrain)");
+        var magnetic=RadiationSystem.FieldTransmission(world.Shielding);
+        var air=RadiationSystem.AirTransmission(world.Atmosphere);
+        var particles=spectrum.Particles*magnetic.Particles*air.Particles;
+        var photons=spectrum.Photons*magnetic.Photons*air.Photons;
+        var hard=spectrum.Hard*magnetic.Hard*air.Hard;
+        var background=RadiationSystem.TransmittedBackground(world.Shielding,world.Atmosphere);
+        var equation=$"round({particles:0.##} P + {photons:0.##} X + {hard:0.##} H + {background:0.##} BG)";
+        if(particles+photons+hard+background>=100)equation=$"min(100, {equation})";
+        return(field,exposure,$"Base rad: {equation} = {world.BackgroundRadiation}");
     }
 
     private void UpdateSystemView(GameTime time, KeyboardState keyboard, MouseState mouse, bool acceptInput)

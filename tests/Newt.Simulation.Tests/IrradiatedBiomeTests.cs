@@ -30,7 +30,7 @@ public sealed class IrradiatedBiomeTests
         Assert.Equal(0,world.GetTileNutritionCapacity(new(1,1)));
         // Stellar exposure can be removed without discarding the underlying climate.
         var stellar=World(0.85f,0.1f);
-        stellar.ConfigureRadiation(200,MagneticShielding.None);
+        stellar.ConfigureRadiation(3000,MagneticShielding.None);
         Assert.Equal(Biome.IrradiatedWasteland,stellar.GetBiome(new(1,1)));
         stellar.ConfigureRadiation(0,MagneticShielding.Strong);
         Assert.Equal(Biome.Desert,stellar.GetBiome(new(1,1)));

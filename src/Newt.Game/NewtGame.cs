@@ -3279,8 +3279,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private TemperatureBand SetupEffectiveTemperature=>AtmosphereSettings.WarmedTemperature(_menuTemperature,_menuAtmosphere,SetupOrbitalColdLevels);
     private WorldGenerationOptions SetupGenerationOptions() => new(_preset, _seed, MapType: _mapType, Shape: _mapShape,
         SeasonsEnabled: _generationSeasonsEnabled, Temperature: _generationTemperature, UniformClimate: _generationUniformClimate, Atmosphere: _generationAtmosphere,
-        OrbitalColdLevels:SetupOrbitalColdLevels, Moisture:_generationMoisture, MixedStoneSeed:_generationMixedStoneSeed, StoneColor: _generationStoneColor, AtmosphereColor:_generationAtmosphereColor, LifeLevel: _generationLifeLevel, Shielding: _generationShielding, StellarExposure: RadiationSystem.StellarExposure(SystemRadiationPower,
-            _systemCreatingSlot>=0?_systemCreatingSlot:Math.Max(0,_systemActiveSlot)));
+        OrbitalColdLevels:SetupOrbitalColdLevels, Moisture:_generationMoisture, MixedStoneSeed:_generationMixedStoneSeed, StoneColor: _generationStoneColor, AtmosphereColor:_generationAtmosphereColor, LifeLevel: _generationLifeLevel, Shielding: _generationShielding, StellarExposure: SystemStellarSpectrum(SetupOrbitSlot).Total,
+        StellarSpectrum: SystemStellarSpectrum(SetupOrbitSlot));
     private const int SetupRowHeight = 34;
     private const int SetupRowsTop = 62;
     private (ulong Seed, WorldMapType Type, int Shape, int Size, int SpecialSize) _setupOriginalSettings;

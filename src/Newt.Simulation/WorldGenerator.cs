@@ -95,7 +95,7 @@ public static partial class WorldGenerator
         {
             Atmosphere = options.Atmosphere,
             Shielding = options.Shielding,
-            StellarRadiationExposure = options.StellarExposure,
+            StellarRadiation = options.StellarSpectrum ?? RadiationSpectrum.Solar(options.StellarExposure),
             Body = options.Shape is { } shape ? ShapeBody(shape, WorldBody.Terrarium) :
                 isCylinder ? WorldBody.ONeillCylinder :
                 options.MapType == WorldMapType.RingWorld || preset == WorldPreset.Ring ||
@@ -260,7 +260,7 @@ public static partial class WorldGenerator
         {
             Atmosphere = options.Atmosphere,
             Shielding = options.Shielding,
-            StellarRadiationExposure = options.StellarExposure,
+            StellarRadiation = options.StellarSpectrum ?? RadiationSpectrum.Solar(options.StellarExposure),
             Body = ShapeBody(options.Shape, WorldBody.Earth),
         };
         using var stream = typeof(WorldGenerator).Assembly.GetManifestResourceStream(

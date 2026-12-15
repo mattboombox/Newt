@@ -30,7 +30,7 @@ public sealed class RadiationTests
     public void GeneratedWorldHonorsShieldingAndRadiationBiomeRules()
     {
         var world=WorldGenerator.Generate(new WorldGenerationOptions(new WorldPreset("Test",48,32),42,
-            Shape:WorldMapShape.Board,Shielding:MagneticShielding.None,StellarExposure:200));
+            Shape:WorldMapShape.Board,Shielding:MagneticShielding.None,StellarExposure:3000));
         Assert.Equal(MagneticShielding.None,world.Shielding);Assert.Equal(20,world.BackgroundRadiation);
         var tiles=Enumerable.Range(0,world.Height).SelectMany(y=>Enumerable.Range(0,world.Width).Select(x=>new GridPosition(x,y))).ToArray();
         Assert.Contains(tiles,tile=>world.GetBiome(tile)==Biome.IrradiatedWasteland);
@@ -39,32 +39,24 @@ public sealed class RadiationTests
     }
 
     [Fact]
-    public void YellowStarNormalAtmosphereStrongFieldIsZeroInEveryOrbit()
+    public void YellowStarTemperateAtmosphereAndFieldAreSafe()
     {
-        for(var orbit=0;orbit<5;orbit++)Assert.Equal(0,RadiationSystem.Background(RadiationSystem.StellarExposure(40,orbit),MagneticShielding.Strong,AtmosphereKind.Normal));
-    }
-    [Fact]
-    public void LargerStarsAndCloserOrbitsHaveMoreIntegerExposure()
-    {
-        Assert.True(RadiationSystem.StellarExposure(8,1)<RadiationSystem.StellarExposure(40,1));
-        Assert.True(RadiationSystem.StellarExposure(40,1)<RadiationSystem.StellarExposure(160,1));
-        Assert.True(RadiationSystem.StellarExposure(160,1)<RadiationSystem.StellarExposure(640,1));
-        for(var orbit=0;orbit<4;orbit++)Assert.True(RadiationSystem.StellarExposure(160,orbit)>RadiationSystem.StellarExposure(160,orbit+1));
-        Assert.Equal(40,RadiationSystem.StellarExposure(40,1));
+        var slot=SystemStarSettings.TemperateSlot(SystemStarType.Normal);
+        Assert.Equal(0,RadiationSystem.Background(SystemStarSettings.Exposure(SystemStarType.Normal,slot),MagneticShielding.Strong,AtmosphereKind.Normal));
     }
     [Fact]
     public void AtmosphereAndShieldingIndependentlyReduceRadiation()
     {
         Assert.Equal(100,RadiationSystem.Background(100,MagneticShielding.None,AtmosphereKind.None));
-        Assert.Equal(50,RadiationSystem.Background(100,MagneticShielding.Weak,AtmosphereKind.None));
-        Assert.Equal(10,RadiationSystem.Background(100,MagneticShielding.Strong,AtmosphereKind.None));
-        Assert.Equal(50,RadiationSystem.Background(100,MagneticShielding.None,AtmosphereKind.Thin));
-        Assert.Equal(10,RadiationSystem.Background(100,MagneticShielding.None,AtmosphereKind.Normal));
+        Assert.Equal(84,RadiationSystem.Background(100,MagneticShielding.Weak,AtmosphereKind.None));
+        Assert.Equal(69,RadiationSystem.Background(100,MagneticShielding.Strong,AtmosphereKind.None));
+        Assert.Equal(19,RadiationSystem.Background(100,MagneticShielding.None,AtmosphereKind.Thin));
+        Assert.Equal(1,RadiationSystem.Background(100,MagneticShielding.None,AtmosphereKind.Normal));
     }
     [Fact]
     public void SurfaceVariationIsStableAndElevationWaterAndIceModifyExposure()
     {
-        var world=World();world.ConfigureRadiation(200,MagneticShielding.None);
+        var world=World();world.ConfigureRadiation(3000,MagneticShielding.None);
         world.SetElevation(Tile,-0.5f);var low=world.GetSurfaceRadiation(Tile);
         world.SetElevation(Tile,1);var high=world.GetSurfaceRadiation(Tile);
         Assert.True(high>low);

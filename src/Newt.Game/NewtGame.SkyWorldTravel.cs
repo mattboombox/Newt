@@ -28,6 +28,14 @@ public sealed partial class NewtGame
         var position = IsWalkingCamera && (!_playerCursorFree || CurrentTool is WorldTool.Teleport)
             ? new Point(Viewport3D().Width / 2, Viewport3D().Height / 2)
             : mouse.Position;
+        if(SkyStarAt(position) is not null)
+        {
+            _skyWorldLastClickedSlot=_skyWorldTravelSlot=-1;
+            OpenSystemView();
+            _systemCameraZoom=MinimumSystemCameraZoom;
+            _systemSelectedSlot=-1;
+            return true;
+        }
         slot = SkyWorldAt(position);
         if (slot < 0) { _skyWorldLastClickedSlot = -1; return false; }
         if (CurrentTool is WorldTool.Teleport)
@@ -89,25 +97,32 @@ public sealed partial class NewtGame
         return true;
     }
 
-    private bool DrawSkyStarInspection(int x,int y,Point pointer)
+    private int? SkyStarAt(Point pointer)
     {
-        if(!_view3D || _systemViewOpen || !Viewport3D().Bounds.Contains(pointer))return false;
+        if(!_view3D || _systemViewOpen || !Viewport3D().Bounds.Contains(pointer))return null;
         var tile=PickTile3D(pointer.X,pointer.Y,out var terrainDepth);
         foreach(var target in _skyStarTargets.OrderBy(star=>star.Depth))
         {
             if(!target.Bounds.Contains(pointer) || tile is not null && terrainDepth<=target.Depth)continue;
             if(_skyWorldTargets.Any(world=>world.Bounds.Contains(pointer) && world.Depth<target.Depth))continue;
-            var star=target.Slot==-3?_systemCompanionType:_systemStarType;
-            var power=SystemStarSettings.RadiationPower(star);
-            DrawHudLines(x,y,"STAR",SystemStarSettings.Name(star),
-                _systemBinary?"Binary system":"Single star",
-                $"Radiation power: {power}",
-                $"System radiation: {SystemRadiationPower}",
-                $"Orbit temperature: {SystemOrbitTemperature(_systemActiveSlot)}",
-                $"Orbit radiation: {Newt.Simulation.RadiationSystem.StellarExposure(SystemRadiationPower,_systemActiveSlot)}");
-            return true;
+            return target.Slot;
         }
-        return false;
+        return null;
+    }
+
+    private bool DrawSkyStarInspection(int x,int y,Point pointer)
+    {
+        if(SkyStarAt(pointer) is not {} slot)return false;
+        var star=slot==-3?_systemCompanionType:_systemStarType;
+        var power=SystemStarSettings.RadiationPower(star);
+        var hottestOrbit=Enumerable.Range(0,SystemOrbitCount).First(SystemOrbitAvailable);
+        DrawHudLines(x,y,"STAR",SystemStarSettings.Name(star),
+            _systemBinary?"Binary system":"Single star",
+            $"Radiation rating: {power}",
+            $"System rating: {SystemRadiationPower}",
+            $"Hottest orbit: {SystemOrbitTemperature(hottestOrbit)}",
+            $"Orbit radiation: {SystemStellarSpectrum(hottestOrbit).Total}");
+        return true;
     }
 
     private void TeleportToSystemWorld(int slot)

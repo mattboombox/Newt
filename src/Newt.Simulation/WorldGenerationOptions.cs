@@ -18,4 +18,5 @@ public readonly record struct WorldGenerationOptions(
     ulong? MixedStoneSeed = null,
     WorldMoisture Moisture = WorldMoisture.Normal,
     int OrbitalColdLevels = 0,
-    StonePalette? AtmosphereColor = null);
+    StonePalette? AtmosphereColor = null,
+    RadiationSpectrum? StellarSpectrum = null);

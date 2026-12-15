@@ -103,7 +103,7 @@ public sealed partial class SimulationWorld
             MoistureLevel = target.MoistureLevel;
             NaturalSpringUpliftEnabled = target.NaturalSpringUpliftEnabled;
             Shielding = target.Shielding;
-            StellarRadiationExposure = target.StellarRadiationExposure;
+            StellarRadiation = target.StellarRadiation;
             RadiationRevision++;
             if (Atmosphere is (AtmosphereKind.None or AtmosphereKind.Trace)) DisablePlanktonRecovery();
             Seed = target.Seed;
