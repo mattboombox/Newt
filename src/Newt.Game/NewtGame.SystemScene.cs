@@ -5,6 +5,14 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
+    private int _systemFocusSlot=-1;
+    private Vector3 _systemFocusCenter;
+    private void UpdateSystemFocus(float seconds)
+    {
+        var target=_systemFocusSlot>=0 && _systemFocusSlot<_systemWorlds.Length && _systemWorlds[_systemFocusSlot] is not null
+            ?SystemCanonicalWorld(_systemFocusSlot):Vector3.Zero;
+        _systemFocusCenter=Vector3.Lerp(_systemFocusCenter,target,1-MathF.Exp(-6*Math.Max(0,seconds)));
+    }
     private Vector3 _systemSolarEast, _systemSolarSouth;
     private bool _systemSkyFrameValid;
     private Color _worldCelestialSkyTint = Color.White;
@@ -63,7 +71,9 @@ public sealed partial class NewtGame
             : SystemSceneGeometry.WorldImageScale(world.Shape, world.Preset)
         : SystemSceneGeometry.WorldImageScale(_mapShape, _preset);
     private float SystemWorldImagePixels(float pixels)=>Math.Max(0.25f,pixels);
-    private Vector3 SystemCanonicalWorld(int slot) => Framework(SystemOrbitGeometry.Position(_systemOrbitAngles[slot], slot, SystemSceneSeconds));
+    private Vector3 SystemCanonicalWorld(int slot) => MoonParent(slot)>=0
+        ?MoonOrbitPoint(slot,(_systemWorlds[slot]?.MoonAngle??0)+(float)(SystemSceneSeconds*0.035/(1+(_systemWorlds[slot]?.MoonOrder??0))))
+        :Framework(SystemOrbitGeometry.Position(_systemOrbitAngles[slot],slot,SystemSceneSeconds));
     private Vector3 SystemScenePoint(Vector3 point)
     {
         if (_systemActiveSlot < 0) return point;
@@ -74,9 +84,10 @@ public sealed partial class NewtGame
     {
         var overview = SystemSceneGeometry.OverviewCamera(_systemCameraYaw, _systemCameraPitch, GraphicsDevice.Viewport.AspectRatio);
         var sun = SystemScenePoint(Vector3.Zero);
-        var endEye = SystemScenePoint(Framework(overview.Eye) * _systemCameraZoom);
+        var focus=SystemScenePoint(_systemTransferCenter??_systemFocusCenter);
+        var endEye = focus + SystemSceneDirection(Framework(overview.Eye) * _systemCameraZoom) * SystemSceneScale;
         var endUp = SystemSceneDirection(Framework(overview.Up));
-        var eye = endEye; var up = endUp; var target = sun;
+        var eye = endEye; var up = endUp; var target = focus;
         var fov = MathHelper.PiOver4;
         var aspect = GraphicsDevice.Viewport.AspectRatio;
         var viewportScale = 1f;
@@ -89,7 +100,7 @@ public sealed partial class NewtGame
             // Keep the world framed while nearby; pan toward the sun only once
             // the retreat has made enough room to reveal the wider system.
             var lookBlend = MathHelper.SmoothStep(0, 1, Math.Clamp((amount - 0.65f) / 0.35f, 0, 1));
-            target = Vector3.Lerp(start.Translation + start.Forward * _systemDepartureStartDistance, sun, lookBlend);
+            target = Vector3.Lerp(start.Translation + start.Forward * _systemDepartureStartDistance, focus, lookBlend);
             fov = MathHelper.Lerp(_systemDepartureStartFov, MathHelper.PiOver4, amount);
             var worldHeight = Math.Max(1, MapViewportHeight);
             aspect = MathHelper.Lerp(GraphicsDevice.Viewport.Width / (float)worldHeight, aspect, amount);
@@ -98,7 +109,7 @@ public sealed partial class NewtGame
         var forward = Vector3.Normalize(target - eye);
         if (Vector3.Cross(forward, up).LengthSquared() < 0.0001f)
             up = Math.Abs(forward.Y) < 0.9f ? Vector3.Up : Vector3.Right;
-        var far = Vector3.Distance(eye, sun) + SystemSceneScale * (SystemOrbitGeometry.Radius(_systemWorlds.Length - 1) + 2) + 32;
+        var far = Vector3.Distance(eye, sun) + SystemSceneScale * (SystemOrbitGeometry.Radius(SystemOrbitCount - 1) + 2) + 32;
         var projection = Matrix.CreatePerspectiveFieldOfView(fov, aspect, 0.1f, far);
         // Preserve the world viewport as the HUD disappears, then expand to the
         // system viewport. This projection applies equally to every scene object.
@@ -131,6 +142,7 @@ public sealed partial class NewtGame
         for (var slot = 0; slot < _systemWorlds.Length; slot++)
         {
             if (slot == _systemActiveSlot && !includeActiveWorld) continue;
+            if(!includeActiveWorld && slot==MoonParent(_systemActiveSlot) && _systemWorlds[slot]?.World.IsGasGiant is true)continue;
             if (_systemWorlds[slot]?.Preview is null && slot != _systemActiveSlot) continue;
             _systemDepthOrder.Add((slot == _systemActiveSlot && SystemCameraTraveling ? -2 : slot,
                 Vector3.Distance(eye, SystemScenePoint(SystemCanonicalWorld(slot)))));
@@ -183,8 +195,10 @@ public sealed partial class NewtGame
                 Math.Max(1,(int)MathF.Ceiling(top+size)-(int)MathF.Floor(top)));
             if (!overview && !_capturingSystemPreview)
                 _skyWorldTargets.Add((slot, bounds, depth));
+            DrawPlanetRingImage(slot,view,projection,opacity,nearHalf:false);
             _spriteBatch!.Draw(image,new Vector2(left,top),null,tint*opacity,0,Vector2.Zero,
                 new Vector2(size/image.Width,size/image.Height),SpriteEffects.None,0);
+            DrawPlanetRingImage(slot,view,projection,opacity,nearHalf:true);
         }
     }
 

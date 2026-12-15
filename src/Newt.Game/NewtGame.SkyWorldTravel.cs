@@ -49,6 +49,7 @@ public sealed partial class NewtGame
         {
             _skyWorldLastClickedSlot = -1;
             OpenSystemView();
+            FrameSystemTransfer(slot);
             _skyWorldTravelSlot = slot;
         }
         else
@@ -84,7 +85,7 @@ public sealed partial class NewtGame
             $"{GetMapShapeName(saved.Shape)} / {GetWorldSizeName(saved.Preset)} / {GetMapTypeName(saved.Type)}",
             $"Temp {ConfiguredWorldTemperature(world)}",
             $"Atmosphere {world.Atmosphere} / Moisture {Newt.Simulation.WorldMoistureSettings.Name(world.MoistureLevel)}",
-            $"Shield {world.Shielding} / Rad {world.BackgroundRadiation}",
+            $"Shield {world.EffectiveMagneticShielding} / Rad {world.BackgroundRadiation}",
             $"Critters {world.CritterCount} / {world.LifeLevel}",
             world.SeasonsEnabled?"Seasons":"Seasonless"];
         DrawHudLines(x,y,lines[0]);

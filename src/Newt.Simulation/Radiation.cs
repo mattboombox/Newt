@@ -76,8 +76,18 @@ public sealed partial class SimulationWorld
     private RadiationSpectrum _stellarRadiation=RadiationSpectrum.Solar(40);
     public RadiationSpectrum StellarRadiation {get=>_stellarRadiation;internal set{value.Validate();_stellarRadiation=value;}}
     public int StellarRadiationExposure {get=>StellarRadiation.Total;internal set=>StellarRadiation=RadiationSpectrum.Solar(value);}
+    public MagneticShielding ExternalMagneticShielding {get;internal set;}
+    public MagneticShielding EffectiveMagneticShielding=>(MagneticShielding)Math.Max((int)Shielding,(int)ExternalMagneticShielding);
+    public void SetExternalMagneticShielding(MagneticShielding shielding)
+    {
+        if(!Enum.IsDefined(shielding))throw new ArgumentOutOfRangeException(nameof(shielding));
+        if(ExternalMagneticShielding==shielding)return;
+        var before=BackgroundRadiation;ExternalMagneticShielding=shielding;
+        RadiationRevision++;
+        if(!IsGasGiant && before!=BackgroundRadiation){ClimateSystem.RebuildBiomesFromCurrentMoisture(this);TerrainGeometryChanged?.Invoke(null);}
+    }
     public int BackgroundRadiation=>Body is WorldBody.ONeillCylinder?0:
-        RadiationSystem.Background(StellarRadiation,Shielding,Atmosphere);
+        RadiationSystem.Background(StellarRadiation,EffectiveMagneticShielding,Atmosphere);
     public long RadiationRevision {get;private set;}
     public int GetRadiation(GridPosition tile)=>Math.Min(RadiationSystem.Maximum,GetSurfaceRadiation(tile)+GetNuclearContamination(tile));
     /// <summary>Stellar radiation after local terrain shielding; nuclear contamination is added separately.</summary>

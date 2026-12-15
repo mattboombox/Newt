@@ -18,6 +18,9 @@ public sealed partial class NewtGame
         public readonly WorldMapType Type = type;
         public readonly WorldMapShape Shape = shape;
         public readonly Action Restore = restore;
+        public int ParentSlot=-1, MoonOrder;
+        public float MoonAngle;
+        public bool HasRings;
         public int Number;
         public string? Name;
         public Texture2D? Preview;
@@ -25,12 +28,13 @@ public sealed partial class NewtGame
     }
 
     private const int SystemOrbitCount = SystemStarSettings.OrbitCount;
-    private int SystemStarterSlot=>SystemStarSettings.StartingOrbit(_systemStarType,_systemBinary,_systemCompanionType);
+    private int _systemStarterSlot=SystemStarSettings.StarterSlot;
+    private int SystemStarterSlot=>_systemStarterSlot;
     private int StartingWorldCount=5;
-    private readonly SystemWorld?[] _systemWorlds = new SystemWorld?[SystemOrbitCount];
+    private SystemWorld?[] _systemWorlds = new SystemWorld?[SystemOrbitCount];
     private readonly float[] _systemOrbitAngles = Enumerable.Range(0, SystemOrbitCount)
         .Select(_ => Random.Shared.NextSingle() * MathHelper.TwoPi).ToArray();
-    private TemperatureBand SystemOrbitTemperature(int slot) => SystemStarSettings.Temperature(_systemStarType,slot,_systemBinary,_systemCompanionType);
+    private TemperatureBand SystemOrbitTemperature(int slot) => SystemStarSettings.Temperature(_systemStarType,RootOrbit(slot),_systemBinary,_systemCompanionType);
     private Color SystemOrbitColor(int slot,Color baseColor)
     {
         if(SystemOrbitTemperature(slot) is TemperatureBand.Infernal)return new Color(220,45,30);
@@ -42,6 +46,7 @@ public sealed partial class NewtGame
     {
         if (_systemWorlds[slot] is not { } world) return SystemOrbitTemperature(slot).ToString();
         if (!string.IsNullOrWhiteSpace(world.Name)) return world.Name;
+        if(world.ParentSlot>=0)return $"{SystemOrbitLabel(world.ParentSlot)} Moon {world.MoonOrder+1}";
         var shape = GetMapShapeName(world.Shape);
         var count = _systemWorlds.Count(other => other?.Shape == world.Shape);
         var number = _systemWorlds.Take(slot + 1).Count(other => other?.Shape == world.Shape);
@@ -52,8 +57,23 @@ public sealed partial class NewtGame
     private float _systemCameraYaw, _systemCameraPitch = 1.05f;
     private const float MinimumSystemCameraZoom=0.25f;
     private float _systemCameraZoom = 1f;
-    private void ZoomSystemCamera(int wheelDelta) => _systemCameraZoom = Math.Clamp(
-        _systemCameraZoom * MathF.Pow(0.85f,Math.Clamp(wheelDelta/120f,-20,20)),MinimumSystemCameraZoom,3f);
+    private int _systemZoomInWheelUnits;
+    private float FocusedSystemMinimumZoom=>_systemFocusSlot>=0 && _systemFocusSlot<_systemWorlds.Length && _systemWorlds[_systemFocusSlot] is not null
+        ?SystemSceneGeometry.WorldRadius*SystemWorldImageScale(_systemFocusSlot)*5/SystemOrbitGeometry.OverviewDistance:MinimumSystemCameraZoom;
+    private void ZoomSystemCamera(int wheelDelta)
+    {
+        var minimum=FocusedSystemMinimumZoom;
+        if(wheelDelta<0 || _systemFocusSlot<0)_systemZoomInWheelUnits=0;
+        if(wheelDelta>0 && _systemFocusSlot>=0 && _systemCameraZoom<=minimum*1.001f)
+        {
+            _systemZoomInWheelUnits+=wheelDelta;
+            if(_systemZoomInWheelUnits>=4*120)
+            {
+                _systemZoomInWheelUnits=0;VisitSystemWorld(_systemFocusSlot);return;
+            }
+        }
+        _systemCameraZoom=Math.Clamp(_systemCameraZoom*MathF.Pow(0.85f,Math.Clamp(wheelDelta/120f,-20,20)),minimum,3f);
+    }
     private int _systemRenameSlot = -1, _systemVisitingSlot = -1;
     private string _systemRenameText = "";
     private float _systemVisitProgress;
@@ -108,8 +128,11 @@ public sealed partial class NewtGame
     {
         if (_systemViewOpen) return;
         _systemStarSelected=false;
+        _systemFocusSlot=-1;_systemFocusCenter=Vector3.Zero;
+        _systemCameraZoom=Math.Max(MinimumSystemCameraZoom,_systemCameraZoom);
+        _systemTransferCenter=null;
         if (_heldCritterId.IsValid) _heldCritterWorld ??= _world;
-        _systemZoomOutWheelUnits = 0;
+        _systemZoomOutWheelUnits = _systemZoomInWheelUnits = 0;
         EnsureSystemSceneFrame();
         StoreSystemWorld();
         SetSystemTravelWorldCamera(useVisibleSky: true);
@@ -172,8 +195,14 @@ public sealed partial class NewtGame
             _systemSunRotationAxis = solarAxis; _systemSunAlignmentTick = solarTick;
             _systemSkyFrameValid = _systemSunAligned = solarValid;
         }) { Preview = previous?.Preview, PreviewWorldSpan = previous?.PreviewWorldSpan ?? 0,
+            HasRings=_mapShape is WorldMapShape.Planetoid && MoonParent(_systemActiveSlot)<0 && (_systemActiveSlot==_systemCreatingSlot?_menuPlanetRings:previous?.HasRings??false),
+            ParentSlot=previous?.ParentSlot??(_systemActiveSlot==_systemCreatingSlot?_creatingMoonParent:-1),
+            MoonOrder=previous?.MoonOrder??(_creatingMoonParent>=0?Enumerable.Range(0,MaximumMoons).First(order=>!_systemWorlds.Any(other=>other?.ParentSlot==_creatingMoonParent && other.MoonOrder==order)):0),
+            MoonAngle=previous?.MoonAngle??Random.Shared.NextSingle()*MathHelper.TwoPi,
             Number = previous?.Number ?? _systemNextWorldNumber++, Name = previous?.Name };
         _systemWorlds[_systemActiveSlot] = slot;
+        UpdateMoonShielding(_systemActiveSlot);
+        foreach(var child in Enumerable.Range(SystemOrbitCount,_systemWorlds.Length-SystemOrbitCount).Where(child=>_systemWorlds[child]?.ParentSlot==_systemActiveSlot))UpdateMoonShielding(child);
     }
 
     private void VisitSystemWorld(int slot)
@@ -263,7 +292,8 @@ public sealed partial class NewtGame
         foreach (var tile in _world.ConsumeBanishArrivals())
             _teleportArrivals[tile] = (_teleportEffectSeconds, WaveKind.BanishArrival);
         _systemActiveSlot = slot;
-        _world.SetOrbitalColdLevels(SystemStarSettings.ColdLevels(_systemStarType,slot,_systemBinary,_systemCompanionType));
+        _world.SetOrbitalColdLevels(SystemStarSettings.ColdLevels(_systemStarType,RootOrbit(slot),_systemBinary,_systemCompanionType));
+        UpdateMoonShielding(slot);
         _world.ConfigureRadiation(SystemStellarSpectrum(slot),_world.Shielding);
         AlignOrbitalSeasons(refreshClimate: true);
         _systemViewOpen = false;
@@ -277,6 +307,7 @@ public sealed partial class NewtGame
 
     private void DestroySystemWorld(int slot)
     {
+        foreach(var child in Enumerable.Range(SystemOrbitCount,_systemWorlds.Length-SystemOrbitCount).Where(child=>_systemWorlds[child]?.ParentSlot==slot).ToArray())DestroySystemWorld(child);
         _systemWorlds[slot]?.Preview?.Dispose();
         _systemWorlds[slot] = null;
         if (_systemActiveSlot == slot) _systemActiveSlot = -1;
@@ -288,6 +319,7 @@ public sealed partial class NewtGame
     private void CreateSystemWorld(int slot)
     {
         if(!SystemOrbitAvailable(slot))return;
+        if(slot<SystemOrbitCount)_creatingMoonParent=-1;
         _systemStarSelected=false;
         _systemEditingSlot = -1;
         _systemCreatingSlot = slot;
@@ -328,7 +360,9 @@ public sealed partial class NewtGame
     private void CompleteVisitedWorldEdit()
     {
         _systemActiveSlot = _systemCreatingSlot;
+        StoreSystemWorld();
         _systemCreatingSlot = -1;
+        _creatingMoonParent=-1;
         if(_visitedEditNeedsClimateRefresh)
         {
             _lightningBolts2D.Clear(); _lightningBolts3D.Clear();
@@ -366,7 +400,9 @@ public sealed partial class NewtGame
     private void CompleteSystemWorldCreation()
     {
         _systemActiveSlot = _systemCreatingSlot;
+        StoreSystemWorld();
         _systemCreatingSlot = -1;
+        _creatingMoonParent=-1;
         _lightningBolts2D.Clear(); _lightningBolts3D.Clear();
         StoreSystemWorld();
         VisitSystemWorld(_systemActiveSlot);
@@ -428,9 +464,9 @@ public sealed partial class NewtGame
         DrawSystemButton(SystemRegenerateButtonBounds,"N: regenerate system");
         if(_systemActiveSlot>=0)DrawSystemButton(SystemReturnButtonBounds,"M / Esc: return");
     }
-    private bool SystemWorldDetailsSelected => !_systemStarSelected && _systemSelectedSlot>=0 &&
+    private bool SystemWorldDetailsSelected => !_systemStarSelected && _systemSelectedSlot>=0 && _systemSelectedSlot<_systemWorlds.Length &&
         _systemWorlds[_systemSelectedSlot] is not null;
-    private int SystemSelectionHeight => _systemStarSelected?250+SystemOrbitCount*22+16:SystemWorldDetailsSelected?176:116;
+    private int SystemSelectionHeight => _systemStarSelected?250+SystemOrbitCount*22+16:SystemWorldDetailsSelected?(MoonCapacity(_systemSelectedSlot)>0?212:176):116;
     private Rectangle SystemSelectionBounds => new(16,GraphicsDevice.Viewport.Height-SystemSelectionHeight-16,
         Math.Min(640,GraphicsDevice.Viewport.Width-32),SystemSelectionHeight);
     private Rectangle SystemVisitBounds => new(SystemSelectionBounds.Right-392,SystemSelectionBounds.Bottom-40,88,28);
@@ -440,17 +476,17 @@ public sealed partial class NewtGame
 
     private (string Field,string Exposure,string Surface) SystemWorldRadiationDetails(int slot,SimulationWorld world)
     {
-        var field=$"Magnetic field: {world.Shielding} / Atmosphere: {world.Atmosphere}";
+        var field=$"Magnetic field: {world.EffectiveMagneticShielding}{(MoonParent(slot)>=0?" (parent protection)":"")} / Atmosphere: {world.Atmosphere}";
         var spectrum=world.StellarRadiation;
         var exposure=$"Exposure: {spectrum.Total} (particles {spectrum.Particles:0}, photons {spectrum.Photons:0}, hard {spectrum.Hard:0})";
         if(world.Body is WorldBody.ONeillCylinder)
             return(field,exposure,"Base radiation: 0 (cylinder radiation shielding)");
-        var magnetic=RadiationSystem.FieldTransmission(world.Shielding);
+        var magnetic=RadiationSystem.FieldTransmission(world.EffectiveMagneticShielding);
         var air=RadiationSystem.AirTransmission(world.Atmosphere);
         var particles=spectrum.Particles*magnetic.Particles*air.Particles;
         var photons=spectrum.Photons*magnetic.Photons*air.Photons;
         var hard=spectrum.Hard*magnetic.Hard*air.Hard;
-        var background=RadiationSystem.TransmittedBackground(world.Shielding,world.Atmosphere);
+        var background=RadiationSystem.TransmittedBackground(world.EffectiveMagneticShielding,world.Atmosphere);
         var equation=$"round({particles:0.##} P + {photons:0.##} X + {hard:0.##} H + {background:0.##} BG)";
         if(particles+photons+hard+background>=100)equation=$"min(100, {equation})";
         return(field,exposure,$"Base rad: {equation} = {world.BackgroundRadiation}");
@@ -459,12 +495,14 @@ public sealed partial class NewtGame
     private void UpdateSystemView(GameTime time, KeyboardState keyboard, MouseState mouse, bool acceptInput)
     {
         _systemInputSeconds += time.ElapsedGameTime.TotalSeconds;
+        UpdateSystemFocus((float)time.ElapsedGameTime.TotalSeconds);
         if (_systemVisitingSlot >= 0)
         {
             if (IsActive) _systemVisitProgress += (float)time.ElapsedGameTime.TotalSeconds / 1.8f;
             if (_systemVisitProgress >= 1)
             {
                 _systemVisitingSlot = -1;
+                FinishSystemTransfer();
                 _systemViewOpen = false;
                 _waitingForInputRelease = true;
                 IsMouseVisible = !IsWalkingCamera || _playerCursorFree;
@@ -508,6 +546,7 @@ public sealed partial class NewtGame
         if (_systemTransition >= 1)
         {
             ZoomSystemCamera(mouse.ScrollWheelValue-_previousMouse.ScrollWheelValue);
+            if(_systemVisitingSlot>=0)return;
             var rotation = (float)time.ElapsedGameTime.TotalSeconds * 1.2f;
             if (keyboard.IsKeyDown(Keys.Left)) _systemCameraYaw -= rotation;
             if (keyboard.IsKeyDown(Keys.Right)) _systemCameraYaw += rotation;
@@ -535,8 +574,9 @@ public sealed partial class NewtGame
             HandleSystemStarEditor(mouse.Position);
             return;
         }
-        if (_systemSelectedSlot >= 0 && _systemWorlds[_systemSelectedSlot] is not null)
+        if (_systemSelectedSlot >= 0 && _systemSelectedSlot < _systemWorlds.Length && _systemWorlds[_systemSelectedSlot] is not null)
         {
+            if (MoonCapacity(_systemSelectedSlot)>0 && SystemAddMoonBounds.Contains(mouse.Position)){AddSystemMoon(_systemSelectedSlot);return;}
             if (SystemVisitBounds.Contains(mouse.Position)) { VisitSystemWorld(_systemSelectedSlot); return; }
             if (SystemEditBounds.Contains(mouse.Position)) { EditSystemWorld(_systemSelectedSlot); return; }
             if (SystemRenameBounds.Contains(mouse.Position))
@@ -554,7 +594,9 @@ public sealed partial class NewtGame
             return;
         }
         _systemStarSelected=false;
-        for (var slot = 0; slot < _systemWorlds.Length; slot++)
+        foreach(var slot in Enumerable.Range(0,_systemWorlds.Length).OrderBy(slot=>slot<SystemOrbitCount?1:0))
+        {
+            if (slot>=SystemOrbitCount && _systemWorlds[slot] is null)continue;
             if (SystemOrbitAvailable(slot) && SystemWorldHitBounds(slot).Contains(mouse.Position))
             {
                 if (_systemWorlds[slot] is null) CreateSystemWorld(slot);
@@ -570,6 +612,8 @@ public sealed partial class NewtGame
                     else
                     {
                         _systemSelectedSlot = slot;
+                        _systemFocusSlot = slot;
+                        _systemZoomInWheelUnits=0;
                         _systemLastClickedSlot = slot;
                         _systemLastClickSeconds = _systemInputSeconds;
                         _systemLastClickPosition = mouse.Position;
@@ -577,6 +621,7 @@ public sealed partial class NewtGame
                 }
                 return;
             }
+        }
         _systemSelectedSlot = -1;
     }
 
@@ -736,7 +781,7 @@ public sealed partial class NewtGame
         _spriteBatch!.Begin(samplerState: SamplerState.PointClamp);
         var center = SystemSunCenter;
         var orbitOpacity = SystemOrbitLineOpacity;
-        for (var slot = 0; slot < _systemWorlds.Length; slot++)
+        for (var slot = 0; slot < SystemOrbitCount; slot++)
         {
             if(!SystemOrbitAvailable(slot))continue;
             var radius = SystemOrbitGeometry.Radius(slot);
@@ -760,9 +805,10 @@ public sealed partial class NewtGame
                     new Vector2(bounds.Right + 7, bounds.Y), UiMuted * orbitOpacity);
             }
         }
+        DrawSystemMoonOrbits();
         DrawSystemCelestials();
         DrawSystemOverview();
-        if (_systemSelectedSlot >= 0 && _systemWorlds[_systemSelectedSlot] is { } selected)
+        if (_systemSelectedSlot >= 0 && _systemSelectedSlot < _systemWorlds.Length && _systemWorlds[_systemSelectedSlot] is { } selected)
         {
             DrawUiPanel(SystemSelectionBounds);
             var name = _systemRenameSlot >= 0 ? $"Name: {_systemRenameText}_" : SystemOrbitLabel(_systemSelectedSlot);
@@ -773,6 +819,7 @@ public sealed partial class NewtGame
             _spriteBatch.DrawString(_hudFont!,radiation.Field,new Vector2(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+62),UiText);
             _spriteBatch.DrawString(_hudFont!,radiation.Exposure,new Vector2(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+82),UiMuted);
             _spriteBatch.DrawString(_hudFont!,radiation.Surface,new Vector2(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+102),UiAccent);
+            if(MoonCapacity(_systemSelectedSlot)>0)DrawSystemButton(SystemAddMoonBounds,MoonCount(_systemSelectedSlot)>=MoonCapacity(_systemSelectedSlot)?$"Moons {MoonCount(_systemSelectedSlot)}/{MoonCapacity(_systemSelectedSlot)}":"Add Moon");
             DrawSystemButton(SystemVisitBounds, "Visit");
             DrawSystemButton(SystemEditBounds, "Edit");
             DrawSystemButton(SystemRenameBounds, _systemRenameSlot >= 0 ? "Done" : "Rename");

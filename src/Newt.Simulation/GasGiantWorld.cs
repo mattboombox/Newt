@@ -10,7 +10,7 @@ public static partial class WorldGenerator
         return new SimulationWorld(preset.Width,preset.Height,Terrain.Atmosphere,options.Seed,surfaceFree:true)
         {
             Body=WorldBody.Planetoid,HasOceans=false,NaturalSpringsEnabled=false,
-            Atmosphere=AtmosphereKind.Thick,Shielding=MagneticShielding.Strong,LifeLevel=LifeLevel.Sterile,
+            Atmosphere=AtmosphereKind.Thick,Shielding=MagneticShielding.Strong,ExternalMagneticShielding=options.ExternalShielding,LifeLevel=LifeLevel.Sterile,
             SeasonsEnabled=options.SeasonsEnabled,GlobalTemperatureOffset=WorldTemperatureSettings.Offset(options.Temperature),
             OrbitalColdLevels=options.OrbitalColdLevels,MoistureLevel=WorldMoisture.None,
             StoneColor=options.StoneColor??StonePalettes.FromSeed(options.Seed),AtmosphereColor=options.AtmosphereColor??color,StellarRadiation=options.StellarSpectrum??RadiationSpectrum.Solar(options.StellarExposure),

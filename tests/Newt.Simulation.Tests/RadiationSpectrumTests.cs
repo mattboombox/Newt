@@ -69,23 +69,29 @@ public sealed class RadiationSpectrumTests
         Assert.Equal(expected,RadiationSystem.Background(pair,field,air));
     }
     [Fact]
-    public void StarterPrefersSafeTemperateThenColdOtherwiseNeedsCylinder()
+    public void StartersAllowHotThroughFreezingWithoutRadiationDamage()
     {
-        Assert.Equal(TemperatureBand.Temperate,SystemStarSettings.Temperature(SystemStarType.Normal,SystemStarSettings.StartingOrbit(SystemStarType.Normal)));
-        foreach(var dwarf in new[]{SystemStarType.RedDwarf,SystemStarType.WhiteDwarf,SystemStarType.BrownDwarf})
+        foreach(var star in Enum.GetValues<SystemStarType>())
+        foreach(var companion in SystemStarSettings.SmallStars)
+        foreach(var binary in new[]{false,true})
         {
-            Assert.False(SystemStarSettings.RequiresEngineeredStarter(dwarf));
-            Assert.Equal(TemperatureBand.Cold,SystemStarSettings.Temperature(dwarf,SystemStarSettings.StartingOrbit(dwarf)));
+            if(binary && !SystemStarSettings.AllowsBinary(star))continue;
+            var slots=SystemStarSettings.StarterSlots(star,binary,companion);
+            Assert.Equal(slots.Length==0,SystemStarSettings.RequiresEngineeredStarter(star,binary,companion));
+            foreach(var slot in slots)
+            {
+                Assert.Contains(SystemStarSettings.Temperature(star,slot,binary,companion),new[]{TemperatureBand.Hot,TemperatureBand.Temperate,TemperatureBand.Cold,TemperatureBand.Freezing});
+                var baseline=RadiationSystem.Background(SystemStarSettings.Exposure(star,slot,binary,companion),MagneticShielding.Strong,AtmosphereKind.Normal);
+                Assert.True((baseline*132+50)/100<=40);
+            }
         }
-        Assert.True(SystemStarSettings.RequiresEngineeredStarter(SystemStarType.NeutronStar));
-        Assert.True(SystemStarSettings.RequiresEngineeredStarter(SystemStarType.BlueSupergiant));
-        foreach(var a in SystemStarSettings.SmallStars)foreach(var b in SystemStarSettings.SmallStars)
-        {
-            if(SystemStarSettings.RequiresEngineeredStarter(a,true,b))continue;
-            var slot=SystemStarSettings.StartingOrbit(a,true,b);
-            var baseline=RadiationSystem.Background(SystemStarSettings.Exposure(a,slot,true,b),MagneticShielding.Strong,AtmosphereKind.Normal);
-            Assert.True((baseline*132+50)/100<10);
-        }
+        Assert.Equal(new[]{TemperatureBand.Hot,TemperatureBand.Temperate,TemperatureBand.Cold,TemperatureBand.Freezing},
+            SystemStarSettings.StarterSlots(SystemStarType.Normal).Select(slot=>SystemStarSettings.Temperature(SystemStarType.Normal,slot)));
+        Assert.False(SystemStarSettings.RequiresEngineeredStarter(SystemStarType.BrownDwarf));
+        Assert.False(SystemStarSettings.RequiresEngineeredStarter(SystemStarType.NeutronStar));
+        Assert.False(SystemStarSettings.RequiresEngineeredStarter(SystemStarType.BlueSupergiant));
+        Assert.True(SystemStarSettings.RequiresEngineeredStarter(SystemStarType.BlackHole));
+        Assert.DoesNotContain(SystemStarSettings.TemperateSlot(SystemStarType.NeutronStar),SystemStarSettings.StarterSlots(SystemStarType.NeutronStar));
     }
     [Fact]
     public void SpectrumSurvivesGenerationShieldEditsAndTerrainReplacementWithoutClearingFallout()
@@ -102,5 +108,28 @@ public sealed class RadiationSpectrumTests
         for(var step=0;step<SimulationWorld.MapTypeTransitionSteps;step++)world.AdvanceMapTypeTransition();
         Assert.Equal(spectrum,world.StellarRadiation);
         Assert.Equal(15,world.GetNuclearContamination(new(8,8)));
+    }
+
+    [Fact]
+    public void ProtectedStarterOrbitsExcludeHeatAndDamagingRadiationButAllowOuterColdOrbits()
+    {
+        foreach(var star in Enum.GetValues<SystemStarType>())
+        foreach(var companion in SystemStarSettings.SmallStars)
+        foreach(var binary in new[]{false,true})
+        {
+            if(binary && !SystemStarSettings.AllowsBinary(star))continue;
+            var slots=SystemStarSettings.ProtectedStarterSlots(star,binary,companion);
+            Assert.NotEmpty(slots);
+            for(var slot=SystemStarSettings.EngulfedOrbits(star);slot<SystemStarSettings.OrbitCount;slot++)
+            {
+                var temperature=SystemStarSettings.Temperature(star,slot,binary,companion);
+                var baseline=RadiationSystem.Background(SystemStarSettings.Exposure(star,slot,binary,companion),MagneticShielding.Strong,AtmosphereKind.Normal);
+                var eligible=temperature is not (TemperatureBand.Scorching or TemperatureBand.Infernal) && (baseline*132+50)/100<=40;
+                Assert.Equal(eligible,slots.Contains(slot));
+            }
+        }
+        Assert.Equal(Enumerable.Range(0,10),SystemStarSettings.ProtectedStarterSlots(SystemStarType.BrownDwarf));
+        Assert.DoesNotContain(0,SystemStarSettings.ProtectedStarterSlots(SystemStarType.NeutronStar));
+        Assert.Contains(9,SystemStarSettings.ProtectedStarterSlots(SystemStarType.NeutronStar));
     }
 }

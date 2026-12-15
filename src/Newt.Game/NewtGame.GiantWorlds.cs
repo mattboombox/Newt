@@ -41,15 +41,16 @@ public sealed partial class NewtGame
             PlanetoidLayout.FaceAt(tile.X,tile.Y,PlanetoidLayout.FaceSize(_world.Width)));
         return GiantCloudBandColor(tile,direction);
     }
-    private Color GiantCloudBandColor(GridPosition tile,System.Numerics.Vector3 direction)
+    private Color GiantCloudBandColor(GridPosition tile,System.Numerics.Vector3 direction,SimulationWorld? sourceWorld=null)
     {
+        var world=sourceWorld??_world;
         var latitude=MathF.Asin(Math.Clamp(direction.Y,-1,1));
         var wave=MathF.Sin(latitude*28+0.7f*MathF.Sin(direction.X*5+direction.Z*3));
-        var sample=StoneColors.SampleAtmosphere(_world,tile);
+        var sample=StoneColors.SampleAtmosphere(world,tile);
         var baseColor=new Color(sample.R,sample.G,sample.B);
-        var temperature=_world.EffectiveTemperature;
+        var temperature=world.EffectiveTemperature;
         var tints=ThickCloudTints[Array.IndexOf(WorldTemperatureSettings.Levels,temperature)];
-        var tint=tints[(int)(_world.Seed%3)];
+        var tint=tints[(int)(world.Seed%3)];
         var strength=temperature is TemperatureBand.Temperate?0.25f:0.55f;
         baseColor=Color.Lerp(baseColor,tint,strength);
         return ScaleColor(baseColor,0.85f+0.22f*(wave*0.5f+0.5f));

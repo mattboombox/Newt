@@ -13,8 +13,8 @@ public sealed partial class NewtGame
     {
         if ((!IsPlanetoid3D && _mapShape is not WorldMapShape.Board) || _systemActiveSlot < 0) return;
         SeasonSystem.AlignWithOrbit(_world,
-            SystemOrbitGeometry.Angle(_systemOrbitAngles[_systemActiveSlot], _systemActiveSlot, _systemOrbitSeconds),
-            SystemOrbitGeometry.PeriodSeconds(_systemActiveSlot), refreshClimate);
+            SystemOrbitGeometry.Angle(_systemOrbitAngles[RootOrbit(_systemActiveSlot)], RootOrbit(_systemActiveSlot), _systemOrbitSeconds),
+            SystemOrbitGeometry.PeriodSeconds(RootOrbit(_systemActiveSlot)), refreshClimate);
     }
 
     private void EnsureSystemSceneFrame()
@@ -40,7 +40,7 @@ public sealed partial class NewtGame
         if (normal.LengthSquared() < 0.0001f) normal = camera.Right - sun * Vector3.Dot(camera.Right, sun);
         normal.Normalize();
         var tangent = Vector3.Normalize(Vector3.Cross(sun, normal));
-        var angle = SystemOrbitGeometry.Angle(_systemOrbitAngles[_systemActiveSlot], _systemActiveSlot, SystemSceneSeconds);
+        var angle = SystemOrbitGeometry.Angle(_systemOrbitAngles[RootOrbit(_systemActiveSlot)], RootOrbit(_systemActiveSlot), SystemSceneSeconds);
         _systemSolarEast = -sun * MathF.Cos(angle) + tangent * MathF.Sin(angle);
         _systemSolarSouth = -sun * MathF.Sin(angle) - tangent * MathF.Cos(angle);
         var spin = Vector3.Cross(up, sun);

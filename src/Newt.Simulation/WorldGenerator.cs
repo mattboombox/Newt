@@ -13,7 +13,7 @@ public static partial class WorldGenerator
 
     public static SimulationWorld Generate(WorldGenerationOptions options)
     {
-        if (!Enum.IsDefined(options.Shielding) || options.StellarExposure < 0) throw new ArgumentOutOfRangeException(nameof(options));
+        if (!Enum.IsDefined(options.Shielding) || !Enum.IsDefined(options.ExternalShielding) || options.StellarExposure < 0) throw new ArgumentOutOfRangeException(nameof(options));
         if (!Enum.IsDefined(options.Atmosphere)) throw new ArgumentOutOfRangeException(nameof(options));
         if(!Enum.IsDefined(options.LifeLevel))throw new ArgumentOutOfRangeException(nameof(options));
         options=options with{LifeLevel=AtmosphereSettings.HasLiquidWater(options.Atmosphere)?AtmosphereSettings.AllowedLife(options.Atmosphere,options.LifeLevel):LifeLevel.Sterile};
@@ -95,6 +95,7 @@ public static partial class WorldGenerator
         {
             Atmosphere = options.Atmosphere,
             Shielding = options.Shielding,
+            ExternalMagneticShielding = options.ExternalShielding,
             StellarRadiation = options.StellarSpectrum ?? RadiationSpectrum.Solar(options.StellarExposure),
             Body = options.Shape is { } shape ? ShapeBody(shape, WorldBody.Terrarium) :
                 isCylinder ? WorldBody.ONeillCylinder :
@@ -260,6 +261,7 @@ public static partial class WorldGenerator
         {
             Atmosphere = options.Atmosphere,
             Shielding = options.Shielding,
+            ExternalMagneticShielding = options.ExternalShielding,
             StellarRadiation = options.StellarSpectrum ?? RadiationSpectrum.Solar(options.StellarExposure),
             Body = ShapeBody(options.Shape, WorldBody.Earth),
         };

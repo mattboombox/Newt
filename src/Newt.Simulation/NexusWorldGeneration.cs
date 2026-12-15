@@ -9,6 +9,7 @@ public static partial class WorldGenerator
         {
             Atmosphere = options.Atmosphere,
             Shielding = options.Shielding,
+            ExternalMagneticShielding = options.ExternalShielding,
             StellarRadiation = options.StellarSpectrum ?? RadiationSpectrum.Solar(options.StellarExposure),
             Body = WorldBody.Nexus,
             SeasonsEnabled = false,

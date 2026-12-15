@@ -10,7 +10,7 @@ public sealed partial class NewtGame
     private bool _systemStarSelected;
     private bool _systemBinary,_starDraftBinary;
     private SystemStarType _systemCompanionType=SystemStarType.RedDwarf,_starDraftType,_starDraftCompanion=SystemStarType.RedDwarf;
-    private RadiationSpectrum SystemStellarSpectrum(int slot)=>SystemStarSettings.Exposure(_systemStarType,slot,_systemBinary,_systemCompanionType);
+    private RadiationSpectrum SystemStellarSpectrum(int slot)=>SystemStarSettings.Exposure(_systemStarType,RootOrbit(slot),_systemBinary,_systemCompanionType);
     private int SystemRadiationPower=>SystemStarSettings.RadiationPower(_systemStarType,_systemBinary,_systemCompanionType);
     private string SystemStarDescription=>SystemStarSettings.Name(_systemStarType)+(_systemBinary?$" + {SystemStarSettings.Name(_systemCompanionType)}":"");
     private Vector3 SystemCanonicalStar(int index)
@@ -23,13 +23,14 @@ public sealed partial class NewtGame
     private void OpenSystemStarEditor()
     {
         _starDraftType=_systemStarType;_starDraftBinary=_systemBinary;_starDraftCompanion=_systemCompanionType;
-        _systemStarSelected=true;_systemSelectedSlot=-1;_systemLastClickedSlot=-1;
+        _systemStarSelected=true;_systemSelectedSlot=-1;_systemLastClickedSlot=-1;_systemFocusSlot=-1;_systemZoomInWheelUnits=0;
+        _systemCameraZoom=Math.Max(MinimumSystemCameraZoom,_systemCameraZoom);
     }
-    private bool SystemOrbitAvailable(int slot) => slot >= SystemStarSettings.EngulfedOrbits(_systemStarType);
+    private bool SystemOrbitAvailable(int slot) => RootOrbit(slot) >= SystemStarSettings.EngulfedOrbits(_systemStarType);
     private Color SystemStarTint=>StarTint(_systemStarType);
     private static Color StarTint(SystemStarType type)=>type switch
     {
-        SystemStarType.RedGiant=>new Color(255,85,55),SystemStarType.RedDwarf=>new Color(255,115,80),
+        SystemStarType.OrangeStar=>new Color(255,180,95),SystemStarType.RedGiant=>new Color(255,85,55),SystemStarType.RedDwarf=>new Color(255,115,80),
         SystemStarType.NeutronStar=>new Color(180,220,255),SystemStarType.BlackHole=>Color.Black,SystemStarType.BrownDwarf=>new Color(125,58,32),
         SystemStarType.WhiteDwarf=>new Color(225,240,255),SystemStarType.BlueSupergiant=>new Color(150,205,255),
         _=>new Color(255,235,150),
@@ -112,7 +113,7 @@ public sealed partial class NewtGame
         var direction=SystemStarPreviousBounds.Contains(pointer)?-1:SystemStarNextBounds.Contains(pointer)?1:0;
         if(direction!=0)
         {
-            var choices=_starDraftBinary?SystemStarSettings.SmallStars:Enum.GetValues<SystemStarType>();
+            var choices=_starDraftBinary?SystemStarSettings.SmallStars:SystemStarSettings.StartingStars;
             _starDraftType=choices[Mod(Array.IndexOf(choices,_starDraftType)+direction,choices.Length)];
         }
         else if(SystemBinaryBounds.Contains(pointer) && SystemStarSettings.AllowsBinary(_starDraftType))_starDraftBinary=!_starDraftBinary;
@@ -130,20 +131,20 @@ public sealed partial class NewtGame
         DrawUiPanel(bounds);
         _spriteBatch!.DrawString(_hudFont!,"EDIT STAR",new Vector2(bounds.X+12,bounds.Y+12),UiAccent);
         DrawSystemButton(SystemStarPreviousBounds,"<");DrawSystemButton(SystemStarNextBounds,">");
-        _spriteBatch.DrawString(_hudFont!,SystemStarSettings.Name(_starDraftType),new Vector2(bounds.X+54,bounds.Y+46),UiText);
+        _spriteBatch.DrawString(_hudFont!,$"{SystemStarSettings.GroupName(_starDraftType)} / {SystemStarSettings.Name(_starDraftType)}",new Vector2(bounds.X+54,bounds.Y+46),UiText);
         var allowed=SystemStarSettings.AllowsBinary(_starDraftType);
         DrawSystemButton(SystemBinaryBounds,allowed?$"Binary: {(_starDraftBinary?"On":"Off")}":"Binary unavailable");
         if(_starDraftBinary)
         {
             DrawSystemButton(SystemCompanionPreviousBounds,"<");DrawSystemButton(SystemCompanionNextBounds,">");
-            _spriteBatch.DrawString(_hudFont!,"Companion: "+SystemStarSettings.Name(_starDraftCompanion),new Vector2(bounds.X+54,bounds.Y+126),UiText);
+            _spriteBatch.DrawString(_hudFont!,"Companion: "+SystemStarSettings.GroupName(_starDraftCompanion)+" / "+SystemStarSettings.Name(_starDraftCompanion),new Vector2(bounds.X+54,bounds.Y+126),UiText);
         }
         DrawSystemButton(SystemStarApplyBounds,"Apply");DrawSystemButton(SystemStarCancelBounds,"Cancel");
         var count=SystemStarSettings.EngulfedOrbits(_starDraftType);
         var note=count>0?$"Apply destroys worlds in {count} inner orbit{(count==1?"":"s")}":"Changes apply only when confirmed";
         _spriteBatch.DrawString(_hudFont!,note,new Vector2(bounds.X+12,bounds.Y+200),UiMuted);
         _spriteBatch.DrawString(_hudFont!,$"Radiation rating: {SystemStarSettings.RadiationPower(_starDraftType,_starDraftBinary,_starDraftCompanion)} / before protection",new Vector2(bounds.X+12,bounds.Y+226),UiAccent);
-        for(var slot=0;slot<_systemWorlds.Length;slot++)
+        for(var slot=0;slot<SystemOrbitCount;slot++)
         {
             var exposure=SystemStarSettings.Exposure(_starDraftType,slot,_starDraftBinary,_starDraftCompanion).Total;
             var available=slot>=count;
@@ -166,13 +167,13 @@ public sealed partial class NewtGame
         {
             if(!SystemOrbitAvailable(slot)){DestroySystemWorld(slot);continue;}
             if(_systemWorlds[slot] is not {} saved)continue;
-            var before=SystemStarSettings.Temperature(previous,slot,previousBinary,previousCompanion);
+            var before=SystemStarSettings.Temperature(previous,RootOrbit(slot),previousBinary,previousCompanion);
             var after=SystemOrbitTemperature(slot);
             var delta=saved.World.UniformClimateTemperature is null
                 ? SystemStarSettings.ClimateOffset(after)-SystemStarSettings.ClimateOffset(before)
                 : SystemStarSettings.UniformTemperature(after)-SystemStarSettings.UniformTemperature(before);
             if(Math.Abs(delta)>0.00001f)ClimateSystem.AdjustGlobalTemperature(saved.World,delta);
-            saved.World.SetOrbitalColdLevels(SystemStarSettings.ColdLevels(type,slot,_systemBinary,_systemCompanionType));
+            saved.World.SetOrbitalColdLevels(SystemStarSettings.ColdLevels(type,RootOrbit(slot),_systemBinary,_systemCompanionType));
             saved.World.ConfigureRadiation(SystemStellarSpectrum(slot),saved.World.Shielding);
         }
         _systemSelectedSlot=-1;

@@ -12,7 +12,7 @@ public sealed partial class NewtGame
         var orbitToClip = Matrix.CreateScale(SystemSceneScale) * SystemStarOrientation() *
             Matrix.CreateTranslation(SystemScenePoint(Vector3.Zero)) * view * projection;
         _spriteBatch!.Begin(samplerState: SamplerState.PointClamp, depthStencilState: DepthStencilState.None);
-        for (var slot = 0; slot < _systemWorlds.Length; slot++)
+        for (var slot = 0; slot < SystemOrbitCount; slot++)
         {
             if(!SystemOrbitAvailable(slot) || _systemWorlds[slot] is null)continue;
             var radius = SystemOrbitGeometry.Radius(slot);
@@ -34,6 +34,7 @@ public sealed partial class NewtGame
                 previous = next;
             }
         }
+        DrawMoonOrbitalPaths3D(view*projection);
         _spriteBatch.End();
     }
 }

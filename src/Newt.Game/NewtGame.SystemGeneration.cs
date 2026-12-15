@@ -1,15 +1,30 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 
 namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
+    private double _lastWorldRegenerationPressSeconds=double.NegativeInfinity;
+    private bool _systemGenerationVisitStarter;
+    private PlayerView _systemGenerationPlayerView;
+    private bool _systemGenerationCursorFree;
+    private bool HandleWorldRegenerationShortcut(KeyboardState keyboard,double seconds)
+    {
+        if(!WasPressed(keyboard,Keys.N))return false;
+        var doublePressed=seconds>=_lastWorldRegenerationPressSeconds && seconds-_lastWorldRegenerationPressSeconds<=0.45;
+        _lastWorldRegenerationPressSeconds=doublePressed?double.NegativeInfinity:seconds;
+        if(!doublePressed)return false;
+        BeginSystemRegeneration(visitStarter:true);
+        return true;
+    }
+
     private IEnumerator<string>? _systemGenerationSteps;
     private int _systemGenerationStep;
     private string _systemGenerationLabel="";
     private bool _systemGenerationNeedsDraw,_systemGenerationFinished;
-    private int SystemGenerationStageCount=>StartingWorldCount*2+2;
+    private int SystemGenerationStageCount=>GenerationWorldCount*2+2;
 
     private void AdvanceSystemRegeneration()
     {

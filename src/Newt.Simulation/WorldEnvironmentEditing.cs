@@ -17,6 +17,7 @@ public sealed partial class SimulationWorld
             !Enum.IsDefined(options.Shielding)||!Enum.IsDefined(options.LifeLevel))throw new ArgumentOutOfRangeException(nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegative(options.OrbitalColdLevels);
         ArgumentOutOfRangeException.ThrowIfNegative(options.StellarExposure);
+        SetExternalMagneticShielding(options.ExternalShielding);
         if(options.AtmosphereColor is {} atmospherePalette)SetAtmosphereColor(atmospherePalette);
         if(IsGasGiant)
         {

@@ -19,4 +19,5 @@ public readonly record struct WorldGenerationOptions(
     WorldMoisture Moisture = WorldMoisture.Normal,
     int OrbitalColdLevels = 0,
     StonePalette? AtmosphereColor = null,
-    RadiationSpectrum? StellarSpectrum = null);
+    RadiationSpectrum? StellarSpectrum = null,
+    MagneticShielding ExternalShielding = MagneticShielding.None);

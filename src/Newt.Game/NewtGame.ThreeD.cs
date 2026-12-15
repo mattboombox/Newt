@@ -590,6 +590,7 @@ public sealed partial class NewtGame
     private (Matrix View, Matrix Projection) Matrices3D()
     {
         var matrices = WorldCameraMatrices3D();
+        matrices.Projection=MoonSceneProjection(matrices.View,matrices.Projection);
         return StabilizeDistantCamera(matrices);
     }
 
@@ -967,6 +968,8 @@ public sealed partial class NewtGame
             DrawStars3D(view * projection, sky, sunDirection, skyUp, twilight, dawn, SystemStarOrientation(), SystemSceneGeometry.SkyMagnification(projection.M22));
             DrawOrbitalPaths3D(view, projection);
             DrawWorldCelestials(view, projection, inFrontOfWorld: false);
+            DrawMoonParent3D(view,projection);
+            DrawNearbyPlanetRings(view,projection,MoonParent(_systemActiveSlot));
         }
         GraphicsDevice.BlendState = BlendState.Opaque;
         GraphicsDevice.DepthStencilState = DepthStencilState.Default;
@@ -1182,6 +1185,7 @@ public sealed partial class NewtGame
         DrawLightning3D(view, projection);
         DrawRifleShots3D(view, projection, terrainBrightness, sunDirection);
         if (!_capturingSystemPreview && !_drawingSystemDeparture)
+            DrawNearbyPlanetRings(view,projection,_systemActiveSlot);
             DrawWorldCelestials(view, projection, inFrontOfWorld: true);
         GraphicsDevice.Viewport = originalViewport;
 
