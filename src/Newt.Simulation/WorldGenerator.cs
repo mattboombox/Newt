@@ -20,9 +20,20 @@ public static partial class WorldGenerator
         if(options.StoneColor is {} stone && !Enum.IsDefined(stone))throw new ArgumentOutOfRangeException(nameof(options));
         if(!Enum.IsDefined(options.Moisture))throw new ArgumentOutOfRangeException(nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegative(options.OrbitalColdLevels);
+        if(options.Shape is WorldMapShape.ShellWorld)options=options with{OrbitalColdLevels=0};
         if(!Enum.IsDefined(options.Temperature))throw new ArgumentOutOfRangeException(nameof(options));
+        if(options.Shape is WorldMapShape.ShellWorld && IsGiantType(options.MapType))
+            throw new ArgumentException("Shell worlds require a solid inner surface.",nameof(options));
         if(IsGiantType(options.MapType))return GenerateGasGiant(options);
-        var world = GenerateTerrain(options);
+        var shell=options.Shape is WorldMapShape.ShellWorld;
+        var world = GenerateTerrain(shell?options with{Shape=WorldMapShape.Planetoid}:options);
+        world.IsShellWorld=shell;
+        if(shell)
+        {
+            TerrainClassifier.ApplyMegaWalls(world);
+            for(var i=world.CritterCount-1;i>=0;i--)
+                if(ShellWorldLayout.IsOpening(world,world.GetCritter(i).Position))world.RemoveCritterAt(world.GetCritter(i).Position);
+        }
         world.SetAtmosphereColor(options.AtmosphereColor??GasGiantPalette(options.Seed,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels)));
         world.OrbitalColdLevels=options.OrbitalColdLevels;
         world.SetMoistureLevel(SimulationWorld.AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels)));
@@ -34,8 +45,8 @@ public static partial class WorldGenerator
             world.ClearFreshwater();
             world.HasOceans = false;
         }
-        var seasons = options.SeasonsEnabled && !world.IsRingHabitat && world.Body is not WorldBody.Nexus;
-        if (options.UniformClimate && (world.IsRingHabitat || world.Body is WorldBody.Nexus))
+        var seasons = options.SeasonsEnabled && !world.IsRingHabitat && !world.IsShellWorld && world.Body is not WorldBody.Nexus;
+        if (options.UniformClimate && (world.IsRingHabitat || world.IsShellWorld || world.Body is WorldBody.Nexus))
             world.UniformClimateTemperature = WorldTemperatureSettings.Uniform(options.Temperature);
         var temperatureOffset = WorldTemperatureSettings.Offset(options.Temperature);
         if (world.UniformClimateTemperature is not null) temperatureOffset = 0;

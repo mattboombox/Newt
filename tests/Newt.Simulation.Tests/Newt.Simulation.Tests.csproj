@@ -23,6 +23,7 @@
     <Compile Include="..\..\src\Newt.Game\ThreeDGeometry.cs" Link="ThreeDGeometry.cs" />
     <Compile Include="..\..\src\Newt.Game\RingGeometry.cs" Link="RingGeometry.cs" />
     <Compile Include="..\..\src\Newt.Game\PlanetoidGeometry.cs" Link="PlanetoidGeometry.cs" />
+    <Compile Include="..\..\src\Newt.Game\ShellGeometry.cs" Link="ShellGeometry.cs" />
     <Compile Include="..\..\src\Newt.Game\PlanetoidNetFold.cs" Link="PlanetoidNetFold.cs" />
     <Compile Include="..\..\src\Newt.Game\PlanetoidCameraLimits.cs" Link="PlanetoidCameraLimits.cs" />
     <!-- Test host timing policy without loading MonoGame or a graphics device. -->

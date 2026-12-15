@@ -18,10 +18,11 @@ public sealed partial class NewtGame
     private VertexPositionColorTexture[] _planetoidFoldCritterVertices = [];
     private BasicEffect? _planetoidFoldEffect;
     private VertexPositionColor[] _planetoidFoldVertices = [];
-    private bool FoldingPlanetoid => _view3D && IsPlanetoid3D && _planetoidFoldAge < PlanetoidFoldSeconds;
+    private bool FoldingPlanetoid => _view3D && IsPlanetoid3D && !_world.IsShellWorld && _planetoidFoldAge < PlanetoidFoldSeconds;
 
     private void StartPlanetoidFold(bool reversed = false)
     {
+        if(_world.IsShellWorld)return;
         _planetoidFoldReversed = reversed;
         var (endView, endProjection) = Matrices3D();
         _planetoidFoldCamera = Matrix.Invert(endView);

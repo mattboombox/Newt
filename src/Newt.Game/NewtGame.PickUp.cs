@@ -97,7 +97,7 @@ public sealed partial class NewtGame
             var eye = Matrix.Invert(view).Translation;
             var (_, sun, _) = SkyAtCamera3D(eye);
             var up = IsPlanetoid3D ? Vector3.Normalize(eye) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
-            brightness = UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(critter.Position, sun)
+            brightness = _world.IsShellWorld && _dayNightCycleEnabled?SkyVisuals.InternalLightBrightness(SkyPhase3D()):UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(critter.Position, sun)
                 : _dayNightCycleEnabled ? MathHelper.SmoothStep(0.34f, 1f, (Vector3.Dot(sun, up) + 0.28f) / 0.50f) : 1f;
         }
         _heldCritterSprite ??= new RenderTarget2D(GraphicsDevice, 32, 32);

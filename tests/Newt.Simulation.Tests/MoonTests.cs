@@ -5,6 +5,35 @@ namespace Newt.Simulation.Tests;
 public sealed class MoonTests
 {
     [Fact]
+    public void SisterMoonConjunctionsStaySmallerThanGiantAndSolarSystemsDoNotOverlap()
+    {
+        foreach(var preset in new[]{WorldPreset.PlanetoidLarge,WorldPreset.PlanetoidHuge})
+        {
+            var parentRadius=SystemSceneGeometry.WorldRadius*SystemSceneGeometry.WorldImageScale(WorldMapShape.Planetoid,preset);
+            const float moonRadius=SystemSceneGeometry.WorldRadius;
+            var capacity=MoonOrbitGeometry.Capacity(WorldMapShape.Planetoid,preset);
+            for(var outer=1;outer<capacity;outer++)for(var inner=0;inner<outer;inner++)
+            {
+                var a=MoonOrbitGeometry.Radius(parentRadius,moonRadius,outer);
+                var b=MoonOrbitGeometry.Radius(parentRadius,moonRadius,inner);
+                Assert.True(moonRadius*a/(parentRadius*(a-b))<0.75f);
+            }
+        }
+        float[] extents=[0.1f,4,10,0.2f,7];
+        var radii=MoonOrbitGeometry.SolarRadii(extents);
+        for(var i=1;i<radii.Length;i++)Assert.True(radii[i]-extents[i]>radii[i-1]+extents[i-1]);
+        Assert.Equal(new[]{3f,8f,13f},MoonOrbitGeometry.SolarRadii([0,0,0]));
+    }
+    [Fact]
+    public void RaySphereOcclusionUsesTheNearSurfaceAndRejectsEmptyCorners()
+    {
+        var parent=MoonOrbitGeometry.RaySphereDistance(Vector3.Zero,Vector3.UnitZ,new(0,0,10),3);
+        var behind=MoonOrbitGeometry.RaySphereDistance(Vector3.Zero,Vector3.UnitZ,new(0,0,15),1);
+        var front=MoonOrbitGeometry.RaySphereDistance(Vector3.Zero,Vector3.UnitZ,new(0,0,5),1);
+        Assert.Equal(7f,parent!.Value);Assert.True(parent<behind);Assert.True(front<parent);
+        Assert.Null(MoonOrbitGeometry.RaySphereDistance(Vector3.Zero,Vector3.UnitZ,new(6,6,10),3));
+    }
+    [Fact]
     public void StandardPlanetsHaveExclusiveQuarterMoonAndFifthRingOdds()
     {
         var random=new Random(191);

@@ -42,7 +42,8 @@ public sealed class MountainRangeGenerationTests
     public static IEnumerable<object[]> AllMaps()
     {
         foreach (var shape in Enum.GetValues<WorldMapShape>())
-        foreach (var type in Enum.GetValues<WorldMapType>()) yield return [shape, type];
+        foreach (var type in Enum.GetValues<WorldMapType>())
+            if(shape is not WorldMapShape.ShellWorld || !WorldGenerator.IsGiantType(type))yield return [shape, type];
     }
 
     [Theory]
@@ -51,7 +52,7 @@ public sealed class MountainRangeGenerationTests
     {
         var preset = shape switch
         {
-            WorldMapShape.Planetoid => WorldPreset.PlanetoidMicro,
+            WorldMapShape.Planetoid or WorldMapShape.ShellWorld => WorldPreset.PlanetoidMicro,
             WorldMapShape.Nexus => new WorldPreset("Test nexus", 96, 96),
             WorldMapShape.RingWorld => new WorldPreset("Test ring", 160, 44),
             _ => WorldPreset.Micro,

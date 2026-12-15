@@ -27,7 +27,23 @@ internal static class MoonOrbitGeometry
         var roll=random.Next(12);
         return Math.Min(capacity,roll<3?0:roll<7?1:roll<11?2:3);
     }
-    internal static float Radius(float parentRadius,float moonRadius,int order)=>Math.Max(0.65f,(parentRadius+moonRadius)*2.5f)+order*0.45f;
+    internal static float Radius(float parentRadius,float moonRadius,int order)=>Math.Max(0.65f,(parentRadius+moonRadius)*2.5f)*(1+3*order);
+    internal static float[] SolarRadii(float[] extents)
+    {
+        var radii=new float[extents.Length];
+        if(radii.Length==0)return radii;
+        radii[0]=Math.Max(3,extents[0]+1);
+        for(var i=1;i<radii.Length;i++)radii[i]=radii[i-1]+Math.Max(5,extents[i-1]+extents[i]+0.5f);
+        return radii;
+    }
+    internal static float? RaySphereDistance(Vector3 origin,Vector3 direction,Vector3 center,float radius)
+    {
+        var offset=origin-center;
+        var b=Vector3.Dot(offset,direction);var c=offset.LengthSquared()-radius*radius;
+        var discriminant=b*b-c;if(discriminant<0)return null;
+        var root=MathF.Sqrt(discriminant);var near=-b-root;var far=-b+root;
+        return near>=0?near:far>=0?far:null;
+    }
     internal static Vector3 Position(Vector3 parent,float radius,float angle)=>
         parent+new Vector3(MathF.Cos(angle)*radius,MathF.Sin(angle)*radius*0.15f,MathF.Sin(angle)*radius);
 }

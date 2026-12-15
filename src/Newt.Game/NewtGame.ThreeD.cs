@@ -147,6 +147,7 @@ public sealed partial class NewtGame
     private (Color Sky, Vector3 Sun, float Dawn) SkyAtCamera3D(Vector3 eye)
     {
         if (_drawingSystemDeparture) return (Color.Black, _systemTravelSunDirection, 0);
+        if (_world.IsShellWorld)return(Color.Black,-Vector3.Normalize(eye),0);
         if (_world.Body is WorldBody.ONeillCylinder)
             return (Color.Black, _systemSunAligned ? AlignedSystemSunDirection() : Vector3.Up, 0);
         var localEye = LocalPoint3D(eye);
@@ -183,7 +184,7 @@ public sealed partial class NewtGame
 
     private float TwilightStrength3D(float sunHeight, float altitudeFade)
     {
-        if (_world.IsGasGiant || _world.Atmosphere is AtmosphereKind.None || !_dayNightCycleEnabled || altitudeFade >= 1 || _world.Body is WorldBody.ONeillCylinder)
+        if (_world.IsShellWorld || _world.IsGasGiant || _world.Atmosphere is AtmosphereKind.None || !_dayNightCycleEnabled || altitudeFade >= 1 || _world.Body is WorldBody.ONeillCylinder)
             return 0;
         return StellarDaylight3D * AtmosphereSettings.SkyStrength(_world.Atmosphere) * (1 - altitudeFade) * (sunHeight < 0
             ? MathHelper.SmoothStep(0, 1, 1 + sunHeight / 0.42f)
@@ -347,7 +348,7 @@ public sealed partial class NewtGame
     private const int DayNightCycleSeconds3D = 240;
     // Minimum night brightness and the solar elevations where the transition starts and ends.
     private static readonly Vector3 PlanetoidDaylightRamp3D = new(0.24f, -0.10f, 0.22f);
-    private bool UsePlanetoidDaylight3D => IsPlanetoid3D && _dayNightCycleEnabled && !_capturingSystemPreview;
+    private bool UsePlanetoidDaylight3D => IsPlanetoid3D && !_world.IsShellWorld && _dayNightCycleEnabled && !_capturingSystemPreview;
     private Effect TerrainSceneEffect3D => UsePlanetoidDaylight3D && !MapViewActive
         ? _planetoidDaylightEffect3D! : _terrainEffect3D!;
     private AlphaTestEffect? _cutoutEffect3D;
@@ -425,7 +426,7 @@ public sealed partial class NewtGame
                 var tile = PlanetoidTileAtMapCenter((int)_focus3D.X, (int)_focus3D.Y);
                 _focus3D = new Vector2(tile.X + 0.5f, tile.Y + 0.5f);
             }
-            var distance = IsPlanetoid3D ? PlanetoidGeometry.Radius(_world.Width) * 2
+            var distance = _world.IsShellWorld?PlanetoidGeometry.Radius(_world.Width)*0.45f:IsPlanetoid3D ? PlanetoidGeometry.Radius(_world.Width) * 2
                 : ThreeDGeometry.OverheadDistance(MapViewportHeight, TileSize);
             _distance3D = Math.Clamp(distance,
                 6, MaximumDistance3D);
@@ -546,7 +547,7 @@ public sealed partial class NewtGame
             _focus3D += step;
             return;
         }
-        var (atlas, yaw) = PlanetoidGeometry.Move(new(_focus3D.X, _focus3D.Y), new(step.X, step.Y), _yaw3D, _world.Width);
+        var (atlas, yaw) = _world.IsShellWorld?ShellGeometry.Move(new(_focus3D.X,_focus3D.Y),new(step.X,step.Y),_yaw3D,_world.Width):PlanetoidGeometry.Move(new(_focus3D.X, _focus3D.Y), new(step.X, step.Y), _yaw3D, _world.Width);
         _focus3D = new Vector2(atlas.X, atlas.Y);
         _yaw3D = yaw;
     }
@@ -641,7 +642,7 @@ public sealed partial class NewtGame
             : ThreeDGeometry.WrapTile(x, _world.Width), Math.Clamp(y, 0, _world.Height - 1));
 
     private bool ContainsTile3D(int x, int y) =>
-        y >= 0 && y < _world.Height &&
+        y >= 0 && y < _world.Height && !ShellWorldLayout.IsOpening(_world,MapTile3D(x,y)) &&
         (_world.Body != WorldBody.Nexus || x >= 0 && x < _world.Width &&
             NexusLayout.Contains(_world, new GridPosition(x, y)));
 
@@ -864,7 +865,7 @@ public sealed partial class NewtGame
         var sunHeight = Vector3.Dot(sunDirection, skyUp);
         // Use solar elevation so the altitude fade to black does not darken daytime terrain.
         var terrainBrightness = !_capturingSystemPreview && _dayNightCycleEnabled && !UsePlanetoidDaylight3D && !MapViewActive
-            ? _world.Body is WorldBody.ONeillCylinder
+            ? _world.IsShellWorld || _world.Body is WorldBody.ONeillCylinder
                 ? SkyVisuals.InternalLightBrightness(SkyPhase3D())
                 : MathHelper.SmoothStep(0.34f, 1f, (sunHeight + 0.28f) / 0.50f)
             : 1f;
@@ -959,6 +960,8 @@ public sealed partial class NewtGame
             twilight = faded.Twilight;
         }
         _worldCelestialSkyTint = new Color(Framework(SkyVisuals.SkyWorldTint(Numerics(sky.ToVector3()))));
+        PrepareShellSunSprite3D();
+        PrepareActiveRingOverlay3D(view,projection);
         GraphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer | ClearOptions.Stencil,
             _capturingSystemPreview || _drawingSystemDeparture ? Color.Transparent : sky, 1f, 0);
         _terrainEffect3D.DiffuseColor = Vector3.One;
@@ -969,6 +972,7 @@ public sealed partial class NewtGame
             DrawOrbitalPaths3D(view, projection);
             DrawWorldCelestials(view, projection, inFrontOfWorld: false);
             DrawMoonParent3D(view,projection);
+            DrawNearbySisterMoons(view,projection);
             DrawNearbyPlanetRings(view,projection,MoonParent(_systemActiveSlot));
         }
         GraphicsDevice.BlendState = BlendState.Opaque;
@@ -993,6 +997,7 @@ public sealed partial class NewtGame
         DrawUnbufferedSurface3D(_terrainVertices3D, TerrainSceneEffect3D);
         DrawCylinderOpeningCrosses3D();
         DrawCylinderLightRod3D();
+        DrawShellExterior3D(view,projection);
         // Lava emits light even on the night side. Draw it at bed height before water.
         _terrainEffect3D.DiffuseColor = Vector3.One;
         DrawUnbufferedSurface3D(_lavaVertices3D, _terrainEffect3D);
@@ -1181,11 +1186,13 @@ public sealed partial class NewtGame
         DrawMagicEffects3D(view, projection, terrainBrightness);
 
         DrawLightning3D(view, projection, depthMaskOnly: true);
+        DrawShellSun3D(view,projection);
         DrawClouds3D(elapsedSeconds, frustum, bounds, terrainBrightness, view, projection);
         DrawLightning3D(view, projection);
         DrawRifleShots3D(view, projection, terrainBrightness, sunDirection);
+        if (!_capturingSystemPreview)
+            DrawActiveRingOverlay3D();
         if (!_capturingSystemPreview && !_drawingSystemDeparture)
-            DrawNearbyPlanetRings(view,projection,_systemActiveSlot);
             DrawWorldCelestials(view, projection, inFrontOfWorld: true);
         GraphicsDevice.Viewport = originalViewport;
 
@@ -1577,6 +1584,7 @@ public sealed partial class NewtGame
         _geothermalGlowSprite?.Dispose();
         _radiationClickSound?.Dispose();
         _systemDepartureImage?.Dispose();
+        _shellExteriorEffect?.Dispose();_shellSunSprite?.Dispose();_shellSunEffect?.Dispose();
         foreach (var slot in _systemWorlds) slot?.Preview?.Dispose();
         foreach (var sprite in _buildingSprites.Values) sprite.Dispose();
         _openTunnelSprite3D?.Dispose();

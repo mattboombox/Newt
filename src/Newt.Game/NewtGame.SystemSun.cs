@@ -70,7 +70,7 @@ public sealed partial class NewtGame
 
     private float SkySpaceBlend3D(Vector3 eye, float height)
     {
-        if (_world.IsGasGiant) return 1;
+        if (_world.IsShellWorld || _world.IsGasGiant) return 1;
         var blend = _world.Atmosphere is AtmosphereKind.Thick
             ? MathHelper.SmoothStep(0,1,(height-CloudBaseHeight3D-CloudThickness3D)/3f)
             : ThreeDGeometry.SkyBlackBlend(height, _world.Body);

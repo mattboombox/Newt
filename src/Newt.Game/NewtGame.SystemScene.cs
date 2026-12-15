@@ -5,6 +5,27 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
+    private float[] _systemOrbitRadii=Enumerable.Range(0,SystemOrbitCount).Select(SystemOrbitGeometry.Radius).ToArray();
+    private float SystemOrbitRadius(int slot)=>_systemOrbitRadii[slot];
+    private float SystemOverviewDistance=>SystemOrbitGeometry.OverviewDistance*Math.Max(1,(_systemOrbitRadii[^1]+12)/(SystemOrbitGeometry.Radius(SystemOrbitCount-1)+12));
+    private void RefreshSystemOrbitSpacing()
+    {
+        var extents=new float[SystemOrbitCount];
+        for(var parent=0;parent<SystemOrbitCount;parent++)
+        {
+            if(_systemWorlds[parent] is not {} saved)continue;
+            var radius=SystemSceneGeometry.WorldRadius*SystemWorldImageScale(parent);
+            extents[parent]=saved.HasRings?MoonOrbitGeometry.RingOuterRadius(radius):radius;
+            for(var slot=SystemOrbitCount;slot<_systemWorlds.Length;slot++)
+                if(MoonParent(slot)==parent)extents[parent]=Math.Max(extents[parent],MoonOrbitRadius(slot)+SystemSceneGeometry.WorldRadius*SystemWorldImageScale(slot));
+        }
+        _systemOrbitRadii=MoonOrbitGeometry.SolarRadii(extents);
+    }
+    private Vector3 SolarOrbitPoint(int slot)
+    {
+        var angle=SystemOrbitGeometry.Angle(_systemOrbitAngles[slot],slot,SystemSceneSeconds);
+        return new Vector3(MathF.Cos(angle),0,MathF.Sin(angle))*SystemOrbitRadius(slot);
+    }
     private int _systemFocusSlot=-1;
     private Vector3 _systemFocusCenter;
     private void UpdateSystemFocus(float seconds)
@@ -73,7 +94,7 @@ public sealed partial class NewtGame
     private float SystemWorldImagePixels(float pixels)=>Math.Max(0.25f,pixels);
     private Vector3 SystemCanonicalWorld(int slot) => MoonParent(slot)>=0
         ?MoonOrbitPoint(slot,(_systemWorlds[slot]?.MoonAngle??0)+(float)(SystemSceneSeconds*0.035/(1+(_systemWorlds[slot]?.MoonOrder??0))))
-        :Framework(SystemOrbitGeometry.Position(_systemOrbitAngles[slot],slot,SystemSceneSeconds));
+        :SolarOrbitPoint(slot);
     private Vector3 SystemScenePoint(Vector3 point)
     {
         if (_systemActiveSlot < 0) return point;
@@ -85,7 +106,7 @@ public sealed partial class NewtGame
         var overview = SystemSceneGeometry.OverviewCamera(_systemCameraYaw, _systemCameraPitch, GraphicsDevice.Viewport.AspectRatio);
         var sun = SystemScenePoint(Vector3.Zero);
         var focus=SystemScenePoint(_systemTransferCenter??_systemFocusCenter);
-        var endEye = focus + SystemSceneDirection(Framework(overview.Eye) * _systemCameraZoom) * SystemSceneScale;
+        var endEye = focus + SystemSceneDirection(Framework(overview.Eye) * (_systemCameraZoom*SystemOverviewDistance/SystemOrbitGeometry.OverviewDistance)) * SystemSceneScale;
         var endUp = SystemSceneDirection(Framework(overview.Up));
         var eye = endEye; var up = endUp; var target = focus;
         var fov = MathHelper.PiOver4;
@@ -109,7 +130,7 @@ public sealed partial class NewtGame
         var forward = Vector3.Normalize(target - eye);
         if (Vector3.Cross(forward, up).LengthSquared() < 0.0001f)
             up = Math.Abs(forward.Y) < 0.9f ? Vector3.Up : Vector3.Right;
-        var far = Vector3.Distance(eye, sun) + SystemSceneScale * (SystemOrbitGeometry.Radius(SystemOrbitCount - 1) + 2) + 32;
+        var far = Vector3.Distance(eye, sun) + SystemSceneScale * (SystemOrbitRadius(SystemOrbitCount - 1) + 12) + 32;
         var projection = Matrix.CreatePerspectiveFieldOfView(fov, aspect, 0.1f, far);
         // Preserve the world viewport as the HUD disappears, then expand to the
         // system viewport. This projection applies equally to every scene object.
@@ -142,6 +163,7 @@ public sealed partial class NewtGame
         for (var slot = 0; slot < _systemWorlds.Length; slot++)
         {
             if (slot == _systemActiveSlot && !includeActiveWorld) continue;
+            if(!includeActiveWorld && IsNearbySisterMoon(slot))continue;
             if(!includeActiveWorld && slot==MoonParent(_systemActiveSlot) && _systemWorlds[slot]?.World.IsGasGiant is true)continue;
             if (_systemWorlds[slot]?.Preview is null && slot != _systemActiveSlot) continue;
             _systemDepthOrder.Add((slot == _systemActiveSlot && SystemCameraTraveling ? -2 : slot,
@@ -204,7 +226,11 @@ public sealed partial class NewtGame
 
     private void DrawWorldCelestials(Matrix view, Matrix projection, bool inFrontOfWorld)
     {
-        if (!inFrontOfWorld) { _skyWorldTargets.Clear(); _skyStarTargets.Clear(); }
+        if (!inFrontOfWorld)
+        {
+            _skyWorldTargets.Clear();_skyStarTargets.Clear();
+            _skyTargetView=view;_skyTargetProjection=projection;_skyTargetViewport=GraphicsDevice.Viewport;
+        }
         if (!_systemSkyFrameValid || _systemActiveSlot < 0) return;
         var eye = Matrix.Invert(view).Translation;
         var worldDistance = Vector3.Distance(eye, SystemWorldSphere().Center);
@@ -224,14 +250,22 @@ public sealed partial class NewtGame
             if (body.Slot == -2)
             {
                 var liveOpacity = 1 - Math.Clamp((SystemTravelProgress - 0.96f) / 0.04f, 0, 1);
+                if(_systemWorlds[_systemActiveSlot]?.HasRings is true &&
+                   ProjectCelestial(SystemScenePoint(SystemCanonicalWorld(_systemActiveSlot)),view,projection,out _,out var bodyDepth))
+                {
+                    var pixels=CelestialImagePixels(SystemSceneGeometry.WorldRadius*SystemWorldImageScale(_systemActiveSlot)*SystemSceneScale,bodyDepth,projection);
+                    // Subpixel 3D bands disappear before the world becomes a thumbnail.
+                    // Crossfade to its projected rings while the live geometry is still visible.
+                    liveOpacity=Math.Min(liveOpacity,MathHelper.SmoothStep(0,1,Math.Clamp((pixels-8)/16,0,1)));
+                }
                 DrawCelestialBody(_systemActiveSlot, view, projection,
-                    SystemOrbitLineOpacity * (1 - liveOpacity), overview: true);
+                    1 - liveOpacity, overview: true);
                 if (_systemDepartureImage is not null)
                     _spriteBatch!.Draw(_systemDepartureImage, GraphicsDevice.Viewport.Bounds,
                         Color.White * liveOpacity);
             }
             else DrawCelestialBody(body.Slot, view, projection,
-                body.Slot == _systemActiveSlot ? SystemOrbitLineOpacity : 1, overview: true);
+                1, overview: true);
         }
     }
 }

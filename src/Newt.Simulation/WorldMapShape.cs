@@ -7,4 +7,5 @@ public enum WorldMapShape
     ONeillCylinder,
     Nexus,
     Planetoid,
+    ShellWorld,
 }

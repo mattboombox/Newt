@@ -265,6 +265,7 @@ public sealed partial class SimulationWorld
     public ulong Seed { get; private set; }
 
     public WorldBody Body { get; internal set; }
+    public bool IsShellWorld { get; internal set; }
     public bool IsRingHabitat => Body is WorldBody.RingWorld or WorldBody.ONeillCylinder;
     /// <summary>Reports changes to terrain mesh inputs. A null position invalidates the whole map.</summary>
     public event Action<GridPosition?>? TerrainGeometryChanged;

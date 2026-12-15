@@ -22,17 +22,29 @@ public sealed partial class NewtGame
         var body=Math.Max(SystemWorldImageScale(_systemActiveSlot),SystemWorldImageScale(destination))*SystemSceneGeometry.WorldRadius;
         var distance=Math.Max(Vector3.Distance(start,end)*1.6f,body*10);
         _systemTransferSavedZoom=_systemCameraZoom;
-        _systemCameraZoom=Math.Clamp(distance/SystemOrbitGeometry.OverviewDistance,0.0125f,3);
+        _systemCameraZoom=Math.Clamp(distance/SystemOverviewDistance,0.0125f,3);
     }
     private void FinishSystemTransfer()
     {
         if(_systemTransferCenter is null)return;
         _systemTransferCenter=null;_systemCameraZoom=_systemTransferSavedZoom;
     }
+    private static readonly Color[][] PlanetRingPalettes=
+    [
+        [new(143,124,102),new(206,190,157),new(172,158,139),new(223,212,185)], // Sand and ivory
+        [new(117,74,58),new(192,130,91),new(153,99,72),new(222,174,125)],  // Copper dust
+        [new(128,88,97),new(207,157,164),new(166,118,128),new(230,194,190)], // Rose quartz
+        [new(100,91,126),new(176,161,200),new(139,126,164),new(211,201,223)], // Lavender ice
+        [new(77,103,127),new(150,185,206),new(111,146,171),new(202,222,231)], // Blue-gray ice
+        [new(88,112,101),new(163,187,157),new(125,151,130),new(210,220,186)], // Sage and pale ice
+        [new(135,106,57),new(210,179,103),new(173,140,75),new(235,217,164)], // Ochre and gold
+        [new(66,69,78),new(149,155,167),new(105,111,124),new(204,207,211)], // Charcoal and silver
+    ];
     private static Color PlanetRingColor(int band,ulong seed)
     {
-        var colors=new[]{new Color(143,124,102),new Color(206,190,157),new Color(172,158,139),new Color(223,212,185)};
-        var color=colors[(band+(int)(seed%4))%4];
+        var colors=PlanetRingPalettes[(int)(seed%(ulong)PlanetRingPalettes.Length)];
+        var offset=(int)((seed/(ulong)PlanetRingPalettes.Length)%4);
+        var color=colors[(band+offset)%colors.Length];
         return band==5?color*0.16f:color*0.8f;
     }
     private Vector3 PlanetRingPoint(int slot,float radius,float angle)
@@ -66,6 +78,94 @@ public sealed partial class NewtGame
                     MathF.Atan2(delta.Y,delta.X),new Vector2(0,0.5f),new Vector2(length+0.5f,thickness),SpriteEffects.None,0);
             }
         }
+    }
+    private RenderTarget2D? _activeRingOverlay3D;
+    private BasicEffect? _ringOccluderEffect3D;
+    private AlphaTestEffect? _ringMoonOccluderEffect3D;
+    private readonly VertexPositionColorTexture[] _ringMoonOccluderQuad=new VertexPositionColorTexture[6];
+    private BlendState? _ringDepthOnlyBlend3D;
+    private VertexPositionColor[]? _ringGiantOccluder3D;
+    private bool _activeRingOverlayReady3D;
+    private void PrepareActiveRingOverlay3D(Matrix view,Matrix projection)
+    {
+        _activeRingOverlayReady3D=false;
+        if(_capturingSystemPreview || _systemActiveSlot<0 || _systemWorlds[_systemActiveSlot] is not {HasRings:true,ParentSlot:<0})return;
+        var viewport=GraphicsDevice.Viewport;var targets=GraphicsDevice.GetRenderTargets();
+        if(_activeRingOverlay3D is null || _activeRingOverlay3D.Width!=viewport.Width || _activeRingOverlay3D.Height!=viewport.Height)
+        {
+            _activeRingOverlay3D?.Dispose();
+            _activeRingOverlay3D=new RenderTarget2D(GraphicsDevice,viewport.Width,viewport.Height,false,SurfaceFormat.Color,DepthFormat.Depth24Stencil8);
+        }
+        _ringOccluderEffect3D??=new BasicEffect(GraphicsDevice){VertexColorEnabled=true};
+        _ringOccluderEffect3D.View=view;_ringOccluderEffect3D.Projection=projection;_ringOccluderEffect3D.World=Matrix.Identity;
+        _ringDepthOnlyBlend3D??=new BlendState{ColorWriteChannels=ColorWriteChannels.None};
+        var blend=GraphicsDevice.BlendState;var depth=GraphicsDevice.DepthStencilState;var raster=GraphicsDevice.RasterizerState;
+        try
+        {
+            GraphicsDevice.SetRenderTarget(_activeRingOverlay3D);
+            GraphicsDevice.Clear(ClearOptions.Target|ClearOptions.DepthBuffer,Color.Transparent,1,0);
+            GraphicsDevice.BlendState=_ringDepthOnlyBlend3D;GraphicsDevice.DepthStencilState=DepthStencilState.Default;GraphicsDevice.RasterizerState=RasterizerState.CullNone;
+            // Build a cloud-free depth mask from the existing terrain buffers. Clouds
+            // can then cover the sky without hiding rings or exposing the far side through land.
+            if(!_world.IsGasGiant)
+            {
+                DrawTerrainChunks3D(static chunk=>chunk.Terrain,_ringOccluderEffect3D);
+                DrawUnbufferedSurface3D(_terrainVertices3D,_ringOccluderEffect3D);
+                DrawTerrainChunks3D(static chunk=>chunk.Water,_ringOccluderEffect3D);
+                DrawTerrainChunks3D(static chunk=>chunk.Ice,_ringOccluderEffect3D);
+            }
+            else
+            {
+                if(_ringGiantOccluder3D is null)
+                {
+                    var vertices=new List<VertexPositionColor>();const int rows=32,columns=64;
+                    VertexPositionColor Vertex(int y,int x)
+                    {
+                        var latitude=-MathHelper.PiOver2+y*MathHelper.Pi/rows;var longitude=x*MathHelper.TwoPi/columns;
+                        return new(new Vector3(MathF.Cos(latitude)*MathF.Cos(longitude),MathF.Sin(latitude),MathF.Cos(latitude)*MathF.Sin(longitude)),Color.White);
+                    }
+                    for(var y=0;y<rows;y++)for(var x=0;x<columns;x++)
+                    {var a=Vertex(y,x);var b=Vertex(y+1,x);var c=Vertex(y+1,x+1);var d=Vertex(y,x+1);vertices.AddRange([a,b,c,a,c,d]);}
+                    _ringGiantOccluder3D=vertices.ToArray();
+                }
+                _ringOccluderEffect3D.World=Matrix.CreateScale(PlanetoidGeometry.Radius(_world.Width)+SimulationWorld.GasGiantNavigationHeight-0.25f);
+                foreach(var pass in _ringOccluderEffect3D.CurrentTechnique.Passes)
+                {pass.Apply();GraphicsDevice.DrawUserPrimitives(PrimitiveType.TriangleList,_ringGiantOccluder3D,0,_ringGiantOccluder3D.Length/3);}
+                _ringOccluderEffect3D.World=Matrix.Identity;
+            }
+            _ringMoonOccluderEffect3D??=new AlphaTestEffect(GraphicsDevice){VertexColorEnabled=true,ReferenceAlpha=8,AlphaFunction=CompareFunction.Greater};
+            _ringMoonOccluderEffect3D.World=Matrix.Identity;_ringMoonOccluderEffect3D.View=view;_ringMoonOccluderEffect3D.Projection=projection;
+            var camera=Matrix.Invert(view);
+            for(var slot=SystemOrbitCount;slot<_systemWorlds.Length;slot++)
+            {
+                if(MoonParent(slot)!=_systemActiveSlot || _systemWorlds[slot]?.Preview is not {} texture)continue;
+                var center=SystemScenePoint(SystemCanonicalWorld(slot));var radius=SystemSceneGeometry.WorldRadius*SystemWorldImageScale(slot)*SystemSceneScale;
+                var right=camera.Right*radius;var up=camera.Up*radius;
+                var a=new VertexPositionColorTexture(center-right+up,Color.White,new Vector2(0,0));
+                var b=new VertexPositionColorTexture(center+right+up,Color.White,new Vector2(1,0));
+                var c=new VertexPositionColorTexture(center+right-up,Color.White,new Vector2(1,1));
+                var d=new VertexPositionColorTexture(center-right-up,Color.White,new Vector2(0,1));
+                _ringMoonOccluderQuad[0]=a;_ringMoonOccluderQuad[1]=b;_ringMoonOccluderQuad[2]=c;
+                _ringMoonOccluderQuad[3]=a;_ringMoonOccluderQuad[4]=c;_ringMoonOccluderQuad[5]=d;
+                _ringMoonOccluderEffect3D.Texture=texture;
+                foreach(var pass in _ringMoonOccluderEffect3D.CurrentTechnique.Passes)
+                {pass.Apply();GraphicsDevice.DrawUserPrimitives(PrimitiveType.TriangleList,_ringMoonOccluderQuad,0,2);}
+            }
+            GraphicsDevice.BlendState=BlendState.AlphaBlend;
+            DrawNearbyPlanetRings(view,projection,_systemActiveSlot);
+            _activeRingOverlayReady3D=true;
+        }
+        finally
+        {
+            GraphicsDevice.SetRenderTargets(targets);GraphicsDevice.Viewport=viewport;
+            GraphicsDevice.BlendState=blend;GraphicsDevice.DepthStencilState=depth;GraphicsDevice.RasterizerState=raster;
+        }
+    }
+    private void DrawActiveRingOverlay3D()
+    {
+        if(!_activeRingOverlayReady3D || _activeRingOverlay3D is null)return;
+        _spriteBatch!.Begin(blendState:BlendState.AlphaBlend,samplerState:SamplerState.LinearClamp,depthStencilState:DepthStencilState.None);
+        _spriteBatch.Draw(_activeRingOverlay3D,Vector2.Zero,Color.White);_spriteBatch.End();
     }
     private BasicEffect? _planetRingEffect;
     private readonly Dictionary<ulong,VertexPositionColor[]> _planetRingMeshes=[];

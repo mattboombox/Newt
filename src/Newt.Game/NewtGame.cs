@@ -3281,7 +3281,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _menuRingSizeIndex=Math.Clamp(_menuRingSizeIndex,3,4);
     }
     private int SetupOrbitSlot=>_systemCreatingSlot>=0?_systemCreatingSlot:_systemEditingSlot>=0?_systemEditingSlot:Math.Max(0,_systemActiveSlot);
-    private int SetupOrbitalColdLevels=>SystemStarSettings.ColdLevels(_systemStarType,RootOrbit(SetupOrbitSlot),_systemBinary,_systemCompanionType);
+    private int SetupOrbitalColdLevels=>MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.ShellWorld?0:SystemStarSettings.ColdLevels(_systemStarType,RootOrbit(SetupOrbitSlot),_systemBinary,_systemCompanionType);
     private TemperatureBand SetupEffectiveTemperature=>AtmosphereSettings.WarmedTemperature(_menuTemperature,_menuAtmosphere,SetupOrbitalColdLevels);
     private WorldGenerationOptions SetupGenerationOptions() => new(_preset, _seed, MapType: _mapType, Shape: _mapShape,
         SeasonsEnabled: _generationSeasonsEnabled, Temperature: _generationTemperature, UniformClimate: _generationUniformClimate, Atmosphere: _generationAtmosphere,
@@ -3603,6 +3603,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldMapShape.ONeillCylinder => CylinderMenuSizes,
         WorldMapShape.Nexus => NexusMenuSizes,
         WorldMapShape.Planetoid => SetupIsMoon ? PlanetoidMenuSizes[..3] : PlanetoidMenuSizes,
+        WorldMapShape.ShellWorld => PlanetoidMenuSizes,
         _ => null,
     };
 
@@ -3778,6 +3779,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         WorldMapShape.RingWorld => "Ring World",
         WorldMapShape.ONeillCylinder => "O'Neill Cylinder",
+        WorldMapShape.ShellWorld => "Shell World",
         _ => shape.ToString(),
     };
 

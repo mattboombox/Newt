@@ -10,7 +10,7 @@ internal static class SystemSceneGeometry
     internal static float ReferenceWorldRadius => PhysicalWorldRadius(WorldMapShape.Planetoid, WorldPreset.PlanetoidStandard);
     internal static WorldPreset StandardPreset(WorldMapShape shape) => shape switch
     {
-        WorldMapShape.Planetoid => WorldPreset.PlanetoidStandard,
+        WorldMapShape.Planetoid or WorldMapShape.ShellWorld => WorldPreset.PlanetoidStandard,
         WorldMapShape.RingWorld => WorldPreset.Ring,
         WorldMapShape.ONeillCylinder => WorldPreset.ONeillCylinder,
         WorldMapShape.Nexus => WorldPreset.Nexus,
@@ -19,6 +19,7 @@ internal static class SystemSceneGeometry
 
     internal static float PhysicalWorldRadius(WorldMapShape shape, WorldPreset preset)
     {
+        if(shape is WorldMapShape.ShellWorld)return preset.Width/3f*2/MathF.PI+1;
         if (shape is WorldMapShape.Planetoid) return preset.Width / 3f * 2 / MathF.PI + 14;
         if (shape is WorldMapShape.RingWorld or WorldMapShape.ONeillCylinder)
         {

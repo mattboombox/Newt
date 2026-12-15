@@ -61,7 +61,7 @@ public sealed partial class NewtGame
     private float MoonOrbitRadius(int slot)
     {
         var parent=MoonParent(slot);
-        return MoonOrbitGeometry.Radius(SystemSceneGeometry.WorldRadius*SystemWorldImageScale(parent),SystemSceneGeometry.WorldRadius*SystemWorldImageScale(slot),_systemWorlds[slot]?.MoonOrder??0);
+        return MoonOrbitGeometry.Radius(SystemSceneGeometry.WorldRadius*SystemWorldImageScale(parent),SystemSceneGeometry.WorldRadius,_systemWorlds[slot]?.MoonOrder??0);
     }
     private Vector3 MoonOrbitPoint(int slot,float angle)
     {
@@ -127,6 +127,10 @@ public sealed partial class NewtGame
         var radius=SystemSceneGeometry.WorldRadius*SystemWorldImageScale(parent)*SystemSceneScale;
         var extent=_systemWorlds[parent]?.HasRings is true?MoonOrbitGeometry.RingOuterRadius(radius):radius;
         var required=Vector3.Distance(Matrix.Invert(view).Translation,center)+extent+32;
+        var eye=Matrix.Invert(view).Translation;
+        foreach(var sibling in Enumerable.Range(SystemOrbitCount,_systemWorlds.Length-SystemOrbitCount))
+            if(MoonParent(sibling)==parent && sibling!=_systemActiveSlot)
+                required=Math.Max(required,Vector3.Distance(eye,SystemScenePoint(SystemCanonicalWorld(sibling)))+SystemSceneGeometry.WorldRadius*SystemWorldImageScale(sibling)*SystemSceneScale+32);
         var near=projection.M43/projection.M33;
         var far=projection.M43/(projection.M33+1);
         if(required<=far)return projection;

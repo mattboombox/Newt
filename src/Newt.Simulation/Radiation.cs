@@ -86,7 +86,7 @@ public sealed partial class SimulationWorld
         RadiationRevision++;
         if(!IsGasGiant && before!=BackgroundRadiation){ClimateSystem.RebuildBiomesFromCurrentMoisture(this);TerrainGeometryChanged?.Invoke(null);}
     }
-    public int BackgroundRadiation=>Body is WorldBody.ONeillCylinder?0:
+    public int BackgroundRadiation=>IsShellWorld || Body is WorldBody.ONeillCylinder?0:
         RadiationSystem.Background(StellarRadiation,EffectiveMagneticShielding,Atmosphere);
     public long RadiationRevision {get;private set;}
     public int GetRadiation(GridPosition tile)=>Math.Min(RadiationSystem.Maximum,GetSurfaceRadiation(tile)+GetNuclearContamination(tile));

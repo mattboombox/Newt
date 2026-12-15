@@ -16,6 +16,7 @@ public sealed partial class NewtGame
 
     private Vector3 WorldPoint3D(Vector3 point, GridPosition? owner = null)
     {
+        if(_world.IsShellWorld)return Framework(ShellGeometry.Position(Numerics(point),_world.Width,owner));
         if (IsPlanetoid3D)
             return Framework(PlanetoidGeometry.Position(Numerics(point), _world.Width, owner));
         if (_world.Body is WorldBody.Nexus)
@@ -43,6 +44,7 @@ public sealed partial class NewtGame
 
     private Vector3 LocalPoint3D(Vector3 point)
     {
+        if(_world.IsShellWorld)return Framework(ShellGeometry.TilePosition(Numerics(point),_world.Width));
         if (IsPlanetoid3D)
             return Framework(PlanetoidGeometry.TilePosition(Numerics(point), _world.Width));
         if (IsRing3D)
@@ -58,7 +60,7 @@ public sealed partial class NewtGame
     {
         if (IsPlanetoid3D)
         {
-            var (east, up, south) = PlanetoidGeometry.Frame(x, y, _world.Width);
+            var (east, up, south) = _world.IsShellWorld?ShellGeometry.Frame(x,y,_world.Width):PlanetoidGeometry.Frame(x, y, _world.Width);
             return (Framework(east), Framework(up), Framework(south));
         }
         if (IsRing3D)
@@ -110,7 +112,7 @@ public sealed partial class NewtGame
         var eye = target + east * offset.X + up * offset.Y + south * offset.Z;
         // Keep the camera above the local terrain as the surface curves underneath it.
         var stripEye = LocalPoint3D(eye);
-        var exteriorOrbit = IsRing3D && _distance3D > Math.Max(6, RingGeometry.Radius(_world.Width) - 15);
+        var exteriorOrbit = IsRing3D && _distance3D > Math.Max(6, RingGeometry.Radius(_world.Width) - 15) || _world.IsShellWorld && _distance3D>PlanetoidGeometry.Radius(_world.Width)*0.75f;
         var eyeTile = MapTile3D((int)stripEye.X, (int)MathF.Floor(stripEye.Z));
         if (!exteriorOrbit && (!IsPlanetoid3D || ContainsTile3D(eyeTile.X, (int)MathF.Floor(stripEye.Z))) &&
             stripEye.Y < TileHeight3D(eyeTile) + 1.5f)

@@ -16,7 +16,7 @@ public sealed partial class SimulationWorld
     {
         if(IsGasGiant || WorldGenerator.IsGiantType(options.MapType))
             throw new ArgumentException("Surface-free worlds require a new world instance.",nameof(options));
-        var shape = Body switch
+        var shape = IsShellWorld?WorldMapShape.ShellWorld:Body switch
         {
             WorldBody.RingWorld => WorldMapShape.RingWorld,
             WorldBody.ONeillCylinder => WorldMapShape.ONeillCylinder,

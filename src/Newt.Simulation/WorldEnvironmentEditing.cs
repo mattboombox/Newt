@@ -17,6 +17,7 @@ public sealed partial class SimulationWorld
             !Enum.IsDefined(options.Shielding)||!Enum.IsDefined(options.LifeLevel))throw new ArgumentOutOfRangeException(nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegative(options.OrbitalColdLevels);
         ArgumentOutOfRangeException.ThrowIfNegative(options.StellarExposure);
+        if(IsShellWorld)options=options with{OrbitalColdLevels=0};
         SetExternalMagneticShielding(options.ExternalShielding);
         if(options.AtmosphereColor is {} atmospherePalette)SetAtmosphereColor(atmospherePalette);
         if(IsGasGiant)
@@ -34,7 +35,7 @@ public sealed partial class SimulationWorld
         ArgumentOutOfRangeException.ThrowIfNegative(options.OrbitalColdLevels);
         var coldChanged=OrbitalColdLevels!=options.OrbitalColdLevels;
         OrbitalColdLevels=options.OrbitalColdLevels;
-        var uniform=options.UniformClimate && (IsRingHabitat || Body is WorldBody.Nexus);
+        var uniform=options.UniformClimate && (IsRingHabitat || IsShellWorld || Body is WorldBody.Nexus);
         var climateChanged=coldChanged || uniform!=(UniformClimateTemperature is not null) || ConfiguredTemperature!=options.Temperature;
         if(climateChanged)
         {
@@ -43,7 +44,7 @@ public sealed partial class SimulationWorld
             GlobalTemperatureOffset=uniform?0:WorldTemperatureSettings.Offset(options.Temperature);
             NotifyTerraformTemperatureChange(previous);
         }
-        var seasons=options.SeasonsEnabled && !IsRingHabitat && Body is not WorldBody.Nexus;
+        var seasons=options.SeasonsEnabled && !IsRingHabitat && !IsShellWorld && Body is not WorldBody.Nexus;
         climateChanged|=seasons!=SeasonsEnabled;SeasonsEnabled=seasons;
         SetMoistureLevel(AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels)));
         if(Atmosphere!=options.Atmosphere)SetAtmosphere(options.Atmosphere);

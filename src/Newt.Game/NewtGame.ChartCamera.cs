@@ -58,8 +58,8 @@ public sealed partial class NewtGame
         {
             if (IsPlanetoid3D)
             {
-                var (east, up, south) = PlanetoidGeometry.Frame(_focus3D.X, _focus3D.Y, _world.Width);
-                var (nextEast, nextUp, nextSouth) = PlanetoidGeometry.Frame(position.X, position.Y, _world.Width);
+                var (east, up, south) = (_world.IsShellWorld?ShellGeometry.Frame(_focus3D.X,_focus3D.Y,_world.Width):PlanetoidGeometry.Frame(_focus3D.X, _focus3D.Y, _world.Width));
+                var (nextEast, nextUp, nextSouth) = (_world.IsShellWorld?ShellGeometry.Frame(position.X,position.Y,_world.Width):PlanetoidGeometry.Frame(position.X, position.Y, _world.Width));
                 var axis = System.Numerics.Vector3.Cross(up, nextUp);
                 var heading = -east * MathF.Sin(_yaw3D) - south * MathF.Cos(_yaw3D);
                 if (axis.LengthSquared() > 0.00000001f)

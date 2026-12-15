@@ -73,12 +73,13 @@ public sealed class WorldGeneratorTests
     [InlineData(WorldMapShape.ONeillCylinder, WorldBody.ONeillCylinder, 4)]
     [InlineData(WorldMapShape.Nexus, WorldBody.Nexus, NexusLayout.ArmCount)]
     [InlineData(WorldMapShape.Planetoid, WorldBody.Planetoid, 0)]
+    [InlineData(WorldMapShape.ShellWorld, WorldBody.Planetoid, 0)]
     public void MapShapeWorksWithEveryTerrainType(WorldMapShape shape, WorldBody body, int portals)
     {
         WorldMapType[] types = [WorldMapType.Earth, WorldMapType.Moon, WorldMapType.Mars,
             WorldMapType.Archipelago, WorldMapType.Continents, WorldMapType.Pangaea, WorldMapType.AllOcean,
             WorldMapType.DryWorld];
-        var size = shape == WorldMapShape.Planetoid ? WorldPreset.PlanetoidMicro
+        var size = shape is WorldMapShape.Planetoid or WorldMapShape.ShellWorld ? WorldPreset.PlanetoidMicro
             : new WorldPreset("Test", 96, shape == WorldMapShape.RingWorld ? 44 : 96);
 
         foreach (var type in types)
@@ -104,7 +105,7 @@ public sealed class WorldGeneratorTests
     {
         foreach (var shape in Enum.GetValues<WorldMapShape>())
         {
-            var size = shape == WorldMapShape.Planetoid ? WorldPreset.PlanetoidMicro
+            var size = shape is WorldMapShape.Planetoid or WorldMapShape.ShellWorld ? WorldPreset.PlanetoidMicro
                 : new WorldPreset("Test", 96, shape == WorldMapShape.RingWorld ? 44 : 96);
             var world = WorldGenerator.Generate(new(size, Seed: 13, MapType: WorldMapType.DryWorld, Shape: shape));
             var tiles = from y in Enumerable.Range(0, world.Height)

@@ -377,6 +377,7 @@ public sealed partial class NewtGame
     private CloudKind CloudKind3D(int x, int y, int face, int dx = 0, int dy = 0)
     {
         var cell = CloudNeighbor3D(x, y, face, dx, dy);
+        if(_world.IsShellWorld && cell.Face>=0 && Math.Abs(PlanetoidLayout.Direction(cell.X+0.5f,cell.Y+0.5f,_cloudFaceSize3D,cell.Face).Y)>ShellWorldLayout.OpeningCosine)return CloudKind.None;
         if (cell.Face < 0 && (cell.Y < 0 || cell.Y >= _cloudRows3D)) return CloudKind.None;
         if (!_world.IsGasGiant && _cloudPerforations3D.Contains(cell)) return CloudKind.None;
         if(_world.IsGiant)return CloudKind.White;
@@ -453,7 +454,7 @@ public sealed partial class NewtGame
     {
         if (face >= 0)
             return Framework(PlanetoidLayout.Direction(x, y, _cloudFaceSize3D, face)) *
-                (PlanetoidGeometry.Radius(_world.Width) + height);
+                Math.Max(0.1f,PlanetoidGeometry.Radius(_world.Width) + (_world.IsShellWorld?-height:height));
         var point = new Vector3(x * _cloudCellWidth3D, height, y * _cloudCellHeight3D + CloudWallInset3D);
         return IsRing3D ? WorldPoint3D(point) : point;
     }
@@ -517,7 +518,7 @@ public sealed partial class NewtGame
             StencilFunction = CompareFunction.NotEqual,
             StencilPass = StencilOperation.Replace
         };
-        GraphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+        GraphicsDevice.RasterizerState = _world.IsShellWorld?RasterizerState.CullClockwise:RasterizerState.CullCounterClockwise;
         var effect = TerrainSceneEffect3D;
         if (effect is BasicEffect basic)
             basic.DiffuseColor = new Vector3(daylight * daylight);

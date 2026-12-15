@@ -15,7 +15,7 @@ public sealed partial class NewtGame
     }
 
     private static readonly WorldMapShape[] NaturalMegastructures=
-        [WorldMapShape.RingWorld,WorldMapShape.ONeillCylinder,WorldMapShape.Nexus];
+        [WorldMapShape.RingWorld,WorldMapShape.ONeillCylinder,WorldMapShape.Nexus,WorldMapShape.ShellWorld];
 
     private static (WorldMapShape Shape, WorldMapType Type)[] StartingWorldChoices(
         Random random, WorldMapShape startingShape, WorldMapType startingType, int[]? orbitSlots=null, int temperateSlot=-1)
@@ -110,7 +110,7 @@ public sealed partial class NewtGame
         StartingWorldEnvironment.Shielding(random, starter);
 
     private static TemperatureBand GeneratedWorldTemperature(Random random,WorldMapShape shape,TemperatureBand orbit) =>
-        shape is WorldMapShape.ONeillCylinder
+        shape is WorldMapShape.ONeillCylinder or WorldMapShape.ShellWorld
             ? new[]{TemperatureBand.Cold,TemperatureBand.Temperate,TemperatureBand.Hot}[random.Next(3)]
             : orbit;
 
@@ -157,6 +157,7 @@ public sealed partial class NewtGame
         _systemFocusCenter=Vector3.Zero;
         foreach (var saved in _systemWorlds) saved?.Preview?.Dispose();
         _systemWorlds=new SystemWorld?[SystemOrbitCount];
+        RefreshSystemOrbitSpacing();
         _startingMoonCount=0;_creatingMoonParent=-1;
         _systemDepartureImage?.Dispose();
         _systemDepartureImage = null;

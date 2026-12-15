@@ -156,7 +156,7 @@ public sealed partial class NewtGame
             if (StartPlayerTunnelTravel(from, to)) return;
         }
         var destination = new GridPosition((int)MathF.Floor(_focus3D.X), (int)MathF.Floor(_focus3D.Y));
-        var canEnter = !IsPlanetoid3D || ContainsTile3D(destination.X, destination.Y);
+        var canEnter = _world.IsShellWorld || !IsPlanetoid3D || ContainsTile3D(destination.X, destination.Y);
         if (!canEnter)
             _focus3D = previous;
         if (AdvancePlayerHabitatFall(seconds, keyboard.IsKeyDown(Keys.Space), running)) return;
@@ -196,7 +196,7 @@ public sealed partial class NewtGame
         var rising = keyboard.IsKeyDown(Keys.Space);
         if (!rising)
             _firstPersonCrossing = false;
-        var flightCeiling = IsRing3D
+        var flightCeiling = _world.IsShellWorld?Math.Max(1,PlanetoidGeometry.Radius(_world.Width)-0.8f):IsRing3D
             ? ThreeDGeometry.RingFlightCeiling(_world.Width)
             : ThreeDGeometry.PlayerSystemFlightHeight - (_world.Body is WorldBody.Nexus ? NexusLift3D(_focus3D.X, _focus3D.Y) : 0);
         var previousHeight = _firstPersonEyeHeight;
@@ -232,7 +232,7 @@ public sealed partial class NewtGame
     private bool AdvancePlayerHabitatFall(float seconds, bool rising, bool running)
     {
         var outside = ThreeDGeometry.PlayerOutsideHabitat(_world, _focus3D.X, _focus3D.Y);
-        if (!IsPlanetoid3D && _firstPersonEyeHeight < -0.1f) _playerBelowWorld = true;
+        if ((!IsPlanetoid3D || _world.IsShellWorld) && _firstPersonEyeHeight < -0.1f) _playerBelowWorld = true;
         if (!outside && !_playerBelowWorld) return false;
         _firstPersonUnderIce = false;
         _firstPersonFlying = true;
@@ -272,7 +272,7 @@ public sealed partial class NewtGame
         var forward = CameraLookDirection3D(east, up, south);
         var cameraUp = east * (-MathF.Sin(_yaw3D) * MathF.Sin(_pitch3D)) + up * MathF.Cos(_pitch3D) -
             south * (MathF.Cos(_yaw3D) * MathF.Sin(_pitch3D));
-        var far = IsRing3D ? Math.Max(396, RingGeometry.Radius(_world.Width) * 2.2f)
+        var far = _world.IsShellWorld?PlanetoidGeometry.Radius(_world.Width)*2.2f+32:IsRing3D ? Math.Max(396, RingGeometry.Radius(_world.Width) * 2.2f)
             : FirstPersonRenderDistance;
         if (Math.Abs(_firstPersonEyeHeight) > 32)
             far = Math.Max(far, Math.Abs(_firstPersonEyeHeight) + SystemWorldSphere().Radius * 2 + 32);

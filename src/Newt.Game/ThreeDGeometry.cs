@@ -473,10 +473,10 @@ internal static class ThreeDGeometry
         NexusLayout.ContainsAirspace(world, tile);
 
     internal static bool PlayerUsesOpenAirMovement(SimulationWorld world, GridPosition tile) =>
-        world.Contains(tile) && world.Body == WorldBody.Nexus && !NexusLayout.Contains(world, tile);
+        world.Contains(tile) && (ShellWorldLayout.IsOpening(world,tile) || world.Body == WorldBody.Nexus && !NexusLayout.Contains(world, tile));
 
     internal static bool PlayerOutsideHabitat(SimulationWorld world, float x, float y) =>
-        world.Body is WorldBody.Nexus
+        world.IsShellWorld?ShellWorldLayout.IsOpening(world,new((int)MathF.Floor(x),(int)MathF.Floor(y))):world.Body is WorldBody.Nexus
             ? !world.Contains(new((int)MathF.Floor(x), (int)MathF.Floor(y))) ||
                 !NexusLayout.Contains(world, new((int)MathF.Floor(x), (int)MathF.Floor(y)))
             : world.Body is not WorldBody.Planetoid && (y < 0 || y >= world.Height);

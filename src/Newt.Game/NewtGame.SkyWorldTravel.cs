@@ -70,6 +70,7 @@ public sealed partial class NewtGame
         {
             if(!target.Bounds.Contains(position) || _systemWorlds[target.Slot] is null)continue;
             if(tile is not null && terrainDepth<=target.Depth)continue;
+            if(NearbyMoonTargetOccluded(target.Slot,position))continue;
             if(_skyStarTargets.Any(star=>star.Bounds.Contains(position) && star.Depth<target.Depth))continue;
             return target.Slot;
         }

@@ -9,6 +9,7 @@ public sealed partial class SimulationWorld
     public TemperatureBand EffectiveTemperature=>AtmosphereSettings.WarmedTemperature(ConfiguredTemperature,Atmosphere,OrbitalColdLevels);
     public void SetOrbitalColdLevels(int levels)
     {
+        if(IsShellWorld)levels=0;
         ArgumentOutOfRangeException.ThrowIfNegative(levels);
         if(OrbitalColdLevels==levels)return;
         OrbitalColdLevels=levels;

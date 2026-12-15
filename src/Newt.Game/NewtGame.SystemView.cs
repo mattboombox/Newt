@@ -59,7 +59,7 @@ public sealed partial class NewtGame
     private float _systemCameraZoom = 1f;
     private int _systemZoomInWheelUnits;
     private float FocusedSystemMinimumZoom=>_systemFocusSlot>=0 && _systemFocusSlot<_systemWorlds.Length && _systemWorlds[_systemFocusSlot] is not null
-        ?SystemSceneGeometry.WorldRadius*SystemWorldImageScale(_systemFocusSlot)*5/SystemOrbitGeometry.OverviewDistance:MinimumSystemCameraZoom;
+        ?SystemSceneGeometry.WorldRadius*SystemWorldImageScale(_systemFocusSlot)*5/SystemOverviewDistance:MinimumSystemCameraZoom;
     private void ZoomSystemCamera(int wheelDelta)
     {
         var minimum=FocusedSystemMinimumZoom;
@@ -201,6 +201,7 @@ public sealed partial class NewtGame
             MoonAngle=previous?.MoonAngle??Random.Shared.NextSingle()*MathHelper.TwoPi,
             Number = previous?.Number ?? _systemNextWorldNumber++, Name = previous?.Name };
         _systemWorlds[_systemActiveSlot] = slot;
+        RefreshSystemOrbitSpacing();
         UpdateMoonShielding(_systemActiveSlot);
         foreach(var child in Enumerable.Range(SystemOrbitCount,_systemWorlds.Length-SystemOrbitCount).Where(child=>_systemWorlds[child]?.ParentSlot==_systemActiveSlot))UpdateMoonShielding(child);
     }
@@ -259,7 +260,7 @@ public sealed partial class NewtGame
         _view3D = true;
         _focus3D = RandomWorldArrivalPosition();
         _yaw3D = MathHelper.PiOver4; _pitch3D = IsWalkingCamera ? 0.45f : 0.85f;
-        _distance3D = Math.Clamp(SystemWorldSphere().Radius * 2, 80, MaximumDistance3D);
+        _distance3D = _world.IsShellWorld?Math.Clamp(SystemWorldSphere().Radius*0.45f,8,40):Math.Clamp(SystemWorldSphere().Radius * 2, 80, MaximumDistance3D);
         _viewZoomStep3D = 0; _cameraX = _cameraY = 0;
         _firstPersonFlying = _firstPersonUnderIce = false;
         _playerBelowWorld = false;
@@ -271,7 +272,7 @@ public sealed partial class NewtGame
         {
             PlacePlayerOnMap3D();
             var surfaceEye = _firstPersonEyeHeight;
-            var arrivalHeight = Math.Max(32, surfaceEye + 24);
+            var arrivalHeight = _world.IsShellWorld?Math.Min(PlanetoidGeometry.Radius(_world.Width)*0.45f,Math.Max(12,surfaceEye+8)):Math.Max(32, surfaceEye + 24);
             if (IsRing3D)
                 arrivalHeight = Math.Min(arrivalHeight, Math.Max(surfaceEye, ThreeDGeometry.RingFlightCeiling(_world.Width) * 0.8f));
             _firstPersonEyeHeight = arrivalHeight;
@@ -310,6 +311,7 @@ public sealed partial class NewtGame
         foreach(var child in Enumerable.Range(SystemOrbitCount,_systemWorlds.Length-SystemOrbitCount).Where(child=>_systemWorlds[child]?.ParentSlot==slot).ToArray())DestroySystemWorld(child);
         _systemWorlds[slot]?.Preview?.Dispose();
         _systemWorlds[slot] = null;
+        RefreshSystemOrbitSpacing();
         if (_systemActiveSlot == slot) _systemActiveSlot = -1;
         _systemSelectedSlot = -1;
         _systemDepartureImage?.Dispose(); _systemDepartureImage = null;
@@ -479,8 +481,8 @@ public sealed partial class NewtGame
         var field=$"Magnetic field: {world.EffectiveMagneticShielding}{(MoonParent(slot)>=0?" (parent protection)":"")} / Atmosphere: {world.Atmosphere}";
         var spectrum=world.StellarRadiation;
         var exposure=$"Exposure: {spectrum.Total} (particles {spectrum.Particles:0}, photons {spectrum.Photons:0}, hard {spectrum.Hard:0})";
-        if(world.Body is WorldBody.ONeillCylinder)
-            return(field,exposure,"Base radiation: 0 (cylinder radiation shielding)");
+        if(world.IsShellWorld || world.Body is WorldBody.ONeillCylinder)
+            return(field,exposure,$"Base radiation: 0 ({(world.IsShellWorld?"shell":"cylinder")} radiation shielding)");
         var magnetic=RadiationSystem.FieldTransmission(world.EffectiveMagneticShielding);
         var air=RadiationSystem.AirTransmission(world.Atmosphere);
         var particles=spectrum.Particles*magnetic.Particles*air.Particles;
@@ -679,6 +681,7 @@ public sealed partial class NewtGame
                 imageWidth, imageHeight), source, Color.White);
             _spriteBatch.End(); GraphicsDevice.SetRenderTargets(targets); GraphicsDevice.Viewport = viewport;
             slot.Preview = preview;
+            RefreshSystemOrbitSpacing();
         }
     }
 
@@ -707,7 +710,7 @@ public sealed partial class NewtGame
         if (IsPlanetoid3D)
         {
             center = Vector3.Zero;
-            radius = PlanetoidGeometry.Radius(_world.Width) + 14;
+            radius = PlanetoidGeometry.Radius(_world.Width) + (_world.IsShellWorld?1:14);
         }
         else if (IsRing3D)
         {
@@ -784,7 +787,7 @@ public sealed partial class NewtGame
         for (var slot = 0; slot < SystemOrbitCount; slot++)
         {
             if(!SystemOrbitAvailable(slot))continue;
-            var radius = SystemOrbitGeometry.Radius(slot);
+            var radius = SystemOrbitRadius(slot);
             var last = SystemProjectOrbit(radius, 0);
             for (var segment = 1; segment <= 128 && SystemOrbitLineOpacity > 0; segment++)
             {
