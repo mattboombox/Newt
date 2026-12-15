@@ -18,8 +18,8 @@ public sealed partial class SimulationWorld
 
     private bool IsAncientCustodian(int index) =>
         _species[index] is CritterSpecies.Custodian &&
-        _custodianCreatedTicks.TryGetValue(_critterIds[index].Value, out var created) &&
-        Tick - created >= CustodianAncientAgeTicks;
+        (_custodianAppearanceOverrides.TryGetValue(_critterIds[index].Value,out var selected)?selected:
+            _custodianCreatedTicks.TryGetValue(_critterIds[index].Value, out var created) && Tick-created>=CustodianAncientAgeTicks);
 
     internal void SeedRingWorldCustodians()
     {

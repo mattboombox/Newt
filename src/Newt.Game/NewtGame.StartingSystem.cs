@@ -20,37 +20,62 @@ public sealed partial class NewtGame
     private static (WorldMapShape Shape, WorldMapType Type)[] StartingWorldChoices(
         Random random, WorldMapShape startingShape, WorldMapType startingType, int[]? orbitSlots=null)
     {
-        var choices = new (WorldMapShape Shape, WorldMapType Type)[StartingWorldCount];
+        var count=orbitSlots?.Length ?? 5;
+        var choices = new (WorldMapShape Shape, WorldMapType Type)[count];
         choices[1] = (startingShape, startingType);
-        // Half of natural systems have one megastructure, equally likely in each
-        // of the five world positions. The starter has already taken its 10% roll.
-        var otherSlots=Enumerable.Range(0,StartingWorldCount).Where(slot=>slot!=1).ToArray();
-        var megaSlot=startingShape is not WorldMapShape.Planetoid?1:
+        // Preserve the single-megastructure roll independently of the world count.
+        var otherSlots=Enumerable.Range(0,count).Where(slot=>slot!=1).ToArray();
+        var megaSlot=NaturalMegastructures.Contains(startingShape)?1:
             random.Next(9)<4?otherSlots[random.Next(otherSlots.Length)]:-1;
         var megaShape=megaSlot==1?startingShape:NaturalMegastructures[random.Next(NaturalMegastructures.Length)];
+        var boardSlots=otherSlots.Where(slot=>slot!=megaSlot).ToArray();
+        var boardSlot=startingShape is WorldMapShape.Board?1:
+            boardSlots.Length>0 && random.Next(10)==0?boardSlots[random.Next(boardSlots.Length)]:-1;
+        var allowGiants=random.Next(20)!=0; // Rare systems have no giants.
         var used = new List<(WorldMapShape Shape, WorldMapType Type)> { choices[1] };
         foreach (var slot in otherSlots)
         {
-            var shape=slot==megaSlot?megaShape:WorldMapShape.Planetoid;
+            var shape=slot==megaSlot?megaShape:slot==boardSlot?WorldMapShape.Board:WorldMapShape.Planetoid;
             var types = GetMenuMapTypes(shape)
                 .Where(type => !WorldGenerator.IsGiantType(type) && type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon))
                 .Where(type => type is not (WorldMapType.Earth or WorldMapType.Mars) || used.All(world => world.Type != type))
                 .ToArray();
             // Procedural types may repeat, rather than forcing Earth and Mars
-            // into every five-planetoid system merely to keep all layouts unique.
-            choices[slot] = (shape, shape is WorldMapShape.Planetoid && (orbitSlots?[slot]??slot)>=2 && random.Next(4)==0 ? WorldMapType.GasGiant : RandomWorldType(random,types));
+            // into every system merely to keep all layouts unique.
+            choices[slot] = (shape, allowGiants && shape is WorldMapShape.Planetoid && (orbitSlots?[slot]??slot)>=2 && random.Next(4)==0 ? WorldMapType.GasGiant : RandomWorldType(random,types));
             used.Add(choices[slot]);
+        }
+        if(allowGiants && !choices.Any(world=>WorldGenerator.IsGiantType(world.Type)))
+        {
+            var eligible=otherSlots.Where(slot=>(orbitSlots?[slot]??slot)>=2).ToArray();
+            var planets=eligible.Where(slot=>choices[slot].Shape is WorldMapShape.Planetoid).ToArray();
+            var candidates=planets.Length>0?planets:eligible;
+            if(candidates.Length>0)
+                choices[candidates[random.Next(candidates.Length)]]=(WorldMapShape.Planetoid,WorldMapType.GasGiant);
         }
         return choices;
     }
 
-    private static WorldMapShape RandomStartingShape(Random random)=>random.Next(10)==0
+    private bool NeedsEngineeredStarter=>SystemStarSettings.RequiresEngineeredStarter(_systemStarType,_systemBinary,_systemCompanionType);
+    private static WorldMapShape RandomStartingShape(Random random,bool forceMegastructure=false)=>forceMegastructure || random.Next(10)==0
         ?NaturalMegastructures[random.Next(NaturalMegastructures.Length)]:WorldMapShape.Planetoid;
     private int[] StartingWorldSlots(Random random)
     {
         var slots=Enumerable.Range(0,SystemOrbitCount).Where(slot=>slot!=SystemStarterSlot && SystemOrbitAvailable(slot))
             .OrderBy(_=>random.Next()).Take(StartingWorldCount-1).ToList();
         slots.Insert(1,SystemStarterSlot);return slots.ToArray();
+    }
+
+    private void SelectStartingWorld()
+    {
+        StartingWorldCount=Random.Shared.Next(4,8);
+        _systemActiveSlot=SystemStarterSlot;
+        _mapShape=RandomStartingShape(Random.Shared,NeedsEngineeredStarter);
+        var types=GetMenuMapTypes(_mapShape)
+            .Where(type=>type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon or WorldMapType.Marble or WorldMapType.GasGiant or WorldMapType.IceGiant)).ToArray();
+        _mapType=RandomWorldType(Random.Shared,types);
+        _preset=StandardSystemPreset(_mapShape);
+        _generationTemperature=TemperatureBand.Temperate;
     }
 
     private static WorldPreset StandardSystemPreset(WorldMapShape shape) => SystemSceneGeometry.StandardPreset(shape);
@@ -79,7 +104,7 @@ public sealed partial class NewtGame
 
     private void RandomizeStartingClimate(bool starter = true)
     {
-        _generationTemperature=GeneratedWorldTemperature(Random.Shared,_mapShape,_generationTemperature);
+        _generationTemperature=starter && NeedsEngineeredStarter?TemperatureBand.Temperate:GeneratedWorldTemperature(Random.Shared,_mapShape,_generationTemperature);
         _generationStoneColor=null;_generationAtmosphereColor=null;_generationMixedStoneSeed=null;
         (_generationSeasonsEnabled, _generationUniformClimate) = StartingClimate(Random.Shared, _mapShape);
         _generationAtmosphere = StartingAtmosphere(Random.Shared,starter);
@@ -130,13 +155,8 @@ public sealed partial class NewtGame
         _systemVisitingSlot = -1;
         _systemVisitProgress = 0;
         _systemViewOpen = false;
-        _systemActiveSlot = SystemStarterSlot;
         _playerView = PlayerView.FreeCamera;
-        _mapShape = RandomStartingShape(Random.Shared);
-        var types = GetMenuMapTypes(_mapShape)
-            .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon or WorldMapType.Marble or WorldMapType.GasGiant or WorldMapType.IceGiant)).ToArray();
-        _mapType = RandomWorldType(Random.Shared,types);
-        _preset = StandardSystemPreset(_mapShape);
+        SelectStartingWorld();
         _seed = CreateRandomSeed();
         _generationTemperature = TemperatureBand.Temperate;
         RandomizeStartingClimate();
@@ -148,6 +168,7 @@ public sealed partial class NewtGame
         _systemSelectedSlot = -1;
         _systemTransition = 1;
         _systemOrbitLineFade = 1;
+        _systemCameraZoom = 1f;
         _systemCameraYaw = 0;
         _systemCameraPitch = 1.05f;
         _waitingForInputRelease = true;

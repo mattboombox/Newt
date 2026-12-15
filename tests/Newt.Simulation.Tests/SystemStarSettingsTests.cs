@@ -17,13 +17,14 @@ public sealed class SystemStarSettingsTests
     }
 
     [Fact]
-    public void EveryStarHasAnAvailableTemperateStarterOrbit()
+    public void EveryStarHasAnAvailableStarterOrbitOrAnEngineeredFallback()
     {
         foreach(var star in SystemStarSettings.StartingStars)
         {
-            var slot=SystemStarSettings.TemperateSlot(star);
+            var slot=SystemStarSettings.StartingOrbit(star);
             Assert.InRange(slot,SystemStarSettings.EngulfedOrbits(star),SystemStarSettings.OrbitCount-1);
-            Assert.Equal(TemperatureBand.Temperate,SystemStarSettings.Temperature(star,slot));
+            Assert.Equal(SystemStarSettings.TemperateSlot(star)<0,SystemStarSettings.RequiresEngineeredStarter(star));
+            if(!SystemStarSettings.RequiresEngineeredStarter(star))Assert.Equal(TemperatureBand.Temperate,SystemStarSettings.Temperature(star,slot));
         }
         var random=new Random(42);
         Assert.Equal(SystemStarSettings.StartingStars.Length,Enumerable.Range(0,1000).Select(_=>SystemStarSettings.RandomType(random)).Distinct().Count());
@@ -150,7 +151,7 @@ public sealed class SystemStarSettingsTests
         var type=(SystemStarType)value;
         Assert.Equal(0,SystemStarSettings.RadiationPower(type));
         Assert.Equal(-1,SystemStarSettings.TemperateSlot(type));
-        Assert.DoesNotContain(type,SystemStarSettings.StartingStars);
+        Assert.Contains(type,SystemStarSettings.StartingStars);
         Assert.Equal(0,SystemStarSettings.EngulfedOrbits(type));
         for(var orbit=0;orbit<SystemStarSettings.OrbitCount;orbit++)
         {
@@ -186,9 +187,9 @@ public sealed class SystemStarSettingsTests
         for(var generation=0;generation<2000;generation++)
         {
             var (primary,binary,companion)=SystemStarSettings.RandomConfiguration(random);
-            var starter=SystemStarSettings.TemperateSlot(primary,binary,companion);
+            var starter=SystemStarSettings.StartingOrbit(primary,binary,companion);
             Assert.InRange(starter,SystemStarSettings.EngulfedOrbits(primary),SystemStarSettings.OrbitCount-1);
-            Assert.Equal(TemperatureBand.Temperate,SystemStarSettings.Temperature(primary,starter,binary,companion));
+            if(!SystemStarSettings.RequiresEngineeredStarter(primary,binary,companion))Assert.Equal(TemperatureBand.Temperate,SystemStarSettings.Temperature(primary,starter,binary,companion));
             if(binary)
             {
                 Assert.True(SystemStarSettings.AllowsBinary(primary));Assert.True(SystemStarSettings.AllowsBinary(companion));
@@ -208,6 +209,25 @@ public sealed class SystemStarSettingsTests
             .Select(slot=>SystemStarSettings.Temperature(SystemStarType.BlueSupergiant,slot)).ToArray();
         Assert.Equal(new[]{TemperatureBand.Infernal,TemperatureBand.Infernal,TemperatureBand.Scorching,TemperatureBand.Hot,
             TemperatureBand.Temperate,TemperatureBand.Cold,TemperatureBand.Freezing,TemperatureBand.Subzero},available);
+    }
+
+    [Fact]
+    public void LaunchStarsAndBinaryCompanionsUseWeightedRarities()
+    {
+        var random=new Random(42);var primaryCounts=Enum.GetValues<SystemStarType>().ToDictionary(type=>type,_=>0);
+        var companionCounts=SystemStarSettings.SmallStars.ToDictionary(type=>type,_=>0);var binaryCount=0;
+        for(var trial=0;trial<30000;trial++)
+        {
+            var (primary,binary,companion)=SystemStarSettings.RandomConfiguration(random);primaryCounts[primary]++;
+            if(binary){binaryCount++;companionCounts[companion]++;}
+        }
+        Assert.All(primaryCounts.Values,count=>Assert.True(count>0));
+        Assert.InRange(binaryCount,5000,8000);
+        Assert.True(primaryCounts[SystemStarType.Normal]>primaryCounts[SystemStarType.BlueSupergiant]);
+        Assert.True(primaryCounts[SystemStarType.RedDwarf]>primaryCounts[SystemStarType.BlackHole]);
+        Assert.True(companionCounts[SystemStarType.Normal]>companionCounts[SystemStarType.WhiteDwarf]);
+        Assert.True(companionCounts[SystemStarType.RedDwarf]>companionCounts[SystemStarType.NeutronStar]);
+        Assert.True(companionCounts[SystemStarType.WhiteDwarf]>companionCounts[SystemStarType.BlackHole]);
     }
 
     private static TemperatureBand[] Temperatures(SystemStarType type)=>Enumerable.Range(0,SystemStarSettings.OrbitCount).Select(slot=>SystemStarSettings.Temperature(type,slot)).ToArray();

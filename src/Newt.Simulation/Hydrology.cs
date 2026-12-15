@@ -1027,7 +1027,7 @@ public static class Hydrology
         Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice;
 
     internal static bool IsValidSource(SimulationWorld world, GridPosition source) =>
-        !world.IsGasGiant && !world.HasMoltenSurface && world.Contains(source) && world.GetTerrain(source) is not Terrain.MegaWall &&
+        !world.IsGasGiant && !world.HasMoltenSurface && world.MoistureLevel is not WorldMoisture.None && world.Contains(source) && world.GetTerrain(source) is not Terrain.MegaWall &&
         !IsOcean(world.GetTerrain(source)) && world.GetElevation(source) > 0;
 }
 

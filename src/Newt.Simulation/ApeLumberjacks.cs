@@ -34,7 +34,7 @@ public sealed partial class SimulationWorld
             var farmers = _apeFarmers.Where(pair => _apeAuxiliaryVillages.GetValueOrDefault(pair.Key, -1) == village &&
                 HasApeFarmer(pair.Key)).Select(pair => pair.Value).ToHashSet();
             recruit = _apeVillageHomes.Where(pair => pair.Value == village &&
-                    _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApe(index) &&
+                    _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApeForRole(index,CritterSpecies.ApeLumberjack) &&
                     !IsCritterHeld(_critterIds[index]) && !_apeSettlerTargets.ContainsKey(pair.Key) &&
                     !_apeCarriedFood.ContainsKey(pair.Key) &&
                     (_species[index] is CritterSpecies.ApeWarrior && !IsVeteranWarrior(index) ||
@@ -75,7 +75,7 @@ public sealed partial class SimulationWorld
         _apeVillageHomes.Where(pair => pair.Value == villageTile &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 !IsCritterHeld(_critterIds[index]) && _species[index] is CritterSpecies.Ape && !_plagues.ContainsKey(pair.Key) &&
-                CanRecruitApe(index) && !_apeWorkplaces.ContainsKey(pair.Key) &&
+                CanRecruitApeForRole(index,CritterSpecies.ApeLumberjack) && !_apeWorkplaces.ContainsKey(pair.Key) &&
                 !_apeSettlerTargets.ContainsKey(pair.Key) && !_apeCarriedFood.ContainsKey(pair.Key))
             .OrderBy(pair => WrappedManhattanDistance(
                 _positions[_critterIndicesById[pair.Key]], GetPosition(campTile)))

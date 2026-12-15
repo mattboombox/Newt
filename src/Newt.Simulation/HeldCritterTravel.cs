@@ -26,6 +26,10 @@ public sealed partial class SimulationWorld
             GetCritterBirthLimit(new CritterId(destination._nextCritterId), species) != GetCritterBirthLimit(id, species))
             destination._nextCritterId++;
         var newId = destination.AddCritterUnchecked(species, position, tile, spawnLichArmy: false);
+        if(_albinoApes.Contains(id.Value))destination._albinoApes.Add(newId.Value);
+        else destination._albinoApes.Remove(newId.Value);
+        if(_albinoAppearanceOverrides.TryGetValue(id.Value,out var appearance))destination._albinoAppearanceOverrides[newId.Value]=appearance;
+        if(_custodianAppearanceOverrides.TryGetValue(id.Value,out var ancient))destination._custodianAppearanceOverrides[newId.Value]=ancient;
         destination._occupancy[tile] = -1;
         destination._heldCritters[newId.Value] = held;
         if (_sandworms.TryGetValue(id.Value, out var worm))

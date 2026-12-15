@@ -12,7 +12,7 @@ public sealed partial class NewtGame
 
     private Color ShockwaveCellColor(GridPosition tile, ImpactWaveSnapshot wave)
     {
-        var color = wave.Kind is WaveKind.Tsunami
+        var color = wave.IsComet ? new Color(145, 220, 255, 185) : wave.Kind is WaveKind.Tsunami
             ? new Color(GetOceanColor(_world.GetTemperatureBand(tile)), 90)
             : MagicWaveColor(wave.Kind) ?? (wave.Kind switch
             {

@@ -187,7 +187,7 @@ public sealed partial class SimulationWorld
             return true;
         }
         var candidate = _apeVillageHomes.Where(pair => pair.Value == village &&
-            _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApe(index) && _species[index] is CritterSpecies.ApeChieftain or CritterSpecies.Ape)
+            _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApeForRole(index,definition.LeaderSpecies) && _species[index] is CritterSpecies.ApeChieftain or CritterSpecies.Ape)
             .OrderBy(pair => _species[_critterIndicesById[pair.Key]] is CritterSpecies.ApeChieftain ? 0 : 1)
             .ThenBy(pair => pair.Key).FirstOrDefault(new KeyValuePair<int, int>(-1, -1));
         var leader = definition.Culture == ApeCulture.Monarchy && NextInt(2) == 1
@@ -210,7 +210,7 @@ public sealed partial class SimulationWorld
     private IEnumerable<int> FindHealthyUnemployedCultureRecruits(int village) =>
         _apeVillageHomes.Where(pair => pair.Value == village &&
             _critterIndicesById.TryGetValue(pair.Key, out var index) &&
-            IsUnemployedResidentApe(index) && CanRecruitApe(index))
+            IsUnemployedResidentApe(index) && CanRecruitApeForRole(index,CritterSpecies.ApeLudditePriest))
             .Select(pair => pair.Key).Order();
 
     private void RemoveApeCulture(int village)

@@ -694,7 +694,7 @@ public sealed partial class SimulationWorld
             wave.CurrentRadius,
             wave.MaximumRadius,
             wave.Magnitude,
-            wave.Kind);
+            wave.Kind) { IsComet = wave.IsComet };
     }
 
     public SurfaceWaterKind GetSurfaceWater(GridPosition position) =>
@@ -1496,6 +1496,7 @@ public sealed partial class SimulationWorld
         EnsureAtmosphericCritterCapacity();
         var index = _count++;
         var id = new CritterId(_nextCritterId++);
+        RegisterAlbinoApe(id,species);
         _critterIds[index] = id;
         _critterIndicesById.Add(id.Value, index);
         _species[index] = species;
@@ -1692,6 +1693,7 @@ public sealed partial class SimulationWorld
         {
             IsAtmosphereDamageFlashing = Tick < _damageFlashUntilTicks[index] && _atmosphereDamageFlashes[index],
             IsRadiationDamageFlashing = Tick < _damageFlashUntilTicks[index] && _radiationDamageFlashes[index],
+            IsAlbinoApe=IsAlbinoApe(_critterIds[index]),
             IsHeld = IsCritterHeld(_critterIds[index]),
             IsRaging = IsCritterRaging(_critterIds[index]),
             IsFrozen = IsCritterFrozen(_critterIds[index]),
@@ -2989,7 +2991,7 @@ public sealed partial class SimulationWorld
         var recruitId = _apeVillageHomes
             .Where(pair => pair.Value == villageTile &&
                 _critterIndicesById.TryGetValue(pair.Key, out var residentIndex) &&
-                _species[residentIndex] is CritterSpecies.Ape &&
+                _species[residentIndex] is CritterSpecies.Ape && CanRecruitApe(residentIndex) &&
                 CanLiveOn(CritterSpecies.ApeSailor, GetIndex(_positions[residentIndex])))
             .Select(pair => pair.Key)
             .OrderBy(id => id)
@@ -3697,7 +3699,7 @@ public sealed partial class SimulationWorld
         var civilians = _apeVillageHomes
             .Where(pair => pair.Value == villageTile &&
                 _critterIndicesById.TryGetValue(pair.Key, out var residentIndex) &&
-                _species[residentIndex] is CritterSpecies.Ape && CanRecruitApe(residentIndex) &&
+                _species[residentIndex] is CritterSpecies.Ape && CanRecruitApeForRole(residentIndex,CritterSpecies.ApeSailor) &&
                 !_apeCarriedFood.ContainsKey(pair.Key))
             .Select(pair => pair.Key)
             .ToArray();
@@ -3845,7 +3847,7 @@ public sealed partial class SimulationWorld
         var civilians = _apeVillageHomes
             .Where(pair => pair.Value == villageTile &&
                 _critterIndicesById.TryGetValue(pair.Key, out var residentIndex) &&
-                _species[residentIndex] is CritterSpecies.Ape && CanRecruitApe(residentIndex) &&
+                _species[residentIndex] is CritterSpecies.Ape && CanRecruitApeForRole(residentIndex,CritterSpecies.ApeChieftain) &&
                 !_apeCarriedFood.ContainsKey(pair.Key))
             .Select(pair => pair.Key)
             .ToArray();
@@ -4025,7 +4027,7 @@ public sealed partial class SimulationWorld
         // or turn an undead resident back into a living specialist.
         if (preserveApeVillage && targetSpecies != currentSpecies &&
             IsLivingApe(targetSpecies) &&
-            (!IsLivingApe(currentSpecies) || targetSpecies is not CritterSpecies.Ape && !CanRecruitApe(critterIndex)))
+            (!IsLivingApe(currentSpecies) || targetSpecies is not CritterSpecies.Ape && !CanRecruitApeForRole(critterIndex,targetSpecies)))
             return;
         if (targetSpecies is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast && currentSpecies is not (CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast) &&
             _lichArmy.TryGetValue(_critterIds[critterIndex].Value, out var lichOwner) &&
@@ -4042,6 +4044,7 @@ public sealed partial class SimulationWorld
             _nextPlanktonRecoveryTick = Tick + PlanktonRecoveryIntervalTicks;
         }
         _species[critterIndex] = targetSpecies;
+        if(!IsLivingApe(currentSpecies))RegisterAlbinoApe(_critterIds[critterIndex],targetSpecies);
         if (!IsLivingApe(targetSpecies)) _discardedApeEquipment.Remove(_critterIds[critterIndex].Value);
         TrackLichWarrior(critterIndex);
         RefreshApePopulationMember(_critterIds[critterIndex].Value);
@@ -7975,6 +7978,8 @@ public sealed partial class SimulationWorld
         _discardedApeEquipment.Remove(_critterIds[critterIndex].Value);
         var lastIndex = _count - 1;
         var removedId = _critterIds[critterIndex];
+        _albinoApes.Remove(removedId.Value);
+        _albinoAppearanceOverrides.Remove(removedId.Value);_custodianAppearanceOverrides.Remove(removedId.Value);
         _rageUntil.Remove(removedId.Value); _frozenCritters.Remove(removedId.Value);
         _pendingBanishArrivals.Remove(removedId.Value);
         _spellRaisedUndead.Remove(removedId.Value); _undeadBeastOrigins.Remove(removedId.Value);

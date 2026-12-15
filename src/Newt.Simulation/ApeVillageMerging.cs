@@ -177,9 +177,9 @@ public sealed partial class SimulationWorld
             if (!_critterIndicesById.TryGetValue(id, out var index))
                 continue;
             if (_species[index] is CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen && ++chiefs > 1)
-                ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, preserveEnergy: true, preserveApeVillage: true);
+                ChangeWarCritterSpecies(index, CritterSpecies.ApeWarrior, preserveEnergy: true, preserveApeVillage: true);
             else if (_species[index] is CritterSpecies.ApeScholar && (ApeCultureBlocksTechnology(destination) || ++scholars > 2))
-                ChangeCritterSpecies(index, CritterSpecies.Ape, preserveEnergy: true, preserveApeVillage: true);
+                ChangeWarCritterSpecies(index, CritterSpecies.Ape, preserveEnergy: true, preserveApeVillage: true);
             if (ApeCultureBlocksTechnology(destination)) _apeColonistTechnologies.Remove(id);
         }
 

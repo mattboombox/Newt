@@ -33,7 +33,7 @@ public sealed partial class SimulationWorld
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 (IsApeMilitary(_species[index]) || _species[index] is CritterSpecies.Dog or
                     CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen ||
-                    _species[index] is CritterSpecies.Ape && CanRecruitApe(index)))
+                    _species[index] is CritterSpecies.Ape && CanRecruitWarApe(index)))
             .Select(pair => pair.Key).ToHashSet();
         var war = new ApeWar(village, den, distances, false)
         {
@@ -51,7 +51,7 @@ public sealed partial class SimulationWorld
             if (!TryAdmitWarAttacker(war, id, recruit: _species[index] is CritterSpecies.Ape)) continue;
             if (_species[index] is CritterSpecies.Ape)
             {
-                ChangeCritterSpecies(index, WarRecruitSpecies(war, id), true, true);
+                ChangeWarCritterSpecies(index, WarRecruitSpecies(war, id), true, true);
                 war.Levies.Add(id);
             }
             if (IsApeMilitary(_species[index])) war.AttackingWarriors.Add(id);

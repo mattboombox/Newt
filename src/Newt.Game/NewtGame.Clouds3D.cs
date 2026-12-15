@@ -348,7 +348,7 @@ public sealed partial class NewtGame
         // rerolling rain eligibility at each three-second weather sample.
         var weatherSeed = dominantCount > 0 ? dominantSeed
             : WeatherVisuals.CellSeed(anchor.X, anchor.Y, anchor.Face) ^ (uint)_seed ^ (uint)(_seed >> 32);
-        var wet = WeatherVisuals.CloudBank(size, _world.Atmosphere is not AtmosphereKind.None && WeatherVisuals.CloudBankCanRain(weatherSeed)) is CloudKind.Moist;
+        var wet = WeatherVisuals.CloudBank(size, _world.Atmosphere is not AtmosphereKind.None && _world.MoistureLevel is not WorldMoisture.None && WeatherVisuals.CloudBankCanRain(weatherSeed)) is CloudKind.Moist;
         var fade = uniform && inherited is not null && inherited.Wet == wet ? inherited
             : new CloudFade3D(overlap > 0 ? (float)(totalWetness / overlap) : 0, wet, _cloudColorTime3D, weatherSeed);
         foreach (var cell in _cloudBankScratch3D)

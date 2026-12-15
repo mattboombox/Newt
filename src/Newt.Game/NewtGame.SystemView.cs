@@ -25,8 +25,8 @@ public sealed partial class NewtGame
     }
 
     private const int SystemOrbitCount = SystemStarSettings.OrbitCount;
-    private int SystemStarterSlot=>SystemStarSettings.TemperateSlot(_systemStarType,_systemBinary,_systemCompanionType);
-    private const int StartingWorldCount=5;
+    private int SystemStarterSlot=>SystemStarSettings.StartingOrbit(_systemStarType,_systemBinary,_systemCompanionType);
+    private int StartingWorldCount=5;
     private readonly SystemWorld?[] _systemWorlds = new SystemWorld?[SystemOrbitCount];
     private readonly float[] _systemOrbitAngles = Enumerable.Range(0, SystemOrbitCount)
         .Select(_ => Random.Shared.NextSingle() * MathHelper.TwoPi).ToArray();
@@ -50,6 +50,9 @@ public sealed partial class NewtGame
     private bool _systemViewOpen, _systemCapturePending;
     private bool _capturingSystemPreview;
     private float _systemCameraYaw, _systemCameraPitch = 1.05f;
+    private float _systemCameraZoom = 1f;
+    private void ZoomSystemCamera(int wheelDelta) => _systemCameraZoom = Math.Clamp(
+        _systemCameraZoom * MathF.Pow(0.85f,Math.Clamp(wheelDelta/120f,-20,20)),0.25f,3f);
     private int _systemRenameSlot = -1, _systemVisitingSlot = -1;
     private string _systemRenameText = "";
     private float _systemVisitProgress;
@@ -420,7 +423,7 @@ public sealed partial class NewtGame
         _spriteBatch!.DrawString(_hudFont!,SystemOverviewTitle,new Vector2(bounds.X+12,bounds.Y+10),UiAccent);
         _spriteBatch.DrawString(_hudFont!,$"Worlds: {SystemWorldCount}",new Vector2(bounds.X+12,bounds.Y+34),UiText);
         _spriteBatch.DrawString(_hudFont!,"Empty slot: new world",new Vector2(bounds.X+12,bounds.Y+57),UiMuted);
-        _spriteBatch.DrawString(_hudFont!,"Arrows / middle drag: orbit",new Vector2(bounds.X+12,bounds.Y+78),UiMuted);
+        _spriteBatch.DrawString(_hudFont!,"Arrows / drag: orbit; wheel: zoom",new Vector2(bounds.X+12,bounds.Y+78),UiMuted);
         DrawSystemButton(SystemRegenerateButtonBounds,"N: regenerate system");
         if(_systemActiveSlot>=0)DrawSystemButton(SystemReturnButtonBounds,"M / Esc: return");
     }
@@ -499,6 +502,7 @@ public sealed partial class NewtGame
         }
         if (_systemTransition >= 1)
         {
+            ZoomSystemCamera(mouse.ScrollWheelValue-_previousMouse.ScrollWheelValue);
             var rotation = (float)time.ElapsedGameTime.TotalSeconds * 1.2f;
             if (keyboard.IsKeyDown(Keys.Left)) _systemCameraYaw -= rotation;
             if (keyboard.IsKeyDown(Keys.Right)) _systemCameraYaw += rotation;

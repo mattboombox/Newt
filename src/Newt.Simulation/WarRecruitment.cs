@@ -50,7 +50,7 @@ public sealed partial class SimulationWorld
                     if (IsBarbarianWarFighter(index)) free++;
                     continue;
                 }
-                if (!CanRecruitApe(index) || !(IsApeMilitary(_species[index]) ||
+                if (!CanRecruitWarApe(index) || !(IsApeMilitary(_species[index]) ||
                     _species[index] is CritterSpecies.Ape && !_apeWorkplaces.ContainsKey(id))) continue;
                 if (_barracksWarriors.Contains(id)) free++;
                 else if (_species[index] is CritterSpecies.ApeBomber || plan.PlannedBombers.Contains(id)) bombers++;
@@ -102,7 +102,7 @@ public sealed partial class SimulationWorld
     {
         if (war.CivilWar || !war.BomberPlanVillages.Add(home) || EffectiveApeCulture(home) is not ApeCulture.Luddite) return;
         var candidates = _apeVillageHomes.Where(pair => pair.Value == home &&
-                _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApe(index) &&
+                _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitWarApe(index) &&
                 _species[index] is CritterSpecies.Ape or CritterSpecies.ApeWarrior &&
                 !_apeSettlerTargets.ContainsKey(pair.Key))
             .Select(pair => pair.Key).Order().ToArray();

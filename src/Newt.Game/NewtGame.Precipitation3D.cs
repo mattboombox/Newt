@@ -45,7 +45,7 @@ public sealed partial class NewtGame
 
     private void CollectPrecipitationEmitters3D(float height, Matrix rotation, float drift, Matrix view)
     {
-        if (_world.HasMoltenSurface || _world.Atmosphere is AtmosphereKind.None) return;
+        if (_world.HasMoltenSurface || _world.Atmosphere is AtmosphereKind.None || _world.MoistureLevel is WorldMoisture.None) return;
         const float range = 48;
         const int maximumSources = 1600;
         var localCamera = LocalPoint3D(Matrix.Invert(view).Translation);
@@ -135,7 +135,7 @@ public sealed partial class NewtGame
     private void DrawPrecipitation3D(double seconds, float cloudHeight, float daylight, Matrix view, Matrix projection)
     {
         _precipitationVertices3D.Clear();
-        if (_world.HasMoltenSurface || _world.Atmosphere is AtmosphereKind.None) { ResetPrecipitation3D(); return; }
+        if (_world.HasMoltenSurface || _world.Atmosphere is AtmosphereKind.None || _world.MoistureLevel is WorldMoisture.None) { ResetPrecipitation3D(); return; }
         var camera = Matrix.Invert(view);
         var viewProjection = view * projection;
         // Clouds only spawn drops. Existing drops keep their trajectory when a cloud

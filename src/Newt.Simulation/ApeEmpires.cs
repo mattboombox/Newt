@@ -90,7 +90,7 @@ public sealed partial class SimulationWorld
             foreach (var id in _apeVillageHomes.Where(pair => pair.Value == village).Select(pair => pair.Key).ToArray())
                 if (_critterIndicesById.TryGetValue(id, out var index) &&
                     _species[index] is CritterSpecies.ApeBishop or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeRoyalGuard)
-                    ChangeCritterSpecies(index, CritterSpecies.Ape, true, true);
+                    ChangeWarCritterSpecies(index, CritterSpecies.Ape, true, true);
         }
         if (villages.Length > 0) InvalidateTransportNetwork();
         return villages;
@@ -104,14 +104,14 @@ public sealed partial class SimulationWorld
             if (!_critterIndicesById.TryGetValue(id, out var index)) continue;
             if (_species[index] is CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeChieftain)
             {
-                ChangeCritterSpecies(index, chief ? CritterSpecies.Ape : CritterSpecies.ApeChieftain, true, true);
+                ChangeWarCritterSpecies(index, chief ? CritterSpecies.Ape : CritterSpecies.ApeChieftain, true, true);
                 chief = true;
             }
             else if (_species[index] is CritterSpecies.ApeRoyalGuard)
-                ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
+                ChangeWarCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
             else if (EffectiveApeCulture(village) is ApeCulture.Monarchy && _species[index] is CritterSpecies.ApeLudditePriest ||
                 EffectiveApeCulture(village) is ApeCulture.Luddite && _species[index] is CritterSpecies.ApeBishop or CritterSpecies.ApeScholar)
-                ChangeCritterSpecies(index, CritterSpecies.Ape, true, true);
+                ChangeWarCritterSpecies(index, CritterSpecies.Ape, true, true);
             if (ApeCultureBlocksTechnology(village)) _apeColonistTechnologies.Remove(id);
         }
         if (ApeCultureBlocksTechnology(village))
@@ -140,10 +140,10 @@ public sealed partial class SimulationWorld
             if (_critterIndicesById.TryGetValue(id, out var index))
             {
                 if (war.Bombers.Remove(id) && _species[index] is CritterSpecies.ApeBomber)
-                    ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
+                    ChangeWarCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
                 if (war.Levies.Remove(id) && !IsVeteranWarrior(index))
-                    ChangeCritterSpecies(index, CritterSpecies.Ape, true, true);
-                if (war.OriginalRoles.Remove(id, out var role)) ChangeCritterSpecies(index, role, true, true);
+                    ChangeWarCritterSpecies(index, CritterSpecies.Ape, true, true);
+                if (war.OriginalRoles.Remove(id, out var role)) ChangeWarCritterSpecies(index, role, true, true);
                 _postwarReturningApes.Add(id);
             }
         }
@@ -162,7 +162,7 @@ public sealed partial class SimulationWorld
             _apeWars[village] = war;
             foreach (var id in _apeVillageHomes.Where(pair => pair.Value == village).Select(pair => pair.Key).Order().ToArray())
             {
-                if (IsTraderWarrior(new CritterId(id)) || !_critterIndicesById.TryGetValue(id, out var index) || !CanRecruitApe(index) ||
+                if (IsTraderWarrior(new CritterId(id)) || !_critterIndicesById.TryGetValue(id, out var index) || !CanRecruitWarApe(index) ||
                     _apeSettlerTargets.ContainsKey(id)) continue;
                 var species = _species[index];
                 if (!IsApeMilitary(species) && !IsApeCulturalCombatUnit(village, species) &&
@@ -172,7 +172,7 @@ public sealed partial class SimulationWorld
                 war.DefendingWarriors.Add(id);
                 if (species is not (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or
                     CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen))
-                    ChangeCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
+                    ChangeWarCritterSpecies(index, CritterSpecies.ApeWarrior, true, true);
             }
             RecruitApeCultureBombers(war, village);
         }
@@ -201,11 +201,11 @@ public sealed partial class SimulationWorld
             foreach (var id in _apeVillageHomes.Where(pair => pair.Value == village).Select(pair => pair.Key).ToArray())
             {
                 if (IsTraderWarrior(new CritterId(id)) || !_critterIndicesById.TryGetValue(id, out var index) || _apeSettlerTargets.ContainsKey(id)) continue;
-                if (_species[index] is CritterSpecies.Ape && CanRecruitApe(index) && !_apeWorkplaces.ContainsKey(id))
+                if (_species[index] is CritterSpecies.Ape && CanRecruitWarApe(index) && !_apeWorkplaces.ContainsKey(id))
                 {
                     if (attacking && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
                     if (!attacking && !TryPayWarRecruitment(war, id)) continue;
-                    ChangeCritterSpecies(index, WarRecruitSpecies(war, id), true, true);
+                    ChangeWarCritterSpecies(index, WarRecruitSpecies(war, id), true, true);
                     war.Levies.Add(id);
                 }
                 if (IsApeMilitary(_species[index]))

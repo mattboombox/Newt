@@ -28,8 +28,8 @@ public sealed partial class SimulationWorld
         EnableGradualClimateBiomes();
         SeaLevel=MoistureSeaLevel(level);
         HasOceans=level is not WorldMoisture.None && AtmosphereSettings.HasLiquidWater(Atmosphere);
-        NaturalSpringsEnabled=!HasMoltenSurface && AtmosphereSettings.HasNaturalRivers(Atmosphere);
-        if(HasMoltenSurface)
+        NaturalSpringsEnabled=level is not WorldMoisture.None && !HasMoltenSurface && AtmosphereSettings.HasNaturalRivers(Atmosphere);
+        if(HasMoltenSurface || level is WorldMoisture.None)
         {
             RemoveSpringSources(SpringSources.Select(source=>source.Position).ToHashSet());
             ClearFreshwater();

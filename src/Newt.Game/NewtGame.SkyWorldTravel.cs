@@ -6,6 +6,7 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private readonly List<(int Slot, Rectangle Bounds, float Depth)> _skyWorldTargets = [];
+    private readonly List<(int Slot, Rectangle Bounds, float Depth)> _skyStarTargets = [];
     private double _skyWorldInputSeconds;
     private double _skyWorldLastClickSeconds = -1;
     private int _skyWorldLastClickedSlot = -1;
@@ -27,15 +28,7 @@ public sealed partial class NewtGame
         var position = IsWalkingCamera && (!_playerCursorFree || CurrentTool is WorldTool.Teleport)
             ? new Point(Viewport3D().Width / 2, Viewport3D().Height / 2)
             : mouse.Position;
-        var tile = PickTile3D(position.X, position.Y, out var terrainDepth);
-        foreach (var target in _skyWorldTargets.OrderBy(t => t.Depth))
-        {
-            if (!target.Bounds.Contains(position)) continue;
-            // A world behind the terrain is not a clickable sky image.
-            if (tile is not null && terrainDepth <= target.Depth) continue;
-            slot = target.Slot;
-            break;
-        }
+        slot = SkyWorldAt(position);
         if (slot < 0) { _skyWorldLastClickedSlot = -1; return false; }
         if (CurrentTool is WorldTool.Teleport)
         {
@@ -58,6 +51,63 @@ public sealed partial class NewtGame
         }
         // Clicking a sky world must not also use the selected world tool.
         return true;
+    }
+
+    private int SkyWorldAt(Point position)
+    {
+        if(!_view3D || _systemViewOpen || !Viewport3D().Bounds.Contains(position))return -1;
+        var tile = PickTile3D(position.X, position.Y, out var terrainDepth);
+        foreach(var target in _skyWorldTargets.OrderBy(target=>target.Depth))
+        {
+            if(!target.Bounds.Contains(position) || _systemWorlds[target.Slot] is null)continue;
+            if(tile is not null && terrainDepth<=target.Depth)continue;
+            if(_skyStarTargets.Any(star=>star.Bounds.Contains(position) && star.Depth<target.Depth))continue;
+            return target.Slot;
+        }
+        return -1;
+    }
+
+    private bool DrawSkyWorldInspection(int x,int y,Point pointer)
+    {
+        var slot=SkyWorldAt(pointer);
+        if(slot<0 || _systemWorlds[slot] is not {} saved)return false;
+        var world=saved.World;
+        string[] lines=["WORLD",SystemOrbitLabel(slot),
+            $"{GetMapShapeName(saved.Shape)} / {GetWorldSizeName(saved.Preset)} / {GetMapTypeName(saved.Type)}",
+            $"Temp {ConfiguredWorldTemperature(world)}",
+            $"Atmosphere {world.Atmosphere} / Moisture {world.MoistureLevel}",
+            $"Shield {world.Shielding} / Rad {world.BackgroundRadiation}",
+            $"Critters {world.CritterCount} / {world.LifeLevel}",
+            world.SeasonsEnabled?"Seasons":"Seasonless"];
+        DrawHudLines(x,y,lines[0]);
+        var available=Math.Max(1,GraphicsDevice.Viewport.Width/5-HudPadding*2);
+        for(var i=1;i<lines.Length;i++)
+        {
+            var scale=Math.Min(1f,available/Math.Max(1,_hudFont!.MeasureString(lines[i]).X));
+            _spriteBatch!.DrawString(_hudFont,lines[i],new Vector2(x,y+i*17),UiText,0,Vector2.Zero,scale,Microsoft.Xna.Framework.Graphics.SpriteEffects.None,0);
+        }
+        return true;
+    }
+
+    private bool DrawSkyStarInspection(int x,int y,Point pointer)
+    {
+        if(!_view3D || _systemViewOpen || !Viewport3D().Bounds.Contains(pointer))return false;
+        var tile=PickTile3D(pointer.X,pointer.Y,out var terrainDepth);
+        foreach(var target in _skyStarTargets.OrderBy(star=>star.Depth))
+        {
+            if(!target.Bounds.Contains(pointer) || tile is not null && terrainDepth<=target.Depth)continue;
+            if(_skyWorldTargets.Any(world=>world.Bounds.Contains(pointer) && world.Depth<target.Depth))continue;
+            var star=target.Slot==-3?_systemCompanionType:_systemStarType;
+            var power=SystemStarSettings.RadiationPower(star);
+            DrawHudLines(x,y,"STAR",SystemStarSettings.Name(star),
+                _systemBinary?"Binary system":"Single star",
+                $"Radiation power: {power}",
+                $"System radiation: {SystemRadiationPower}",
+                $"Orbit temperature: {SystemOrbitTemperature(_systemActiveSlot)}",
+                $"Orbit radiation: {Newt.Simulation.RadiationSystem.StellarExposure(SystemRadiationPower,_systemActiveSlot)}");
+            return true;
+        }
+        return false;
     }
 
     private void TeleportToSystemWorld(int slot)

@@ -99,13 +99,13 @@ public sealed partial class SimulationWorld
         if (!_barbarianVillageTiles.Contains(village))
         {
             var unemployed = _apeVillageHomes.Where(pair => pair.Value == village &&
-                _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApe(index) && _species[index] is CritterSpecies.Ape)
+                _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitWarApe(index) && _species[index] is CritterSpecies.Ape)
                 .Select(pair => pair.Key).Order().ToArray();
             foreach (var id in unemployed)
             {
                 if (!lichAttacking && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
                 if (lichAttacking && !TryPayWarRecruitment(war, id)) continue;
-                ChangeCritterSpecies(_critterIndicesById[id], WarRecruitSpecies(war, id), true, true);
+                ChangeWarCritterSpecies(_critterIndicesById[id], WarRecruitSpecies(war, id), true, true);
                 war.Levies.Add(id);
             }
         }

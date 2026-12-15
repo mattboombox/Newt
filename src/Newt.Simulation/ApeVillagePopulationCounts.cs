@@ -65,6 +65,7 @@ public sealed partial class SimulationWorld
         var previousHome = _apeVillageHomes.GetValueOrDefault(id, -1);
         if (_apePopulationHomeCount != _apeVillageHomes.Count) _apePopulationCountsTick = -1;
         _apeVillageHomes[id] = home;
+        if(_barbarianVillageTiles.Contains(home) && _critterIndicesById.TryGetValue(id,out var appearanceIndex))RegisterAlbinoApe(new(id),_species[appearanceIndex]);
         RefreshApePopulationMember(id);
         EnsureApeShantyHousing(home);
         if (previousHome >= 0 && previousHome != home &&

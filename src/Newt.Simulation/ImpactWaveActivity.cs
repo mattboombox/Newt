@@ -25,6 +25,7 @@ internal sealed class ImpactWaveActivity(
     internal HashSet<GridPosition>? LimitedTiles { get; set; }
     internal List<ImpactTerrainChange> TerrainChanges { get; } = [];
     internal int NextTerrainChange;
+    internal bool IsComet;
     internal HashSet<int> TeleportedCritters { get; } = [];
     internal bool PlayerTeleported { get; set; }
 }

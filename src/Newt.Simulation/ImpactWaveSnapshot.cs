@@ -5,4 +5,7 @@ public readonly record struct ImpactWaveSnapshot(
     float CurrentRadius,
     float MaximumRadius,
     float Magnitude,
-    WaveKind Kind);
+    WaveKind Kind)
+{
+    public bool IsComet { get; init; }
+}

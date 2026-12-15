@@ -60,6 +60,13 @@ public sealed partial class NewtGame
             { MeteorMagnitude = magnitude });
     }
 
+    private void LaunchComet(Newt.Simulation.GridPosition tile, float magnitude)
+    {
+        if (_paused) return;
+        LaunchMeteor(tile, magnitude);
+        _rifleShots[^1].IsComet = true;
+    }
+
     private static bool MeteorSmokePuff(RifleShot shot, int index, out float fraction,
         out float age, out float size, out float opacity)
     {
@@ -83,7 +90,7 @@ public sealed partial class NewtGame
             if (clip.W <= 0 || clip.Z < 0 || clip.Z > clip.W) continue;
             var right = camera.Right * size;
             var vertical = camera.Up * size;
-            var color = new Color(58 + puff % 4 * 6, 62 + puff % 4 * 6, 66 + puff % 4 * 6, (int)(255 * opacity));
+            var color = shot.IsComet ? new Color(235, 245, 255, (int)(255 * opacity)) : new Color(58 + puff % 4 * 6, 62 + puff % 4 * 6, 66 + puff % 4 * 6, (int)(255 * opacity));
             _rifleGlowVertices[0] = new(center - right - vertical, color);
             _rifleGlowVertices[1] = new(center + right - vertical, color);
             _rifleGlowVertices[2] = new(center + right + vertical, color);
@@ -107,7 +114,7 @@ public sealed partial class NewtGame
                 new Vector2(MathF.Sin(puff * 2.4f), -1) * (age * 0.22f);
             var pixel = new Vector2(MapOffsetX + (center.X - _cameraX) * TileSize,
                 MapOffsetY + (center.Y - _cameraY) * TileSize);
-            _spriteBatch!.Draw(_pixel, pixel, null, new Color(58, 62, 66) * opacity,
+            _spriteBatch!.Draw(_pixel, pixel, null, (shot.IsComet ? new Color(235, 245, 255) : new Color(58, 62, 66)) * opacity,
                 puff * 2.4f, new Vector2(0.5f), new Vector2(Math.Max(2, size * TileSize * 2)), SpriteEffects.None, 0);
         }
     }

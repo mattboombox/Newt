@@ -77,6 +77,9 @@ public static class Impacts
         GridPosition center,
         float magnitude) => CreateMeteorImpact(world, center, magnitude, 2f);
 
+    public static MeteorImpactResult CreateCometImpact(SimulationWorld world, GridPosition center, float magnitude) =>
+        CreateMeteorImpact(world, center, magnitude, 1f, comet: true);
+
     public static MeteorImpactResult CreateFragmentImpact(SimulationWorld world, GridPosition center,
         int radius, float magnitude) => CreateMeteorImpact(world, center, magnitude, 1f, fragmentRadius: Math.Max(1, radius));
 
@@ -86,7 +89,8 @@ public static class Impacts
         float magnitude,
         float maximumMagnitude,
         bool rifleSized = false,
-        int? fragmentRadius = null)
+        int? fragmentRadius = null,
+        bool comet = false)
     {
         ArgumentNullException.ThrowIfNull(world);
         if (!world.Contains(center))
@@ -101,9 +105,10 @@ public static class Impacts
         if(world.IsGasGiant)
         {
             var radius=rifleSized?1:fragmentRadius??(2+6*magnitude);
-            world.ImpactWaves.Add(new ImpactWaveActivity(center,radius,0.8f,magnitude));
+            world.ImpactWaves.Add(new ImpactWaveActivity(center,radius,0.8f,magnitude) { IsComet = comet });
             return new MeteorImpactResult(center,magnitude,0,(int)radius,0);
         }
+        if(comet)world.SetMoistureLevel((WorldMoisture)Math.Min((int)WorldMoisture.High,(int)world.MoistureLevel+1));
         var requestedMagnitude = magnitude;
         var sizeMultiplier = Math.Max(1f, magnitude);
         magnitude = Math.Min(magnitude, MaximumMagnitude);
@@ -115,18 +120,19 @@ public static class Impacts
         var shockRadius = rifleSized ? 1 : craterRadius * 3;
         var wave = new ImpactWaveActivity(center, shockRadius,
             (0.65f + magnitude * 1.35f) * (rifleSized ? 0.16f : 1), magnitude);
+        wave.IsComet = comet;
         ApplyCrater(world, center, craterRadius, magnitude, rifleSized, rifleSized ? null : wave);
         wave.TerrainChanges.Sort((first, second) => first.Distance.CompareTo(second.Distance));
         ApplyTerrainChanges(world, wave, 0);
 
-        var fragmentCount = fragmentRadius is null ? (int)MathF.Round(magnitude * 10f) : 0;
-        if (fragmentRadius is null && magnitude >= 0.2f)
+        var fragmentCount = !comet && fragmentRadius is null ? (int)MathF.Round(magnitude * 10f) : 0;
+        if (!comet && fragmentRadius is null && magnitude >= 0.2f)
         {
             fragmentCount += world.NextInt(3);
         }
         AddFragments(world, center, craterRadius, shockRadius, magnitude, fragmentCount);
 
-        if (fragmentRadius is null && magnitude >= 0.12f)
+        if (!comet && fragmentRadius is null && magnitude >= 0.12f)
         {
             var meltFlows = Math.Clamp(1 + (int)MathF.Floor(magnitude * 4), 1, 5);
             // Extended tool impacts spread melt across a larger basin as well as farther outward.
@@ -179,6 +185,7 @@ public static class Impacts
             CreateFragmentImpact(world, fragment.Target, fragment.Radius, fragment.Magnitude);
         }
         var terrainFinished = false;
+        var cometFinished = false;
         for (var index = world.ImpactWaves.Count - 1; index >= 0; index--)
         {
             var wave = world.ImpactWaves[index];
@@ -204,6 +211,7 @@ public static class Impacts
             if (wave.CurrentRadius >= wave.MaximumRadius)
             {
                 terrainFinished |= wave.TerrainChanges.Count > 0;
+                cometFinished |= wave.IsComet;
                 world.ImpactWaves.RemoveAt(index);
             }
         }
@@ -213,6 +221,7 @@ public static class Impacts
             // rather than rebuilding the entire world for every advancing ring.
             TerrainClassifier.RebuildLandforms(world);
             Hydrology.RebuildFreshwater(world);
+            if(cometFinished)world.RecalculateClimateGlaciers();
         }
     }
 
@@ -227,6 +236,12 @@ public static class Impacts
             if (change.StoneSeconds > 0) world.SetSurfaceCover(change.Position, SurfaceCover.Stone,
                 world.Tick + change.StoneSeconds * SimulationWorld.TicksPerSecond);
             TerrainClassifier.RefreshImpactLandform(world, change.Position);
+            if(wave.IsComet && world.GetTerrain(change.Position) is not Terrain.MegaWall)
+            {
+                world.SetSurfaceCover(change.Position, SurfaceCover.None, 0);
+                world.SetClimateTerrain(change.Position, Terrain.Glacier);
+                world.SetBiome(change.Position, Biome.Arctic);
+            }
         }
     }
 

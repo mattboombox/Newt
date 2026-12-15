@@ -59,4 +59,17 @@ public sealed class SkyVisualsTests
         }
         Assert.Equal(4, hues.Count);
     }
+    [Fact]
+    public void CylinderLightRodTracksDayAndNightSmoothly()
+    {
+        Assert.Equal(1f,SkyVisuals.CylinderRodBrightness(0),5);
+        Assert.Equal(0.05f,SkyVisuals.CylinderRodBrightness(0.5f),5);
+        Assert.Equal(SkyVisuals.CylinderRodBrightness(0.25f),SkyVisuals.CylinderRodBrightness(0.75f),5);
+        var previous=SkyVisuals.CylinderRodBrightness(0);
+        for(var step=1;step<=50;step++)
+        {
+            var brightness=SkyVisuals.CylinderRodBrightness(step/100f);
+            Assert.True(brightness<=previous+0.00001f);Assert.InRange(brightness,0.05f,1f);previous=brightness;
+        }
+    }
 }

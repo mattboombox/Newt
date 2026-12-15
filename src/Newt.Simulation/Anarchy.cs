@@ -14,7 +14,7 @@ public sealed partial class SimulationWorld
         if (!IsRoadVillage(village)) return 0;
         var recruits = _apeVillageHomes.Where(pair => pair.Value == village &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
-                _species[index] is CritterSpecies.Ape && CanRecruitApe(index))
+                _species[index] is CritterSpecies.Ape && CanRecruitApeForRole(index,CritterSpecies.Ape))
             .Select(pair => pair.Key).ToHashSet();
         var needed = recruits.Count / AnarchyCampSize;
         if (needed == 0) return 0;

@@ -49,7 +49,7 @@ public sealed partial class SimulationWorld
     private void RecalculateAtmosphereTerrain()
     {
         HasOceans=MoistureLevel is not WorldMoisture.None && AtmosphereSettings.HasLiquidWater(Atmosphere);
-        NaturalSpringsEnabled=AtmosphereSettings.HasNaturalRivers(Atmosphere);
+        NaturalSpringsEnabled=MoistureLevel is not WorldMoisture.None && AtmosphereSettings.HasNaturalRivers(Atmosphere);
         if(!HasOceans)DisablePlanktonRecovery();
         TerrainClassifier.RebuildAll(this);
         WorldGenerator.ReconcileNaturalSprings(this);

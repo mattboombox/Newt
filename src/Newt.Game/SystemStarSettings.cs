@@ -12,8 +12,20 @@ internal static class SystemStarSettings
     internal const int StarterSlot=3;
     internal static bool AllowsBinary(SystemStarType type)=>type is not (SystemStarType.RedGiant or SystemStarType.BlueSupergiant) && Enum.IsDefined(type);
     internal static readonly SystemStarType[] SmallStars=[SystemStarType.Normal,SystemStarType.RedDwarf,SystemStarType.WhiteDwarf,SystemStarType.NeutronStar,SystemStarType.BlackHole,SystemStarType.BrownDwarf];
-    // Naturally generated systems must retain an orbit for the temperate starter.
-    internal static readonly SystemStarType[] StartingStars=[SystemStarType.Normal,SystemStarType.RedGiant,SystemStarType.RedDwarf,SystemStarType.BlueSupergiant,SystemStarType.WhiteDwarf,SystemStarType.NeutronStar];
+    // Dark systems use an engineered megastructure for their temperate starter.
+    internal static readonly SystemStarType[] StartingStars=Enum.GetValues<SystemStarType>();
+    internal static int GenerationWeight(SystemStarType type)=>type switch
+    {SystemStarType.Normal or SystemStarType.RedDwarf=>24,SystemStarType.BrownDwarf=>16,SystemStarType.WhiteDwarf=>12,
+        SystemStarType.RedGiant=>10,SystemStarType.NeutronStar=>6,SystemStarType.BlueSupergiant or SystemStarType.BlackHole=>4,_=>0};
+    internal static int CompanionWeight(SystemStarType type)=>type switch
+    {SystemStarType.Normal or SystemStarType.RedDwarf=>30,SystemStarType.BrownDwarf=>16,SystemStarType.WhiteDwarf=>12,
+        SystemStarType.NeutronStar=>7,SystemStarType.BlackHole=>5,_=>0};
+    private static SystemStarType PickWeighted(Random random,IReadOnlyList<SystemStarType> choices,Func<SystemStarType,int> weight)
+    {
+        var roll=random.Next(choices.Sum(weight));
+        foreach(var type in choices){roll-=weight(type);if(roll<0)return type;}
+        return choices[^1];
+    }
     private static int HeatShift(SystemStarType type)=>type switch
     {SystemStarType.RedGiant=>1,SystemStarType.RedDwarf=>-1,SystemStarType.WhiteDwarf=>-2,SystemStarType.NeutronStar=>-3,SystemStarType.BrownDwarf=>-4,SystemStarType.BlueSupergiant=>3,_=>0};
     internal static int TemperatureLevel(SystemStarType type,int slot,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)
@@ -35,12 +47,15 @@ internal static class SystemStarSettings
         WorldTemperatureSettings.Levels[Math.Clamp(TemperatureLevel(type,slot,binary,companion),0,WorldTemperatureSettings.Levels.Length-1)];
     internal static int TemperateSlot(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf) => Enumerable.Range(EngulfedOrbits(type),OrbitCount-EngulfedOrbits(type))
         .FirstOrDefault(slot=>Temperature(type,slot,binary,companion) is TemperatureBand.Temperate,-1);
-    internal static SystemStarType RandomType(Random random) => StartingStars[random.Next(StartingStars.Length)];
+    internal static bool RequiresEngineeredStarter(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)=>TemperateSlot(type,binary,companion)<0;
+    internal static int StartingOrbit(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)=>
+        TemperateSlot(type,binary,companion) is var temperate && temperate>=0?temperate:Math.Max(EngulfedOrbits(type),StarterSlot);
+    internal static SystemStarType RandomType(Random random) => PickWeighted(random,StartingStars,GenerationWeight);
     internal static (SystemStarType Primary,bool Binary,SystemStarType Companion) RandomConfiguration(Random random)
     {
         var primary=RandomType(random);
-        var binary=AllowsBinary(primary) && random.Next(3)==0;
-        return (primary,binary,binary?SmallStars[random.Next(SmallStars.Length)]:SystemStarType.RedDwarf);
+        var binary=AllowsBinary(primary) && random.Next(4)==0;
+        return (primary,binary,binary?PickWeighted(random,SmallStars,CompanionWeight):SystemStarType.RedDwarf);
     }
     internal static int RadiationPower(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf) => SingleRadiationPower(type)+(binary && AllowsBinary(type) && AllowsBinary(companion)?SingleRadiationPower(companion):0);
     private static int SingleRadiationPower(SystemStarType type) => type switch

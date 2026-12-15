@@ -48,7 +48,7 @@ public sealed partial class SimulationWorld
         foreach (var (id, home) in _apeVillageHomes)
         {
             if (home != village || !_critterIndicesById.TryGetValue(id, out var index) ||
-                !IsLivingApe(_species[index]) || !CanRecruitApe(index) || _apeSettlerTargets.ContainsKey(id))
+                !IsLivingApe(_species[index]) || !CanRecruitApeForRole(index,CritterSpecies.ApeFarmer) || _apeSettlerTargets.ContainsKey(id))
             {
                 continue;
             }
@@ -101,7 +101,7 @@ public sealed partial class SimulationWorld
         var recruitId = _apeVillageHomes.Where(pair => pair.Value == villageTile &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 _species[index] is CritterSpecies.Ape && !_plagues.ContainsKey(pair.Key) &&
-                CanRecruitApe(index) && !_apeWorkplaces.ContainsKey(pair.Key) &&
+                CanRecruitApeForRole(index,CritterSpecies.ApeFarmer) && !_apeWorkplaces.ContainsKey(pair.Key) &&
                 !_apeSettlerTargets.ContainsKey(pair.Key) && !_apeCarriedFood.ContainsKey(pair.Key))
             .OrderBy(pair => WrappedManhattanDistance(
                 _positions[_critterIndicesById[pair.Key]], GetPosition(farmTile)))

@@ -7,6 +7,8 @@ internal static class SkyVisuals
     internal static float InternalLightBrightness(float phase) =>
         0.34f + 0.66f * (0.5f + 0.5f * MathF.Cos(phase * MathF.Tau));
 
+    internal static float CylinderRodBrightness(float phase)=>0.05f+0.95f*(0.5f+0.5f*MathF.Cos(phase*MathF.Tau));
+
     internal static Vector3 SkyWorldTint(Vector3 sky)
     {
         var brightness = Math.Max(sky.X, Math.Max(sky.Y, sky.Z));

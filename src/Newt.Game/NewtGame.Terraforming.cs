@@ -172,7 +172,11 @@ public sealed partial class NewtGame
             if(kind is not TerraformBuildingKind.GeothermalHeater)continue;
             var scale=SpriteScale3D*(IsWalkingCamera?WalkingSpriteScale3D:1f);
             var up=SurfaceUp3D(tile.X+0.5f,tile.Y+0.5f);
-            var center=ProjectileTarget3D(tile)+up*(StructureTileLift3D-0.035f+0.5f*scale);
+            // Match the building cutout's seabed/ice anchor. Projectile targets
+            // sit on the water surface and detach the glow from submerged heaters.
+            var height=TileHeight3D(tile);
+            if(IsIce3D(tile))height=Math.Max(height,ThreeDGeometry.ColumnHeight(WaterElevation3D(tile)??_world.GetElevation(tile)))+0.035f;
+            var center=WorldPoint3D(new(tile.X+0.5f,height+StructureTileLift3D,tile.Y+0.5f),tile)+up*(0.5f*scale);
             var right=camera.Right*(0.5f*scale);var vertical=camera.Up*(0.5f*scale);
             var color=new Color(255,255,255,(int)(255*GeothermalPulse*0.85f));
             VertexPositionColorTexture Vertex(Vector3 p,float u,float v)=>new(p,color,new(u,v));
@@ -215,7 +219,7 @@ public sealed partial class NewtGame
                 var tile=IsPlanetoid3D?PlanetoidLayout.Offset(source,dx,dy,PlanetoidLayout.FaceSize(_world.Width)):
                     new GridPosition(_world.Body is WorldBody.Nexus?source.X+dx:ThreeDGeometry.WrapTile(source.X+dx,_world.Width),source.Y+dy);
                 if(!_world.Contains(tile)||!seen.Add(tile)||_world.GetTerrain(tile) is Terrain.MegaWall)continue;
-                var height=ProjectileSurfaceHeight(tile)+0.025f;
+                var height=TileHeight3D(tile)+0.025f;
                 var color=new Color(255,110,35)*(night*GeothermalPulse*0.18f*(1-distance/4));
                 Vector3 Point(float x,float y)=>WorldPoint3D(new(tile.X+x,height,tile.Y+y),tile);
                 var a=Point(0,0);var b=Point(1,0);var c=Point(1,1);var d=Point(0,1);

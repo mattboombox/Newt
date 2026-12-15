@@ -51,7 +51,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         [ToolCategory.WorldTools, ToolCategory.TerrainTools, ToolCategory.CritterTools,
             ToolCategory.BuildingTools, ToolCategory.Culture, ToolCategory.Magic, ToolCategory.Plagues, ToolCategory.Events, ToolCategory.Weapons, ToolCategory.Other];
     private static readonly WorldTool[] EventToolOrder =
-        [WorldTool.Meteor, WorldTool.Tsunami, WorldTool.WatershedShift,
+        [WorldTool.Meteor, WorldTool.Comet, WorldTool.Tsunami, WorldTool.WatershedShift,
             WorldTool.Evolve, WorldTool.NaturalEvents, WorldTool.Colonist,
             WorldTool.War, WorldTool.BloodWar, WorldTool.CivilWar, WorldTool.Anarchy];
     private static readonly WorldTool[] WorldToolOrder =
@@ -71,7 +71,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             WorldTool.MilitaryDistrict, WorldTool.Library, WorldTool.Market, WorldTool.Road,
             WorldTool.GeothermalHeater,WorldTool.HeatExtractor,WorldTool.FieldGenerator,WorldTool.FieldDampener,WorldTool.AtmosphereGenerator,WorldTool.AtmosphericScrubber,WorldTool.Terraformer];
     private static readonly WorldTool[] OtherToolOrder =
-        [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.Lightning, WorldTool.ScreenShot];
+        [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.AltSprite, WorldTool.Lightning, WorldTool.ScreenShot];
     private static readonly WorldTool[] MagicToolOrder =
         [WorldTool.RaiseUndead, WorldTool.MassTeleport, WorldTool.Teleport, WorldTool.Banish, WorldTool.Rage, WorldTool.Resurrect, WorldTool.Cure, WorldTool.VanquishUndead, WorldTool.FlashFreeze];
     private static readonly WorldTool[] WeaponToolOrder =
@@ -140,6 +140,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private readonly Dictionary<CritterSpecies, Texture2D> _critterSprites = [];
     private readonly Dictionary<CritterSpecies, Texture2D> _critterFlashSprites = [];
     private Texture2D? _ancientCustodianSprite, _ancientCustodianFlashSprite;
+    private Texture2D? _albinoApeSprite,_albinoApeFlashSprite,_albinoFarmerSprite,_albinoFarmerFlashSprite;
+    private readonly Dictionary<(bool Pirate,bool Veteran),(Texture2D Sprite,Texture2D Flash)> _albinoBarbarianSprites=[];
+    private readonly Dictionary<(bool Sailing,bool Veteran),(Texture2D Sprite,Texture2D Flash)> _albinoWarriorSprites=[];
+    private Texture2D? _albinoSailorFarmerSprite,_albinoSailorFarmerFlashSprite;
+    private readonly Dictionary<string,(Texture2D Sprite,Texture2D Flash)> _albinoJobSprites=[];
     private Texture2D? _sickApeSprite;
     private Texture2D? _sickApeFlashSprite;
     private Texture2D? _apeColonistSprite;
@@ -194,6 +199,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private double _nextToolRepeatSeconds;
     private int _eventMagnitudeIndex = 3;
     private int _meteorMagnitudeIndex = 3;
+    private int _cometMagnitudeIndex = 3;
     private int _terrainMagnitudeIndex = 3;
     private int TerrainBrushRadius => 1 + 2 * _terrainMagnitudeIndex;
     private float ElevationBrushStrength => 0.12f + 0.08f * _terrainMagnitudeIndex;
@@ -228,14 +234,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     public NewtGame()
     {
-        _systemStarType=SystemStarSettings.RandomType(Random.Shared);
-        _systemActiveSlot=SystemStarterSlot;
-        // Extreme water coverage and micro sizes are opt-in through the world menu.
-        var mapTypes = GetMenuMapTypes(_mapShape)
-            .Where(type => type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon or WorldMapType.Marble or WorldMapType.GasGiant or WorldMapType.IceGiant)).ToArray();
-        _mapType = RandomWorldType(Random.Shared,mapTypes);
+        (_systemStarType,_systemBinary,_systemCompanionType)=SystemStarSettings.RandomConfiguration(Random.Shared);
+        SelectStartingWorld();
         SetDefaultMenuSize(_mapShape);
-        _preset = StandardSystemPreset(_mapShape);
         _seedText = _seed.ToString(CultureInfo.InvariantCulture);
         _graphics = new GraphicsDeviceManager(this)
         {
@@ -838,6 +839,23 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void LoadApeVariantSprites()
     {
+        if(TryLoadCritterSprite("ape-albino.png",out var albino,out var albinoFlash))(_albinoApeSprite,_albinoApeFlashSprite)=(albino,albinoFlash);
+        if(TryLoadCritterSprite("ape-albino-farmer.png",out var farmer,out var farmerFlash))(_albinoFarmerSprite,_albinoFarmerFlashSprite)=(farmer,farmerFlash);
+        if(TryLoadCritterSprite("ape-albino-farmer-sailor.png",out var sailingFarmer,out var sailingFarmerFlash))
+            (_albinoSailorFarmerSprite,_albinoSailorFarmerFlashSprite)=(sailingFarmer,sailingFarmerFlash);
+        foreach(var job in new[]{"lumberjack","sailor-lumberjack","baron","chieftain","pirate-chieftain","barbarian-chieftain"})
+            if(TryLoadCritterSprite($"ape-albino-{job}.png",out var jobSprite,out var jobFlash))_albinoJobSprites[job]=(jobSprite,jobFlash);
+        foreach(var sailing in new[]{false,true})foreach(var veteranVariant in new[]{false,true})
+        {
+            var filename=$"ape-albino-{(sailing?"sailor-warrior":"warrior")}{(veteranVariant?"-veteran":"")}.png";
+            if(TryLoadCritterSprite(filename,out var warrior,out var warriorFlash))_albinoWarriorSprites[(sailing,veteranVariant)]=(warrior,warriorFlash);
+        }
+        foreach(var albinoPirate in new[]{false,true})
+        foreach(var albinoVeteran in new[]{false,true})
+        {
+            var filename=$"ape-albino-{(albinoPirate?"pirate":"barbarian")}{(albinoVeteran?"-veteran":"")}.png";
+            if(TryLoadCritterSprite(filename,out var variant,out var flash))_albinoBarbarianSprites[(albinoPirate,albinoVeteran)]=(variant,flash);
+        }
         foreach (var attacking in new[] { true, false })
         foreach (var pirate in new[] { true, false })
         foreach (var barbarianVeteran in new[] { true, false })
@@ -1118,6 +1136,30 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         new(0, 4), new(1, 4), new(2, 4), new(7, 4), new(8, 4), new(9, 4),
     ];
 
+    private string _altSpriteToolStatus="L / R cycle appearance";
+    private (Texture2D Sprite,Texture2D? FlashSprite)? AlbinoApeDrawSprites(CritterSnapshot critter,bool barbarian,bool pirate,bool inWater)
+    {
+        if(!critter.IsAlbinoApe || critter.IsColonist)return null;
+        if(_world.IsApeBaron(critter.Id))return AlbinoJobSprite(inWater?"sailor-baron":"baron");
+        if(critter.Species is CritterSpecies.ApeChieftain)
+            return AlbinoJobSprite(barbarian?(pirate?"pirate-chieftain":"barbarian-chieftain"):inWater?"sailor-chieftain":"chieftain");
+        if(critter.Species is CritterSpecies.ApeLumberjack)return AlbinoJobSprite(inWater?"sailor-lumberjack":"lumberjack");
+        // War-team and culture headbands do not require separate alt artwork.
+        // The role, sailing state and veterancy choose the actual sprite.
+        if(barbarian && critter.Species is CritterSpecies.Ape or CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior)
+            return _albinoBarbarianSprites.TryGetValue((pirate,critter.IsVeteranWarrior),out var barbarianSprite)?barbarianSprite:null;
+        if(critter.Species is CritterSpecies.ApeWarrior)
+            return _albinoWarriorSprites.TryGetValue((inWater,critter.IsVeteranWarrior),out var warrior)?warrior:null;
+        if(critter.Species is CritterSpecies.ApeFarmer)
+        {
+            var farmer=inWater?_albinoSailorFarmerSprite:_albinoFarmerSprite;
+            return farmer is null?null:(farmer,inWater?_albinoSailorFarmerFlashSprite:_albinoFarmerFlashSprite);
+        }
+        return critter.Species is CritterSpecies.Ape && _albinoApeSprite is {} ape?(ape,_albinoApeFlashSprite):null;
+    }
+
+    private (Texture2D Sprite,Texture2D? FlashSprite)? AlbinoJobSprite(string job)=>_albinoJobSprites.TryGetValue(job,out var sprite)?sprite:null;
+
     private (Texture2D? Sprite, Texture2D? FlashSprite) GetCritterDrawSprites(CritterSnapshot critter)
     {
         Texture2D? sprite;
@@ -1128,7 +1170,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var isBarbarian = _world.IsBarbarianApe(critter.Id);
         var usePirateSprite = isBarbarian && !walkingOnIce && _world.IsApePirate(critter.Id);
         var colonistInWater = critter.IsColonist && inWater;
-        if (TraderWarriorSprites(critter) is { } traderWarrior)
+        if(AlbinoApeDrawSprites(critter,isBarbarian,usePirateSprite,inWater) is {} albinoSprites)
+        {
+            (sprite,flashSprite)=albinoSprites;
+        }
+        else if (TraderWarriorSprites(critter) is { } traderWarrior)
         {
             (sprite, flashSprite) = traderWarrior;
         }
@@ -1470,6 +1516,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             case WorldTool.Elevation or WorldTool.Smoothing:
                 _terrainMagnitudeIndex = Math.Clamp(_terrainMagnitudeIndex + change, 0, 10);
                 break;
+            case WorldTool.Comet:
+                _cometMagnitudeIndex = Math.Clamp(_cometMagnitudeIndex + change, 0, 10);
+                break;
             case WorldTool.Meteor:
                 _meteorMagnitudeIndex = Math.Clamp(_meteorMagnitudeIndex + change, 0, 20);
                 break;
@@ -1482,7 +1531,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private void HandleActiveTool(MouseState mouse, double elapsedSeconds)
     {
         if(_world.IsGasGiant && CurrentToolCategory is not (ToolCategory.Weapons or ToolCategory.Magic) && CurrentTool is not
-            (WorldTool.Meteor or WorldTool.Inspect or WorldTool.Teleport or WorldTool.MassTeleport or WorldTool.PickUp or
+            (WorldTool.Meteor or WorldTool.Comet or WorldTool.Inspect or WorldTool.Teleport or WorldTool.MassTeleport or WorldTool.PickUp or WorldTool.AltSprite or
             WorldTool.Teleporter or WorldTool.FieldGenerator or WorldTool.FieldDampener or WorldTool.Custodian or
             WorldTool.Temperature or WorldTool.Seasons or WorldTool.DayNightCycle or WorldTool.NaturalEvents or WorldTool.ScreenShot))return;
         var primaryPressed = mouse.LeftButton is ButtonState.Pressed &&
@@ -1594,7 +1643,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
 
         var position = (IsWalkingCamera && CurrentTool is WorldTool.Teleport) ||
-            (PickUpUsesCrosshair && CurrentTool is WorldTool.PickUp)
+            (PickUpUsesCrosshair && CurrentTool is (WorldTool.PickUp or WorldTool.AltSprite))
             ? ScreenToWorld(GraphicsDevice.Viewport.Width / 2, MapViewportHeight / 2)
             : ScreenToWorld(mouse.X, mouse.Y);
         if (position is null)
@@ -1610,6 +1659,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         switch (CurrentTool)
         {
+            case WorldTool.AltSprite when primaryActivated || secondaryActivated:
+                _altSpriteToolStatus=_world.TryCycleCritterSpriteAt(position.Value)?"L / R cycle appearance":"No alternative sprite for this critter";
+                break;
             case WorldTool.PickUp when primaryActivated:
                 UsePickUpTool(position.Value, mouse);
                 break;
@@ -1728,6 +1780,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 break;
             case WorldTool.Volcano when primaryActivated:
                 Volcanism.SpawnVolcano(_world, position.Value);
+                break;
+            case WorldTool.Comet when primaryActivated:
+                LaunchComet(position.Value, _cometMagnitudeIndex / 10f);
                 break;
             case WorldTool.Meteor when primaryActivated:
                 LaunchMeteor(position.Value, _meteorMagnitudeIndex / 10f);
@@ -2174,7 +2229,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             "M menu   ? key for help");
 
         var position = ScreenToWorld(mouse.X, mouse.Y);
-        DrawTileInspection(tileX + HudPadding, hudY + 8, position);
+        var inspectionPointer=IsWalkingCamera && !_playerCursorFree
+            ? new Point(Viewport3D().Width/2,Viewport3D().Height/2):mouse.Position;
+        var inspectingWorld=DrawSkyWorldInspection(tileX+HudPadding,hudY+8,inspectionPointer) ||
+            DrawSkyStarInspection(tileX+HudPadding,hudY+8,inspectionPointer);
+        if(inspectingWorld)position=null;
+        else DrawTileInspection(tileX + HudPadding, hudY + 8, position);
         DrawCritterInspection(critterX + HudPadding, hudY + 8, position);
         DrawBuildingInspection(buildingX + HudPadding, hudY + 8, position);
     }
@@ -4860,6 +4920,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             : "L on; R off",
         WorldTool.Life => $"L/R life level   {_world.LifeLevel}",
         WorldTool.Volcano => $"L spawn vent   {_world.VolcanoCount}",
+        WorldTool.Comet => $"L launch comet; -/= {_cometMagnitudeIndex / 10f:0.0}",
         WorldTool.Meteor => $"L launch meteor; -/= {_meteorMagnitudeIndex / 10f:0.0}",
         WorldTool.Tsunami => $"L ocean; -/= {_eventMagnitudeIndex / 10f:0.0}",
         WorldTool.WatershedShift => "L reroute river",
@@ -4916,6 +4977,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             ? $"Reloading {_rifleCooldownRemaining:0.0}s" : "L fire: single-tile hit, no shockwave",
         WorldTool.Teleport => IsWalkingCamera ? "L teleport to crosshair tile" : "L teleport to tile",
         WorldTool.PickUp => _pickUpToolStatus,
+        WorldTool.AltSprite => _altSpriteToolStatus,
         WorldTool.MassTeleport => $"L expanding teleport pulse; -/= {_eventMagnitudeIndex / 10f:0.0}",
         WorldTool.RaiseUndead => $"L raise ruins; -/= {_eventMagnitudeIndex / 10f:0.0}",
         WorldTool.Banish => $"L send to other worlds; -/= {_eventMagnitudeIndex / 10f:0.0}",
@@ -4972,6 +5034,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.BarbarianApeVillage => "Barbarian Ape Village",
         WorldTool.JumpStart => "Jump Start",
         WorldTool.PickUp => "Pick Up",
+        WorldTool.AltSprite => "Alt Sprite",
         WorldTool.MassTeleport => "Mass Teleport",
         WorldTool.RaiseUndead => "Raise Undead",
         WorldTool.Banish => "Banish",
@@ -5136,6 +5199,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         ScreenShot,
         MegaPlague,
         Custodian,
+        AltSprite,
+        Comet,
     }
 }
 

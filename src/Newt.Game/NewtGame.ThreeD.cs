@@ -58,10 +58,19 @@ public sealed partial class NewtGame
     private Color AtmosphereSky3D(Color sky) => _world.IsGasGiant ? Color.Black : new Color((_world.Atmosphere switch
     {
         AtmosphereKind.None => Color.Black,
+        AtmosphereKind.Thick => ThickAtmosphereSky3D(sky),
         AtmosphereKind.Thin => new Color(sky.ToVector3() * 0.3f),
         AtmosphereKind.Trace => new Color(sky.ToVector3() * 0.1f),
         _ => sky,
     }).ToVector3()*StellarDaylight3D);
+
+    private Color ThickAtmosphereSky3D(Color sky)
+    {
+        // Keep the cloud palette through gaps, with the normal day/night fade.
+        var tint=GiantSurfaceColor(new GridPosition(_world.Width/2,_world.Height/2));
+        var daylight=Math.Clamp(Math.Max(sky.R,Math.Max(sky.G,sky.B))/204f,0,1);
+        return new Color(Color.Lerp(tint,new Color(105,110,115),0.25f).ToVector3()*(0.48f*daylight));
+    }
 
     private Color GetDayNightSkyColor3D(float phase)
     {
@@ -209,9 +218,9 @@ public sealed partial class NewtGame
     }
 
     // alignment: dot(ray, sun). height: dot(ray, up), i.e. the sine of the ray's elevation.
-    private static Color TwilightColor3D(Color sky, float alignment, float height, float twilight, float dawn)
+    private Color TwilightColor3D(Color sky, float alignment, float height, float twilight, float dawn)
     {
-        if (twilight <= 0) return sky;
+        if (twilight <= 0 || _world.Atmosphere is AtmosphereKind.Thick) return sky;
         var strength = Math.Clamp(twilight, 0, 1);
         dawn = Math.Clamp(dawn, 0, 1);
 
@@ -980,6 +989,7 @@ public sealed partial class NewtGame
         DrawTerrainChunks3D(static chunk => chunk.Terrain);
         DrawUnbufferedSurface3D(_terrainVertices3D, TerrainSceneEffect3D);
         DrawCylinderOpeningCrosses3D();
+        DrawCylinderLightRod3D();
         // Lava emits light even on the night side. Draw it at bed height before water.
         _terrainEffect3D.DiffuseColor = Vector3.One;
         DrawUnbufferedSurface3D(_lavaVertices3D, _terrainEffect3D);
@@ -1385,8 +1395,11 @@ public sealed partial class NewtGame
         if (surface is null || _world.GetElevation(tile) >= surface.Value) return;
         var ice = IsIce3D(tile);
         var height = ThreeDGeometry.ColumnHeight(surface.Value) + (ice ? 0.035f : 0.005f);
-        var color = ice ? new Color(GetTerrainColor(Terrain.Ice, _world.GetTemperatureBand(tile)), 210)
-            : new Color(WaterSurfaceColor(tile), WaterSurfaceTintAlpha3D);
+        var thick = _world.Atmosphere is AtmosphereKind.Thick;
+        var iceColor=GetTerrainColor(Terrain.Ice, _world.GetTemperatureBand(tile));
+        var waterColor=WaterSurfaceColor(tile);
+        var color = ice ? new Color(thick ? Color.Lerp(iceColor,Color.White,0.32f) : iceColor, thick ? 240 : 210)
+            : new Color(thick ? Color.Lerp(waterColor,new Color(70,165,205),0.3f) : waterColor, thick ? 112 : WaterSurfaceTintAlpha3D);
         if (MapViewActive) color = MapViewWaterSheetColor(tile);
         if (color.A == 0) return;
         var waterStart = vertices.Count;

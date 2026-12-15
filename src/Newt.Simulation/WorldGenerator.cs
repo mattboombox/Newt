@@ -528,7 +528,7 @@ public static partial class WorldGenerator
 
     internal static void ReconcileNaturalSprings(SimulationWorld world)
     {
-        if(world.HasMoltenSurface)
+        if(world.HasMoltenSurface || world.MoistureLevel is WorldMoisture.None)
         {
             world.NaturalSpringsEnabled=false;
             world.RemoveSpringSources(world.SpringSources.Select(source=>source.Position).ToHashSet());

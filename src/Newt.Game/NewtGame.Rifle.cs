@@ -15,6 +15,7 @@ public sealed partial class NewtGame
         public bool NuclearBomb { get; init; }
         public bool FollowCursor { get; init; }
         public float? MeteorMagnitude { get; init; }
+        public bool IsComet { get; set; }
         public int? FragmentRadius { get; init; }
         public long? LavaLaunchTick { get; init; }
         public Vector3 ArcOffset { get; init; }
@@ -268,6 +269,8 @@ public sealed partial class NewtGame
                         Impacts.CreateNuclearImpact(_world,shot.ImpactTile,yield);
                         _nuclearBlooms.Add(new(_world,shot.ImpactTile,yield));
                     }
+                    else if (shot.IsComet)
+                        Impacts.CreateCometImpact(_world, shot.ImpactTile, shot.MeteorMagnitude ?? 0);
                     else if (shot.FragmentRadius is { } radius)
                         Impacts.CreateFragmentImpact(_world, shot.ImpactTile, radius, shot.MeteorMagnitude ?? 0);
                     else if (shot.MeteorMagnitude is { } magnitude)
@@ -354,10 +357,10 @@ public sealed partial class NewtGame
                 ? Math.Max(0.12f + meteorMagnitude * 0.12f, pixelSize * 2)
                 : Math.Clamp(0.035f, pixelSize * 1.5f, pixelSize * 3);
             GraphicsDevice.BlendState = depthMaskOnly ? _rifleDepthOnlyBlend3D : RadiationMapView?BlendState.NonPremultiplied:BlendState.Additive;
-            Glow(2.5f, RadOverlayColor((shot.BeamColor ?? new Color(255, 70, 4)) * (shot.Timing.Opacity * 0.10f)));
-            Glow(1.6f, RadOverlayColor((shot.BeamColor ?? new Color(255, 100, 8)) * (shot.Timing.Opacity * 0.25f)));
-            Glow(1, RadOverlayColor((shot.BeamColor ?? new Color(255, 130, 20)) * shot.Timing.Opacity));
-            Glow(0.4f, RadOverlayColor((shot.BeamColor is { } beam ? Color.Lerp(beam, Color.White, 0.65f) : new Color(255, 221, 126)) * shot.Timing.Opacity));
+            Glow(2.5f, RadOverlayColor((shot.BeamColor ?? (shot.IsComet ? new Color(110, 205, 255) : new Color(255, 70, 4))) * (shot.Timing.Opacity * 0.10f)));
+            Glow(1.6f, RadOverlayColor((shot.BeamColor ?? (shot.IsComet ? new Color(110, 205, 255) : new Color(255, 100, 8))) * (shot.Timing.Opacity * 0.25f)));
+            Glow(1, RadOverlayColor((shot.BeamColor ?? (shot.IsComet ? new Color(110, 205, 255) : new Color(255, 130, 20))) * shot.Timing.Opacity));
+            Glow(0.4f, RadOverlayColor((shot.BeamColor is { } beam ? Color.Lerp(beam, Color.White, 0.65f) : shot.IsComet ? new Color(220, 245, 255) : new Color(255, 221, 126)) * shot.Timing.Opacity));
             GraphicsDevice.BlendState = depthMaskOnly ? _rifleDepthOnlyBlend3D : BlendState.NonPremultiplied;
 
             void Glow(float scale, Color shade)
@@ -420,10 +423,10 @@ public sealed partial class NewtGame
             }
             var x = (int)MathF.Round(to.X);
             var y = (int)MathF.Round(to.Y);
-            _spriteBatch!.Draw(_pixel, new Rectangle(x - 6, y - 6, 12, 12), RadOverlayColor((shot.BeamColor ?? new Color(255, 70, 4)) * (shot.Timing.Opacity * 0.10f)));
-            _spriteBatch!.Draw(_pixel, new Rectangle(x - 4, y - 4, 8, 8), RadOverlayColor((shot.BeamColor ?? new Color(255, 100, 8)) * (shot.Timing.Opacity * 0.25f)));
-            _spriteBatch!.Draw(_pixel, new Rectangle(x - 2, y - 2, 4, 4), RadOverlayColor((shot.BeamColor ?? new Color(255, 130, 20)) * shot.Timing.Opacity));
-            _spriteBatch!.Draw(_pixel, new Rectangle(x - 1, y - 1, 2, 2), RadOverlayColor((shot.BeamColor is { } beam ? Color.Lerp(beam, Color.White, 0.65f) : new Color(255, 221, 126)) * shot.Timing.Opacity));
+            _spriteBatch!.Draw(_pixel, new Rectangle(x - 6, y - 6, 12, 12), RadOverlayColor((shot.BeamColor ?? (shot.IsComet ? new Color(110, 205, 255) : new Color(255, 70, 4))) * (shot.Timing.Opacity * 0.10f)));
+            _spriteBatch!.Draw(_pixel, new Rectangle(x - 4, y - 4, 8, 8), RadOverlayColor((shot.BeamColor ?? (shot.IsComet ? new Color(110, 205, 255) : new Color(255, 100, 8))) * (shot.Timing.Opacity * 0.25f)));
+            _spriteBatch!.Draw(_pixel, new Rectangle(x - 2, y - 2, 4, 4), RadOverlayColor((shot.BeamColor ?? (shot.IsComet ? new Color(110, 205, 255) : new Color(255, 130, 20))) * shot.Timing.Opacity));
+            _spriteBatch!.Draw(_pixel, new Rectangle(x - 1, y - 1, 2, 2), RadOverlayColor((shot.BeamColor is { } beam ? Color.Lerp(beam, Color.White, 0.65f) : shot.IsComet ? new Color(220, 245, 255) : new Color(255, 221, 126)) * shot.Timing.Opacity));
         }
     }
 }

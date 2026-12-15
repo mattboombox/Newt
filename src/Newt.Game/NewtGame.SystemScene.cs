@@ -74,7 +74,7 @@ public sealed partial class NewtGame
     {
         var overview = SystemSceneGeometry.OverviewCamera(_systemCameraYaw, _systemCameraPitch, GraphicsDevice.Viewport.AspectRatio);
         var sun = SystemScenePoint(Vector3.Zero);
-        var endEye = SystemScenePoint(Framework(overview.Eye));
+        var endEye = SystemScenePoint(Framework(overview.Eye) * _systemCameraZoom);
         var endUp = SystemSceneDirection(Framework(overview.Up));
         var eye = endEye; var up = endUp; var target = sun;
         var fov = MathHelper.PiOver4;
@@ -165,6 +165,11 @@ public sealed partial class NewtGame
             }
             tint=new Color(tint.ToVector3()*StarTint(starType).ToVector3());
             DrawSystemStarSprite(screen,pixelSize,tint,opacity,starType);
+            if(!overview && !_capturingSystemPreview && opacity>0)
+            {
+                var diameter=Math.Max(1,(int)MathF.Ceiling(pixelSize*17));
+                _skyStarTargets.Add((slot,new Rectangle((int)(screen.X-diameter/2f),(int)(screen.Y-diameter/2f),diameter,diameter),depth));
+            }
         }
         else if (_systemWorlds[slot]?.Preview is { } image && opacity > 0)
         {
@@ -185,7 +190,7 @@ public sealed partial class NewtGame
 
     private void DrawWorldCelestials(Matrix view, Matrix projection, bool inFrontOfWorld)
     {
-        if (!inFrontOfWorld) _skyWorldTargets.Clear();
+        if (!inFrontOfWorld) { _skyWorldTargets.Clear(); _skyStarTargets.Clear(); }
         if (!_systemSkyFrameValid || _systemActiveSlot < 0) return;
         var eye = Matrix.Invert(view).Translation;
         var worldDistance = Vector3.Distance(eye, SystemWorldSphere().Center);

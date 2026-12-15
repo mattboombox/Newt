@@ -9,7 +9,7 @@ public sealed partial class NewtGame
     private int _systemGenerationStep;
     private string _systemGenerationLabel="";
     private bool _systemGenerationNeedsDraw,_systemGenerationFinished;
-    private const int SystemGenerationStageCount=StartingWorldCount*2+2;
+    private int SystemGenerationStageCount=>StartingWorldCount*2+2;
 
     private void AdvanceSystemRegeneration()
     {
