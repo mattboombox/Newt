@@ -54,10 +54,17 @@ public sealed partial class NewtGame
     }
     private float SystemStarPixelSize(float pixels,bool overview,SystemStarType? type=null)
     {
+        var star=type??_systemStarType;
+        var worldSize=SystemStarSettings.SpritePixelScale(pixels,star);
+        if(!overview)return worldSize;
         var hugeScale=SystemSceneGeometry.WorldImageScale(WorldMapShape.Planetoid,WorldPreset.PlanetoidHuge);
-        var large=Math.Max(pixels*SystemSceneGeometry.WorldRadius*hugeScale/SystemSceneGeometry.SunRadius*1.15f,28*hugeScale*1.15f);
-        var size=overview?MathHelper.Lerp(pixels,large,SystemCameraTraveling?SystemTravelBlend:1):pixels;
-        return SystemStarSettings.SpritePixelScale(size,type??_systemStarType);
+        // Apply readability limits at the closest system zoom, then let the
+        // resulting star shrink with distance instead of staying screen-sized.
+        var zoomRatio=0.25f/_systemCameraZoom;
+        var nearPixels=pixels/zoomRatio;
+        var nearSize=Math.Max(nearPixels*SystemSceneGeometry.WorldRadius*hugeScale/SystemSceneGeometry.SunRadius*1.15f,28*hugeScale*1.15f);
+        var overviewSize=SystemStarSettings.SpritePixelScale(nearSize,star)*zoomRatio;
+        return MathHelper.Lerp(worldSize,overviewSize,SystemCameraTraveling?SystemTravelBlend:1);
     }
     private Rectangle SystemStarPreviousBounds => new(SystemSelectionBounds.X+12,SystemSelectionBounds.Y+40,28,28);
     private Rectangle SystemStarNextBounds => new(SystemSelectionBounds.Right-40,SystemSelectionBounds.Y+40,28,28);
