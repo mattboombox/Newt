@@ -18,6 +18,15 @@ internal static class ShellGeometry
     {
         var (east,up,south)=PlanetoidGeometry.Frame(x,y,width);return(east,-up,-south);
     }
+    internal static float FlightCeiling(int width)=>PlanetoidGeometry.Radius(width)-0.1f;
+    internal static (Vector2 Position,float Yaw) CrossCenter(Vector2 position,float yaw,int width)
+    {
+        var (east,up,south)=Frame(position.X,position.Y,width);
+        var opposite=PlanetoidLayout.AtlasPosition(up,PlanetoidLayout.FaceSize(width));
+        var (nextEast,_,nextSouth)=Frame(opposite.X,opposite.Y,width);
+        var heading=Vector3.Transform(-east*MathF.Sin(yaw)-south*MathF.Cos(yaw),Quaternion.CreateFromAxisAngle(east,MathF.PI));
+        return(opposite,MathF.Atan2(-Vector3.Dot(heading,nextEast),-Vector3.Dot(heading,nextSouth)));
+    }
     internal static (Vector2 Position,float Yaw) Move(Vector2 position,Vector2 step,float yaw,int width)
     {
         var result=PlanetoidGeometry.Move(position,new(step.X,-step.Y),MathF.PI-yaw,width);

@@ -24,7 +24,9 @@ internal sealed class SimulationSpeedGuard
     }
 
     internal bool AutomaticallyReduced => Enabled && Rates[_selectedIndex] < MaximumRate;
-    internal double GetRate(double manualRate) => Enabled ? Rates[_selectedIndex] : manualRate;
+    internal double GetRate(double manualRate, int critterCount = int.MaxValue) => Enabled
+        ? Math.Min(Rates[_selectedIndex], critterCount == 0 ? 1 : MaximumRate)
+        : manualRate;
 
     internal static double UpdateBudgetSeconds(double targetFrameSeconds) =>
         Math.Clamp(targetFrameSeconds, 0.004, 0.025);

@@ -107,25 +107,28 @@ public sealed partial class NewtGame
         var sun = SystemScenePoint(Vector3.Zero);
         var focus=SystemScenePoint(_systemTransferCenter??_systemFocusCenter);
         var endEye = focus + SystemSceneDirection(Framework(overview.Eye) * (_systemCameraZoom*SystemOverviewDistance/SystemOrbitGeometry.OverviewDistance)) * SystemSceneScale;
-        var endUp = SystemSceneDirection(Framework(overview.Up));
+        var endUp = SystemSceneDirection(Vector3.Transform(Framework(overview.Up),Quaternion.CreateFromAxisAngle(Vector3.Normalize(-Framework(overview.Eye)),_systemOverviewRoll)));
         var eye = endEye; var up = endUp; var target = focus;
         var fov = MathHelper.PiOver4;
         var aspect = GraphicsDevice.Viewport.AspectRatio;
         var viewportScale = 1f;
         if (SystemCameraTraveling && _systemActiveSlot >= 0)
         {
-            var start = Matrix.Invert(_systemDepartureStartView);
-            var amount = SystemTravelBlend;
-            eye = Framework(SystemSceneGeometry.TravelEye(Numerics(start.Translation), Numerics(endEye), Numerics(SystemWorldSphere().Center), amount));
-            up = Framework(SystemSceneGeometry.RotateBetween(Numerics(start.Up), Numerics(endUp), amount));
-            // Keep the world framed while nearby; pan toward the sun only once
-            // the retreat has made enough room to reveal the wider system.
-            var lookBlend = MathHelper.SmoothStep(0, 1, Math.Clamp((amount - 0.65f) / 0.35f, 0, 1));
-            target = Vector3.Lerp(start.Translation + start.Forward * _systemDepartureStartDistance, focus, lookBlend);
-            fov = MathHelper.Lerp(_systemDepartureStartFov, MathHelper.PiOver4, amount);
-            var worldHeight = Math.Max(1, MapViewportHeight);
-            aspect = MathHelper.Lerp(GraphicsDevice.Viewport.Width / (float)worldHeight, aspect, amount);
-            viewportScale = MathHelper.Lerp(worldHeight / (float)GraphicsDevice.Viewport.Height, 1, amount);
+            var worldCamera=Matrix.Invert(_systemDepartureStartView);
+            var overviewCamera=_systemArrivalOverviewView is {} savedOverview && _systemVisitingSlot>=0
+                ?Matrix.Invert(savedOverview):Matrix.Invert(Matrix.CreateLookAt(endEye,focus,endUp));
+            var visiting=_systemVisitingSlot>=0;
+            var amount=MathHelper.SmoothStep(0,1,visiting?Math.Min(1,_systemVisitProgress):_systemTransition);
+            var from=visiting?overviewCamera:worldCamera;var to=visiting?worldCamera:overviewCamera;
+            eye=Vector3.Lerp(from.Translation,to.Translation,amount);
+            var orientation=Quaternion.Slerp(Quaternion.CreateFromRotationMatrix(from),Quaternion.CreateFromRotationMatrix(to),amount);
+            up=Vector3.Transform(Vector3.Up,orientation);
+            target=eye+Vector3.Transform(Vector3.Forward,orientation);
+            var overviewBlend=visiting?1-amount:amount;
+            fov=MathHelper.Lerp(_systemDepartureStartFov,MathHelper.PiOver4,overviewBlend);
+            var worldHeight=Math.Max(1,MapViewportHeight);
+            aspect=MathHelper.Lerp(GraphicsDevice.Viewport.Width/(float)worldHeight,aspect,overviewBlend);
+            viewportScale=MathHelper.Lerp(worldHeight/(float)GraphicsDevice.Viewport.Height,1,overviewBlend);
         }
         var forward = Vector3.Normalize(target - eye);
         if (Vector3.Cross(forward, up).LengthSquared() < 0.0001f)

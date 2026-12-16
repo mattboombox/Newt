@@ -293,7 +293,7 @@ public sealed class AttackingArmyRouteTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void OnlyBarbarianDefendersAdvanceTowardDistantAttackers(bool camp)
+    public void LoneDefenderPatrolsHomeForVillagesAndCamps(bool camp)
     {
         var world = World(camp);
         Soldier(world, First);
@@ -301,13 +301,11 @@ public sealed class AttackingArmyRouteTests
         Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         for (var step = 0; step < 8; step++) Move(world, defender);
         Assert.True(world.TryGetCritter(defender, out var moved));
-        if (camp) Assert.True(moved.Position.X <= 32);
-        else Assert.InRange(moved.Position.X, Second.X - 4, Second.X + 4);
+        Assert.InRange(moved.Position.X, Second.X - 4, Second.X + 4);
         var war = ((System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeWars", Private)!.GetValue(world)!)
             [Tile(world, First)]!;
         var advance = war.GetType().GetField("DefenderAdvanceDistances")!.GetValue(war);
-        if (camp) Assert.NotNull(advance);
-        else Assert.Null(advance);
+        Assert.Null(advance);
         Assert.True(world.TryGetApeWarSide(defender, out var attacking));
         Assert.False(attacking);
     }
@@ -334,33 +332,38 @@ public sealed class AttackingArmyRouteTests
         Assert.True(WarTestSetup.StartFundedWar(world,First, Second));
         foreach (var defender in defenders) Move(world, defender);
         var targets = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_warriorPatrolTargets", Private)!.GetValue(world)!;
-        var original = defenders.ToDictionary(id => id, id => targets[id.Value]);
+        var war = ((System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeWars", Private)!.GetValue(world)!)
+            [Tile(world, First)]!;
+        var advancing = (HashSet<int>)war.GetType().GetField("AdvancingDefenders")!.GetValue(war)!;
+        var patrollers = defenders.Where(id => !advancing.Contains(id.Value)).ToArray();
+        Assert.Equal(4, patrollers.Length);
+        var original = patrollers.ToDictionary(id => id, id => targets[id.Value]);
         typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, 3L * SimulationWorld.TicksPerSecond);
         foreach (var defender in defenders) Move(world, defender);
-        Assert.All(defenders, id => Assert.NotEqual(original[id], targets[id.Value]));
-        foreach (var defender in defenders.Take(4))
+        Assert.All(patrollers, id => Assert.NotEqual(original[id], targets[id.Value]));
+        foreach (var defender in patrollers.Take(2))
         {
             Assert.True(world.TryGetCritter(defender, out var casualty));
             world.RemoveCritterAt(casualty.Position);
         }
         typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, 4L * SimulationWorld.TicksPerSecond);
-        foreach (var defender in defenders.Skip(4)) Move(world, defender);
-        var war = ((System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeWars", Private)!.GetValue(world)!)
-            [Tile(world, First)]!;
+        foreach (var defender in defenders.Where(id => world.TryGetCritter(id, out _))) Move(world, defender);
         var ranks = (Dictionary<int, int>)war.GetType().GetField("DefenderRingRanks")!.GetValue(war)!;
-        Assert.Equal(4, ranks.Count);
-        Assert.Equal(new[] { 0, 1, 2, 3 }, ranks.Values.Order());
+        Assert.Equal(3, advancing.Count);
+        Assert.Equal(3, ranks.Count);
+        Assert.Equal(new[] { 0, 1, 2 }, ranks.Values.Order());
+        Assert.All(ranks.Keys, id => Assert.DoesNotContain(id, advancing));
         var perimeter = (int[])typeof(SimulationWorld).GetMethod("GetVillagePerimeter", Private)!.Invoke(world, [Tile(world, Second)])!;
-        var slots = defenders.Skip(4).Select(id => Array.IndexOf(perimeter, targets[id.Value])).Order().ToArray();
+        var slots = ranks.Keys.Select(id => Array.IndexOf(perimeter, targets[id])).Order().ToArray();
         for (var i = 0; i < slots.Length; i++)
         {
             var gap = (slots[(i + 1) % slots.Length] - slots[i] + perimeter.Length) % perimeter.Length;
-            Assert.InRange(gap, perimeter.Length / 4, (perimeter.Length + 3) / 4);
+            Assert.InRange(gap, perimeter.Length / 3, (perimeter.Length + 2) / 3);
         }
     }
 
     [Fact]
-    public void AttackersApproachWhileDefendersRemainNearHome()
+    public void AttackersApproachWhileHalfTheDefendersRemainNearHome()
     {
         var world = World();
         var attackers = Enumerable.Range(5, 12).Select(y => Soldier(world, new(12, y))).ToArray();
@@ -377,8 +380,13 @@ public sealed class AttackingArmyRouteTests
             return critter.Position;
         }
         var red = attackers.Select(Position).ToArray();
-        var blue = defenders.Select(Position).ToArray();
+        var war = ((System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeWars", Private)!.GetValue(world)!)
+            [Tile(world, First)]!;
+        var advancing = (HashSet<int>)war.GetType().GetField("AdvancingDefenders")!.GetValue(war)!;
+        Assert.Equal(6, advancing.Count);
+        var blue = defenders.Where(id => !advancing.Contains(id.Value)).Select(Position).ToArray();
         Assert.All(blue, position => Assert.InRange(position.X, Second.X - 4, Second.X + 4));
+        Assert.True(defenders.Where(id => advancing.Contains(id.Value)).Select(Position).Average(position => position.X) < Second.X - 4);
         Assert.True(red.Average(position => position.X) > 20);
     }
 }

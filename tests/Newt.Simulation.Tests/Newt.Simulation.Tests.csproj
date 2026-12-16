@@ -26,6 +26,7 @@
     <Compile Include="..\..\src\Newt.Game\ShellGeometry.cs" Link="ShellGeometry.cs" />
     <Compile Include="..\..\src\Newt.Game\PlanetoidNetFold.cs" Link="PlanetoidNetFold.cs" />
     <Compile Include="..\..\src\Newt.Game\PlanetoidCameraLimits.cs" Link="PlanetoidCameraLimits.cs" />
+    <Compile Include="..\..\src\Newt.Game\ScreenshotStorage.cs" Link="ScreenshotStorage.cs" />
     <!-- Test host timing policy without loading MonoGame or a graphics device. -->
     <Compile Include="..\..\src\Newt.Game\InactivityAutoSpeed.cs" Link="InactivityAutoSpeed.cs" />
     <Compile Include="..\..\src\Newt.Game\SimulationSpeedGuard.cs" Link="SimulationSpeedGuard.cs" />

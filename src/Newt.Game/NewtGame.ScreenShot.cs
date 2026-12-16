@@ -67,18 +67,11 @@ public sealed partial class NewtGame
             // Unbind before readback. The PNG contains rendered world pixels only.
             GraphicsDevice.SetRenderTargets(renderTargets);
             GraphicsDevice.Viewport = viewport;
-            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            if (string.IsNullOrEmpty(desktop)) desktop = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-            var directory = Path.Combine(desktop, "Newt Screenshots");
-            Directory.CreateDirectory(directory);
-            var stem = $"Newt-{DateTime.Now:yyyy-MM-dd_HH-mm-ss-fff}-{size.Width}x{size.Height}";
-            var path = Path.Combine(directory, stem + ".png");
-            for (var suffix = 2; File.Exists(path); suffix++) path = Path.Combine(directory, $"{stem}-{suffix}.png");
-            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
-                target.SaveAsPng(stream, size.Width, size.Height);
+            var path = ScreenshotStorage.SavePng(
+                stream => target.SaveAsPng(stream, size.Width, size.Height), size.Width, size.Height);
             _lastScreenShotPath = path;
             _screenShotStatus = $"Saved {size.Width} x {size.Height}; H: HUD";
-            Window.Title = $"Newt - Saved {Path.GetFileName(path)}";
+            Window.Title = $"Newt - Saved {path}";
         }
         catch (Exception error)
         {

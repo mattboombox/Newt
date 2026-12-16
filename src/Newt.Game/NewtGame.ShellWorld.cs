@@ -6,38 +6,17 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
-    private int _shellMeshWidth;
-    private VertexPositionColor[] _shellExteriorMesh=[];
-    private BasicEffect? _shellExteriorEffect;
-    private void DrawShellExterior3D(Matrix view,Matrix projection)
+    private void TryCrossShellCenter(float previousHeight,bool rising)
     {
-        if(!_world.IsShellWorld)return;
-        if(_shellMeshWidth!=_world.Width)
-        {
-            _shellMeshWidth=_world.Width;
-            var vertices=new List<VertexPositionColor>();const int rows=48,columns=128;
-            var radius=PlanetoidGeometry.Radius(_world.Width)+0.6f;
-            var limit=MathF.Asin(ShellWorldLayout.OpeningCosine);
-            Vector3 Point(float latitude,float longitude,float distance)=>new(MathF.Cos(latitude)*MathF.Cos(longitude)*distance,MathF.Sin(latitude)*distance,MathF.Cos(latitude)*MathF.Sin(longitude)*distance);
-            void Face(Vector3 a,Vector3 b,Vector3 c,Vector3 d)=>vertices.AddRange([new(a,MegaWallColor),new(b,MegaWallColor),new(c,MegaWallColor),new(a,MegaWallColor),new(c,MegaWallColor),new(d,MegaWallColor)]);
-            for(var row=0;row<rows;row++)for(var column=0;column<columns;column++)
-            {
-                var latitude=-limit+2*limit*row/rows;var nextLatitude=-limit+2*limit*(row+1)/rows;
-                var longitude=MathHelper.TwoPi*column/columns;var nextLongitude=MathHelper.TwoPi*(column+1)/columns;
-                Face(Point(latitude,longitude,radius),Point(nextLatitude,longitude,radius),Point(nextLatitude,nextLongitude,radius),Point(latitude,nextLongitude,radius));
-                if(row==0 || row==rows-1)
-                {
-                    var lip=row==0?-limit:limit;
-                    Face(Point(lip,longitude,radius),Point(lip,nextLongitude,radius),Point(lip,nextLongitude,radius-5),Point(lip,longitude,radius-5));
-                }
-            }
-            _shellExteriorMesh=vertices.ToArray();
-        }
-        _shellExteriorEffect??=new BasicEffect(GraphicsDevice){VertexColorEnabled=true};
-        _shellExteriorEffect.World=Matrix.Identity;_shellExteriorEffect.View=view;_shellExteriorEffect.Projection=projection;
-        GraphicsDevice.BlendState=BlendState.Opaque;GraphicsDevice.DepthStencilState=DepthStencilState.Default;GraphicsDevice.RasterizerState=RasterizerState.CullNone;
-        foreach(var pass in _shellExteriorEffect.CurrentTechnique.Passes)
-        {pass.Apply();GraphicsDevice.DrawUserPrimitives(PrimitiveType.TriangleList,_shellExteriorMesh,0,_shellExteriorMesh.Length/3);}
+        if(!_world.IsShellWorld || !rising || _firstPersonCrossing || !_firstPersonFlying)return;
+        var ceiling=ShellGeometry.FlightCeiling(_world.Width);
+        if(previousHeight>=ceiling || _firstPersonEyeHeight<ceiling)return;
+        _shellCameraTurnStart=Matrix.Invert(FirstPersonMatrices3D().View);
+        var opposite=ShellGeometry.CrossCenter(new(_focus3D.X,_focus3D.Y),_yaw3D,_world.Width);
+        _focus3D=new(opposite.Position.X,opposite.Position.Y);_yaw3D=opposite.Yaw;
+        _firstPersonEyeHeight=ceiling;_firstPersonFallVelocity=0;
+        _playerBelowWorld=false;_firstPersonUnderIce=false;
+        _firstPersonCrossing=true;_shellCameraTurnRemaining=RingCameraTurnDuration;
     }
     private RenderTarget2D? _shellSunSprite;
     private AlphaTestEffect? _shellSunEffect;
@@ -59,7 +38,7 @@ public sealed partial class NewtGame
         var radius=Math.Max(1.2f,PlanetoidGeometry.Radius(_world.Width)*0.04f);
         var right=camera.Right*radius;var up=camera.Up*radius;
         var brightness=_dayNightCycleEnabled?SkyVisuals.CylinderRodBrightness(SkyPhase3D()):1;
-        var color=Color.White*brightness;
+        var color=new Color(new Vector3(brightness));
         var a=new VertexPositionColorTexture(-right+up,color,new Vector2(0,0));
         var b=new VertexPositionColorTexture(right+up,color,new Vector2(1,0));
         var c=new VertexPositionColorTexture(right-up,color,new Vector2(1,1));

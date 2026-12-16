@@ -28,6 +28,13 @@ public sealed class StartingWorldEnvironmentTests
     }
 
     [Fact]
+    public void StarterMoistureFloorAllowsVeryLowButNeverNone()
+    {
+        Assert.Equal(WorldMoisture.VeryLow,StartingWorldEnvironment.MinimumStarterMoisture(WorldMoisture.None));
+        foreach(var moisture in WorldMoistureSettings.Levels.Where(level=>level is not WorldMoisture.None))
+            Assert.Equal(moisture,StartingWorldEnvironment.MinimumStarterMoisture(moisture));
+    }
+    [Fact]
     public void ThickAtmosphereChoosesSterileOrSimpleWithEqualWeight()
     {
         Assert.Equal(LifeLevel.Sterile, StartingWorldEnvironment.Life(new Draw(0, 2), false, AtmosphereKind.Thick));

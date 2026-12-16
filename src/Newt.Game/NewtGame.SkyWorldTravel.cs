@@ -33,7 +33,8 @@ public sealed partial class NewtGame
             _skyWorldLastClickedSlot=_skyWorldTravelSlot=-1;
             OpenSystemView();
             _systemCameraZoom=MinimumSystemCameraZoom;
-            _systemSelectedSlot=-1;
+            _systemSelectedSlot=-1;_systemFocusSlot=-1;_systemFocusCenter=Vector3.Zero;
+            ReorientSystemOverview();
             return true;
         }
         slot = SkyWorldAt(position);

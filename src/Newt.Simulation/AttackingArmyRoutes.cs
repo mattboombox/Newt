@@ -115,9 +115,8 @@ public sealed partial class SimulationWorld
         return distances;
     }
 
-    private int[]? GetBarbarianDefendingArmyAdvanceDistances(ApeWar war)
+    private int[]? GetDefendingArmyAdvanceDistances(ApeWar war)
     {
-        if (!_barbarianVillageTiles.Contains(war.Defender)) return null;
         var period = Tick / TicksPerSecond;
         if (war.DefenderAdvancePeriod != period || war.DefenderAdvanceRevision != _transportRevision)
         {

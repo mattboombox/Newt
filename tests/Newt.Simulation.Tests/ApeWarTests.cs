@@ -257,6 +257,55 @@ public sealed class ApeWarTests
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void HalfTheDefendersAdvanceWhileTheRestPatrolAndAssignmentsRemainStable(bool blood, bool camp)
+    {
+        var world = camp ? CreateCampWarWorld(false) : CreateWorld();
+        Assert.True(WarTestSetup.StartFundedWar(world, First, Second, blood));
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var wars = (System.Collections.IDictionary)typeof(SimulationWorld).GetField("_apeWars", flags)!.GetValue(world)!;
+        var war = wars[First.Y * world.Width + First.X]!;
+        var defenders = (HashSet<int>)war.GetType().GetField("DefendingWarriors")!.GetValue(war)!;
+        var refresh = typeof(SimulationWorld).GetMethod("RefreshDefendingArmyDeployment", flags)!;
+        refresh.Invoke(world, [war]);
+        var advancing = (HashSet<int>)war.GetType().GetField("AdvancingDefenders")!.GetValue(war)!;
+        Assert.Equal(defenders.Count / 2, advancing.Count);
+        Assert.NotEmpty(advancing);
+        var originalAssignment = advancing.Order().ToArray();
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, world.Tick + SimulationWorld.TicksPerSecond);
+        refresh.Invoke(world, [war]);
+        Assert.Equal(originalAssignment, advancing.Order());
+        var mover = typeof(SimulationWorld).GetMethod("TryMoveWarApe", flags)!;
+        var front = advancing.First();
+        var home = defenders.Except(advancing).First();
+        var distances = (int[])typeof(SimulationWorld).GetMethod("GetDefendingArmyAdvanceDistances", flags)!.Invoke(world, [war])!;
+        Assert.True(world.TryGetCritter(new(front), out var starting));
+        var distanceBefore = distances[starting.Position.Y * world.Width + starting.Position.X];
+        for (var step = 0; step < 12; step++)
+        {
+            mover.Invoke(world, [IndexOf(front), null]);
+            mover.Invoke(world, [IndexOf(home), null]);
+        }
+        Assert.True(world.TryGetCritter(new(front), out var advanced));
+        Assert.True(distances[advanced.Position.Y * world.Width + advanced.Position.X] < distanceBefore);
+        Assert.True(world.TryGetCritter(new(home), out var patrolling));
+        Assert.InRange(Math.Abs(patrolling.Position.X - Second.X), 0, 8);
+        Assert.InRange(Math.Abs(patrolling.Position.Y - Second.Y), 0, 8);
+        var survivor = defenders.Except(advancing).First();
+        Assert.True(world.TryGetCritter(new(front), out advanced));
+        world.RemoveCritterAt(advanced.Position);
+        typeof(SimulationWorld).GetProperty(nameof(world.Tick))!.SetValue(world, world.Tick + SimulationWorld.TicksPerSecond);
+        refresh.Invoke(world, [war]);
+        Assert.Equal((defenders.Count - 1) / 2, advancing.Count);
+        Assert.DoesNotContain(front, advancing);
+        Assert.True(world.TryGetCritter(new(survivor), out _));
+
+        int IndexOf(int id) => Enumerable.Range(0, world.CritterCount).Single(index => world.GetCritter(index).Id.Value == id);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
     public void DefendersPatrolRespectReservationsAndStillAttackInvaders(bool blood, bool camp)
     {
         var world = camp ? CreateCampWarWorld(false) : CreateWorld();

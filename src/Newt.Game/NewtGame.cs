@@ -36,6 +36,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static readonly WorldPreset[] RingMenuSizes = [WorldPreset.Ring, WorldPreset.RingLarge, WorldPreset.RingMega];
     private static readonly WorldPreset[] CylinderMenuSizes =
         [WorldPreset.ONeillCylinder, WorldPreset.ONeillCylinderLarge, WorldPreset.ONeillCylinderMega];
+    private static readonly WorldPreset[] ShellMenuSizes = [WorldPreset.ShellStandard, WorldPreset.ShellMega];
     private static readonly WorldPreset[] NexusMenuSizes = [WorldPreset.Nexus, WorldPreset.NexusMega];
     private static readonly WorldPreset[] PlanetoidMenuSizes = [WorldPreset.PlanetoidMicro, WorldPreset.PlanetoidSmall,
         WorldPreset.PlanetoidStandard, WorldPreset.PlanetoidLarge, WorldPreset.PlanetoidHuge];
@@ -77,49 +78,39 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static readonly WorldTool[] WeaponToolOrder =
         [WorldTool.AntiMaterielRifle, WorldTool.GuidedMissiles, WorldTool.Nuke, WorldTool.RocketPod, WorldTool.Laser];
     private static readonly WorldTool[] CultureToolOrder = [WorldTool.LudditeCulture, WorldTool.MonarchyCulture];
-    private static readonly string[] ControlLines =
+    private static readonly (string Title, string[] Lines)[] ControlSections =
     [
-        "/ or ?  open or close controls",
-        "[  population: condensed / detailed / villages; X closes",
-        "Esc  quit",
-        "H  hide or show HUD",
-        "M  open system view",
-        "N  generate next seed",
-        "Q / E  previous / next tool (hold to scroll)",
-        "R / T  previous / next category (hold)",
-        "Tool keys open the tool menu",
-        ", / .  slower / faster simulation",
-        "- / =  decrease / increase magnitude",
-        "P  pause or resume",
-        "G  toggle auto speed; Right Shift  1x / 32x",
-        "Tab  2D <-> 3D",
-        "Z  all 3D views: zoom 2x, 4x, normal",
-        "V  3D free <-> first person",
-        "C  1st <-> 3rd (random ghost on 3rd)",
-        "F  cycle map views",
-        "Views: Normal / Temperature / Elevation",
-        "Views: Moisture / Nutrient / Settlement",
-        "Settlement: territory + infrastructure",
-        "Settlement: hover territory for village",
-        "L  3D render distance: 100% / 50% / 25% / 12.5%",
-        "1st/3rd: WASD walk; Left Shift move faster",
-        "1st/3rd: mouse or arrows look around",
-        "Arrows: Left/Right turn; Up/Down look",
-        "1st/3rd: Space fly/swim up; Shift boosts ascent",
-        "1st/3rd: release Space to fall; fixed terminal speed",
-        "1st/3rd: Ctrl ignored; Shift does not boost falling",
-        "1st/3rd: V to free camera; wheel ignored",
-        "2D: WASD / arrows pan; wheel zoom",
-        "Free 3D: WASD move; arrows rotate",
-        "Free 3D: middle mouse rotate; wheel zoom",
-        "First / third person: middle click frees / captures cursor",
-        "Left Shift + pan  move faster",
-        "Mouse wheel  zoom toward pointer",
-        "Left click  use selected tool",
-        "Right click  alternate tool action",
-        "World menu: arrows / WASD navigate",
-        "World menu: digits / Backspace edit seed",
-        "World menu: Enter / Space generate",
+        ("GENERAL", [
+            "?  Open / close controls",
+            "H  Toggle HUD",
+            "N  New system",
+            "[  Cycle population charts",
+            "Esc  Quit game"]),
+        ("TOOLS", [
+            "Left click  Use tool",
+            "Right click  Alternate action",
+            "Q / E  Previous / next tool",
+            "R / T  Previous / next category",
+            "- / +  Change tool strength"]),
+        ("SIMULATION", [
+            "P  Pause / resume",
+            "< / >  Slower / faster",
+            "G  Auto speed"]),
+        ("CAMERA & VIEWS", [
+            "Tab  Switch 2D / 3D",
+            "V  Free camera / first person",
+            "C  First / third person",
+            "Z  Zoom 1x / 2x / 4x",
+            "F  Cycle special views",
+            "Middle mouse / arrows  Rotate camera",
+            "L  Change 3D render distance"]),
+        ("MOVEMENT", [
+            "WASD  Move; Left Shift  Faster",
+            "Space  Fly / swim",
+            "Middle click  Free mouse"]),
+        ("SYSTEM & WORLDS", [
+            "M  Open system view",
+            "Double click a world  Visit"]),
     ];
     private static readonly WorldTool[] TerrainToolOrder =
         [WorldTool.Elevation, WorldTool.Smoothing, WorldTool.River, WorldTool.Volcano, WorldTool.Stone, WorldTool.Lava];
@@ -222,7 +213,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private int _populationWindowMode;
     private bool PopulationChartVisible => !_hudHidden && _populationWindowMode != 0;
     private readonly List<int> _combinedApeHistory = [];
-    private bool _controlsWindowOpen;
+    private bool _controlsWindowOpen = true;
     private readonly Dictionary<CritterSpecies, List<int>> _populationHistory =
         Enum.GetValues<CritterSpecies>().ToDictionary(species => species, _ => new List<int>());
     private readonly List<int> _sickApeHistory = [];
@@ -481,7 +472,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             if (WasPressed(keyboard, Keys.Z)) CycleViewZoom3D();
             if (_view3D && WasPressed(keyboard, Keys.L)) CycleRenderDistance3D();
             HandlePlayerCursorToggle(mouse);
-            var pointerBlockedByUi = HandleWorldSettingsInput(mouse) || HandleViewMenuInput(mouse) || HandleToolMenuInput(mouse);
+            var pointerBlockedByUi = HandleControlsHelpButtonInput(mouse) || HandleControlsWindowInput(mouse) || HandleWorldHudSpeedInput(mouse) || HandleWorldSettingsInput(mouse) || HandleViewMenuInput(mouse) || HandleToolMenuInput(mouse);
             var worldBeforeSkyClick = _world;
             pointerBlockedByUi |= HandleSkyWorldTravel(mouse, gameTime.ElapsedGameTime.TotalSeconds, pointerBlockedByUi);
             if (_systemViewOpen || !ReferenceEquals(worldBeforeSkyClick, _world))
@@ -521,10 +512,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         // background simulation rather than waiting for window focus to return.
         if (!_paused) AdvanceRifleShots((float)gameTime.ElapsedGameTime.TotalSeconds);
 
-        if (!_paused && IsActive)
+        if (!_paused && (IsActive || _world.CritterCount == 0 && _simulationSpeedGuard.Enabled))
         {
             var rate = SimulationRates[_simulationRateIndex];
-            var adjusted = _simulationSpeedGuard.GetRate(rate);
+            var adjusted = _simulationSpeedGuard.GetRate(rate, _world.CritterCount);
             if (adjusted != rate)
             {
                 _simulationRateIndex = Array.IndexOf(SimulationRates, adjusted);
@@ -1470,39 +1461,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             _simulationSpeedGuard.Enabled = !_simulationSpeedGuard.Enabled;
         }
-        else if (WasPressed(keyboard, Keys.OemComma))
-        {
-            if (SimulationRates[_simulationRateIndex] == 0.25)
-            {
-                _simulationSpeedGuard.Enabled = false;
-                _simulationRateIndex = 0;
-            }
-            else if (_simulationSpeedGuard.Enabled)
-            {
-                _simulationSpeedGuard.Enabled = false;
-                _simulationRateIndex = Array.IndexOf(SimulationRates, 1d);
-            }
-            else
-            {
-                _simulationRateIndex = Math.Max(0, _simulationRateIndex - 1);
-            }
-            ResetSpeedGuard();
-        }
-        else if (WasPressed(keyboard, Keys.RightShift))
-        {
-            _simulationSpeedGuard.Enabled = false;
-            var maximumRateIndex = SimulationRates.Length - 1;
-            _simulationRateIndex = _simulationRateIndex == maximumRateIndex
-                ? Array.IndexOf(SimulationRates, 1d)
-                : maximumRateIndex;
-            ResetSpeedGuard();
-        }
-        else if (WasPressed(keyboard, Keys.OemPeriod))
-        {
-            _simulationSpeedGuard.Enabled = false;
-            _simulationRateIndex = Math.Min(SimulationRates.Length - 1, _simulationRateIndex + 1);
-            ResetSpeedGuard();
-        }
+        else if (WasPressed(keyboard, Keys.OemComma)) AdjustSimulationSpeed(-1);
+        else if (WasPressed(keyboard, Keys.OemPeriod)) AdjustSimulationSpeed(1);
         else if (WasPressed(keyboard, Keys.P))
         {
             _paused = !_paused;
@@ -2202,7 +2162,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _spriteBatch.Draw(_pixel, new Rectangle(0, hudY, width, HudHeight), MenuBackgroundColor);
         _spriteBatch.Draw(_pixel, new Rectangle(0, hudY, width, 1), UiBorder);
 
-        var toolX = 0;
         var worldX = width / 5;
         var tileX = width * 2 / 5;
         var critterX = width * 3 / 5;
@@ -2212,27 +2171,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         DrawHudDivider(critterX, hudY);
         DrawHudDivider(buildingX, hudY);
 
-        var distanceLevels = ThreeDGeometry.RenderDistanceLevels;
-        var worldName = $"{GetMapShapeName(_mapShape)} / {GetWorldSizeName(_preset)} / {GetMapTypeName(_mapType)}";
-        var worldSize = $"{_world.Width} x {_world.Height}";
-        DrawHudLines(worldX + HudPadding, hudY + 8,
-            worldName,
-            _view3D ? $"{worldSize}  RD {distanceLevels - RenderDistanceLevel3D}/{distanceLevels}" : worldSize,
-            $"Tick {_world.Tick}   Year {_world.Year}   {GetSimulationRateText()}",
-            _world.CritterCount == 0 ? _world.LifeLevel.ToString() : $"Critters {_world.CritterCount}   {_world.LifeLevel}",
-            GetWorldSeasonLine(),
-            $"Temp {ConfiguredWorldTemperature(_world)}{TerraformOffsetText(_world.TemperatureTerraformOffset)}{(_world.Atmosphere is AtmosphereKind.Thick?" (+1 air)":"")}",
-            _world.IsGasGiant?"Atmosphere Thick":$"Atmosphere {_world.Atmosphere}{TerraformOffsetText(_world.AtmosphereTerraformOffset)}   Moisture {WorldMoistureSettings.Name(_world.MoistureLevel)}",
-            $"Shield {_world.EffectiveMagneticShielding}{TerraformOffsetText(_world.ShieldingTerraformOffset)}   Rad {_world.BackgroundRadiation}");
+        DrawWorldHud(hudY, worldX, tileX - worldX);
 
-        DrawHudLines(toolX + HudPadding, hudY + 8,
-            $"TOOL: {GetToolCategoryName(CurrentToolCategory)}",
-            GetToolName(CurrentTool),
-            GetToolHint(CurrentTool),
-            BuildingToolEconomyHint() ?? (CurrentTool is WorldTool.ScreenShot ? _screenShotStatus :
-                IsMapViewTool(CurrentTool) ? "Click view name / F: next view" : "Click here to choose a tool"),
-            "< / >  speed   P  pause",
-            "M menu   ? key for help");
+        DrawToolHud(hudY, worldX, mouse);
 
         var position = ScreenToWorld(mouse.X, mouse.Y);
         var inspectionPointer=IsWalkingCamera && !_playerCursorFree
@@ -2374,6 +2315,41 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
     }
 
+    private Point? _controlsWindowPosition;
+    private Point _controlsWindowDragOffset;
+    private bool _draggingControlsWindow;
+    private Rectangle ControlsCloseBounds => new(_controlsUiBounds.Right - 32, _controlsUiBounds.Y + 8, 24, 24);
+
+    private bool HandleControlsWindowInput(MouseState mouse)
+    {
+        if (!_controlsWindowOpen) { _draggingControlsWindow = false; return false; }
+        if (_draggingControlsWindow)
+        {
+            _controlsWindowPosition = ConstrainControlsPosition(mouse.Position - _controlsWindowDragOffset,
+                _controlsUiBounds.Width, _controlsUiBounds.Height);
+            _controlsUiBounds.Location = _controlsWindowPosition.Value;
+            if (mouse.LeftButton is ButtonState.Released) _draggingControlsWindow = false;
+            _uiMouseCaptured = true;
+            return true;
+        }
+        if (!_controlsUiBounds.Contains(mouse.Position)) return false;
+        if (mouse.LeftButton is ButtonState.Pressed && _previousMouse.LeftButton is ButtonState.Released)
+        {
+            if (ControlsCloseBounds.Contains(mouse.Position)) _controlsWindowOpen = false;
+            else if (mouse.Y < _controlsUiBounds.Y + 48)
+            {
+                _draggingControlsWindow = true;
+                _controlsWindowDragOffset = mouse.Position - _controlsUiBounds.Location;
+            }
+            _uiMouseCaptured = true;
+        }
+        return true;
+    }
+
+    private Point ConstrainControlsPosition(Point position, int width, int height) => new(
+        Math.Clamp(position.X, 0, Math.Max(0, GraphicsDevice.Viewport.Width - width)),
+        Math.Clamp(position.Y, 0, Math.Max(0, MapViewportHeight - height)));
+
     private void DrawControlsWindow()
     {
         if (_spriteBatch is null || _pixel is null || _hudFont is null)
@@ -2382,38 +2358,45 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
 
         const int padding = 16;
-        const int headerHeight = 50;
+        const int headerHeight = 54;
         const int rowHeight = 18;
-        const int columns = 2;
-        var rows = (ControlLines.Length + columns - 1) / columns;
-        var windowWidth = Math.Min(GraphicsDevice.Viewport.Width - 24, 720);
+        const int sectionsPerColumn = 3;
+        var rows = Math.Max(
+            ControlSections.Take(sectionsPerColumn).Sum(section => section.Lines.Length + 2),
+            ControlSections.Skip(sectionsPerColumn).Sum(section => section.Lines.Length + 2)) - 1;
+        var windowWidth = Math.Min(GraphicsDevice.Viewport.Width - 24, 860);
         var windowHeight = headerHeight + rows * rowHeight + padding;
         var windowX = Math.Max(0, (GraphicsDevice.Viewport.Width - windowWidth) / 2);
         var windowY = Math.Max(0, (MapViewportHeight - windowHeight) / 2);
-        var bounds = new Rectangle(windowX, windowY, windowWidth, windowHeight);
+        var position = ConstrainControlsPosition(_controlsWindowPosition ?? new Point(windowX, windowY), windowWidth, windowHeight);
+        var bounds = new Rectangle(position.X, position.Y, windowWidth, windowHeight);
         _controlsUiBounds = bounds;
         DrawUiPanel(bounds);
-        _spriteBatch.DrawString(
-            _hudFont,
-            "CONTROLS",
-            new Vector2(bounds.X + padding, bounds.Y + 11),
-            UiAccent);
-        _spriteBatch.DrawString(
-            _hudFont,
-            "Press / or ? to close",
-            new Vector2(bounds.X + padding, bounds.Y + 29),
-            UiMuted);
+        DrawUiCloseButton(ControlsCloseBounds);
+        _spriteBatch.DrawString(_hudFont, "Welcome to Newt!",
+            new Vector2(bounds.X + padding, bounds.Y + 11), UiAccent);
+        _spriteBatch.DrawString(_hudFont, "Controls",
+            new Vector2(bounds.X + padding, bounds.Y + 29), UiMuted);
 
-        var columnWidth = (bounds.Width - padding * 2) / columns;
-        for (var index = 0; index < ControlLines.Length; index++)
+        var columnWidth = (bounds.Width - padding * 2) / 2;
+        var row = 0;
+        for (var index = 0; index < ControlSections.Length; index++)
         {
-            var column = index / rows;
-            var row = index % rows;
-            _spriteBatch.DrawString(
-                _hudFont,
-                ControlLines[index],
-                new Vector2(bounds.X + padding + column * columnWidth, bounds.Y + headerHeight + row * rowHeight),
-                UiText);
+            if (index == sectionsPerColumn) row = 0;
+            var column = index / sectionsPerColumn;
+            var x = bounds.X + padding + column * columnWidth;
+            var section = ControlSections[index];
+            DrawLine(section.Title, UiAccent);
+            foreach (var line in section.Lines) DrawLine(line, UiText);
+            row++;
+
+            void DrawLine(string text, Color color)
+            {
+                var scale = Math.Min(1f, (columnWidth - padding) / Math.Max(1f, _hudFont.MeasureString(text).X));
+                _spriteBatch.DrawString(_hudFont, text,
+                    new Vector2(x, bounds.Y + headerHeight + row++ * rowHeight), color,
+                    0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            }
         }
     }
 
@@ -2586,7 +2569,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                     0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
             }
             else
-                _spriteBatch.DrawString(_hudFont, lines[index], position, UiText);
+                _spriteBatch.DrawString(_hudFont, lines[index], position,
+                    lines[index] == "Click to choose a tool" ? UiAccent : UiText);
         }
     }
 
@@ -3136,6 +3120,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         ResetPrecipitation3D();
         _distantCameraTracking = false;
+        _shellCameraTurnRemaining=0;
         _systemSkyFrameValid = false;
         _skyBoundaryFade = new SkyBoundaryFade();
         _systemSunAligned = false;
@@ -3317,7 +3302,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         if (GetSpecialMenuSizes(_mapShape) is { } sizes)
         {
             var ringSizeIndex = Array.IndexOf(sizes, _preset);
-            if (ringSizeIndex >= 0) _menuRingSizeIndex = ringSizeIndex;
+            _menuRingSizeIndex = ringSizeIndex >= 0 ? ringSizeIndex : Math.Max(0, Array.FindIndex(sizes, size => size.Width >= _preset.Width));
         }
         var sizeIndex = Array.IndexOf(MenuSizes, currentSize);
         if (sizeIndex >= 0) _menuSizeIndex = sizeIndex;
@@ -3603,7 +3588,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldMapShape.ONeillCylinder => CylinderMenuSizes,
         WorldMapShape.Nexus => NexusMenuSizes,
         WorldMapShape.Planetoid => SetupIsMoon ? PlanetoidMenuSizes[..3] : PlanetoidMenuSizes,
-        WorldMapShape.ShellWorld => PlanetoidMenuSizes,
+        WorldMapShape.ShellWorld => ShellMenuSizes,
         _ => null,
     };
 
@@ -3617,7 +3602,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             _menuSizeIndex = standardIndex;
     }
 
-    private WorldPreset GetSetupPreset(WorldMapShape shape) => SetupIsGasGiant ? (_menuRingSizeIndex==4?WorldPreset.PlanetoidHuge:WorldPreset.PlanetoidLarge) : GetSpecialMenuSizes(shape) is { } sizes ? sizes[_menuRingSizeIndex] : MenuSizes[_menuSizeIndex];
+    private WorldPreset GetSetupPreset(WorldMapShape shape) => SetupIsGasGiant ? (_menuRingSizeIndex==4?WorldPreset.PlanetoidHuge:WorldPreset.PlanetoidLarge) : GetSpecialMenuSizes(shape) is { } sizes ? sizes[Math.Clamp(_menuRingSizeIndex,0,sizes.Length-1)] : MenuSizes[_menuSizeIndex];
 
     private Rectangle GetSetupMenuBounds()
     {

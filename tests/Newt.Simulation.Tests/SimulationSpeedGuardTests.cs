@@ -20,6 +20,21 @@ public sealed class SimulationSpeedGuardTests
     }
 
     [Fact]
+    public void EmptyWorldCapsAutoSpeedButPreservesManualAndSlowerRates()
+    {
+        var guard = new SimulationSpeedGuard();
+        Run(guard, 0.0001, 15);
+        Assert.Equal(32, guard.GetRate(32, 1));
+        Assert.Equal(1, guard.GetRate(32, 0));
+        Assert.Equal(32, guard.GetRate(32, 1));
+        guard.Enabled = false;
+        Assert.Equal(32, guard.GetRate(32, 0));
+        guard.Enabled = true;
+        Run(guard, 0.1, 15);
+        Assert.Equal(0.25, guard.GetRate(32, 0));
+    }
+
+    [Fact]
     public void EnablingStartsAtNormalSpeedToMeasureBeforeAccelerating()
     {
         var guard = new SimulationSpeedGuard { Enabled = false };

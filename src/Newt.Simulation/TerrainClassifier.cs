@@ -13,6 +13,24 @@ public static class TerrainClassifier
         world.SetTerrain(position, wet ? ClassifyOcean(world.SeaLevel - world.GetElevation(position), world.GetTemperature(position))
             : ClassifyDryLand(world.GetElevation(position)));
     }
+    internal static bool CanRefreshVolcanicTileLocally(SimulationWorld world, GridPosition tile)
+    {
+        if (world.GetElevation(tile) <= world.SeaLevel ||
+            world.GetTerrain(tile) is Terrain.Beach or Terrain.Glacier or Terrain.Ice or Terrain.Ocean or Terrain.DeepOcean or Terrain.Shallows)
+            return false;
+        ReadOnlySpan<GridPosition> directions = [new(1,0), new(-1,0), new(0,1), new(0,-1)];
+        foreach (var delta in directions)
+        {
+            var neighbor = world.OffsetTile(tile, delta);
+            if (world.Contains(neighbor) && (world.GetElevation(neighbor) <= world.SeaLevel ||
+                world.GetSurfaceWater(neighbor) is not SurfaceWaterKind.None)) return false;
+        }
+        return true;
+    }
+
+    internal static void RefreshVolcanicTile(SimulationWorld world, GridPosition tile)
+        => world.SetClimateTerrain(tile, ClassifyDryLand(world.GetElevation(tile)));
+
     public const float TrenchElevationThreshold = -0.45f;
     public const float HillsElevationThreshold = 0.34f;
     public const float MountainElevationThreshold = 0.65f;

@@ -18,6 +18,8 @@ public sealed partial class NewtGame
     private bool _firstPersonCrossing;
     private bool _playerBelowWorld;
     private float PlayerWorldHeight => _firstPersonEyeHeight + (_world.Body is WorldBody.Nexus ? NexusLift3D(_focus3D.X, _focus3D.Y) : 0);
+    private float _shellCameraTurnRemaining;
+    private Matrix _shellCameraTurnStart=Matrix.Identity;
     private float _ringCameraTurnRemaining;
     private float _ringCameraTurnStartOffset;
     private const float RingCameraTurnDuration = 0.4f;
@@ -67,6 +69,7 @@ public sealed partial class NewtGame
         _firstPersonFallVelocity = 0;
         _firstPersonCrossing = false;
         _ringCameraTurnRemaining = 0;
+        _shellCameraTurnRemaining=0;
         return Math.Max(WalkingSurfaceHeight(position) + FirstPersonEyeOffset,
             FirstPersonWaterSurface(position) is { } water ? water + FirstPersonEyeOffset * 0.75f : float.MinValue);
     }
@@ -109,6 +112,8 @@ public sealed partial class NewtGame
         IsMouseVisible = !allowMouseInput;
         seconds = Math.Clamp(seconds, 0, 0.1f);
         _ringCameraTurnRemaining = Math.Max(0, _ringCameraTurnRemaining - seconds);
+        _shellCameraTurnRemaining=Math.Max(0,_shellCameraTurnRemaining-seconds);
+        if(!keyboard.IsKeyDown(Keys.Space))_firstPersonCrossing=false;
         var centerX = GraphicsDevice.Viewport.Width / 2;
         var centerY = MapViewportHeight / 2;
         if (allowMouseInput && _firstPersonMouseReady)
@@ -196,7 +201,7 @@ public sealed partial class NewtGame
         var rising = keyboard.IsKeyDown(Keys.Space);
         if (!rising)
             _firstPersonCrossing = false;
-        var flightCeiling = _world.IsShellWorld?Math.Max(1,PlanetoidGeometry.Radius(_world.Width)-0.8f):IsRing3D
+        var flightCeiling = _world.IsShellWorld?ShellGeometry.FlightCeiling(_world.Width):IsRing3D
             ? ThreeDGeometry.RingFlightCeiling(_world.Width)
             : ThreeDGeometry.PlayerSystemFlightHeight - (_world.Body is WorldBody.Nexus ? NexusLift3D(_focus3D.X, _focus3D.Y) : 0);
         var previousHeight = _firstPersonEyeHeight;
@@ -215,6 +220,7 @@ public sealed partial class NewtGame
             rising && !_firstPersonCrossing, _firstPersonCrossing && _firstPersonFlying,
             seconds, flightCeiling, FirstPersonEyeOffset, ceiling, boosted: running, fallingDistance: fallingDistance);
         if (!_firstPersonFlying) _firstPersonFallVelocity = 0;
+        TryCrossShellCenter(previousHeight,rising);
         if (IsRing3D && rising && !_firstPersonCrossing && _firstPersonFlying &&
             ThreeDGeometry.RingFlightCrossing(_focus3D.X, _world.Width, previousHeight,
                 _firstPersonEyeHeight) is { } oppositeX)
@@ -236,7 +242,8 @@ public sealed partial class NewtGame
         if (!outside && !_playerBelowWorld) return false;
         _firstPersonUnderIce = false;
         _firstPersonFlying = true;
-        if (rising)
+        var previousHeight=_firstPersonEyeHeight;
+        if (rising && !(_world.IsShellWorld && _firstPersonCrossing))
         {
             _firstPersonFallVelocity = 0;
             _firstPersonEyeHeight = ThreeDGeometry.PlayerOpenAirHeight(_firstPersonEyeHeight, true, seconds, float.MaxValue, running);
@@ -245,8 +252,9 @@ public sealed partial class NewtGame
         {
             var fall = ThreeDGeometry.AdvancePlayerFall(_firstPersonFallVelocity, seconds);
             _firstPersonFallVelocity = fall.Velocity;
-            _firstPersonEyeHeight -= fall.Distance;
+            _firstPersonEyeHeight -= _world.IsShellWorld && rising && _firstPersonCrossing?6*seconds:fall.Distance;
         }
+        TryCrossShellCenter(previousHeight,rising);
         // Only rising well into the underside restores the player above it.
         // Passing beneath a tile or a petal never snaps them onto its surface.
         if (_playerBelowWorld && !outside && rising && _firstPersonEyeHeight >= 0.2f)
@@ -279,7 +287,16 @@ public sealed partial class NewtGame
         var chaseOffset = _playerView is PlayerView.ThirdPerson ? _thirdPersonDistance : 0f;
         if (IsPlanetoid3D)
             chaseOffset += Math.Max(0, _firstPersonEyeHeight - 14f);
-        return (Matrix.CreateLookAt(eye, eye + forward, cameraUp),
+        var playerView=Matrix.CreateLookAt(eye,eye+forward,cameraUp);
+        if(_world.IsShellWorld && _shellCameraTurnRemaining>0)
+        {
+            var amount=MathHelper.SmoothStep(0,1,1-_shellCameraTurnRemaining/RingCameraTurnDuration);
+            var targetCamera=Matrix.Invert(playerView);
+            var rotation=Quaternion.Slerp(Quaternion.CreateFromRotationMatrix(_shellCameraTurnStart),Quaternion.CreateFromRotationMatrix(targetCamera),amount);
+            var blendedEye=Vector3.Lerp(_shellCameraTurnStart.Translation,targetCamera.Translation,amount);
+            playerView=Matrix.CreateLookAt(blendedEye,blendedEye+Vector3.Transform(Vector3.Forward,rotation),Vector3.Transform(Vector3.Up,rotation));
+        }
+        return (playerView,
             Matrix.CreatePerspectiveFieldOfView(ViewFieldOfView3D, Viewport3D().AspectRatio, 0.03f,
                 RenderDistance3D(far, chaseOffset)));
     }

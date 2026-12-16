@@ -25,39 +25,41 @@ public static class ClimateSystem
         ArgumentNullException.ThrowIfNull(world);
         if(world.IsGasGiant)return;
 
-        var atmosphereOffset=world.AtmosphereTemperatureOffset;
-        var subzero=world.EffectiveTemperature is TemperatureBand.Subzero;
         for (var y = 0; y < world.Height; y++)
+        for (var x = 0; x < world.Width; x++)
+            RebuildTemperatureAt(world, new(x, y));
+    }
+
+    internal static void RebuildTemperatureAt(SimulationWorld world, GridPosition position)
+    {
+        var x = position.X;
+        var y = position.Y;
+        var atmosphereOffset = world.AtmosphereTemperatureOffset;
+        var subzero = world.EffectiveTemperature is TemperatureBand.Subzero;
+        var rowLatitude = 1 - (y + 0.5f) / world.Height * 2;
+        if (world.UniformClimateTemperature is { } uniform)
         {
-            var rowLatitude = 1 - (y + 0.5f) / world.Height * 2;
-            for (var x = 0; x < world.Width; x++)
-            {
-                var position = new GridPosition(x, y);
-                if (world.UniformClimateTemperature is { } uniform)
-                {
-                    var value=uniform + world.GlobalTemperatureOffset+atmosphereOffset+world.GetTerraformLocalTemperatureOffset(position);
-                    world.SetTemperature(position,subzero?Math.Min(value,FreezingThreshold-0.01f):value);
-                    continue;
-                }
-                var latitude = world.Body == WorldBody.Planetoid ? SeasonSystem.GetSignedLatitude(world, position) : rowLatitude;
-                var latitudeWarmth = 1 - MathF.Abs(latitude);
-                // A colder polar baseline lets more sea ice survive peak summer.
-                var polarCooling = 0.05f * Math.Max(0, 1 - latitudeWarmth / 0.45f);
-                var elevationCooling = Math.Max(0, world.GetElevation(position)) * 0.48f;
-                var variation = (FractalNoise(world, x, y, world.Seed ^ 0xA0761D6478BD642FUL) - 0.5f) * 0.18f;
-                var baseline = world.Body switch
-                {
-                    WorldBody.RingWorld => GetRingTemperatureNormal(world, x),
-                    WorldBody.ONeillCylinder => 0.035f + latitudeWarmth * 0.83f,
-                    _ => 0.06f + latitudeWarmth * 0.98f - polarCooling + SeasonSystem.GetTemperatureOffset(world, latitude),
-                };
-                var temperature = world.Body is WorldBody.Nexus
-                    ? NexusLayout.Temperature(world, position) + variation * 0.15f + world.GlobalTemperatureOffset
-                    : baseline - elevationCooling + variation + world.GlobalTemperatureOffset;
-                temperature+=atmosphereOffset+world.GetTerraformLocalTemperatureOffset(position);
-                world.SetTemperature(position,subzero?Math.Min(temperature,FreezingThreshold-0.01f):temperature);
-            }
+            var value=uniform + world.GlobalTemperatureOffset+atmosphereOffset+world.GetTerraformLocalTemperatureOffset(position);
+            world.SetTemperature(position,subzero?Math.Min(value,FreezingThreshold-0.01f):value);
+            return;
         }
+        var latitude = world.Body == WorldBody.Planetoid ? SeasonSystem.GetSignedLatitude(world, position) : rowLatitude;
+        var latitudeWarmth = 1 - MathF.Abs(latitude);
+        // A colder polar baseline lets more sea ice survive peak summer.
+        var polarCooling = 0.05f * Math.Max(0, 1 - latitudeWarmth / 0.45f);
+        var elevationCooling = Math.Max(0, world.GetElevation(position)) * 0.48f;
+        var variation = (FractalNoise(world, x, y, world.Seed ^ 0xA0761D6478BD642FUL) - 0.5f) * 0.18f;
+        var baseline = world.Body switch
+        {
+            WorldBody.RingWorld => GetRingTemperatureNormal(world, x),
+            WorldBody.ONeillCylinder => 0.035f + latitudeWarmth * 0.83f,
+            _ => 0.06f + latitudeWarmth * 0.98f - polarCooling + SeasonSystem.GetTemperatureOffset(world, latitude),
+        };
+        var temperature = world.Body is WorldBody.Nexus
+            ? NexusLayout.Temperature(world, position) + variation * 0.15f + world.GlobalTemperatureOffset
+            : baseline - elevationCooling + variation + world.GlobalTemperatureOffset;
+        temperature+=atmosphereOffset+world.GetTerraformLocalTemperatureOffset(position);
+        world.SetTemperature(position,subzero?Math.Min(temperature,FreezingThreshold-0.01f):temperature);
     }
 
     /// <summary>

@@ -12,6 +12,7 @@ public sealed partial class NewtGame
     private Point _viewDragStart, _viewDragOrigin;
     private bool _viewDragMoved;
     private Rectangle ViewMenuIconBounds => new(12, 12, 30, 28);
+    private Rectangle ControlsHelpButtonBounds => new(ViewMenuIconBounds.Right + 6, ViewMenuIconBounds.Y, 30, 28);
     private Rectangle ViewMenuBounds => new(12, 44, 230, 180);
 
     private Rectangle PositionViewPanel(ViewPanel panel, Rectangle bounds)
@@ -35,9 +36,21 @@ public sealed partial class NewtGame
         }
     }
 
+    private bool HandleControlsHelpButtonInput(MouseState mouse)
+    {
+        if (_hudHidden || _systemViewOpen || _draggingControlsWindow || !ControlsHelpButtonBounds.Contains(mouse.Position)) return false;
+        if (mouse.LeftButton is ButtonState.Pressed && _previousMouse.LeftButton is ButtonState.Released)
+        {
+            _controlsWindowOpen = !_controlsWindowOpen;
+            _uiMouseCaptured = true;
+        }
+        return true;
+    }
+
     private bool HandleViewMenuInput(MouseState mouse)
     {
         if (_hudHidden) return false;
+        if (HandleControlsHelpButtonInput(mouse)) return true;
         if (!_setupMenuOpen && _controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) return false;
         if (_draggingWarChart is not null && HandleWarChartDrag(mouse)) return true;
         var pressed = mouse.LeftButton == ButtonState.Pressed && _previousMouse.LeftButton == ButtonState.Released;
@@ -153,8 +166,14 @@ public sealed partial class NewtGame
             _viewMenuOpen ? UiSelected : icon.Contains(Mouse.GetState().Position) ? UiHover : MenuBackgroundColor);
         for (var row = 0; row < 3; row++)
             _spriteBatch.Draw(_pixel, new Rectangle(icon.X + 6, icon.Y + 6 + row * 7, 18, 2), UiAccent);
+        var help = ControlsHelpButtonBounds;
+        _spriteBatch.Draw(_pixel, help, UiBorder);
+        _spriteBatch.Draw(_pixel, new Rectangle(help.X + 1, help.Y + 1, help.Width - 2, help.Height - 2),
+            help.Contains(Mouse.GetState().Position) ? UiHover : MenuBackgroundColor);
+        var helpSize = _hudFont.MeasureString("?");
+        _spriteBatch.DrawString(_hudFont, "?", new Vector2(help.Center.X - helpSize.X / 2, help.Center.Y - helpSize.Y / 2), UiAccent);
         if (!_viewMenuOpen) return;
-        string[] names = ["Special View", "Population Chart", "Market History", "War History", "System (Save/Load)", "Edit World"];
+        string[] names = ["Special View", "Population Chart", "Market History", "War History", "System", "Edit World"];
         bool[] open = [_specialViewOpen, _populationWindowMode is 1 or 2 or 3,
             _marketHistoryOpen, _warHistoryOpen, false, _setupMenuOpen];
         var bounds = ViewMenuBounds;

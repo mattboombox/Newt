@@ -22,6 +22,7 @@ public sealed partial class NewtGame
     }
     private void OpenSystemStarEditor()
     {
+        ReorientSystemOverview();
         _starDraftType=_systemStarType;_starDraftBinary=_systemBinary;_starDraftCompanion=_systemCompanionType;
         _systemStarSelected=true;_systemSelectedSlot=-1;_systemLastClickedSlot=-1;_systemFocusSlot=-1;_systemZoomInWheelUnits=0;
         _systemCameraZoom=Math.Max(MinimumSystemCameraZoom,_systemCameraZoom);

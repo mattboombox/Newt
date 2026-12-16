@@ -1074,6 +1074,7 @@ public sealed partial class SimulationWorld
 
     internal bool VolcanicTerrainRefreshPending { get; set; }
 
+    internal HashSet<GridPosition> VolcanicChangedTiles { get; } = [];
     internal bool VolcanicFreshwaterRefreshPending { get; set; }
 
     internal long LastVolcanicTerrainRefreshTick { get; set; }
@@ -7145,6 +7146,9 @@ public sealed partial class SimulationWorld
 
         if (capacity != previousCapacity)
         {
+            // Nutrition regenerates lazily. Settle recovery at the old capacity
+            // before changing it, so an uninspected full tile stays full across seasons.
+            RegenerateTileNutrition(tileIndex, previousCapacity);
             _tileNutritionCapacities[tileIndex] = (byte)capacity;
             // Full tiles stay full as initial rivers/lakes grow or climate changes.
             // Previously consumed nutrition still follows normal regeneration.
@@ -7153,6 +7157,11 @@ public sealed partial class SimulationWorld
                 : (byte)Math.Min(_tileNutrition[tileIndex], capacity);
             _tileNutritionLastTicks[tileIndex] = Tick;
         }
+        RegenerateTileNutrition(tileIndex, capacity);
+    }
+
+    private void RegenerateTileNutrition(int tileIndex, int capacity)
+    {
         if (capacity == 0 || _tileNutrition[tileIndex] >= capacity)
         {
             return;

@@ -77,10 +77,13 @@ public sealed partial class NewtGame
         return age >= 0 && opacity > 0 && fraction <= shot.Timing.Progress;
     }
 
+    private readonly VertexPositionColor[] _meteorSmokeVertices3D = new VertexPositionColor[(MeteorSmokePuffCount + 1) * 6];
+
     private void DrawMeteorSmoke3D(RifleShot shot, Matrix view, Matrix projection, Matrix camera)
     {
         var (east, up, south) = SurfaceFrame3D(shot.ImpactTile.X + 0.5f, shot.ImpactTile.Y + 0.5f);
         var viewProjection = view * projection;
+        var vertexCount = 0;
         for (var puff = 0; puff <= MeteorSmokePuffCount; puff += shot.FragmentRadius is null ? 1 : 3)
         {
             if (!MeteorSmokePuff(shot, puff, out var fraction, out var age, out var size, out var opacity)) continue;
@@ -91,17 +94,19 @@ public sealed partial class NewtGame
             var right = camera.Right * size;
             var vertical = camera.Up * size;
             var color = shot.IsComet ? new Color(235, 245, 255, (int)(255 * opacity)) : new Color(58 + puff % 4 * 6, 62 + puff % 4 * 6, 66 + puff % 4 * 6, (int)(255 * opacity));
-            _rifleGlowVertices[0] = new(center - right - vertical, color);
-            _rifleGlowVertices[1] = new(center + right - vertical, color);
-            _rifleGlowVertices[2] = new(center + right + vertical, color);
-            _rifleGlowVertices[3] = new(center - right - vertical, color);
-            _rifleGlowVertices[4] = new(center + right + vertical, color);
-            _rifleGlowVertices[5] = new(center - right + vertical, color);
-            foreach (var pass in _projectileEffect3D!.CurrentTechnique.Passes)
-            {
-                pass.Apply();
-                DrawRadEffectPrimitives(PrimitiveType.TriangleList, _rifleGlowVertices, 0, 2);
-            }
+            _meteorSmokeVertices3D[vertexCount + 0] = new(center - right - vertical, color);
+            _meteorSmokeVertices3D[vertexCount + 1] = new(center + right - vertical, color);
+            _meteorSmokeVertices3D[vertexCount + 2] = new(center + right + vertical, color);
+            _meteorSmokeVertices3D[vertexCount + 3] = new(center - right - vertical, color);
+            _meteorSmokeVertices3D[vertexCount + 4] = new(center + right + vertical, color);
+            _meteorSmokeVertices3D[vertexCount + 5] = new(center - right + vertical, color);
+            vertexCount += 6;
+        }
+        if (vertexCount == 0) return;
+        foreach (var pass in _projectileEffect3D!.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            DrawRadEffectPrimitives(PrimitiveType.TriangleList, _meteorSmokeVertices3D, 0, vertexCount / 3);
         }
     }
 

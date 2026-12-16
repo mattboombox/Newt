@@ -36,6 +36,10 @@ public readonly record struct WorldPreset(string Name, int Width, int Height)
 
     public static WorldPreset PlanetoidLarge => new("Large", 576, 384);
 
+    public static WorldPreset ShellStandard => PlanetoidStandard;
+
+    public static WorldPreset ShellMega => new("Mega", PlanetoidLarge.Width, PlanetoidLarge.Height);
+
     public static WorldPreset PlanetoidHuge => new("Huge", 1152, 768);
 
     public static WorldPreset Earth => new("Earth", 1280, 642);

@@ -24,6 +24,8 @@ internal static class StartingWorldEnvironment
         return levels[random.Next(levels.Length)];
     }
 
+    internal static WorldMoisture MinimumStarterMoisture(WorldMoisture value)=>value is WorldMoisture.None?WorldMoisture.VeryLow:value;
+
     internal static WorldMoisture Moisture(Random random, bool starter, TemperatureBand effectiveTemperature)
     {
         if (starter) return WorldMoisture.Normal;

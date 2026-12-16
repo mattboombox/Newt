@@ -8,7 +8,7 @@ public sealed partial class NewtGame
     private static WorldMapType RandomWorldType(Random random,IReadOnlyList<WorldMapType> types)
     {
         // Earth and Mars are uncommon compared with procedural world types.
-        static int Weight(WorldMapType type)=>type is WorldMapType.Earth or WorldMapType.Mars?1:5;
+        static int Weight(WorldMapType type)=>type is WorldMapType.Earth or WorldMapType.Mars?1:20;
         var roll=random.Next(types.Sum(Weight));
         foreach(var type in types){roll-=Weight(type);if(roll<0)return type;}
         return types[^1];
@@ -134,7 +134,6 @@ public sealed partial class NewtGame
         _systemGenerationVisitStarter=visitStarter;
         _systemGenerationPlayerView=_playerView;
         _systemGenerationCursorFree=_playerCursorFree;
-        _lastWorldRegenerationPressSeconds=double.NegativeInfinity;
         _systemGenerationSteps=RegenerateSystemStages().GetEnumerator();
         _systemGenerationStep=0;
         _systemGenerationLabel="Preparing system";
@@ -151,7 +150,7 @@ public sealed partial class NewtGame
         // Moon slots disappear when the saved-world array returns to solar slots.
         // Clear references before the next loading-screen frame can draw them.
         _systemSelectedSlot=_systemFocusSlot=-1;
-        _systemTransferCenter=null;
+        _systemTransferCenter=null;_systemArrivalOverviewView=null;_systemOverviewRoll=0;
         _systemZoomInWheelUnits=0;
         _planetRingMeshes.Clear();
         _systemFocusCenter=Vector3.Zero;
@@ -310,6 +309,7 @@ public sealed partial class NewtGame
         }
         yield return "Finishing system";
         EnterSystemWorld(SystemStarterSlot);
+        _world.SetMoistureLevel(StartingWorldEnvironment.MinimumStarterMoisture(_world.MoistureLevel));
         _generationSeasonsEnabled = _world.SeasonsEnabled;
         _generationUniformClimate = _world.UniformClimateTemperature is not null;
         _generationTemperature = _world.ConfiguredTemperature;

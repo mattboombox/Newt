@@ -7,6 +7,9 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private const int MeshChunkSize3D = 32;
+    private readonly HashSet<GridPosition> _pendingLavaMeshTiles3D = [];
+    private long _lastLavaMeshRefreshTick3D;
+
     private readonly List<TerrainChunk3D> _terrainChunks3D = [];
     private readonly List<ChunkView3D> _visibleChunks3D = [];
     private readonly List<VertexPositionColor> _dynamicWater3D = [];
@@ -136,6 +139,8 @@ public sealed partial class NewtGame
 
     private void ReleaseTerrainChunks3D()
     {
+        _pendingLavaMeshTiles3D.Clear();
+        _lastLavaMeshRefreshTick3D = 0;
         if (_chunkWorld3D is not null)
             _chunkWorld3D.TerrainGeometryChanged -= InvalidateTerrainChunks3D;
         _chunkWorld3D = null;
@@ -147,6 +152,19 @@ public sealed partial class NewtGame
     }
 
     private void InvalidateTerrainChunks3D(GridPosition? changed)
+    {
+        // The lava itself is dynamic. Coalesce changes to surrounding static
+        // column sides instead of rebuilding/uploading a whole chunk each flow step.
+        if (changed is { } tile && _world.GetSurfaceCover(tile) is SurfaceCover.Lava)
+        {
+            _pendingLavaMeshTiles3D.Add(tile);
+            return;
+        }
+        if (changed is null) _pendingLavaMeshTiles3D.Clear();
+        InvalidateTerrainChunksImmediately3D(changed);
+    }
+
+    private void InvalidateTerrainChunksImmediately3D(GridPosition? changed)
     {
         if(_giantDetailTiles3D is {} detailTiles)
         {
@@ -188,6 +206,14 @@ public sealed partial class NewtGame
     private void PrepareTerrainChunks3D(BoundingFrustum frustum, Rectangle visibleTiles)
     {
         EnsureTerrainChunks3D();
+        if (_paused || _world.Tick < _lastLavaMeshRefreshTick3D ||
+            _world.Tick - _lastLavaMeshRefreshTick3D >= SimulationWorld.TicksPerSecond / 2)
+        {
+            foreach (var tile in _pendingLavaMeshTiles3D)
+                InvalidateTerrainChunksImmediately3D(tile);
+            _pendingLavaMeshTiles3D.Clear();
+            _lastLavaMeshRefreshTick3D = _world.Tick;
+        }
         RefreshMegaWallHeights();
         var mapViewSettings = (_mapView is MapView.Orbital ? MapView.Normal : _mapView,
             EconomyMapView ? _world.TransportRevision :

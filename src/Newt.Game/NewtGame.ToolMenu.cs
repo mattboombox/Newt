@@ -216,6 +216,56 @@ public sealed partial class NewtGame
         return blocked;
     }
 
+    private Rectangle ToolHudMenuIconBounds => new(HudPadding, MapViewportHeight + 4, 24, 20);
+
+    private string[] ToolHudDetails() => new[]
+    {
+        GetToolHint(CurrentTool),
+        BuildingToolEconomyHint() ?? (CurrentTool is WorldTool.ScreenShot ? _screenShotStatus :
+            IsMapViewTool(CurrentTool) ? "Click view name / F: next view" : string.Empty),
+    }.Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+
+    private void DrawToolHud(int hudY, int width, MouseState mouse)
+    {
+        var icon = ToolHudMenuIconBounds;
+        _spriteBatch!.Draw(_pixel!, icon, UiBorder);
+        _spriteBatch.Draw(_pixel!, new Rectangle(icon.X + 1, icon.Y + 1, 22, 18),
+            _toolMenuOpen ? UiSelected : icon.Contains(mouse.Position) ? UiHover : MenuBackgroundColor);
+        for (var row = 0; row < 3; row++)
+            _spriteBatch.Draw(_pixel!, new Rectangle(icon.X + 6, icon.Y + 4 + row * 5, 12, 2), UiAccent);
+        DrawText($"TOOL: {GetToolCategoryName(CurrentToolCategory)}", 42, hudY + 8, UiAccent);
+
+        var spriteBounds = new Rectangle(HudPadding + 2, hudY + 32, 20, 20);
+        DrawSelectedToolIcon(spriteBounds);
+        DrawText(GetToolName(CurrentTool), 42, hudY + 34, UiText);
+        var y = hudY + 54;
+        foreach (var line in ToolHudDetails())
+        {
+            DrawText(line, 42, y, UiMuted);
+            y += 17;
+        }
+
+        void DrawText(string text, int x, int y, Color color)
+        {
+            var scale = Math.Min(1f, Math.Max(1, width - x - HudPadding) / Math.Max(1f, _hudFont!.MeasureString(text).X));
+            _spriteBatch.DrawString(_hudFont!, text, new Vector2(x, y), color,
+                0, Vector2.Zero, scale, SpriteEffects.None, 0);
+        }
+    }
+
+    private bool DrawSelectedToolIcon(Rectangle bounds)
+    {
+        if (CurrentToolCategory is ToolCategory.CritterTools)
+            DrawCritterIcon(GetCritterSpecies(CurrentTool), bounds);
+        else if (CurrentToolCategory is ToolCategory.BuildingTools)
+            DrawBuildingMenuIcon(CurrentTool, bounds);
+        else if (CurrentTool is WorldTool.MegaPlague or WorldTool.Plague or WorldTool.ZombiePlague or WorldTool.VampirePlague or WorldTool.Blight or
+            WorldTool.River or WorldTool.Volcano or WorldTool.Stone or WorldTool.LudditeCulture or WorldTool.MonarchyCulture or WorldTool.RaiseUndead)
+            DrawSpecialToolIcon(CurrentTool, bounds);
+        else return false;
+        return true;
+    }
+
     private void DrawToolMenu()
     {
         var mouse = Mouse.GetState();

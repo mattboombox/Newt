@@ -79,12 +79,12 @@ public sealed partial class NewtGame
             _warHistoryScroll += Math.Max(0, lines.Length - _warHistoryLastLineCount);
         _warHistoryLastId = latest;
         _warHistoryLastLineCount = lines.Length;
-        const int header = 84, footer = 28, rowHeight = 21;
-        var rows = Math.Max(1, Math.Min(30, (MapViewportHeight - header - footer - 24) / rowHeight));
+        const int header = 84, footer = 28, rowHeight = 21, defaultTop = 92;
+        var rows = Math.Max(1, Math.Min(30, (MapViewportHeight - defaultTop - header - footer - 12) / rowHeight));
         _warHistoryMaximumScroll = Math.Max(0, lines.Length - rows);
         _warHistoryScroll = Math.Clamp(_warHistoryScroll, 0, _warHistoryMaximumScroll);
         var bounds = PositionViewPanel(ViewPanel.WarHistory, new Rectangle(Math.Max(12, GraphicsDevice.Viewport.Width - 772),
-            52, Math.Min(760, GraphicsDevice.Viewport.Width - 24),
+            defaultTop, Math.Min(760, GraphicsDevice.Viewport.Width - 24),
             header + Math.Min(rows, Math.Max(1, lines.Length)) * rowHeight + footer));
         _warHistoryUiBounds = bounds;
         DrawUiPanel(bounds);

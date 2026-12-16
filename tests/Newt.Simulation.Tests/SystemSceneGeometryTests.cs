@@ -7,6 +7,14 @@ namespace Newt.Simulation.Tests;
 public sealed class SystemSceneGeometryTests
 {
     [Fact]
+    public void CloseVisitsFinishQuicklyWhileDistantVisitsKeepTheFullTravelTime()
+    {
+        Assert.InRange(SystemSceneGeometry.VisitDuration(100,75),0.18f,0.3f);
+        Assert.True(SystemSceneGeometry.VisitDuration(500,75)>SystemSceneGeometry.VisitDuration(100,75));
+        Assert.Equal(1.8f,SystemSceneGeometry.VisitDuration(75000,75));
+        Assert.Equal(0.18f,SystemSceneGeometry.VisitDuration(0,75));
+    }
+    [Fact]
     public void WorldImagesScaleWithDistanceSizeAndZoomWithoutAConstantSizeCap()
     {
         foreach(var depth in new[]{1f,2f,4f,8f,16f,32f})

@@ -147,7 +147,7 @@ public sealed partial class NewtGame
     private (Color Sky, Vector3 Sun, float Dawn) SkyAtCamera3D(Vector3 eye)
     {
         if (_drawingSystemDeparture) return (Color.Black, _systemTravelSunDirection, 0);
-        if (_world.IsShellWorld)return(Color.Black,-Vector3.Normalize(eye),0);
+        if (_world.IsShellWorld)return(Color.Black,eye.LengthSquared()>0.000001f?-Vector3.Normalize(eye):Vector3.Up,0);
         if (_world.Body is WorldBody.ONeillCylinder)
             return (Color.Black, _systemSunAligned ? AlignedSystemSunDirection() : Vector3.Up, 0);
         var localEye = LocalPoint3D(eye);
@@ -861,7 +861,7 @@ public sealed partial class NewtGame
         }
         var eye = Matrix.Invert(view).Translation;
         var (dayNightSky, sunDirection, dawn) = SkyAtCamera3D(eye);
-        var skyUp = IsPlanetoid3D ? Vector3.Normalize(eye) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
+        var skyUp = _world.IsShellWorld?Matrix.Invert(view).Up:IsPlanetoid3D ? Vector3.Normalize(eye) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
         var sunHeight = Vector3.Dot(sunDirection, skyUp);
         // Use solar elevation so the altitude fade to black does not darken daytime terrain.
         var terrainBrightness = !_capturingSystemPreview && _dayNightCycleEnabled && !UsePlanetoidDaylight3D && !MapViewActive
@@ -997,7 +997,6 @@ public sealed partial class NewtGame
         DrawUnbufferedSurface3D(_terrainVertices3D, TerrainSceneEffect3D);
         DrawCylinderOpeningCrosses3D();
         DrawCylinderLightRod3D();
-        DrawShellExterior3D(view,projection);
         // Lava emits light even on the night side. Draw it at bed height before water.
         _terrainEffect3D.DiffuseColor = Vector3.One;
         DrawUnbufferedSurface3D(_lavaVertices3D, _terrainEffect3D);
@@ -1555,8 +1554,12 @@ public sealed partial class NewtGame
             vertices.AddRange([new(a, shade), new(b, shade), new(c, shade),
                 new(a, shade), new(c, shade), new(d, shade)]);
         }
-        if (!topOnly && (IsRing3D || _world.Body is WorldBody.Nexus || _mapShape is WorldMapShape.Board))
-            Face(new(x, 0, z), new(x, 0, z + 1), new(x + 1, 0, z + 1), new(x + 1, 0, z), MegaWallColor);
+        if (!topOnly && (IsRing3D || _world.IsShellWorld || _world.Body is WorldBody.Nexus || _mapShape is WorldMapShape.Board))
+        {
+            // Keep the backing distinct from zero-height seabeds on the inner surface.
+            var underside=_world.IsShellWorld?-0.025f:0;
+            Face(new(x, underside, z), new(x, underside, z + 1), new(x + 1, underside, z + 1), new(x + 1, underside, z), MegaWallColor);
+        }
         if (!topOnly && AddHollowTunnelColumn3D(tile, height, color, vertices)) return;
         Face(new(x, height, z), new(x + 1, height, z), new(x + 1, height, z + 1), new(x, height, z + 1), color);
         AddMapViewWaterMarks3D(MapTile3D(tile.X, tile.Y), tile.X, tile.Y, height, vertices, terrain: true);
@@ -1584,7 +1587,7 @@ public sealed partial class NewtGame
         _geothermalGlowSprite?.Dispose();
         _radiationClickSound?.Dispose();
         _systemDepartureImage?.Dispose();
-        _shellExteriorEffect?.Dispose();_shellSunSprite?.Dispose();_shellSunEffect?.Dispose();
+        _shellSunSprite?.Dispose();_shellSunEffect?.Dispose();
         foreach (var slot in _systemWorlds) slot?.Preview?.Dispose();
         foreach (var sprite in _buildingSprites.Values) sprite.Dispose();
         _openTunnelSprite3D?.Dispose();

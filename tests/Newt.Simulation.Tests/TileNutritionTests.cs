@@ -5,6 +5,56 @@ namespace Newt.Simulation.Tests;
 public sealed class TileNutritionTests
 {
     [Theory]
+    [InlineData(Biome.Forest, Biome.Jungle)]
+    [InlineData(Biome.Taiga, Biome.Bog)]
+    [InlineData(Biome.Grassland, Biome.Swamp)]
+    public void RecoveredFullTileStaysFullWhenSeasonChangesBiomeWithoutPriorInspection(Biome before, Biome after)
+    {
+        var world = new SimulationWorld(2, 1, Terrain.Plains) { SeasonsEnabled = false };
+        NaturalEvents.SetEnabled(world, false);
+        var consume = typeof(SimulationWorld).GetMethod("TryConsumeNaturalTileNutrition",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        foreach (var x in new[] { 0, 1 })
+        {
+            world.SetBiome(new(x, 0), before);
+            Assert.True(world.GetTileNutrition(new(x, 0)) > 0);
+            Assert.True((bool)consume.Invoke(world, [x])!);
+        }
+        for (var tick = 0; tick < SimulationWorld.TileNutritionRegenerationSeconds * SimulationWorld.TicksPerSecond; tick++)
+            world.AdvanceOneTick();
+        // Only one tile is inspected before the biome change; both must match.
+        Assert.Equal(world.GetTileNutritionCapacity(new(0,0)), world.GetTileNutrition(new(0,0)));
+        foreach (var x in new[] { 0, 1 })
+        {
+            world.SetBiome(new(x, 0), after);
+            Assert.Equal(world.GetTileNutritionCapacity(new(x,0)), world.GetTileNutrition(new(x,0)));
+        }
+    }
+
+    [Theory]
+    [InlineData(CritterSpecies.Deer)]
+    [InlineData(CritterSpecies.Elk)]
+    [InlineData(CritterSpecies.Gazelle)]
+    public void GrazersCannotFeedInJungleSwampOrBog(CritterSpecies species)
+    {
+        var feed = typeof(SimulationWorld).GetMethod("TryFeedFromTerrain",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        foreach (var biome in new[] { Biome.Jungle, Biome.Swamp, Biome.Bog })
+        {
+            var world = new SimulationWorld(1, 1, Terrain.Plains) { SeasonsEnabled = false };
+            GridPosition tile = new(0, 0);
+            world.SetBiome(tile, biome);
+            world.AddCritter(species, tile);
+            var energy = world.GetCritter(0).Energy;
+            var nutrition = world.GetTileNutrition(tile);
+            Assert.True(nutrition > 0);
+            Assert.False((bool)feed.Invoke(world, [0])!);
+            Assert.Equal(energy, world.GetCritter(0).Energy);
+            Assert.Equal(nutrition, world.GetTileNutrition(tile));
+        }
+    }
+
+    [Theory]
     [InlineData(CritterSpecies.Deer, Biome.Forest, 4)]
     [InlineData(CritterSpecies.Deer, Biome.Grassland, 3)]
     [InlineData(CritterSpecies.Monkey, Biome.Taiga, 3)]

@@ -5,6 +5,16 @@ namespace Newt.Simulation.Tests;
 public sealed class MoonTests
 {
     [Fact]
+    public void ShellWorldsUsePlanetoidMoonLimitsAndMegaUsesFormerLargeDimensions()
+    {
+        Assert.Equal(1, MoonOrbitGeometry.Capacity(WorldMapShape.ShellWorld, WorldPreset.ShellStandard));
+        Assert.Equal(2, MoonOrbitGeometry.Capacity(WorldMapShape.ShellWorld, WorldPreset.ShellMega));
+        Assert.Equal(WorldPreset.PlanetoidLarge.Width, WorldPreset.ShellMega.Width);
+        Assert.Equal(WorldPreset.PlanetoidLarge.Height, WorldPreset.ShellMega.Height);
+        Assert.Equal("Mega", WorldPreset.ShellMega.Name);
+    }
+
+    [Fact]
     public void SisterMoonConjunctionsStaySmallerThanGiantAndSolarSystemsDoNotOverlap()
     {
         foreach(var preset in new[]{WorldPreset.PlanetoidLarge,WorldPreset.PlanetoidHuge})

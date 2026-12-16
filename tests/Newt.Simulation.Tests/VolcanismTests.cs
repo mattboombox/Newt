@@ -5,6 +5,31 @@ namespace Newt.Simulation.Tests;
 public sealed class VolcanismTests
 {
     [Fact]
+    public void InlandVolcanicRefreshMatchesFullTerrainRebuildWithoutTouchingDistantTiles()
+    {
+        var world = new SimulationWorld(40, 40, Terrain.Plains, seed: 42) { SeasonsEnabled = false };
+        NaturalEvents.SetEnabled(world, false);
+        for (var y = 0; y < world.Height; y++)
+        for (var x = 0; x < world.Width; x++) world.SetElevation(new(x, y), 0.3f);
+        TerrainClassifier.RebuildAll(world);
+        var changed = new HashSet<GridPosition>();
+        world.TerrainGeometryChanged += tile => { if (tile is {} p) changed.Add(p); };
+        GridPosition vent = new(20, 20);
+        Assert.True(Volcanism.SpawnVolcano(world, vent));
+        Assert.True(Volcanism.TriggerEruption(world, vent));
+        Assert.All(changed, tile => Assert.Equal(vent, tile));
+        var terrain = world.GetTerrain(vent);
+        var biome = world.GetBiome(vent);
+        var temperature = world.GetTemperature(vent);
+        TerrainClassifier.RebuildLandforms(world);
+        ClimateSystem.RebuildBiomesFromCurrentMoisture(world);
+        Assert.Equal(terrain, world.GetTerrain(vent));
+        Assert.Equal(biome, world.GetBiome(vent));
+        Assert.Equal(temperature, world.GetTemperature(vent));
+        Assert.Empty(world.VolcanicChangedTiles);
+    }
+
+    [Fact]
     public void VolcanicSplatterDepositsLavaOnlyWhenItsFlightLands()
     {
         var world = new SimulationWorld(40, 40, Terrain.Plains, seed: 42) { SeasonsEnabled = false };

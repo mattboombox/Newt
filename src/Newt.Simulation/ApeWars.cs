@@ -44,6 +44,9 @@ public sealed partial class SimulationWorld
         public Dictionary<int, bool> AttackMarchNavalGroups = [];
         public long AttackFrontPeriod = -1, AttackFrontRevision = -1;
         public Dictionary<int, int> AttackFrontDistances = [];
+        public long DefenderDeploymentPeriod = -1;
+        public int DefenderDeploymentRosterCount = -1;
+        public HashSet<int> AdvancingDefenders = [];
         public long DefenderAdvancePeriod = -1, DefenderAdvanceRevision = -1;
         public int[]? DefenderAdvanceDistances;
         public Dictionary<int, int> DefenderPatrolSquads = [];
@@ -810,7 +813,7 @@ public sealed partial class SimulationWorld
                 return GetPosition(tile);
             }
         if (!war.CivilWar && WarDefendingVillage(war, _apeVillageHomes.GetValueOrDefault(_critterIds[index].Value, -1)) &&
-            !IsBarbarianApe(index))
+            !IsAdvancingWarDefender(war, _critterIds[index].Value))
         {
             _warArmyDetours.Remove(_critterIds[index].Value);
             TryPatrolWarVillage(index, war, reserved);
@@ -833,7 +836,7 @@ public sealed partial class SimulationWorld
         }
         if (defending)
         {
-            var advance = GetBarbarianDefendingArmyAdvanceDistances(war);
+            var advance = GetDefendingArmyAdvanceDistances(war);
             if (advance is null || advance[current] < 0)
             {
                 TryPatrolWarVillage(index, war, reserved);
@@ -883,7 +886,8 @@ public sealed partial class SimulationWorld
                 var escorts = GetChieftainEscort(GetPosition(war.Defender)).Select(id => id.Value).ToHashSet();
                 var survivors = war.DefendingWarriors.Where(id =>
                     _critterIndicesById.TryGetValue(id, out var warrior) && IsSurvivingWarrior(id) &&
-                    WarDefendingVillage(war, _apeVillageHomes.GetValueOrDefault(id, -1)) && !escorts.Contains(id))
+                    WarDefendingVillage(war, _apeVillageHomes.GetValueOrDefault(id, -1)) && !escorts.Contains(id) &&
+                    !war.AdvancingDefenders.Contains(id))
                     .OrderBy(id => war.DefenderRingRanks.TryGetValue(id, out var rank) ? rank :
                         perimeter.Length + Array.IndexOf(perimeter, perimeter.MinBy(tile =>
                             WrappedManhattanDistance(_positions[_critterIndicesById[id]], GetPosition(tile)))))

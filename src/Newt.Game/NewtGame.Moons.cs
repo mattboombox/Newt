@@ -40,9 +40,14 @@ public sealed partial class NewtGame
             var count=MoonCount(SetupOrbitSlot);
             if(count>0)
             {
-                _menuMapShapeIndex=Array.IndexOf(MenuMapShapes,WorldMapShape.Planetoid);
-                _menuRingSizeIndex=Math.Max(_menuRingSizeIndex,count+1);
-                if(count==1 && _menuRingSizeIndex==2)_menuPlanetRings=false;
+                if (MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.ShellWorld)
+                    _menuRingSizeIndex = Math.Clamp(Math.Max(_menuRingSizeIndex, count > 1 ? 1 : 0), 0, 1);
+                else
+                {
+                    _menuMapShapeIndex=Array.IndexOf(MenuMapShapes,WorldMapShape.Planetoid);
+                    _menuRingSizeIndex=Math.Max(_menuRingSizeIndex,count+1);
+                    if(count==1 && _menuRingSizeIndex==2)_menuPlanetRings=false;
+                }
             }
             return;
         }

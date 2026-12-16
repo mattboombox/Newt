@@ -402,6 +402,7 @@ public static class Volcanism
         var submerged = IsOcean(world.GetTerrain(position));
         world.VolcanicFreshwaterRefreshPending |=
             world.GetSurfaceWater(position) is not SurfaceWaterKind.None;
+        world.VolcanicChangedTiles.Add(position);
         world.SetElevation(position, world.GetElevation(position) + elevationGain);
         world.SetSurfaceCover(
             position,
@@ -487,15 +488,27 @@ public static class Volcanism
 
     private static void RebuildAfterDeposits(SimulationWorld world)
     {
-        TerrainClassifier.RebuildLandforms(world);
-        if (world.VolcanicFreshwaterRefreshPending)
+        // Coastal changes can alter ocean connectivity; freshwater needs rerouting.
+        // Inland deposits only change their own temperature, landform and biome.
+        var global = world.VolcanicFreshwaterRefreshPending ||
+            world.VolcanicChangedTiles.Any(tile => !TerrainClassifier.CanRefreshVolcanicTileLocally(world, tile));
+        if (global)
         {
-            Hydrology.RebuildFreshwater(world);
+            TerrainClassifier.RebuildLandforms(world);
+            if (world.VolcanicFreshwaterRefreshPending) Hydrology.RebuildFreshwater(world);
+            else ClimateSystem.RebuildBiomesFromCurrentMoisture(world);
         }
         else
         {
-            ClimateSystem.RebuildBiomesFromCurrentMoisture(world);
+            foreach (var tile in world.VolcanicChangedTiles)
+            {
+                ClimateSystem.RebuildTemperatureAt(world, tile);
+                TerrainClassifier.RefreshVolcanicTile(world, tile);
+                world.SetClimateBiome(tile, ClimateSystem.GetClimateBiome(world, tile));
+            }
+            world.RevalidateApeStructures();
         }
+        world.VolcanicChangedTiles.Clear();
         world.VolcanicTerrainRefreshPending = false;
         world.VolcanicFreshwaterRefreshPending = false;
         world.LastVolcanicTerrainRefreshTick = world.Tick;
