@@ -3,6 +3,10 @@ using Newt.Simulation;
 namespace Newt.Game;
 internal static class ShellGeometry
 {
+    // Leave room for the tile-wide rim, cloud-cell corners and rotating cube seams.
+    internal static float CloudOpeningCosine(int width) =>
+        MathF.Cos(MathF.Acos(ShellWorldLayout.OpeningCosine) + 3f / PlanetoidGeometry.Radius(width));
+
     internal static Vector3 Position(Vector3 tile,int width,GridPosition? owner=null)
     {
         var size=PlanetoidLayout.FaceSize(width);var face=PlanetoidLayout.FaceAt(owner?.X??tile.X,owner?.Y??tile.Z,size);

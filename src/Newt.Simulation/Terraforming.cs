@@ -57,7 +57,7 @@ public sealed partial class SimulationWorld
     private int TerraformNet(int setting)=>_terraformBuildings.Values.Where(k=>TerraformSetting(k)==setting).Sum(TerraformDirection);
     public bool TryPlaceTerraformBuilding(GridPosition tile,TerraformBuildingKind kind)
     {
-        if(IsGasGiant && kind is not (TerraformBuildingKind.FieldGenerator or TerraformBuildingKind.FieldDampener) || !Enum.IsDefined(kind)||!Contains(tile) || kind is TerraformBuildingKind.Terraformer && Atmosphere is AtmosphereKind.Thick)return false;
+        if(IsGasGiant && kind is not (TerraformBuildingKind.FieldGenerator or TerraformBuildingKind.FieldDampener) || !Enum.IsDefined(kind)||!Contains(tile) || kind is TerraformBuildingKind.Terraformer && (Atmosphere is AtmosphereKind.Thick || MoistureLevel is WorldMoisture.None))return false;
         var setting=TerraformSetting(kind);var direction=TerraformDirection(kind);
         var opposite=setting<0?null:_terraformBuildings.Where(pair=>TerraformSetting(pair.Value)==setting && TerraformDirection(pair.Value)!=direction)
             .OrderBy(pair=>pair.Key==tile?0:1).ThenBy(pair=>GetIndex(pair.Key)).Select(pair=>(GridPosition?)pair.Key).FirstOrDefault();

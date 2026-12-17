@@ -37,7 +37,7 @@ public sealed partial class SimulationWorld
         var before=Array.IndexOf(TerraformAtmospheres,Atmosphere);
         var previousLife=LifeLevel;
         Atmosphere=atmosphere;
-        var permittedLife=AtmosphereSettings.HasLiquidWater(atmosphere)?AtmosphereSettings.AllowedLife(atmosphere,previousLife):LifeLevel.Sterile;
+        var permittedLife=AtmosphereSettings.HasLiquidWater(atmosphere)?AtmosphereSettings.AllowedLife(atmosphere,previousLife,MoistureLevel):LifeLevel.Sterile;
         LifeLevel=permittedLife;
         if(permittedLife!=previousLife || atmosphere is AtmosphereKind.Thick)
             LifeSystem.SetLevel(this,permittedLife);

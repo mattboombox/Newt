@@ -3,6 +3,34 @@ using Newt.Game;
 namespace Newt.Simulation.Tests;
 public sealed class ShellWorldTests
 {
+    [Theory]
+    [InlineData(288)]
+    [InlineData(576)]
+    public void CloudCellsClearPolarRimsIncludingTheirCorners(int width)
+    {
+        var size = PlanetoidLayout.FaceSize(width);
+        var cells = (int)MathF.Ceiling(size / (0.65f * 4)) * 4;
+        var cutoff = ShellGeometry.CloudOpeningCosine(width);
+        Assert.True(cutoff < ShellWorldLayout.OpeningCosine);
+        for (var face = 0; face < 6; face++)
+        for (var y = face / 3 * cells; y < (face / 3 + 1) * cells; y++)
+        for (var x = face % 3 * cells; x < (face % 3 + 1) * cells; x++)
+        {
+            if (MathF.Abs(PlanetoidLayout.Direction(x + 0.5f, y + 0.5f, cells, face).Y) > cutoff) continue;
+            foreach (var offset in new[] { Vector2.Zero, Vector2.UnitX, Vector2.UnitY, Vector2.One })
+            {
+                var direction = PlanetoidLayout.Direction(x + offset.X, y + offset.Y, cells, face);
+                // Rotation around Y preserves this clearance at every drift angle.
+                Assert.True(MathF.Abs(direction.Y) < ShellWorldLayout.OpeningCosine);
+                var atlas = PlanetoidLayout.AtlasPosition(direction, size);
+                var tile = new GridPosition((int)atlas.X, (int)atlas.Y);
+                for (var dy = -1; dy <= 1; dy++)
+                for (var dx = -1; dx <= 1; dx++)
+                    Assert.False(ShellWorldLayout.IsOpening(PlanetoidLayout.Offset(tile, dx, dy, size), width));
+            }
+        }
+    }
+
     [Fact]
     public void CenterCrossingFlipsGravityAndReleasesSpaceIntoTheOppositeSurface()
     {

@@ -32,7 +32,7 @@ public sealed partial class NewtGame
     {
         var target=_systemFocusSlot>=0 && _systemFocusSlot<_systemWorlds.Length && _systemWorlds[_systemFocusSlot] is not null
             ?SystemCanonicalWorld(_systemFocusSlot):Vector3.Zero;
-        _systemFocusCenter=Vector3.Lerp(_systemFocusCenter,target,1-MathF.Exp(-6*Math.Max(0,seconds)));
+        _systemFocusCenter=Vector3.Lerp(_systemFocusCenter,target,1-MathF.Exp(-5/SystemSceneGeometry.CameraTravelSeconds*Math.Max(0,seconds)));
     }
     private Vector3 _systemSolarEast, _systemSolarSouth;
     private bool _systemSkyFrameValid;
@@ -122,6 +122,21 @@ public sealed partial class NewtGame
             var from=visiting?overviewCamera:worldCamera;var to=visiting?worldCamera:overviewCamera;
             eye=Vector3.Lerp(from.Translation,to.Translation,amount);
             var orientation=Quaternion.Slerp(Quaternion.CreateFromRotationMatrix(from),Quaternion.CreateFromRotationMatrix(to),amount);
+            if (_galaxyVoyagePhase is GalaxyVoyagePhase.PlanetToSystem && !visiting)
+            {
+                // A sky-triggered voyage starts looking away from the world.
+                // Frame the departing body early so the slow pullback reveals it.
+                var body=SystemWorldSphere().Center;
+                var bodyUp=Vector3.Transform(Vector3.Up,orientation);
+                var toward=body-eye;
+                if(toward.LengthSquared()>0.0001f)
+                {
+                    if(Vector3.Cross(toward,bodyUp).LengthSquared()<0.0001f)
+                        bodyUp=Math.Abs(Vector3.Normalize(toward).Y)<0.9f?Vector3.Up:Vector3.Right;
+                    var bodyCamera=Matrix.Invert(Matrix.CreateLookAt(eye,body,bodyUp));
+                    orientation=Quaternion.Slerp(orientation,Quaternion.CreateFromRotationMatrix(bodyCamera),VoyageEase(_systemTransition*4));
+                }
+            }
             up=Vector3.Transform(Vector3.Up,orientation);
             target=eye+Vector3.Transform(Vector3.Forward,orientation);
             var overviewBlend=visiting?1-amount:amount;
@@ -253,13 +268,14 @@ public sealed partial class NewtGame
             if (body.Slot == -2)
             {
                 var liveOpacity = 1 - Math.Clamp((SystemTravelProgress - 0.96f) / 0.04f, 0, 1);
-                if(_systemWorlds[_systemActiveSlot]?.HasRings is true &&
+                if((_systemWorlds[_systemActiveSlot]?.HasRings is true || _galaxyVoyagePhase is GalaxyVoyagePhase.PlanetToSystem) &&
                    ProjectCelestial(SystemScenePoint(SystemCanonicalWorld(_systemActiveSlot)),view,projection,out _,out var bodyDepth))
                 {
                     var pixels=CelestialImagePixels(SystemSceneGeometry.WorldRadius*SystemWorldImageScale(_systemActiveSlot)*SystemSceneScale,bodyDepth,projection);
                     // Subpixel 3D bands disappear before the world becomes a thumbnail.
                     // Crossfade to its projected rings while the live geometry is still visible.
-                    liveOpacity=Math.Min(liveOpacity,MathHelper.SmoothStep(0,1,Math.Clamp((pixels-8)/16,0,1)));
+                    var cinematic=_galaxyVoyagePhase is GalaxyVoyagePhase.PlanetToSystem;
+                    liveOpacity=Math.Min(liveOpacity,MathHelper.SmoothStep(0,1,Math.Clamp((pixels-(cinematic?16:8))/(cinematic?32:16),0,1)));
                 }
                 DrawCelestialBody(_systemActiveSlot, view, projection,
                     1 - liveOpacity, overview: true);

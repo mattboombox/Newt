@@ -32,7 +32,7 @@ public sealed partial class NewtGame
     private static Color StarTint(SystemStarType type)=>type switch
     {
         SystemStarType.OrangeStar=>new Color(255,180,95),SystemStarType.RedGiant=>new Color(255,85,55),SystemStarType.RedDwarf=>new Color(255,115,80),
-        SystemStarType.NeutronStar=>new Color(180,220,255),SystemStarType.BlackHole=>Color.Black,SystemStarType.BrownDwarf=>new Color(125,58,32),
+        SystemStarType.Nebula=>new Color(140,125,220),SystemStarType.NeutronStar=>new Color(180,220,255),SystemStarType.BlackHole=>Color.Black,SystemStarType.BrownDwarf=>new Color(125,58,32),
         SystemStarType.WhiteDwarf=>new Color(225,240,255),SystemStarType.BlueSupergiant=>new Color(150,205,255),
         _=>new Color(255,235,150),
     };
@@ -40,6 +40,7 @@ public sealed partial class NewtGame
         ?1:SystemStarSettings.VisibleLight(_systemStarType,_systemBinary,_systemCompanionType);
     private void DrawSystemStarSprite(Vector2 center,float pixelSize,Color tint,float opacity,SystemStarType type)
     {
+        if(type is SystemStarType.Nebula) { DrawNebulaSprite(center,pixelSize*10,opacity);return; }
         if(type is not SystemStarType.BlackHole)
         {
             DrawSunSprite(center,pixelSize,tint*opacity);
@@ -73,6 +74,13 @@ public sealed partial class NewtGame
     private float SystemStarPixelSize(float pixels,bool overview,SystemStarType? type=null)
     {
         var star=type??_systemStarType;
+        if(star is SystemStarType.Nebula)
+        {
+            // Use the same physical cloud radius in the world sky and overview.
+            // Distant galaxy-system markers retain their independent small size.
+            var radius=SystemOrbitRadius(SystemStarSettings.EngulfedOrbits(star)-1)*1.4f;
+            return pixels*radius/(SystemSceneGeometry.SunRadius*20);
+        }
         var hugeScale=SystemSceneGeometry.WorldImageScale(WorldMapShape.Planetoid,WorldPreset.PlanetoidHuge);
         // Calibrate the shared physical sprite radius to the approved closest
         // overview size. Apply that same scale in the sky and throughout travel;

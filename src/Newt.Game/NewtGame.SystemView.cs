@@ -62,6 +62,13 @@ public sealed partial class NewtGame
         ?SystemSceneGeometry.WorldRadius*SystemWorldImageScale(_systemFocusSlot)*5/SystemOverviewDistance:MinimumSystemCameraZoom;
     private void ZoomSystemCamera(int wheelDelta)
     {
+        if (wheelDelta < 0 && _systemCameraZoom >= 2.999f)
+        {
+            _systemGalaxyWheelUnits -= wheelDelta;
+            if (_systemGalaxyWheelUnits >= 3 * 120) BeginSystemToGalaxyZoom();
+            return;
+        }
+        _systemGalaxyWheelUnits = 0;
         var minimum=FocusedSystemMinimumZoom;
         if(wheelDelta<0 || _systemFocusSlot<0)_systemZoomInWheelUnits=0;
         if(wheelDelta>0 && _systemFocusSlot>=0 && _systemCameraZoom<=minimum*1.001f)
@@ -77,7 +84,7 @@ public sealed partial class NewtGame
     private int _systemRenameSlot = -1, _systemVisitingSlot = -1;
     private string _systemRenameText = "";
     private float _systemVisitProgress;
-    private float _systemVisitDuration=1.8f;
+    private float _systemVisitDuration=SystemSceneGeometry.CameraTravelSeconds;
     private float _systemOrbitLineFade;
     private float SystemOrbitLineOpacity => MathHelper.SmoothStep(0, 1, _systemOrbitLineFade) *
         (_systemVisitingSlot >= 0 ? 1 - MathHelper.SmoothStep(0, 1, Math.Min(1, _systemVisitProgress / 0.1f)) : 1);
@@ -452,16 +459,18 @@ public sealed partial class NewtGame
         var size = Math.Max(1,(int)MathF.Ceiling(SystemWorldImagePixels(pixels)));
         return Rectangle.Union(marker, new((int)screen.X - size / 2, (int)screen.Y - size / 2, size, size));
     }
-    private string SystemOverviewTitle=>$"SYSTEM / {SystemStarDescription}";
+    private string SystemOverviewTitle=>$"SYSTEM{(_galaxySystems is null ? "" : $" {_currentGalaxySystem+1}")} / {SystemStarDescription}";
     private int SystemWorldCount=>_systemWorlds.Count(world=>world is not null);
     private Rectangle SystemOverviewBounds=>new(12,12,
-        Math.Min(GraphicsDevice.Viewport.Width-24,Math.Max(360,(int)MathF.Ceiling(_hudFont?.MeasureString(SystemOverviewTitle).X??0)+24)),144);
+        Math.Min(GraphicsDevice.Viewport.Width-24,Math.Max(360,(int)MathF.Ceiling(_hudFont?.MeasureString(SystemOverviewTitle).X??0)+24)),180);
+    private Rectangle SystemSetHomeBounds=>new(SystemOverviewBounds.X+12,SystemOverviewBounds.Y+142,136,28);
     private Rectangle SystemReturnButtonBounds=>new(SystemOverviewBounds.Right-148,SystemOverviewBounds.Y+106,136,28);
     private Rectangle SystemRegenerateButtonBounds=>new(SystemOverviewBounds.X+12,SystemOverviewBounds.Y+106,190,28);
     private bool HandleSystemOverviewClick(MouseState mouse)
     {
         if(mouse.LeftButton is not ButtonState.Pressed || _previousMouse.LeftButton is not ButtonState.Released || !SystemOverviewBounds.Contains(mouse.Position))return false;
-        if(SystemRegenerateButtonBounds.Contains(mouse.Position))RegenerateSystem();
+        if(SystemSetHomeBounds.Contains(mouse.Position)) { EnsureGalaxy();_galaxyHomeSystem=_currentGalaxySystem; }
+        else if(SystemRegenerateButtonBounds.Contains(mouse.Position))RegenerateSystem();
         else if(_systemActiveSlot>=0 && SystemReturnButtonBounds.Contains(mouse.Position))VisitSystemWorld(_systemActiveSlot);
         return true;
     }
@@ -470,9 +479,10 @@ public sealed partial class NewtGame
         var bounds=SystemOverviewBounds;
         DrawUiPanel(bounds);
         _spriteBatch!.DrawString(_hudFont!,SystemOverviewTitle,new Vector2(bounds.X+12,bounds.Y+10),UiAccent);
-        _spriteBatch.DrawString(_hudFont!,$"Worlds: {SystemWorldCount}",new Vector2(bounds.X+12,bounds.Y+34),UiText);
-        _spriteBatch.DrawString(_hudFont!,"Empty slot: new world",new Vector2(bounds.X+12,bounds.Y+57),UiMuted);
+        _spriteBatch.DrawString(_hudFont!,$"Worlds: {SystemWorldCount} | Neighboring systems: {GalaxyGeometry.Neighbors(_galaxyLinks,_currentGalaxySystem).Count()}",new Vector2(bounds.X+12,bounds.Y+34),UiText);
+        _spriteBatch.DrawString(_hudFont!,"Empty slot: new world; zoom out: galaxy",new Vector2(bounds.X+12,bounds.Y+57),UiMuted);
         _spriteBatch.DrawString(_hudFont!,"Arrows / drag: orbit; wheel: zoom",new Vector2(bounds.X+12,bounds.Y+78),UiMuted);
+        DrawSystemButton(SystemSetHomeBounds,_currentGalaxySystem==_galaxyHomeSystem?"Home system":"Set Home");
         DrawSystemButton(SystemRegenerateButtonBounds,"N: regenerate system");
         if(_systemActiveSlot>=0)DrawSystemButton(SystemReturnButtonBounds,"M / Esc: return");
     }
@@ -524,7 +534,7 @@ public sealed partial class NewtGame
                 _systemOrbitSeconds += time.ElapsedGameTime.TotalSeconds;
                 _systemOrbitLineFade = Math.Min(1, _systemOrbitLineFade + (float)time.ElapsedGameTime.TotalSeconds / 0.35f);
             }
-            _systemTransition = Math.Min(1, _systemTransition + (float)time.ElapsedGameTime.TotalSeconds / 0.8f);
+            _systemTransition = Math.Min(1, _systemTransition + (float)time.ElapsedGameTime.TotalSeconds / SystemSceneGeometry.CameraTravelSeconds);
         }
         ResetToolMenuKeyRepeat(); ResetToolRepeat();
         _accumulator = TimeSpan.Zero;
@@ -613,9 +623,7 @@ public sealed partial class NewtGame
                     }
                     else
                     {
-                        _systemSelectedSlot = slot;
-                        _systemFocusSlot = slot;
-                        _systemZoomInWheelUnits=0;
+                        FocusSystemWorld(slot);
                         _systemLastClickedSlot = slot;
                         _systemLastClickSeconds = _systemInputSeconds;
                         _systemLastClickPosition = mouse.Position;
@@ -624,6 +632,7 @@ public sealed partial class NewtGame
                 return;
             }
         }
+        if(HandleSkyGalaxyTravel(mouse.Position))return;
         _systemSelectedSlot = -1;
     }
 
@@ -789,7 +798,7 @@ public sealed partial class NewtGame
             if(!SystemOrbitAvailable(slot))continue;
             var radius = SystemOrbitRadius(slot);
             var last = SystemProjectOrbit(radius, 0);
-            for (var segment = 1; segment <= 128 && SystemOrbitLineOpacity > 0; segment++)
+            for (var segment = 1; segment <= 128 && SystemOrbitLineOpacity > 0 && _systemWorlds[slot] is not null; segment++)
             {
                 var angle = segment * MathHelper.TwoPi / 128;
                 var next = SystemProjectOrbit(radius, angle);
@@ -800,16 +809,17 @@ public sealed partial class NewtGame
                 _spriteBatch.DrawString(_hudFont!, "+", new Vector2(bounds.X + 10, bounds.Y + 6), UiAccent * orbitOpacity);
             if (orbitOpacity > 0)
             {
-                DrawSystemLine(new(bounds.Left, bounds.Top), new(bounds.Right, bounds.Top), UiMuted * orbitOpacity);
-                DrawSystemLine(new(bounds.Right, bounds.Top), new(bounds.Right, bounds.Bottom), UiMuted * orbitOpacity);
-                DrawSystemLine(new(bounds.Right, bounds.Bottom), new(bounds.Left, bounds.Bottom), UiMuted * orbitOpacity);
-                DrawSystemLine(new(bounds.Left, bounds.Bottom), new(bounds.Left, bounds.Top), UiMuted * orbitOpacity);
+                DrawSystemWorldMarker(bounds,slot,orbitOpacity);
                 _spriteBatch.DrawString(_hudFont!, SystemOrbitLabel(slot),
                     new Vector2(bounds.Right + 7, bounds.Y), UiMuted * orbitOpacity);
             }
         }
         DrawSystemMoonOrbits();
         DrawSystemCelestials();
+        if (SystemHasStarter && SystemStarterSlot >= 0 && SystemStarterSlot < _systemWorlds.Length &&
+            _systemWorlds[SystemStarterSlot] is not null && orbitOpacity > 0)
+            DrawSystemWorldMarker(SystemWorldHitBounds(SystemStarterSlot),SystemStarterSlot,orbitOpacity,overlay:true);
+        if (GalaxyVoyageActive) { _spriteBatch.End();return; }
         DrawSystemOverview();
         if (_systemSelectedSlot >= 0 && _systemSelectedSlot < _systemWorlds.Length && _systemWorlds[_systemSelectedSlot] is { } selected)
         {

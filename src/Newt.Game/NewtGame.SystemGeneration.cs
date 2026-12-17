@@ -12,7 +12,7 @@ public sealed partial class NewtGame
     private bool HandleWorldRegenerationShortcut(KeyboardState keyboard,double seconds)
     {
         if(!WasPressed(keyboard,Keys.N))return false;
-        BeginSystemRegeneration(visitStarter:true);
+        RegenerateVisitedGalaxyWorld();
         return true;
     }
 
@@ -28,6 +28,13 @@ public sealed partial class NewtGame
         if(_systemGenerationFinished)
         {
             _systemGenerationSteps.Dispose();_systemGenerationSteps=null;
+            if (_galaxyGeneratingSystem)
+            {
+                _galaxyGeneratingSystem = false;
+                FinishGalaxyArrival();
+            }
+            if (_galaxySystems is not null) StoreGalaxySystem();
+            if (_galaxyRegenerating) { _galaxyRegenerating=false; OpenGalaxyView(); }
             _waitingForInputRelease=true;
             _lastPerformanceUpdateTimestamp=0;
             ResetSpeedGuard();
@@ -52,7 +59,8 @@ public sealed partial class NewtGame
         {
             _systemViewOpen=true;_systemTransition=1;_systemVisitingSlot=-1;
             _systemActiveSlot=-1;_systemCapturePending=false;_systemSkyFrameValid=false;_systemOrbitLineFade=1;
-            DrawSystemView(time);
+            if (_galaxyRegenerating || _galaxyVoyagePhase is GalaxyVoyagePhase.LoadingDestination) DrawGalaxyView();
+            else DrawSystemView(time);
         }
         finally
         {
@@ -63,7 +71,7 @@ public sealed partial class NewtGame
         var progress=_systemGenerationStep/(float)SystemGenerationStageCount;
         _spriteBatch.Begin(samplerState:SamplerState.PointClamp);
         DrawUiPanel(panel);
-        _spriteBatch.DrawString(_hudFont,"GENERATING SYSTEM",new Vector2(panel.X+16,panel.Y+14),UiAccent);
+        _spriteBatch.DrawString(_hudFont,(_galaxyRegenerating ? "GENERATING GALAXY" : "GENERATING SYSTEM"),new Vector2(panel.X+16,panel.Y+14),UiAccent);
         _spriteBatch.DrawString(_hudFont,_systemGenerationLabel,new Vector2(panel.X+16,panel.Y+46),UiText);
         var bar=new Rectangle(panel.X+16,panel.Y+80,panel.Width-32,18);
         _spriteBatch.Draw(_pixel,bar,UiMuted);

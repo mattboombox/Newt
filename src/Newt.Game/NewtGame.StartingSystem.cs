@@ -64,13 +64,20 @@ public sealed partial class NewtGame
         var slots=Enumerable.Range(0,SystemOrbitCount).Where(slot=>slot!=SystemStarterSlot && SystemOrbitAvailable(slot))
             .OrderBy(_=>random.Next()).Take(StartingWorldCount-1).ToList();
         var temperate=SystemStarSettings.TemperateSlot(_systemStarType,_systemBinary,_systemCompanionType);
-        if(temperate>=0 && temperate!=SystemStarterSlot && !slots.Contains(temperate))slots[^1]=temperate;
-        slots.Insert(1,SystemStarterSlot);return slots.ToArray();
+        if(SystemHasStarter && temperate>=0 && temperate!=SystemStarterSlot && !slots.Contains(temperate))slots[^1]=temperate;
+        slots.Insert(1,SystemStarterSlot);
+        StartingWorldCount=slots.Count;
+        return slots.ToArray();
     }
 
     private void SelectStartingWorld()
     {
-        StartingWorldCount=Random.Shared.Next(4,8);
+        StartingWorldCount=Math.Min(Random.Shared.Next(4,8),SystemOrbitCount-SystemStarSettings.EngulfedOrbits(_systemStarType));
+        if (!SystemHasStarter)
+        {
+            SelectUnprotectedSystemWorld();
+            return;
+        }
         _mapShape=RandomStartingShape(Random.Shared,NeedsEngineeredStarter);
         if(NaturalMegastructures.Contains(_mapShape))
         {
@@ -116,6 +123,7 @@ public sealed partial class NewtGame
 
     private void RandomizeStartingClimate(bool starter = true)
     {
+        starter &= SystemHasStarter;
         _generationTemperature=starter?NaturalMegastructures.Contains(_mapShape)?TemperatureBand.Temperate:SystemOrbitTemperature(SystemStarterSlot):GeneratedWorldTemperature(Random.Shared,_mapShape,_generationTemperature);
         _generationStoneColor=null;_generationAtmosphereColor=null;_generationMixedStoneSeed=null;
         (_generationSeasonsEnabled, _generationUniformClimate) = StartingClimate(Random.Shared, _mapShape);
@@ -123,7 +131,7 @@ public sealed partial class NewtGame
         var effectiveTemperature = AtmosphereSettings.WarmedTemperature(
             _generationTemperature, _generationAtmosphere, SetupOrbitalColdLevels);
         _generationMoisture = StartingWorldEnvironment.Moisture(Random.Shared, starter, effectiveTemperature);
-        _generationLifeLevel=StartingWorldEnvironment.Life(Random.Shared,starter,_generationAtmosphere);
+        _generationLifeLevel=StartingWorldEnvironment.Life(Random.Shared,starter,_generationAtmosphere,_generationMoisture);
         _generationShielding=StartingShielding(Random.Shared,starter);
     }
 
@@ -145,7 +153,8 @@ public sealed partial class NewtGame
 
     private IEnumerable<string> RegenerateSystemStages()
     {
-        (_systemStarType,_systemBinary,_systemCompanionType)=SystemStarSettings.RandomConfiguration(Random.Shared);
+        if (!_galaxyGeneratingSystem)
+            (_systemStarType,_systemBinary,_systemCompanionType)=SystemStarSettings.RandomConfiguration(Random.Shared);
         _systemStarSelected=false;
         // Moon slots disappear when the saved-world array returns to solar slots.
         // Clear references before the next loading-screen frame can draw them.
@@ -160,10 +169,13 @@ public sealed partial class NewtGame
         _startingMoonCount=0;_creatingMoonParent=-1;
         _systemDepartureImage?.Dispose();
         _systemDepartureImage = null;
-        _heldCritterId = default;
-        _heldCritterWorld = null;
-        _heldCritterSprite?.Dispose();
-        _heldCritterSprite = null;
+        if (!_galaxyGeneratingSystem)
+        {
+            _heldCritterId = default;
+            _heldCritterWorld = null;
+            _heldCritterSprite?.Dispose();
+            _heldCritterSprite = null;
+        }
         _pickUpToolStatus = "L pick up a critter; click again to place";
         _skyWorldTargets.Clear();
         _skyStarTargets.Clear();
@@ -226,7 +238,7 @@ public sealed partial class NewtGame
         var orbitSlots=StartingWorldSlots(random);
         var choices = StartingWorldChoices(random, _mapShape, _mapType,orbitSlots,SystemStarSettings.TemperateSlot(_systemStarType,_systemBinary,_systemCompanionType));
         var starterRoot=SystemStarterSlot;
-        var starterOnTemperateGiant=_mapShape is WorldMapShape.Planetoid &&
+        var starterOnTemperateGiant=SystemHasStarter && _mapShape is WorldMapShape.Planetoid &&
             SystemOrbitTemperature(starterRoot) is TemperatureBand.Temperate && random.Next(4)==0;
         if(starterOnTemperateGiant)choices[1]=(WorldMapShape.Planetoid,WorldMapType.GasGiant);
         var presets=new WorldPreset[choices.Length];presets[1]=starterOnTemperateGiant?
@@ -254,7 +266,7 @@ public sealed partial class NewtGame
         }).ToArray();
         _startingMoonCount=moonParents.Length+(starterOnTemperateGiant?1:0);
         var safeMoonOrbits=SystemStarSettings.StarterSlots(_systemStarType,_systemBinary,_systemCompanionType);
-        var starterMoonParent=starterOnTemperateGiant?-1:MoonOrbitGeometry.ChooseStarterMoonParent(random,moonParents,safeMoonOrbits);
+        var starterMoonParent=!SystemHasStarter || starterOnTemperateGiant?-1:MoonOrbitGeometry.ChooseStarterMoonParent(random,moonParents,safeMoonOrbits);
         StoreSystemWorld();
         if(starterOnTemperateGiant)
         {
@@ -268,7 +280,7 @@ public sealed partial class NewtGame
         yield return $"Capturing world 1 / {GenerationWorldCount}";
         CaptureSystemDeparture(new GameTime());
         var completedWorlds=1;
-        foreach (var choice in Enumerable.Range(0,StartingWorldCount).Where(index => index != 1 || starterOnTemperateGiant))
+        foreach (var choice in Enumerable.Range(0,choices.Length).Where(index => index != 1 || starterOnTemperateGiant))
         {
             var slot=orbitSlots[choice];
             (_mapShape, _mapType) = choices[choice];
@@ -309,7 +321,7 @@ public sealed partial class NewtGame
         }
         yield return "Finishing system";
         EnterSystemWorld(SystemStarterSlot);
-        _world.SetMoistureLevel(StartingWorldEnvironment.MinimumStarterMoisture(_world.MoistureLevel));
+        if (SystemHasStarter) _world.SetMoistureLevel(StartingWorldEnvironment.MinimumStarterMoisture(_world.MoistureLevel));
         _generationSeasonsEnabled = _world.SeasonsEnabled;
         _generationUniformClimate = _world.UniformClimateTemperature is not null;
         _generationTemperature = _world.ConfiguredTemperature;

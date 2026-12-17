@@ -2,6 +2,44 @@ namespace Newt.Simulation.Tests;
 
 public sealed class LifeLevelTests
 {
+    [Theory]
+    [InlineData(AtmosphereKind.Normal)]
+    [InlineData(AtmosphereKind.Thin)]
+    public void NoMoistureGenerationCannotHaveComplexLife(AtmosphereKind atmosphere)
+    {
+        var world=WorldGenerator.Generate(new(new WorldPreset("Test",48,32),42,
+            Shape:WorldMapShape.Board,Atmosphere:atmosphere,Moisture:WorldMoisture.None,LifeLevel:LifeLevel.Complex));
+        Assert.Equal(LifeLevel.Simple,world.LifeLevel);
+        Assert.All(Tiles(world),tile=>Assert.Equal(Biome.None,world.GetBiome(tile)));
+        LifeSystem.SetLevel(world,LifeLevel.Complex);
+        Assert.Equal(LifeLevel.Simple,world.LifeLevel);
+    }
+
+    [Fact]
+    public void RemovingMoistureSuppressesComplexLifeWithoutRemovingResidents()
+    {
+        var world=new SimulationWorld(8,8,Terrain.Plains,42);
+        world.SetBiome(new(4,4),Biome.Grassland);world.AddCritter(CritterSpecies.Ape,new(4,4));
+        world.SetMoistureLevel(WorldMoisture.None);
+        Assert.Equal(LifeLevel.Simple,world.LifeLevel);
+        Assert.Equal(1,world.CritterCount);
+        Assert.All(Tiles(world),tile=>Assert.Equal(Biome.None,world.GetBiome(tile)));
+        Assert.False(world.TryPlaceTerraformBuilding(new(2,2),TerraformBuildingKind.Terraformer));
+        world.SetMoistureLevel(WorldMoisture.Normal);
+        Assert.Equal(LifeLevel.Simple,world.LifeLevel);
+        LifeSystem.SetLevel(world,LifeLevel.Complex);
+        Assert.Equal(LifeLevel.Complex,world.LifeLevel);
+    }
+
+    [Fact]
+    public void NoMoistureEnvironmentEditCannotRestoreComplexLife()
+    {
+        var world=new SimulationWorld(8,8,Terrain.Plains,42);
+        world.ApplyEnvironmentSettings(new(WorldPreset.Small,42,Moisture:WorldMoisture.None,LifeLevel:LifeLevel.Complex));
+        Assert.Equal(LifeLevel.Simple,world.LifeLevel);
+        Assert.All(Tiles(world),tile=>Assert.Equal(Biome.None,world.GetBiome(tile)));
+    }
+
     private static IEnumerable<GridPosition> Tiles(SimulationWorld world)=>Enumerable.Range(0,world.Height)
         .SelectMany(y=>Enumerable.Range(0,world.Width).Select(x=>new GridPosition(x,y)));
     [Theory]

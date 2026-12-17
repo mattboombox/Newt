@@ -112,6 +112,7 @@ public sealed partial class NewtGame
 
     private void DrawStars3D(Matrix viewProjection, Color sky, Vector3 sun, Vector3 up, float twilight, float dawn, Matrix? orientation = null, float sizeScale = 1)
     {
+        if (!_systemViewOpen && !_galaxyViewOpen) _skyGalaxyTargets.Clear();
         if (twilight == 0 && StarOpacity3D(sky) <= 0)
             return;
 
@@ -141,6 +142,7 @@ public sealed partial class NewtGame
             else
                 _spriteBatch.Draw(_pixel, new Rectangle(x, y, pixelSize, pixelSize), color);
         }
+        DrawSkyGalaxySystems(viewProjection, sky, sun, up, twilight, dawn, orientation, sizeScale);
         _spriteBatch.End();
     }
 
@@ -1588,6 +1590,9 @@ public sealed partial class NewtGame
         _radiationClickSound?.Dispose();
         _systemDepartureImage?.Dispose();
         _shellSunSprite?.Dispose();_shellSunEffect?.Dispose();
+        _galaxyVoyageSystemFrame?.Dispose();_galaxyVoyageGalaxyFrame?.Dispose();
+        DisposeGalaxyPreviews();
+        foreach(var nebula in _nebulaSprites)nebula?.Dispose();
         foreach (var slot in _systemWorlds) slot?.Preview?.Dispose();
         foreach (var sprite in _buildingSprites.Values) sprite.Dispose();
         _openTunnelSprite3D?.Dispose();

@@ -16,11 +16,11 @@ internal static class StartingWorldEnvironment
     internal static MagneticShielding Shielding(Random random, bool starter) => starter
         ? MagneticShielding.Strong : ShieldingLevels[random.Next(ShieldingLevels.Length)];
 
-    internal static LifeLevel Life(Random random, bool starter, AtmosphereKind atmosphere)
+    internal static LifeLevel Life(Random random, bool starter, AtmosphereKind atmosphere, WorldMoisture moisture=WorldMoisture.Normal)
     {
         if (!AtmosphereSettings.HasLiquidWater(atmosphere)) return LifeLevel.Sterile;
-        if (starter) return AtmosphereSettings.AllowedLife(atmosphere, LifeLevel.Complex);
-        var levels = atmosphere is AtmosphereKind.Thick ? ThickLifeLevels : LifeLevels;
+        if (starter) return AtmosphereSettings.AllowedLife(atmosphere, LifeLevel.Complex,moisture);
+        var levels = atmosphere is AtmosphereKind.Thick || moisture is WorldMoisture.None ? ThickLifeLevels : LifeLevels;
         return levels[random.Next(levels.Length)];
     }
 

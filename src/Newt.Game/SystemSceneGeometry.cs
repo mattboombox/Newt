@@ -31,8 +31,8 @@ internal static class SystemSceneGeometry
     }
     internal static float WorldImageScale(WorldMapShape shape, WorldPreset preset) =>
         PhysicalWorldRadius(shape, preset) / ReferenceWorldRadius;
-    internal static float VisitDuration(float travelDistance,float worldRadius)=>
-        Math.Clamp(travelDistance/Math.Max(1,worldRadius*12),0.18f,1.8f);
+    internal const float CameraTravelSeconds = 0.6f;
+    internal static float VisitDuration(float travelDistance,float worldRadius)=>CameraTravelSeconds;
     internal static float SkyMagnification(float verticalScale) =>
         Math.Max(1, MathF.Abs(verticalScale) * MathF.Tan(MathF.PI / 8));
     internal static float ImagePixels(float radius, float depth, float verticalScale, int height) =>

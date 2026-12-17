@@ -89,11 +89,7 @@ public sealed partial class NewtGame
                 last=next;lastVisible=visible;
             }
             var bounds=SystemWorldBounds(slot);
-            var color=UiMuted*SystemOrbitLineOpacity;
-            DrawSystemLine(new(bounds.Left,bounds.Top),new(bounds.Right,bounds.Top),color);
-            DrawSystemLine(new(bounds.Right,bounds.Top),new(bounds.Right,bounds.Bottom),color);
-            DrawSystemLine(new(bounds.Right,bounds.Bottom),new(bounds.Left,bounds.Bottom),color);
-            DrawSystemLine(new(bounds.Left,bounds.Bottom),new(bounds.Left,bounds.Top),color);
+            DrawSystemWorldMarker(bounds,slot,SystemOrbitLineOpacity);
             var parentBounds=SystemWorldBounds(MoonParent(slot));
             var labelSize=_hudFont!.MeasureString(SystemOrbitLabel(slot));
             var labelX=bounds.Center.X<parentBounds.Center.X?bounds.Left-labelSize.X-12:bounds.Right+12;
@@ -102,7 +98,7 @@ public sealed partial class NewtGame
             var parentText=new Rectangle(parentBounds.Right+7,parentBounds.Y,(int)parentLabel.X,(int)parentLabel.Y);
             if(new Rectangle((int)labelX,labelY,(int)labelSize.X,(int)labelSize.Y).Intersects(parentText))
                 labelY=parentBounds.Top-28-_systemWorlds[slot]!.MoonOrder*20;
-            _spriteBatch!.DrawString(_hudFont,SystemOrbitLabel(slot),new Vector2(labelX,labelY),color);
+            _spriteBatch!.DrawString(_hudFont,SystemOrbitLabel(slot),new Vector2(labelX,labelY),UiMuted*SystemOrbitLineOpacity);
         }
     }
 

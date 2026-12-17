@@ -14,8 +14,8 @@ public static class AtmosphereSettings
         if(atmosphere is AtmosphereKind.Thick)level++;
         return levels[Math.Clamp(level,0,levels.Length-1)];
     }
-    public static LifeLevel AllowedLife(AtmosphereKind atmosphere,LifeLevel requested)=>
-        atmosphere is AtmosphereKind.Thick && requested is LifeLevel.Complex?LifeLevel.Simple:requested;
+    public static LifeLevel AllowedLife(AtmosphereKind atmosphere,LifeLevel requested,WorldMoisture moisture=WorldMoisture.Normal)=>
+        (atmosphere is AtmosphereKind.Thick || moisture is WorldMoisture.None) && requested is LifeLevel.Complex?LifeLevel.Simple:requested;
     public static bool HasLiquidWater(AtmosphereKind atmosphere) => atmosphere is AtmosphereKind.Normal or AtmosphereKind.Thin or AtmosphereKind.Thick;
     public static bool HasNaturalRivers(AtmosphereKind atmosphere) => HasLiquidWater(atmosphere);
     public static float SkyStrength(AtmosphereKind atmosphere) => atmosphere switch

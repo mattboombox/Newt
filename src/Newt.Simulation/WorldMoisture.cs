@@ -38,7 +38,10 @@ public sealed partial class SimulationWorld
         if(!Enum.IsDefined(level))throw new ArgumentOutOfRangeException(nameof(level));
         level=AllowedMoisture(level,EffectiveTemperature);
         if(MoistureLevel==level && !HasMoltenSurface)return;
+        var previousLife=LifeLevel;
         MoistureLevel=level;
+        if(level is WorldMoisture.None && previousLife is LifeLevel.Complex)
+            LifeSystem.SetLevel(this,LifeLevel.Simple,seedPlankton:false);
         EnableGradualClimateBiomes();
         SeaLevel=MoistureSeaLevel(level);
         HasOceans=level is not WorldMoisture.None && AtmosphereSettings.HasLiquidWater(Atmosphere);

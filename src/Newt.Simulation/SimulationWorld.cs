@@ -311,7 +311,7 @@ public sealed partial class SimulationWorld
     public bool NaturalSpringsEnabled { get; internal set; } = true;
 
     private LifeLevel _lifeLevel=LifeLevel.Complex;
-    public LifeLevel LifeLevel { get=>IsGasGiant?LifeLevel.Sterile:AtmosphereSettings.AllowedLife(Atmosphere,_lifeLevel); internal set=>_lifeLevel=IsGasGiant?LifeLevel.Sterile:AtmosphereSettings.AllowedLife(Atmosphere,value); }
+    public LifeLevel LifeLevel { get=>IsGasGiant?LifeLevel.Sterile:AtmosphereSettings.AllowedLife(Atmosphere,_lifeLevel,MoistureLevel); internal set=>_lifeLevel=IsGasGiant?LifeLevel.Sterile:AtmosphereSettings.AllowedLife(Atmosphere,value,MoistureLevel); }
     public bool LifeEnabled { get=>LifeLevel is not LifeLevel.Sterile; internal set=>LifeLevel=value?LifeLevel.Complex:LifeLevel.Sterile; }
 
     public int EvolutionChanceSteps { get; private set; } = CritterEvolution.DefaultChanceSteps;

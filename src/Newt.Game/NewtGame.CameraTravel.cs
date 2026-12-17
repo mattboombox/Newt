@@ -43,10 +43,20 @@ public sealed partial class NewtGame
             _yaw3D=MathF.Atan2(-Vector3.Dot(forward,east),-Vector3.Dot(forward,south));
         }
     }
-    private void AlignSystemOverviewToDeparture()
+    private void FocusSystemWorld(int slot, bool immediate = false)
     {
         ReorientSystemOverview();
-        _systemFocusSlot = _systemActiveSlot;
-        _systemFocusCenter = SystemCanonicalWorld(_systemActiveSlot);
+        _systemStarSelected = false;
+        _systemSelectedSlot = _systemFocusSlot = slot;
+        _systemZoomInWheelUnits = 0;
+        _systemTransferCenter = null;
+        if (immediate) _systemFocusCenter = SystemCanonicalWorld(slot);
+    }
+    private void AlignSystemOverviewToDeparture()
+    {
+        // Return at the normal overview distance instead of retaining the
+        // close-up zoom used to enter the world.
+        _systemCameraZoom = 1;
+        FocusSystemWorld(_systemActiveSlot, immediate: true);
     }
 }

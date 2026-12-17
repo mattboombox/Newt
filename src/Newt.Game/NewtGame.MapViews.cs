@@ -258,11 +258,10 @@ public sealed partial class NewtGame
         DrawText(hint, bounds.Right - 12 - _hudFont.MeasureString(hint).X, bounds.Y + 8, UiMuted);
         if (_mapView is MapView.Orbital)
         {
-            DrawText(_view3D ? "System orbit paths in the sky" : "Tab: view orbital paths in 3D",
-                bounds.X + 12, bounds.Y + 34, UiText);
             var others = _systemWorlds.Where((world, slot) => world is not null && slot != _systemActiveSlot).Count();
-            DrawText($"Star: {SystemStarDescription}", bounds.X + 12, bounds.Y + 54, UiText);
-            DrawText($"Other worlds: {others}", bounds.X + 12, bounds.Y + 74, UiMuted);
+            DrawText($"Star: {SystemStarDescription}", bounds.X + 12, bounds.Y + 34, UiText);
+            DrawText($"Other worlds: {others}", bounds.X + 12, bounds.Y + 54, UiMuted);
+            DrawText($"Neighboring systems: {GalaxyGeometry.Neighbors(_galaxyLinks,_currentGalaxySystem).Count()}", bounds.X + 12, bounds.Y + 74, UiMuted);
             return;
         }
         if (_mapView is MapView.Normal)

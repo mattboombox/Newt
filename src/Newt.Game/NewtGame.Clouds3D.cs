@@ -69,6 +69,7 @@ public sealed partial class NewtGame
     private int _cloudColumns3D;
     private int _cloudRows3D;
     private int _cloudFaceSize3D;
+    private float _shellCloudOpeningCosine3D;
     private float _cloudCellWidth3D;
     private float _cloudCellHeight3D;
     private float _cloudNoiseScale3D;
@@ -148,6 +149,7 @@ public sealed partial class NewtGame
         if (IsPlanetoid3D)
         {
             var size = PlanetoidLayout.FaceSize(_world.Width);
+            _shellCloudOpeningCosine3D = ShellGeometry.CloudOpeningCosine(_world.Width);
             // Match the sample spacing even when neighboring cube edges run in opposite directions.
             _cloudFaceSize3D = (int)MathF.Ceiling(size / (CloudCellSize3D * CloudNoiseStride3D)) *
                 CloudNoiseStride3D;
@@ -377,7 +379,7 @@ public sealed partial class NewtGame
     private CloudKind CloudKind3D(int x, int y, int face, int dx = 0, int dy = 0)
     {
         var cell = CloudNeighbor3D(x, y, face, dx, dy);
-        if(_world.IsShellWorld && cell.Face>=0 && Math.Abs(PlanetoidLayout.Direction(cell.X+0.5f,cell.Y+0.5f,_cloudFaceSize3D,cell.Face).Y)>ShellWorldLayout.OpeningCosine)return CloudKind.None;
+        if(_world.IsShellWorld && cell.Face>=0 && Math.Abs(PlanetoidLayout.Direction(cell.X+0.5f,cell.Y+0.5f,_cloudFaceSize3D,cell.Face).Y)>_shellCloudOpeningCosine3D)return CloudKind.None;
         if (cell.Face < 0 && (cell.Y < 0 || cell.Y >= _cloudRows3D)) return CloudKind.None;
         if (!_world.IsGasGiant && _cloudPerforations3D.Contains(cell)) return CloudKind.None;
         if(_world.IsGiant)return CloudKind.White;

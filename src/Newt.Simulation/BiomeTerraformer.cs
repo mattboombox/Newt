@@ -14,7 +14,7 @@ public sealed partial class SimulationWorld
     }
     private void StartBiomeTerraformer(GridPosition source)
     {
-        if(Atmosphere is AtmosphereKind.Thick)return;
+        if(Atmosphere is AtmosphereKind.Thick || MoistureLevel is WorldMoisture.None)return;
         if(LifeLevel is not LifeLevel.Complex)
         {
             // Upgrade life without triggering planet-wide stone recovery.

@@ -91,6 +91,15 @@ public sealed class StartingWorldEnvironmentTests
     }
 
     [Fact]
+    public void DryGeneratedWorldsOnlyChooseSterileOrSimpleLife()
+    {
+        var random=new Random(42);
+        var levels=Enumerable.Range(0,100).Select(_=>StartingWorldEnvironment.Life(random,false,AtmosphereKind.Normal,WorldMoisture.None)).ToHashSet();
+        Assert.Equal(2,levels.Count);
+        Assert.DoesNotContain(LifeLevel.Complex,levels);
+    }
+
+    [Fact]
     public void StarterKeepsNormalAtmosphereAndMoistureAndStrongShielding()
     {
         var random = new Draw(-1); // Starter defaults must not consume a random draw.

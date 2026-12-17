@@ -28,6 +28,7 @@ public sealed partial class NewtGame
         var position = IsWalkingCamera && (!_playerCursorFree || CurrentTool is WorldTool.Teleport)
             ? new Point(Viewport3D().Width / 2, Viewport3D().Height / 2)
             : mouse.Position;
+        if (HandleSkyGalaxyTravel(position)) return true;
         if(SkyStarAt(position) is not null)
         {
             _skyWorldLastClickedSlot=_skyWorldTravelSlot=-1;

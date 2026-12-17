@@ -16,7 +16,7 @@ public static partial class WorldGenerator
         if (!Enum.IsDefined(options.Shielding) || !Enum.IsDefined(options.ExternalShielding) || options.StellarExposure < 0) throw new ArgumentOutOfRangeException(nameof(options));
         if (!Enum.IsDefined(options.Atmosphere)) throw new ArgumentOutOfRangeException(nameof(options));
         if(!Enum.IsDefined(options.LifeLevel))throw new ArgumentOutOfRangeException(nameof(options));
-        options=options with{LifeLevel=AtmosphereSettings.HasLiquidWater(options.Atmosphere)?AtmosphereSettings.AllowedLife(options.Atmosphere,options.LifeLevel):LifeLevel.Sterile};
+        options=options with{LifeLevel=AtmosphereSettings.HasLiquidWater(options.Atmosphere)?AtmosphereSettings.AllowedLife(options.Atmosphere,options.LifeLevel,options.Moisture):LifeLevel.Sterile};
         if(options.StoneColor is {} stone && !Enum.IsDefined(stone))throw new ArgumentOutOfRangeException(nameof(options));
         if(!Enum.IsDefined(options.Moisture))throw new ArgumentOutOfRangeException(nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegative(options.OrbitalColdLevels);
