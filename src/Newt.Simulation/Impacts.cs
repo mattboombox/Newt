@@ -3,6 +3,10 @@ namespace Newt.Simulation;
 /// <summary>Meteor crater excavation, ejecta, fragmentation, melt, and shockwaves.</summary>
 public static class Impacts
 {
+    /// <summary>The ground footprint already reached by a shockwave, irrespective of cloud altitude.</summary>
+    public static bool HasShockwaveReachedTile(SimulationWorld world, GridPosition tile, ImpactWaveSnapshot wave) =>
+        world.Contains(tile) && DistortedDistance(world, wave.Center, tile) <= wave.CurrentRadius + ShockFrontThickness;
+
     internal const float ShockFrontThickness = 0.85f;
     private const float MinimumMagnitude = 0f;
     private const float MaximumMagnitude = 1f;

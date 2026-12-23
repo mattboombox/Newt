@@ -1,10 +1,37 @@
 using System.Numerics;
 using Newt.Game;
+using Newt.Simulation;
 
 namespace Newt.Simulation.Tests;
 
 public sealed class CloudPerforationTests
 {
+    public static IEnumerable<object[]> ShockwaveKinds => Enum.GetValues<WaveKind>().Select(kind => new object[] { kind });
+
+    [Theory]
+    [MemberData(nameof(ShockwaveKinds))]
+    public void EveryShockwaveReachesItsGroundFootprintWithoutAnAltitudeRequirement(WaveKind kind)
+    {
+        var world = new SimulationWorld(40, 20, Terrain.Plains, 42);
+        var center = new GridPosition(10, 10);
+        var wave = new ImpactWaveSnapshot(center, 0.1f, 10, 0, kind);
+        Assert.True(Impacts.HasShockwaveReachedTile(world, center, wave));
+        Assert.False(Impacts.HasShockwaveReachedTile(world, new(15, 10), wave));
+        wave = wave with { CurrentRadius = 8 };
+        Assert.True(Impacts.HasShockwaveReachedTile(world, new(15, 10), wave));
+        Assert.False(Impacts.HasShockwaveReachedTile(world, new(25, 10), wave));
+    }
+
+    [Fact]
+    public void ReachedFootprintWrapsAndKeepsInteriorClearBehindTheWaveFront()
+    {
+        var world = new SimulationWorld(40, 20, Terrain.Plains, 42);
+        var wave = new ImpactWaveSnapshot(new(0, 10), 6, 10, 0, WaveKind.Tsunami);
+        Assert.True(Impacts.HasShockwaveReachedTile(world, new(39, 10), wave));
+        Assert.True(Impacts.HasShockwaveReachedTile(world, wave.Center, wave));
+        Assert.False(Impacts.HasShockwaveReachedTile(world, new(20, 10), wave));
+    }
+
     [Fact]
     public void CloudHolePersistsAcrossWeatherStepsThenRecovers()
     {

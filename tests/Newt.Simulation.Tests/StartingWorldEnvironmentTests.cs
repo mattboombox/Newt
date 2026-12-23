@@ -4,6 +4,57 @@ namespace Newt.Simulation.Tests;
 
 public sealed class StartingWorldEnvironmentTests
 {
+    [Theory]
+    [InlineData(5)]
+    [InlineData(8)]
+    [InlineData(10)]
+    public void OtherSystemsCanGenerateEveryAvailableWorldCount(int capacity)
+    {
+        var random = new Random(729);
+        var counts = Enumerable.Range(0, 1000)
+            .Select(_ => StartingWorldEnvironment.WorldCount(random, false, capacity)).ToArray();
+        Assert.All(counts, count => Assert.InRange(count, 1, capacity));
+        Assert.Equal(Enumerable.Range(1, capacity), counts.Distinct().Order());
+        Assert.All(counts, count => Assert.InRange(StartingWorldEnvironment.PrimaryWorldIndex(count), 0, count - 1));
+    }
+
+    [Fact]
+    public void StarterSystemsKeepTheirExistingWorldCountRange()
+    {
+        var random = new Random(730);
+        var counts = Enumerable.Range(0, 1000)
+            .Select(_ => StartingWorldEnvironment.WorldCount(random, true, 10)).ToArray();
+        Assert.All(counts, count => Assert.InRange(count, 4, 7));
+        Assert.Equal(Enumerable.Range(4, 4), counts.Distinct().Order());
+        Assert.Equal(0, StartingWorldEnvironment.PrimaryWorldIndex(1));
+        Assert.Equal(1, StartingWorldEnvironment.PrimaryWorldIndex(2));
+    }
+
+    [Fact]
+    public void OneFifthOfOrdinaryStarterRollsChooseMegastructures()
+    {
+        var random = new Random(722);
+        var shapes = Enumerable.Range(0, 20000).Select(_ => StartingWorldEnvironment.Shape(random)).ToArray();
+        Assert.InRange(shapes.Count(StartingWorldEnvironment.Megastructures.Contains), 3700, 4300);
+        Assert.All(shapes, shape => Assert.True(shape is WorldMapShape.Planetoid ||
+            StartingWorldEnvironment.Megastructures.Contains(shape)));
+        foreach (var shape in StartingWorldEnvironment.Megastructures) Assert.Contains(shape, shapes);
+        Assert.All(Enumerable.Range(0, 100).Select(_ => StartingWorldEnvironment.Shape(random, true)),
+            shape => Assert.Contains(shape, StartingWorldEnvironment.Megastructures));
+    }
+
+    [Fact]
+    public void MegastructuresInheritOrbitTemperatureExceptSubzeroAndInfernal()
+    {
+        foreach (var shape in StartingWorldEnvironment.Megastructures)
+            foreach (var temperature in WorldTemperatureSettings.Levels)
+                Assert.Equal(temperature is TemperatureBand.Subzero or TemperatureBand.Infernal
+                        ? TemperatureBand.Temperate : temperature,
+                    StartingWorldEnvironment.Temperature(shape, temperature));
+        foreach (var temperature in WorldTemperatureSettings.Levels)
+            Assert.Equal(temperature, StartingWorldEnvironment.Temperature(WorldMapShape.Planetoid, temperature));
+    }
+
     // Each allowed draw must map to one distinct option, rather than clamping
     // several random values onto a preferred atmosphere, field or moisture.
     private sealed class Draw(int index, int? expectedCount = null) : Random

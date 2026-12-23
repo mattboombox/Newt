@@ -2835,7 +2835,7 @@ public sealed class SimulationWorldTests
     [InlineData(Biome.Swamp, 7)]
     [InlineData(Biome.Jungle, 9)]
     [InlineData(Biome.Forest, 2)]
-    [InlineData(Biome.Arid, 3)]
+    [InlineData(Biome.Arid, 2)]
     [InlineData(Biome.Bog, 5)]
     [InlineData(Biome.None, 2)]
     public void HungryTherapsidForagesOnlyInSupportedBiomes(
@@ -2859,7 +2859,6 @@ public sealed class SimulationWorldTests
     [InlineData(Biome.Swamp)]
     [InlineData(Biome.Jungle)]
     [InlineData(Biome.Bog)]
-    [InlineData(Biome.Arid)]
     public void TherapsidPrefersNearbyFoliageOverVisiblePrey(Biome biome)
     {
         var world = new SimulationWorld(3, 2, Terrain.Plains, seed: 188);

@@ -7,9 +7,9 @@ internal static class MoonOrbitGeometry
     internal static (bool Moon,bool Rings) StandardSatellites(Random random)
     {
         var roll=random.Next(20);
-        return(roll<5,roll>=5 && roll<9);
+        return(roll<5,roll>=5 && roll<7);
     }
-    internal static bool GenerateRings(Random random,bool giant)=>random.Next(giant?3:5)==0;
+    internal static bool GenerateRings(Random random,bool giant)=>random.Next(giant?3:10)==0;
     internal static float RingOuterRadius(float parentRadius)=>parentRadius*2.23f;
     internal static int Capacity(Newt.Simulation.WorldMapShape shape,Newt.Simulation.WorldPreset preset)=>
         shape is not (Newt.Simulation.WorldMapShape.Planetoid or Newt.Simulation.WorldMapShape.ShellWorld)?0:

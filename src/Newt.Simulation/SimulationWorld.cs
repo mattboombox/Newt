@@ -1696,9 +1696,11 @@ public sealed partial class SimulationWorld
             IsAtmosphereDamageFlashing = Tick < _damageFlashUntilTicks[index] && _atmosphereDamageFlashes[index],
             IsRadiationDamageFlashing = Tick < _damageFlashUntilTicks[index] && _radiationDamageFlashes[index],
             IsAlbinoApe=IsAlbinoApe(_critterIds[index]),
+            IsNuclearBomber = _nuclearBombers.ContainsKey(_critterIds[index].Value),
             IsHeld = IsCritterHeld(_critterIds[index]),
             IsRaging = IsCritterRaging(_critterIds[index]),
             IsFrozen = IsCritterFrozen(_critterIds[index]),
+            IsAfraid = IsCritterAfraid(_critterIds[index]),
             BirthsRemaining = GetCritterBirthsRemaining(index),
             BirthLimit = !CanSpeciesReproduce(_species[index]) ? 0 : IsPredator(_species[index])
                 ? GetCritterBirthLimit(_critterIds[index], _species[index]) : null,
@@ -1764,6 +1766,7 @@ public sealed partial class SimulationWorld
         if (Tick % TicksPerSecond == 1)
             AdvanceApeTraders();
             AdvanceApeWars();
+        AdvanceNuclearWars();
         AdvanceApeRuins();
         AdvanceShipwrecks();
         AdvanceFarmBlight();
@@ -1789,7 +1792,7 @@ public sealed partial class SimulationWorld
         HashSet<GridPosition>? reservedPrey = null;
         for (var index = 0; index < _count; index++)
         {
-            if (IsCritterHeld(_critterIds[index]) || IsCritterFrozen(_critterIds[index]) || IsCritterRaging(_critterIds[index]) || _species[index] is CritterSpecies.Sandworm)
+            if (IsCritterHeld(_critterIds[index]) || IsCritterFrozen(_critterIds[index]) || IsCritterRaging(_critterIds[index]) || IsCritterAfraid(_critterIds[index]) || _species[index] is CritterSpecies.Sandworm)
                 continue;
             if (_lethallyDisplacedCritterIds.Contains(_critterIds[index].Value))
             {
@@ -1828,7 +1831,8 @@ public sealed partial class SimulationWorld
             if (TryFeedFromWhaleFall(index))
                 continue;
 
-            var prey = IsTraderWarrior(_critterIds[index]) ? TryMoveTraderWarrior(index, reservedPrey)
+            var prey = _nuclearBombers.ContainsKey(_critterIds[index].Value) ? TryMoveNuclearBomber(index)
+                : IsTraderWarrior(_critterIds[index]) ? TryMoveTraderWarrior(index, reservedPrey)
                 : isStranded
                 ? TryMoveStranded(index)
                 : _species[index] is CritterSpecies.ApeLumberjack && TryMoveApeConstructionWorker(index, reservedPrey)
@@ -1890,7 +1894,7 @@ public sealed partial class SimulationWorld
                     TryMoveToothedWhale(index, reservedPrey),
                 CritterSpecies.BaleenWhale =>
                     TryMoveHunter(index, BaleenWhalePerceptionRadius, reservedPrey),
-                CritterSpecies.Deer or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug =>
+                CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug =>
                     TryMoveGrazer(index),
                 CritterSpecies.Newt or CritterSpecies.Snail => TryMoveNewt(index, reservedPrey),
                 CritterSpecies.Worm or CritterSpecies.Trilobite => TryMoveTrilobiteLike(index),
@@ -1935,6 +1939,7 @@ public sealed partial class SimulationWorld
             int ApeVillage,
             CritterId Parent)>? births = null;
         HashSet<GridPosition>? reservedBirthTiles = null;
+        HashSet<GridPosition>? albinoBirthTiles = null;
         Dictionary<GridPosition, int>? wolfBirthDens = null;
         HashSet<int>? overflowRaidCamps = null;
 
@@ -2119,6 +2124,8 @@ public sealed partial class SimulationWorld
                 species,
                 apeVillage,
                 _critterIds[index]));
+            if (IsAlbinoApe(_critterIds[index]) && IsLivingApe(offspringSpecies))
+                (albinoBirthTiles ??= []).Add(birthPosition.Value);
             _energy[index] -= nutrition.ReproductionCost;
             _apeReproductionStalls.Remove(_critterIds[index].Value);
         }
@@ -2145,6 +2152,8 @@ public sealed partial class SimulationWorld
                     RecordCritterBirth(birth.Parent, birth.ParentSpecies);
                     var offspringIndex = _occupancy[GetIndex(birth.Position)];
                     var offspringId = _critterIds[offspringIndex].Value;
+                    if (albinoBirthTiles?.Contains(birth.Position) is true)
+                    { _albinoApes.Add(offspringId); _albinoAppearanceOverrides[offspringId] = true; }
                     _reproductionTruces[offspringId] = (
                         birth.ParentSpecies,
                         Tick + ReproductionTruceTicks);
@@ -6415,7 +6424,7 @@ public sealed partial class SimulationWorld
         CanEatSpeciesCore(predator, prey switch
         {
             CritterSpecies.Snail => CritterSpecies.Newt,
-            CritterSpecies.MegaSlug => CritterSpecies.Deer,
+            CritterSpecies.MegaSlug or CritterSpecies.Goat => CritterSpecies.Deer,
             _ => prey,
         });
 
@@ -6430,7 +6439,7 @@ public sealed partial class SimulationWorld
                 CritterSpecies.Crab or CritterSpecies.Squid or CritterSpecies.Nautilus or CritterSpecies.Jellyfish or
                 CritterSpecies.Therapsid or CritterSpecies.Monkey or CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or
                 CritterSpecies.Wolf or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or
-                CritterSpecies.ApeSailor or CritterSpecies.Deer or CritterSpecies.Elk or
+                CritterSpecies.ApeSailor or CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or
                 CritterSpecies.Gazelle,
         CritterSpecies.MegaSpider => true,
         CritterSpecies.Nautilus => prey is CritterSpecies.Plankton,
@@ -6439,7 +6448,7 @@ public sealed partial class SimulationWorld
                 CritterSpecies.Nautilus or CritterSpecies.Crab or CritterSpecies.Jellyfish or
                 CritterSpecies.Newt or CritterSpecies.SeaScorpion or
                 CritterSpecies.ApeSailor or CritterSpecies.Therapsid or
-                CritterSpecies.Deer or CritterSpecies.Elk or CritterSpecies.Gazelle,
+                CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.Gazelle,
         CritterSpecies.MegaToad => IsMegaToadPrey(prey),
         CritterSpecies.Therapsid => prey is CritterSpecies.Fish,
         CritterSpecies.Monkey => false,
@@ -6598,7 +6607,7 @@ public sealed partial class SimulationWorld
         {
             CritterSpecies.Custodian => 10,
             CritterSpecies.Elk => 2,
-            CritterSpecies.Deer or CritterSpecies.Gazelle or CritterSpecies.MegaSlug => 1,
+            CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Gazelle or CritterSpecies.MegaSlug => 1,
             CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor => 1,
             CritterSpecies.ApeChieftain => 5,
             CritterSpecies.ApeKing or CritterSpecies.ApeQueen => 2,
@@ -6638,7 +6647,7 @@ public sealed partial class SimulationWorld
     private static bool CanCritterFight(CritterSpecies species) =>
         IsLivingApe(species) || IsPredator(species) || species is CritterSpecies.Custodian or CritterSpecies.BaleenWhale or
             CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or
-            CritterSpecies.Deer or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug;
+            CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug;
 
     internal static bool IsPredator(CritterSpecies species) => species is
         CritterSpecies.Dog or
@@ -6720,7 +6729,7 @@ public sealed partial class SimulationWorld
         prey is CritterSpecies.Trilobite or CritterSpecies.Nautilus or
             CritterSpecies.Fish or CritterSpecies.Newt or CritterSpecies.Snail or CritterSpecies.Crab or
             CritterSpecies.MegaToad or CritterSpecies.Therapsid or CritterSpecies.Monkey or
-            CritterSpecies.Deer or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug or
+            CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug or
             CritterSpecies.Wolf or CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeSailor or
             CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen;
 
@@ -6732,7 +6741,7 @@ public sealed partial class SimulationWorld
         CritterSpecies.Dog or
         CritterSpecies.MegaToad or CritterSpecies.MegaSpider or CritterSpecies.Therapsid or CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or
         CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or
-        CritterSpecies.Deer or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug or
+        CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug or
         CritterSpecies.Wolf;
 
     // Village feeding, military defense, and supernatural attacks have separate rules.
@@ -6949,6 +6958,9 @@ public sealed partial class SimulationWorld
         // Carcasses are a separate food source from the species' usual foraging terrain.
         if (HasWhaleFallNutrition(species, tileIndex))
             return tileIndex;
+        if (_terrain[tileIndex] is Terrain.Mountain && !IsFreshwaterTile(tileIndex) &&
+            species is not CritterSpecies.Goat)
+            return -1;
         if (BeachBlocksEnvironmentalFeeding(species, tileIndex))
             return -1;
         if (species is CritterSpecies.Nautilus && !IsNautilusFeedingTile(tileIndex))
@@ -6959,7 +6971,7 @@ public sealed partial class SimulationWorld
         {
             return -1;
         }
-        if (species is CritterSpecies.Deer or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug &&
+        if (species is CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug &&
             !IsGrazerFoliageTile(species, tileIndex))
         {
             return -1;
@@ -7000,7 +7012,7 @@ public sealed partial class SimulationWorld
 
     private bool HasWhaleFallNutrition(CritterSpecies species, int tileIndex) =>
         _whaleFallNutrition[tileIndex] > 0 &&
-        species is not (CritterSpecies.Deer or CritterSpecies.Elk or CritterSpecies.MegaSlug or
+        species is not (CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.MegaSlug or
             CritterSpecies.Gazelle or CritterSpecies.ToothedWhale or CritterSpecies.Plankton or
             CritterSpecies.BaleenWhale);
 
@@ -7036,6 +7048,7 @@ public sealed partial class SimulationWorld
             IsNewtFeedingTile(tileIndex) || IsNewtFoliageTile(tileIndex),
         CritterSpecies.Monkey => IsMonkeyFoliageTile(tileIndex),
         CritterSpecies.Deer => IsGrazerFoliageTile(CritterSpecies.Deer, tileIndex),
+        CritterSpecies.Goat => IsGrazerFoliageTile(CritterSpecies.Goat, tileIndex),
         CritterSpecies.MegaSlug => IsGrazerFoliageTile(CritterSpecies.MegaSlug, tileIndex),
         CritterSpecies.Elk => IsGrazerFoliageTile(CritterSpecies.Elk, tileIndex),
         CritterSpecies.Gazelle => IsGrazerFoliageTile(CritterSpecies.Gazelle, tileIndex),
@@ -7105,7 +7118,8 @@ public sealed partial class SimulationWorld
                 _ => 2,
             },
             Terrain.Ice => IsIceOverOcean(tileIndex) ? 1 : 0,
-            Terrain.Mountain or Terrain.MegaWall or Terrain.Glacier => 0,
+            Terrain.Mountain => temperatureBand is TemperatureBand.Freezing ? 0 : 1,
+            Terrain.MegaWall or Terrain.Glacier => 0,
             _ => GetBiomeNutritionCapacity(_biomes[tileIndex]),
         };
 
@@ -7225,7 +7239,7 @@ public sealed partial class SimulationWorld
     private bool IsTherapsidFoliageTile(int tileIndex) =>
         _terrain[tileIndex] is not Terrain.Beach &&
         !IsFreshwaterTile(tileIndex) &&
-        _biomes[tileIndex] is Biome.Swamp or Biome.Jungle or Biome.Bog or Biome.Arid &&
+        _biomes[tileIndex] is Biome.Swamp or Biome.Jungle or Biome.Bog &&
         CanLiveOn(CritterSpecies.Therapsid, tileIndex);
 
     private bool IsGrazerFoliageTile(CritterSpecies species, int tileIndex) =>
@@ -7234,6 +7248,10 @@ public sealed partial class SimulationWorld
         {
             CritterSpecies.Deer =>
                 _biomes[tileIndex] is Biome.Grassland or Biome.Forest,
+            CritterSpecies.Goat =>
+                _terrain[tileIndex] is Terrain.Mountain
+                    ? ClimateSystem.ClassifyTemperature(_temperature[tileIndex]) is not TemperatureBand.Freezing
+                    : _biomes[tileIndex] is Biome.Grassland,
             CritterSpecies.MegaSlug =>
                 _biomes[tileIndex] is Biome.Swamp or Biome.Jungle or Biome.Bog or Biome.Forest,
             CritterSpecies.Elk =>
@@ -7694,7 +7712,8 @@ public sealed partial class SimulationWorld
         bool activateTeleporter = true)
     {
         if (IsCritterHeld(_critterIds[critterIndex]) || IsCritterFrozen(_critterIds[critterIndex]) ||
-            IsCritterRaging(_critterIds[critterIndex]) && !_advancingRageMovement) return false;
+            IsCritterRaging(_critterIds[critterIndex]) && !_advancingRageMovement ||
+            IsCritterAfraid(_critterIds[critterIndex]) && !_advancingFearMovement) return false;
         var origin = _positions[critterIndex];
         if (!activateTeleporter && IsLandTeleportHop(GetIndex(origin), destinationIndex) &&
             (_traderJourneys.ContainsKey(_critterIds[critterIndex].Value) || TryGetApeWar(critterIndex, out _) ||
@@ -7981,6 +8000,7 @@ public sealed partial class SimulationWorld
             RecordWarDeath(critterIndex);
             NotifyCritterDeath(critterIndex);
         }
+        if (transferring) _nuclearBombers.Remove(_critterIds[critterIndex].Value);
         DetachTraderWarrior(_critterIds[critterIndex].Value);
         _postwarReturningApes.Remove(_critterIds[critterIndex].Value);
         var tileIndex = GetIndex(_positions[critterIndex]);
@@ -7990,6 +8010,7 @@ public sealed partial class SimulationWorld
         var removedId = _critterIds[critterIndex];
         _albinoApes.Remove(removedId.Value);
         _albinoAppearanceOverrides.Remove(removedId.Value);_custodianAppearanceOverrides.Remove(removedId.Value);
+        _fearUntil.Remove(removedId.Value);
         _rageUntil.Remove(removedId.Value); _frozenCritters.Remove(removedId.Value);
         _pendingBanishArrivals.Remove(removedId.Value);
         _spellRaisedUndead.Remove(removedId.Value); _undeadBeastOrigins.Remove(removedId.Value);
@@ -8136,7 +8157,10 @@ public sealed partial class SimulationWorld
         (species is CritterSpecies.Custodian ||
         GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Ice &&
             _surfaceCovers[tileIndex] is SurfaceCover.None ||
-        (species is CritterSpecies.Fish
+        (species is CritterSpecies.Goat && GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Mountain
+            ? _surfaceCovers[tileIndex] is SurfaceCover.None &&
+                _surfaceWater[tileIndex] is not SurfaceWaterKind.FreshwaterLake
+            : species is CritterSpecies.Fish
             ? IsFishTile(tileIndex)
             : species is CritterSpecies.Trilobite
                 ? IsTrilobiteTile(tileIndex)
@@ -8308,7 +8332,7 @@ public sealed partial class SimulationWorld
         CritterSpecies.ApeScholar => 3 * TicksPerSecond,
         CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf or
         CritterSpecies.Vampire or CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast => 3 * TicksPerSecond,
-        CritterSpecies.Deer => 3 * TicksPerSecond,
+        CritterSpecies.Deer or CritterSpecies.Goat => 3 * TicksPerSecond,
         CritterSpecies.Elk => 4 * TicksPerSecond,
         CritterSpecies.Gazelle => 3 * TicksPerSecond,
         CritterSpecies.Wolf or CritterSpecies.Dog => 5 * TicksPerSecond / 2,

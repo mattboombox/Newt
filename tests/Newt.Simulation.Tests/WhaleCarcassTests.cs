@@ -123,7 +123,7 @@ public sealed class WhaleCarcassTests
             typeof(SimulationWorld).GetMethod("RemoveCritterAtIndex", Flags)!.Invoke(world, [0, false]);
             var consume = typeof(SimulationWorld).GetMethod("TryConsumeEnvironmentalNutrition", Flags)!;
             consume.Invoke(world, [species, 0]);
-            var excluded = species is CritterSpecies.Deer or CritterSpecies.Elk or CritterSpecies.MegaSlug or
+            var excluded = species is CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.MegaSlug or
                 CritterSpecies.Gazelle or CritterSpecies.ToothedWhale or CritterSpecies.Plankton or
                 CritterSpecies.BaleenWhale;
             Assert.Equal(excluded ? 10 : 9, world.GetWhaleFallNutrition(new(0, 0)));

@@ -216,6 +216,7 @@ public sealed partial class NewtGame
                     (label, icon) = species switch
                     {
                         CritterSpecies.Dog => ("Dog", _barbarianDogSprite),
+                        CritterSpecies.ApeBomber => ("Barbarian Nuker", _nuclearBomberSprite),
                         CritterSpecies.ApeChieftain => ("Ape Barbarian Chief", _apeBarbarianChiefSprite),
                         CritterSpecies.ApeSailor => ("Ape Barbarian", _apeBarbarianSprite),
                         CritterSpecies.Ape or CritterSpecies.ApeWarrior => ("Ape Barbarian", _apeBarbarianSprite),

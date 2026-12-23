@@ -5,6 +5,45 @@ namespace Newt.Simulation.Tests;
 
 public sealed class GuidedMissileTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.2f)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(8)]
+    public void CloseSettlementStrikesReachTargetWithoutLoopingThroughGround(float separation)
+    {
+        var flight = new GuidedMissileFlight(new(0, 0, 0.8f), Vector3.UnitZ,
+            new(separation, 0, 0.035f), preciseGuidance: true);
+        for (var i = 0; i < 600 && !flight.Arrived; i++)
+        {
+            flight.Advance(1f / 120);
+            Assert.True(flight.Position.Z >= 0.035f);
+        }
+        Assert.True(flight.Arrived);
+        Assert.InRange(Vector3.Distance(flight.Target, flight.Position), 0, 0.15f);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.01f)]
+    [InlineData(0.05f)]
+    [InlineData(0.1f)]
+    public void ClosePlanetarySettlementStrikesRemainAboveSurface(float angle)
+    {
+        const float radius = 30;
+        var target = new Vector3(MathF.Sin(angle), 0, MathF.Cos(angle)) * (radius + 0.035f);
+        var flight = new GuidedMissileFlight(new(0, 0, radius + 0.8f), Vector3.UnitZ,
+            target, radius, preciseGuidance: true);
+        for (var i = 0; i < 600 && !flight.Arrived; i++)
+        {
+            flight.Advance(1f / 120);
+            Assert.True(flight.Position.Length() >= radius + 0.035f);
+        }
+        Assert.True(flight.Arrived);
+    }
+
     [Fact]
     public void RocketPodFliesStraightAtCruiseSpeedAndIgnoresTargetChanges()
     {

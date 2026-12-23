@@ -10,9 +10,19 @@ public sealed partial class NewtGame
     private Vector3? _previousCloudTraveller3D;
     private PlayerView _previousCloudTravellerView3D;
 
+    private readonly List<ImpactWaveSnapshot> _cloudShockwaves3D = [];
+    private readonly List<ImpactWaveSnapshot> _cloudPatchWaves3D = [];
     private void PunchImpactClouds3D()
     {
-        if (_world.IsGasGiant || _clouds3D.Count == 0 || _world.ActiveImpactWaveCount == 0) return;
+        if (_world.IsGasGiant || _clouds3D.Count == 0) return;
+        _cloudShockwaves3D.Clear();
+        for (var i = 0; i < _world.ActiveImpactWaveCount; i++) _cloudShockwaves3D.Add(_world.GetImpactWave(i));
+        foreach (var shot in _rifleShots)
+            if (shot.Timing.ShockwaveVisible)
+                _cloudShockwaves3D.Add(new(shot.ImpactTile, shot.Timing.ShockwaveProgress, 1, 0, WaveKind.Impact));
+        foreach (var tile in _teleportArrivals.Keys)
+            if (TryGetTeleportArrival(tile, out var arrival)) _cloudShockwaves3D.Add(arrival);
+        if (_cloudShockwaves3D.Count == 0) return;
         var circumference = IsPlanetoid3D ? MathHelper.TwoPi * PlanetoidGeometry.Radius(_world.Width) : _world.Width;
         var drift = CloudDrift3D(_environmentAnimationSeconds,circumference);
         var angle = MathHelper.TwoPi * drift / circumference;
@@ -24,29 +34,29 @@ public sealed partial class NewtGame
             rotation = Matrix.CreateTranslation(-axis) * Matrix.CreateRotationZ(angle) * Matrix.CreateTranslation(axis);
         }
         var height = CloudBaseHeight3D + CloudThickness3D * 0.5f;
-        for (var i = 0; i < _world.ActiveImpactWaveCount; i++)
+        foreach (var patch in _clouds3D)
         {
-            var wave = _world.GetImpactWave(i);
-            if (wave.Kind is not (WaveKind.Impact or WaveKind.Nuke)) continue;
-            var center = ProjectileTarget3D(wave.Center);
-            foreach (var patch in _clouds3D)
+            var cells = patch.Cells;
+            // Cull distant patches before projecting individual cloud cells.
+            var middle = GroundTile(Point(cells.Center.X, cells.Center.Y, patch.Face));
+            var bound = (cells.Width * _cloudCellWidth3D + cells.Height * _cloudCellHeight3D) *
+                (IsPlanetoid3D ? 4 : 1) + CloudThickness3D;
+            _cloudPatchWaves3D.Clear();
+            foreach (var wave in _cloudShockwaves3D)
+                if (Impacts.HasShockwaveReachedTile(_world, middle,
+                    wave with { CurrentRadius = wave.CurrentRadius + bound })) _cloudPatchWaves3D.Add(wave);
+            if (_cloudPatchWaves3D.Count == 0) continue;
+            for (var y = cells.Top; y < cells.Bottom; y++)
+            for (var x = cells.Left; x < cells.Right; x++)
             {
-                var cells = patch.Cells;
-                // A conservative bound avoids scanning distant patches, including
-                // patches on the back of a curved world.
-                var middle = Point(cells.Center.X, cells.Center.Y, patch.Face);
-                var bound = (cells.Width * _cloudCellWidth3D + cells.Height * _cloudCellHeight3D) *
-                    (IsPlanetoid3D ? 4 : 1) + CloudThickness3D;
-                if (DistanceSquared(middle, center) > MathF.Pow(wave.CurrentRadius + bound, 2)) continue;
-                for (var y = cells.Top; y < cells.Bottom; y++)
-                for (var x = cells.Left; x < cells.Right; x++)
-                {
-                    var point = Point(x + 0.5f, y + 0.5f, patch.Face);
-                    // Clear the reached volume, so fast simulation never leaves
-                    // gaps between successive positions of the shock front.
-                    if (DistanceSquared(point, center) <= wave.CurrentRadius * wave.CurrentRadius)
+                var tile = GroundTile(Point(x + 0.5f, y + 0.5f, patch.Face));
+                // Project once per cell even when several shockwaves overlap.
+                foreach (var wave in _cloudPatchWaves3D)
+                    if (Impacts.HasShockwaveReachedTile(_world, tile, wave))
+                    {
                         _cloudPerforations3D.Punch((x, y, patch.Face));
-                }
+                        break;
+                    }
             }
         }
 
@@ -57,12 +67,10 @@ public sealed partial class NewtGame
             return point;
         }
 
-        float DistanceSquared(Vector3 a, Vector3 b)
+        GridPosition GroundTile(Vector3 point)
         {
-            var delta = a - b;
-            if (!IsPlanetoid3D && !IsRing3D && WrapsMapX)
-                delta.X -= MathF.Round(delta.X / _world.Width) * _world.Width;
-            return delta.LengthSquared();
+            var local = LocalPoint3D(point);
+            return MapTile3D((int)MathF.Floor(local.X), (int)MathF.Floor(local.Z));
         }
     }
 

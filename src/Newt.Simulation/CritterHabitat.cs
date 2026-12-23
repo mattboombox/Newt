@@ -30,7 +30,7 @@ public static class CritterHabitats
         CritterSpecies.ApeSailor or CritterSpecies.ApeTraderSailor => CritterHabitat.ShorelineHunter,
         CritterSpecies.Newt or CritterSpecies.Snail or CritterSpecies.MegaSlug or CritterSpecies.MegaToad or CritterSpecies.MegaSpider or CritterSpecies.Therapsid or
             CritterSpecies.ApeTrader or CritterSpecies.Monkey or CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.UndeadApe or CritterSpecies.Deer or CritterSpecies.Elk or
-            CritterSpecies.Gazelle or
+            CritterSpecies.Goat or CritterSpecies.Gazelle or
             CritterSpecies.Wolf or CritterSpecies.Dog or CritterSpecies.Crab or CritterSpecies.Vampire =>
             CritterHabitat.LandDweller,
         _ => throw new ArgumentOutOfRangeException(nameof(species)),

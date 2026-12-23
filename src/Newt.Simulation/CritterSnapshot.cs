@@ -24,9 +24,12 @@ public readonly record struct CritterSnapshot(
     /// <summary>Lifetime offspring limit; null means reproduction is unlimited.</summary>
     public int? BirthLimit { get; init; }
     public bool IsAlbinoApe {get;init;}
+    public bool IsNuclearBomber {get;init;}
     public bool IsHeld { get; init; }
     public bool IsRaging { get; init; }
     public bool IsFrozen { get; init; }
+    public bool IsFrozenRemains { get; init; }
+    public bool IsAfraid { get; init; }
     public bool IsRadiationDamageFlashing { get; init; }
     public bool IsAtmosphereDamageFlashing { get; init; }
 

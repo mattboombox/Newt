@@ -5,6 +5,31 @@ namespace Newt.Simulation.Tests;
 public sealed class AlbinoApeTests
 {
     private const BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
+    [Theory]
+    [InlineData(CritterSpecies.Ape)]
+    [InlineData(CritterSpecies.ApeFarmer)]
+    [InlineData(CritterSpecies.ApeWarrior)]
+    public void AlbinoParentsHaveAlbinoOffspring(CritterSpecies role)
+    {
+        var world = new SimulationWorld(24, 24, Terrain.Plains, 42)
+            { SeasonsEnabled = false, NaturalEventsEnabled = false };
+        for (var y = 0; y < world.Height; y++) for (var x = 0; x < world.Width; x++)
+        { world.SetBiome(new(x, y), Biome.Grassland); world.SetTemperature(new(x, y), 0.6f); }
+        var home = new GridPosition(8, 8); Assert.True(world.TrySpawnTestApeVillage(home));
+        foreach (var critter in Enumerable.Range(0, world.CritterCount).Select(world.GetCritter).ToArray())
+            world.RemoveCritterAt(critter.Position);
+        var parent = world.AddCritter(role, new(8, 9));
+        Assert.True(world.TryAssignApeToVillage(parent, home));
+        if (!world.IsAlbinoApe(parent)) Assert.True(world.TryCycleCritterSpriteAt(new(8, 9)));
+        var energy = (int[])typeof(SimulationWorld).GetField("_energy", Private)!.GetValue(world)!;
+        energy[0] = CritterNutritions.Get(role).ReproductionThreshold;
+        var movement = (long[])typeof(SimulationWorld).GetField("_nextMovementTicks", Private)!.GetValue(world)!;
+        movement[0] = long.MaxValue;
+        world.AdvanceOneTick();
+        var babies = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter).Where(c => c.Id != parent).ToArray();
+        Assert.NotEmpty(babies);
+        Assert.All(babies, baby => Assert.True(baby.IsAlbinoApe));
+    }
     private static object? Call(SimulationWorld world,string name,params object[] args)=>typeof(SimulationWorld).GetMethod(name,Private)!.Invoke(world,args);
     private static (SimulationWorld World,CritterId Id) Create(CritterSpecies species=CritterSpecies.Ape)
     {

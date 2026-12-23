@@ -43,6 +43,7 @@ public sealed partial class NewtGame
         WorldTool.RaiseUndead => WaveKind.RaiseUndead,
         WorldTool.Banish => WaveKind.Banish,
         WorldTool.Rage => WaveKind.Rage,
+        WorldTool.Fear => WaveKind.Fear,
         WorldTool.Resurrect => WaveKind.Resurrect,
         WorldTool.Cure => WaveKind.Cure,
         WorldTool.VanquishUndead => WaveKind.VanquishUndead,
@@ -54,6 +55,7 @@ public sealed partial class NewtGame
         WaveKind.RaiseUndead => new Color(195, 215, 125, 210),
         WaveKind.Banish or WaveKind.BanishArrival => new Color(65, 235, 120, 210),
         WaveKind.Rage => new Color(245, 55, 40, 210),
+        WaveKind.Fear => new Color(135, 125, 245, 210),
         WaveKind.Resurrect => new Color(255, 211, 75, 210),
         WaveKind.Cure => new Color(95, 235, 155, 210),
         WaveKind.VanquishUndead => new Color(210, 175, 255, 210),
@@ -69,7 +71,7 @@ public sealed partial class NewtGame
         return false;
     }
 
-    private static readonly string[] RageSymbols = ["#", "!", "@", ">:("];
+    private static readonly string[] RageSymbols = ["#", "!", "@", ">:(", ":O", "!", "D:", "!?"];
     private RenderTarget2D? _rageGlyphAtlas;
     private BasicEffect? _rageEffect;
     private readonly List<VertexPositionColorTexture> _rageVertices = [];
@@ -78,11 +80,11 @@ public sealed partial class NewtGame
         if (_rageGlyphAtlas is not null || _hudFont is null || _spriteBatch is null) return;
         var targets = GraphicsDevice.GetRenderTargets();
         var viewport = GraphicsDevice.Viewport;
-        _rageGlyphAtlas = new RenderTarget2D(GraphicsDevice, 256, 64);
+        _rageGlyphAtlas = new RenderTarget2D(GraphicsDevice, RageSymbols.Length * 64, 64);
         GraphicsDevice.SetRenderTarget(_rageGlyphAtlas);
         GraphicsDevice.Clear(Color.Transparent);
         _spriteBatch.Begin();
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < RageSymbols.Length; i++)
         {
             var size = _hudFont.MeasureString(RageSymbols[i]);
             _spriteBatch.DrawString(_hudFont, RageSymbols[i], new Vector2(i * 64 + 32, 32), Color.White,
@@ -92,7 +94,7 @@ public sealed partial class NewtGame
         GraphicsDevice.SetRenderTargets(targets);
         GraphicsDevice.Viewport = viewport;
     }
-    private (int Symbol, float X, float Y, Color Color) RageParticle(CritterId id, int particle)
+    private (int Symbol, float X, float Y, Color Color) RageParticle(CritterId id, int particle, bool fear = false)
     {
         // Each staggered particle keeps its symbol, color and origin for its whole
         // lifetime. Only invisible particles are recycled; no simulation RNG is used.
@@ -109,7 +111,9 @@ public sealed partial class NewtGame
         var y = 0.15f + Next() * 0.55f + age * 0.7f;
         var opacity = 0.78f * MathHelper.SmoothStep(0, 1, Math.Clamp(age / 0.12f, 0, 1)) *
             (1 - MathHelper.SmoothStep(0, 1, Math.Clamp((age - 0.3f) / 0.7f, 0, 1)));
-        return (symbol, x, y, new Color(225 + (int)(Next() * 30), 25 + (int)(Next() * 140), 10) * opacity);
+        var color = fear ? new Color(105 + (int)(Next() * 65), 100 + (int)(Next() * 60), 220 + (int)(Next() * 35))
+            : new Color(225 + (int)(Next() * 30), 25 + (int)(Next() * 140), 10);
+        return (symbol + (fear ? 4 : 0), x, y, color * opacity);
     }
     private bool ShowFreezeBox(CritterSnapshot critter) => critter.IsFrozen &&
         !(IsIce3D(critter.Position) && WaterElevation3D(critter.Position) is not null &&
@@ -125,6 +129,8 @@ public sealed partial class NewtGame
             var x = MapOffsetX + WrappedScreenX(location.X) * TileSize;
             var y = MapOffsetY + (location.Y - _cameraY) * TileSize;
             if (x < -TileSize || x > GraphicsDevice.Viewport.Width || y < -TileSize || y > MapViewportHeight) continue;
+            if (critter.IsFrozenRemains && GetCritterDrawSprites(critter).Sprite is { } remainsSprite)
+                _spriteBatch!.Draw(RadOverlaySprite(remainsSprite), new Rectangle(x, y, TileSize, TileSize), RadSpriteTint);
             if (ShowFreezeBox(critter))
             {
                 var inset = Math.Max(1, (int)(TileSize * 0.14f));
@@ -133,10 +139,10 @@ public sealed partial class NewtGame
                 _spriteBatch.Draw(_pixel!, new Rectangle(box.X, box.Y, box.Width, 1), new Color(165, 220, 235) * 0.82f);
                 _spriteBatch.Draw(_pixel!, new Rectangle(box.X, box.Y, 1, box.Height), new Color(165, 220, 235) * 0.82f);
             }
-            if (critter.IsRaging)
+            if (critter.IsRaging || critter.IsAfraid)
                 for (var particle = 0; particle < 4; particle++)
                 {
-                    var effect = RageParticle(critter.Id, particle);
+                    var effect = RageParticle(critter.Id, particle, critter.IsAfraid);
                     var text = RageSymbols[effect.Symbol];
                     var size = _hudFont!.MeasureString(text);
                     _spriteBatch!.DrawString(_hudFont, text,
@@ -148,12 +154,15 @@ public sealed partial class NewtGame
 
     private BasicEffect? _magicEffect3D;
     private readonly List<VertexPositionColor> _magicVertices3D = [];
+    private readonly Dictionary<Texture2D, List<VertexPositionColorTexture>> _frozenRemainsSprites3D = [];
     private void DrawMagicEffects3D(Matrix view, Matrix projection, float daylight)
     {
         if (_capturingSystemPreview) return;
         _magicVertices3D.Clear();
         _rageVertices.Clear();
+        foreach (var batch in _frozenRemainsSprites3D.Values) batch.Clear();
         var camera = Matrix.Invert(view);
+        var viewProjection = view * projection;
         foreach (var critter in _world.MagicAffectedCritters)
         {
             if (critter.IsHeld) continue;
@@ -162,6 +171,25 @@ public sealed partial class NewtGame
                 tile.X + MathF.Round((_focus3D.X - tile.X) / _world.Width) * _world.Width;
             var height = Math.Max(TileHeight3D(tile), ThreeDGeometry.ColumnHeight(WaterElevation3D(tile) ?? _world.GetElevation(tile))) + 0.03f;
             Vector3 Point(float dx, float dy, float dz) => WorldPoint3D(new Vector3(x + 0.5f + dx, height + dy, tile.Y + 0.5f + dz), tile);
+            var clip = Vector4.Transform(new Vector4(Point(0, 0.4f, 0), 1), viewProjection);
+            if (clip.W <= 0 || clip.Z < 0 || clip.Z > clip.W ||
+                Math.Abs(clip.X) > clip.W * 1.2f || Math.Abs(clip.Y) > clip.W * 1.2f) continue;
+            if (critter.IsFrozenRemains && GetCritterDrawSprites(critter).Sprite is { } remainsSprite)
+            {
+                var bottom = Point(0, 0.02f, 0);
+                var top = Point(0, 0.75f, 0);
+                var right = camera.Right * 0.34f;
+                var brightness = UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(tile, AlignedSystemSunDirection()) : daylight;
+                var color = Color.White * brightness;
+                var a = new VertexPositionColorTexture(bottom - right, color, new Vector2(0, 1));
+                var b = new VertexPositionColorTexture(bottom + right, color, new Vector2(1, 1));
+                var c = new VertexPositionColorTexture(top + right, color, new Vector2(1, 0));
+                var d = new VertexPositionColorTexture(top - right, color, new Vector2(0, 0));
+                var texture = RadOverlaySprite(remainsSprite);
+                if (!_frozenRemainsSprites3D.TryGetValue(texture, out var batch))
+                    _frozenRemainsSprites3D[texture] = batch = [];
+                batch.AddRange([a, b, c, a, c, d]);
+            }
             if (ShowFreezeBox(critter))
             {
                 var brightness = UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(tile, AlignedSystemSunDirection()) : daylight;
@@ -181,14 +209,14 @@ public sealed partial class NewtGame
                     Quad(e,f,g,h,color); Quad(a,d,c,b,color);
                 }
             }
-            if (critter.IsRaging)
+            if (critter.IsRaging || critter.IsAfraid)
                 for (var particle = 0; particle < 4; particle++)
                 {
-                    var effect = RageParticle(critter.Id, particle);
+                    var effect = RageParticle(critter.Id, particle, critter.IsAfraid);
                     var scale = SpriteScale3D * (IsWalkingCamera ? WalkingSpriteScale3D : 1f);
                     var center = Point(0, 0, 0) + camera.Right * (effect.X * scale) + camera.Up * (effect.Y * scale) + camera.Backward * (scale * 0.55f);
                     var right = camera.Right * (scale * 0.18f); var up = camera.Up * (scale * 0.18f);
-                    var u = effect.Symbol / 4f; var v = (effect.Symbol + 1) / 4f;
+                    var u = effect.Symbol / (float)RageSymbols.Length; var v = (effect.Symbol + 1) / (float)RageSymbols.Length;
                     var a = new VertexPositionColorTexture(center - right - up, effect.Color, new Vector2(u, 1));
                     var b = new VertexPositionColorTexture(center + right - up, effect.Color, new Vector2(v, 1));
                     var c = new VertexPositionColorTexture(center + right + up, effect.Color, new Vector2(v, 0));
@@ -196,12 +224,29 @@ public sealed partial class NewtGame
                     _rageVertices.AddRange([a, b, c, a, c, d]);
                 }
         }
-        if (_magicVertices3D.Count == 0 && _rageVertices.Count == 0) return;
+        if (_magicVertices3D.Count == 0 && _rageVertices.Count == 0 && _frozenRemainsSprites3D.Count == 0) return;
         _magicEffect3D ??= new BasicEffect(GraphicsDevice) { VertexColorEnabled = true };
         _magicEffect3D.View = view; _magicEffect3D.Projection = projection;
         GraphicsDevice.BlendState = BlendState.NonPremultiplied;
         GraphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
         GraphicsDevice.RasterizerState = RasterizerState.CullNone;
+        if (_frozenRemainsSprites3D.Count > 0)
+        {
+            _rageEffect ??= new BasicEffect(GraphicsDevice) { VertexColorEnabled = true, TextureEnabled = true };
+            _rageEffect.View = view; _rageEffect.Projection = projection;
+            GraphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
+            foreach (var remains in _frozenRemainsSprites3D)
+            {
+                if (remains.Value.Count == 0) continue;
+                _rageEffect.Texture = remains.Key;
+                var spriteVertices = remains.Value.ToArray();
+                foreach (var pass in _rageEffect.CurrentTechnique.Passes)
+                {
+                    pass.Apply();
+                    GraphicsDevice.DrawUserPrimitives(PrimitiveType.TriangleList, spriteVertices, 0, spriteVertices.Length / 3);
+                }
+            }
+        }
         var vertices = _magicVertices3D.ToArray();
         foreach (var pass in _magicEffect3D.CurrentTechnique.Passes)
         {

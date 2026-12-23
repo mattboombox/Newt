@@ -4,6 +4,22 @@ namespace Newt.Game;
 
 internal static class StartingWorldEnvironment
 {
+    internal static int WorldCount(Random random, bool starterSystem, int capacity) =>
+        starterSystem ? Math.Min(random.Next(4, 8), capacity) : random.Next(1, capacity + 1);
+
+    internal static int PrimaryWorldIndex(int count) => Math.Min(1, count - 1);
+
+    internal static readonly WorldMapShape[] Megastructures =
+        [WorldMapShape.RingWorld, WorldMapShape.ONeillCylinder, WorldMapShape.Nexus, WorldMapShape.ShellWorld];
+
+    internal static WorldMapShape Shape(Random random, bool forceMegastructure = false) =>
+        forceMegastructure || random.Next(5) == 0
+            ? Megastructures[random.Next(Megastructures.Length)] : WorldMapShape.Planetoid;
+
+    internal static TemperatureBand Temperature(WorldMapShape shape, TemperatureBand orbit) =>
+        Megastructures.Contains(shape) && orbit is TemperatureBand.Subzero or TemperatureBand.Infernal
+            ? TemperatureBand.Temperate : orbit;
+
     private static readonly MagneticShielding[] ShieldingLevels = Enum.GetValues<MagneticShielding>();
     private static readonly WorldMoisture[] MoistureLevels = WorldMoistureSettings.Levels;
     private static readonly WorldMoisture[] ScorchingMoistureLevels = [WorldMoisture.None, WorldMoisture.VeryLow, WorldMoisture.Low];

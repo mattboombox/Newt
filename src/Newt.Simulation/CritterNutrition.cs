@@ -124,7 +124,7 @@ public static class CritterNutritions
         CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => Ape,
         CritterSpecies.ApeScholar or CritterSpecies.UndeadApe => Ape with { CanReproduce = false },
         CritterSpecies.Vampire => Ape with { HungerNumerator = 3, HungerDenominator = 4 },
-        CritterSpecies.Deer or CritterSpecies.Gazelle => Deer,
+        CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Gazelle => Deer,
         CritterSpecies.MegaSlug => Deer with { MaximumEnergy = 10 },
         CritterSpecies.Elk => Elk,
         CritterSpecies.Wolf or CritterSpecies.Dog => Wolf,

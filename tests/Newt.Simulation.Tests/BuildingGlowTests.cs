@@ -21,6 +21,12 @@ public sealed class BuildingGlowTests
     [InlineData("geothermal-generator", 112, 126, 136, 255, false)]
     [InlineData("geothermal-generator", 255, 135, 36, 0, false)]
     [InlineData("village-center", 186, 235, 160, 255, false)]
+    [InlineData("necropolis", 136, 0, 21, 255, true)]
+    [InlineData("vampire-den", 136, 0, 21, 255, true)]
+    [InlineData("den-full", 136, 0, 21, 255, true)]
+    [InlineData("necropolis", 112, 126, 136, 255, false)]
+    [InlineData("vampire-den", 136, 0, 21, 0, false)]
+    [InlineData("den-full", 112, 126, 136, 255, false)]
     public void OnlyTheColoredBuildingCoresGlow(string sprite, byte r, byte g, byte b, byte a, bool expected) =>
         Assert.Equal(expected, BuildingGlow.IsEmissive(sprite, r, g, b, a));
 }

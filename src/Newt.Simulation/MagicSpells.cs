@@ -23,9 +23,9 @@ public sealed partial class SimulationWorld
     public Func<CritterId, bool>? MagicBanishHandler { get; set; }
     public bool IsCritterRaging(CritterId id) => _rageUntil.TryGetValue(id.Value, out var until) && Tick < until;
     public bool IsCritterFrozen(CritterId id) => _frozenCritters.Contains(id.Value);
-    public IEnumerable<CritterSnapshot> MagicAffectedCritters => _rageUntil.Keys.Concat(_frozenCritters).Distinct()
-        .Where(id => _critterIndicesById.ContainsKey(id)).Select(id => GetCritter(_critterIndicesById[id]));
-    public static bool IsMagicWave(WaveKind kind) => kind is WaveKind.RaiseUndead or WaveKind.Banish or WaveKind.Rage or WaveKind.Resurrect or WaveKind.FlashFreeze or WaveKind.Cure or WaveKind.VanquishUndead;
+    public IEnumerable<CritterSnapshot> MagicAffectedCritters => _rageUntil.Keys.Concat(_fearUntil.Keys).Concat(_frozenCritters).Distinct()
+        .Where(id => _critterIndicesById.ContainsKey(id)).Select(id => GetCritter(_critterIndicesById[id])).Concat(FrozenCritterRemains);
+    public static bool IsMagicWave(WaveKind kind) => kind is WaveKind.RaiseUndead or WaveKind.Banish or WaveKind.Rage or WaveKind.Resurrect or WaveKind.FlashFreeze or WaveKind.Cure or WaveKind.VanquishUndead or WaveKind.Fear;
 
     public bool CastMagicSpell(GridPosition center, WaveKind kind, float magnitude)
     {
@@ -85,7 +85,9 @@ public sealed partial class SimulationWorld
             switch (wave.Kind)
             {
                 case WaveKind.Banish: MagicBanishHandler?.Invoke(id); break;
+                case WaveKind.Fear: FrightenCritter(index); break;
                 case WaveKind.Rage when GetCritterCombatDamage(id) >= 1:
+                    _fearUntil.Remove(id.Value);
                     _rageUntil[id.Value] = Tick + RageDurationTicks;
                     _nextMovementTicks[index] = Tick + 1;
                     break;
@@ -158,6 +160,8 @@ public sealed partial class SimulationWorld
 
     private void AdvanceMagicEffects()
     {
+        ThawFrozenRemains();
+        AdvanceFear();
         foreach (var id in _frozenCritters.ToArray())
         {
             if (!_critterIndicesById.TryGetValue(id, out var index)) { _frozenCritters.Remove(id); continue; }

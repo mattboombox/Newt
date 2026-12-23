@@ -23,7 +23,7 @@ public sealed partial class SimulationWorld
     public bool IsAlbinoApe(CritterId id)=>_albinoApes.Contains(id.Value) &&
         _critterIndicesById.TryGetValue(id.Value,out var index) &&
         (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor);
-    private bool CanRecruitWarApe(int index)=>CanRecruitApeForRole(index,CritterSpecies.Ape);
+    private bool CanRecruitWarApe(int index)=>!IsCritterAfraid(_critterIds[index]) && CanRecruitApeForRole(index,CritterSpecies.Ape);
     private void ChangeWarCritterSpecies(int index,CritterSpecies targetSpecies,bool preserveEnergy,bool preserveApeVillage=false)=>
         ChangeCritterSpecies(index,targetSpecies,preserveEnergy,preserveApeVillage);
 

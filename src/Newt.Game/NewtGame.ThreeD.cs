@@ -1119,7 +1119,10 @@ public sealed partial class NewtGame
                 if (!MapViewActive && critter is null && !item.Ground && tint != Color.White)
                 {
                     var name = _world.HasTeleporter(item.Tile) ? "teleporter" :
-                        _world.IsCustodianFabricator(item.Tile) ? "custodian-fabricator" : null;
+                        _world.IsCustodianFabricator(item.Tile) ? "custodian-fabricator" :
+                        _world.GetNecropolis(item.Tile) is not null ? "necropolis" :
+                        _world.HasVampireLair(item.Tile) ? "vampire-den" :
+                        _world.GetWolfDenCharges(item.Tile) is > 0 ? "den-full" : null;
                     if (name is not null && _buildingSprites.TryGetValue(name, out var sprite) &&
                         _buildingGlowRegions.TryGetValue(name, out var regions))
                         foreach (var region in regions)

@@ -25,7 +25,7 @@ public sealed partial class NewtGame
             using var stream = File.OpenRead(path);
             _buildingSprites[name] = Texture2D.FromStream(GraphicsDevice, stream);
             if (name is "tunnel-entrance") PrepareOpenTunnelSprite3D(_buildingSprites[name]);
-            if (name is "teleporter" or "custodian-fabricator")
+            if (name is "teleporter" or "custodian-fabricator" or "necropolis" or "vampire-den" or "den-full")
             {
                 var sprite = _buildingSprites[name];
                 var pixels = new Color[sprite.Width * sprite.Height];

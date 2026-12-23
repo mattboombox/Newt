@@ -11,6 +11,8 @@ public sealed partial class NewtGame
         Vector2 MapOrigin, Vector2 MapTarget, RifleShotTiming Timing)
     {
         public GuidedMissileFlight? Missile { get; init; }
+        public NuclearWarMissile? WarMissile { get; init; }
+        public float WarFlightScale { get; init; }
         public int? NuclearMegatons { get; init; }
         public bool NuclearBomb { get; init; }
         public bool FollowCursor { get; init; }
@@ -225,6 +227,21 @@ public sealed partial class NewtGame
         for (var i = _rifleShots.Count - 1; i >= 0; i--)
         {
             var shot = _rifleShots[i];
+            if (shot.WarMissile is { } strike)
+            {
+                if (_world.Tick >= strike.ImpactTick)
+                {
+                    _rifleShots.RemoveAt(i);
+                    continue;
+                }
+                if (shot.Missile is { } warFlight)
+                {
+                    var age = Math.Max(0, (_world.Tick - strike.LaunchTick) /
+                        (float)SimulationWorld.TicksPerSecond * shot.WarFlightScale - warFlight.Age);
+                    warFlight.Advance(age);
+                }
+                continue;
+            }
             if (shot.Missile is { Arrived: false } missile)
             {
                 if (missile.Guided && shot.FollowCursor && shot.ThreeD == _view3D && hovered is { } tile)

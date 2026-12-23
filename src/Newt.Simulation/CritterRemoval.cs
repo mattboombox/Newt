@@ -21,6 +21,8 @@ public sealed partial class SimulationWorld
     private readonly HashSet<int> _detonatedBombers = [];
     private void NotifyCritterDeath(int index)
     {
+        LeaveFrozenRemains(index);
+        QueueNuclearBomberDeath(index);
         var livingApe = IsLivingApe(_species[index]);
         if (livingApe) DiscardApeEquipment(index);
         var detonated = _detonatedBombers.Remove(_critterIds[index].Value);

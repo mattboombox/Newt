@@ -83,6 +83,7 @@ public sealed partial class SimulationWorld
 
     private bool TryPayWarRecruitment(ApeWar war, int id)
     {
+        if (IsCritterAfraid(new(id))) return false;
         if (war.PaidRecruits.Contains(id)) return true;
         if (!_apeVillageHomes.TryGetValue(id, out var home)) return false;
         if (war.CivilWar || _barbarianVillageTiles.Contains(home) || _barracksWarriors.Contains(id)) return true;

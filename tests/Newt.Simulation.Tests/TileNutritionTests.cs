@@ -194,7 +194,7 @@ public sealed class TileNutritionTests
     [InlineData(Terrain.Plains, Biome.Swamp, SurfaceWaterKind.None, 5)]
     [InlineData(Terrain.Plains, Biome.Jungle, SurfaceWaterKind.None, 6)]
     [InlineData(Terrain.Plains, Biome.Desert, SurfaceWaterKind.None, 1)]
-    [InlineData(Terrain.Mountain, Biome.Forest, SurfaceWaterKind.None, 0)]
+    [InlineData(Terrain.Mountain, Biome.Forest, SurfaceWaterKind.None, 1)]
     [InlineData(Terrain.DeepOcean, Biome.None, SurfaceWaterKind.None, 0)]
     [InlineData(Terrain.Plains, Biome.Desert, SurfaceWaterKind.River, 3)]
     [InlineData(Terrain.Mountain, Biome.None, SurfaceWaterKind.FreshwaterLake, 3)]

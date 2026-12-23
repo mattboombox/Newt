@@ -239,6 +239,7 @@ public sealed class ToothedWhaleTests
             CritterSpecies.ApeFarmer,
             CritterSpecies.ApeLumberjack,
             CritterSpecies.Deer,
+            CritterSpecies.Goat,
             CritterSpecies.MegaSlug,
             CritterSpecies.Elk,
             CritterSpecies.Gazelle,

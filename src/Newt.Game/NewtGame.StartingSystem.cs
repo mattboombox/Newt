@@ -14,25 +14,25 @@ public sealed partial class NewtGame
         return types[^1];
     }
 
-    private static readonly WorldMapShape[] NaturalMegastructures=
-        [WorldMapShape.RingWorld,WorldMapShape.ONeillCylinder,WorldMapShape.Nexus,WorldMapShape.ShellWorld];
+    private static readonly WorldMapShape[] NaturalMegastructures=StartingWorldEnvironment.Megastructures;
 
     private static (WorldMapShape Shape, WorldMapType Type)[] StartingWorldChoices(
         Random random, WorldMapShape startingShape, WorldMapType startingType, int[]? orbitSlots=null, int temperateSlot=-1)
     {
         var count=orbitSlots?.Length ?? 5;
+        var primaryIndex=StartingWorldEnvironment.PrimaryWorldIndex(count);
         var choices = new (WorldMapShape Shape, WorldMapType Type)[count];
-        choices[1] = (startingShape, startingType);
+        choices[primaryIndex] = (startingShape, startingType);
         // Preserve the single-megastructure roll independently of the world count.
-        var otherSlots=Enumerable.Range(0,count).Where(slot=>slot!=1).ToArray();
-        var megaSlot=NaturalMegastructures.Contains(startingShape)?1:
-            random.Next(9)<4?otherSlots[random.Next(otherSlots.Length)]:-1;
-        var megaShape=megaSlot==1?startingShape:NaturalMegastructures[random.Next(NaturalMegastructures.Length)];
+        var otherSlots=Enumerable.Range(0,count).Where(slot=>slot!=primaryIndex).ToArray();
+        var megaSlot=NaturalMegastructures.Contains(startingShape)?primaryIndex:
+            otherSlots.Length>0 && random.Next(9)<4?otherSlots[random.Next(otherSlots.Length)]:-1;
+        var megaShape=megaSlot==primaryIndex?startingShape:NaturalMegastructures[random.Next(NaturalMegastructures.Length)];
         var boardSlots=otherSlots.Where(slot=>slot!=megaSlot).ToArray();
-        var boardSlot=startingShape is WorldMapShape.Board?1:
+        var boardSlot=startingShape is WorldMapShape.Board?primaryIndex:
             boardSlots.Length>0 && random.Next(10)==0?boardSlots[random.Next(boardSlots.Length)]:-1;
         var allowGiants=random.Next(20)!=0; // Rare systems have no giants.
-        var used = new List<(WorldMapShape Shape, WorldMapType Type)> { choices[1] };
+        var used = new List<(WorldMapShape Shape, WorldMapType Type)> { choices[primaryIndex] };
         foreach (var slot in otherSlots)
         {
             var shape=slot==megaSlot?megaShape:slot==boardSlot?WorldMapShape.Board:WorldMapShape.Planetoid;
@@ -57,22 +57,23 @@ public sealed partial class NewtGame
     }
 
     private bool NeedsEngineeredStarter=>SystemStarSettings.RequiresEngineeredStarter(_systemStarType,_systemBinary,_systemCompanionType);
-    private static WorldMapShape RandomStartingShape(Random random,bool forceMegastructure=false)=>forceMegastructure || random.Next(10)==0
-        ?NaturalMegastructures[random.Next(NaturalMegastructures.Length)]:WorldMapShape.Planetoid;
+    private static WorldMapShape RandomStartingShape(Random random,bool forceMegastructure=false)=>
+        StartingWorldEnvironment.Shape(random,forceMegastructure);
     private int[] StartingWorldSlots(Random random)
     {
         var slots=Enumerable.Range(0,SystemOrbitCount).Where(slot=>slot!=SystemStarterSlot && SystemOrbitAvailable(slot))
             .OrderBy(_=>random.Next()).Take(StartingWorldCount-1).ToList();
         var temperate=SystemStarSettings.TemperateSlot(_systemStarType,_systemBinary,_systemCompanionType);
         if(SystemHasStarter && temperate>=0 && temperate!=SystemStarterSlot && !slots.Contains(temperate))slots[^1]=temperate;
-        slots.Insert(1,SystemStarterSlot);
+        slots.Insert(StartingWorldEnvironment.PrimaryWorldIndex(slots.Count+1),SystemStarterSlot);
         StartingWorldCount=slots.Count;
         return slots.ToArray();
     }
 
     private void SelectStartingWorld()
     {
-        StartingWorldCount=Math.Min(Random.Shared.Next(4,8),SystemOrbitCount-SystemStarSettings.EngulfedOrbits(_systemStarType));
+        StartingWorldCount=StartingWorldEnvironment.WorldCount(Random.Shared,SystemHasStarter,
+            SystemOrbitCount-SystemStarSettings.EngulfedOrbits(_systemStarType));
         if (!SystemHasStarter)
         {
             SelectUnprotectedSystemWorld();
@@ -94,7 +95,7 @@ public sealed partial class NewtGame
             .Where(type=>type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon or WorldMapType.Marble or WorldMapType.GasGiant or WorldMapType.IceGiant or WorldMapType.Earth or WorldMapType.Mars)).ToArray();
         _mapType=RandomWorldType(Random.Shared,types);
         _preset=StandardSystemPreset(_mapShape);
-        _generationTemperature=NaturalMegastructures.Contains(_mapShape)?TemperatureBand.Temperate:SystemOrbitTemperature(SystemStarterSlot);
+        _generationTemperature=StartingWorldEnvironment.Temperature(_mapShape,SystemOrbitTemperature(SystemStarterSlot));
     }
 
     private static WorldPreset StandardSystemPreset(WorldMapShape shape) => SystemSceneGeometry.StandardPreset(shape);
@@ -116,15 +117,11 @@ public sealed partial class NewtGame
     private static MagneticShielding StartingShielding(Random random,bool starter) =>
         StartingWorldEnvironment.Shielding(random, starter);
 
-    private static TemperatureBand GeneratedWorldTemperature(Random random,WorldMapShape shape,TemperatureBand orbit) =>
-        shape is WorldMapShape.ONeillCylinder or WorldMapShape.ShellWorld
-            ? new[]{TemperatureBand.Cold,TemperatureBand.Temperate,TemperatureBand.Hot}[random.Next(3)]
-            : orbit;
-
     private void RandomizeStartingClimate(bool starter = true)
     {
         starter &= SystemHasStarter;
-        _generationTemperature=starter?NaturalMegastructures.Contains(_mapShape)?TemperatureBand.Temperate:SystemOrbitTemperature(SystemStarterSlot):GeneratedWorldTemperature(Random.Shared,_mapShape,_generationTemperature);
+        _generationTemperature=StartingWorldEnvironment.Temperature(_mapShape,
+            starter?SystemOrbitTemperature(SystemStarterSlot):_generationTemperature);
         _generationStoneColor=null;_generationAtmosphereColor=null;_generationMixedStoneSeed=null;
         (_generationSeasonsEnabled, _generationUniformClimate) = StartingClimate(Random.Shared, _mapShape);
         _generationAtmosphere = StartingAtmosphere(Random.Shared,starter);
@@ -176,7 +173,9 @@ public sealed partial class NewtGame
             _heldCritterSprite?.Dispose();
             _heldCritterSprite = null;
         }
-        _pickUpToolStatus = "L pick up a critter; click again to place";
+        _pickUpToolStatus = _heldCritterId.IsValid
+            ? "Holding: energy protected; L place on an empty tile"
+            : "L pick up a critter; click again to place";
         _skyWorldTargets.Clear();
         _skyStarTargets.Clear();
         _skyWorldLastClickedSlot = _skyWorldTravelSlot = -1;
@@ -237,14 +236,15 @@ public sealed partial class NewtGame
     {
         var orbitSlots=StartingWorldSlots(random);
         var choices = StartingWorldChoices(random, _mapShape, _mapType,orbitSlots,SystemStarSettings.TemperateSlot(_systemStarType,_systemBinary,_systemCompanionType));
+        var primaryIndex=StartingWorldEnvironment.PrimaryWorldIndex(choices.Length);
         var starterRoot=SystemStarterSlot;
         var starterOnTemperateGiant=SystemHasStarter && _mapShape is WorldMapShape.Planetoid &&
             SystemOrbitTemperature(starterRoot) is TemperatureBand.Temperate && random.Next(4)==0;
-        if(starterOnTemperateGiant)choices[1]=(WorldMapShape.Planetoid,WorldMapType.GasGiant);
-        var presets=new WorldPreset[choices.Length];presets[1]=starterOnTemperateGiant?
+        if(starterOnTemperateGiant)choices[primaryIndex]=(WorldMapShape.Planetoid,WorldMapType.GasGiant);
+        var presets=new WorldPreset[choices.Length];presets[primaryIndex]=starterOnTemperateGiant?
             (random.Next(2)==0?WorldPreset.PlanetoidLarge:WorldPreset.PlanetoidHuge):_preset;
         var hasSmallPlanetoid=_mapShape is WorldMapShape.Planetoid && _preset==WorldPreset.PlanetoidSmall;
-        foreach(var index in Enumerable.Range(0,choices.Length).Where(index=>index!=1))
+        foreach(var index in Enumerable.Range(0,choices.Length).Where(index=>index!=primaryIndex))
         {
             var choice=choices[index];
             presets[index]=WorldGenerator.IsGiantType(choice.Type)?(random.Next(2)==0?WorldPreset.PlanetoidLarge:WorldPreset.PlanetoidHuge):
@@ -261,12 +261,12 @@ public sealed partial class NewtGame
             if(capacity==0 || ringWorlds[index] && presets[index]==WorldPreset.PlanetoidStandard)return Enumerable.Empty<int>();
             var count=WorldGenerator.IsGiantType(choices[index].Type)?MoonOrbitGeometry.GiantMoonCount(random,capacity):
                 presets[index]==WorldPreset.PlanetoidStandard?(standardSatellites[index].Moon?1:0):MoonOrbitGeometry.GenerateRockyMoon(random)?1:0;
-            if(starterOnTemperateGiant && index==1)count=Math.Max(1,count)-1;
+            if(starterOnTemperateGiant && index==primaryIndex)count=Math.Max(1,count)-1;
             return Enumerable.Repeat(orbitSlots[index],count);
         }).ToArray();
         _startingMoonCount=moonParents.Length+(starterOnTemperateGiant?1:0);
         var safeMoonOrbits=SystemStarSettings.StarterSlots(_systemStarType,_systemBinary,_systemCompanionType);
-        var starterMoonParent=!SystemHasStarter || starterOnTemperateGiant?-1:MoonOrbitGeometry.ChooseStarterMoonParent(random,moonParents,safeMoonOrbits);
+        var starterMoonParent=!SystemHasStarter || starterOnTemperateGiant || NaturalMegastructures.Contains(choices[primaryIndex].Shape)?-1:MoonOrbitGeometry.ChooseStarterMoonParent(random,moonParents,safeMoonOrbits);
         StoreSystemWorld();
         if(starterOnTemperateGiant)
         {
@@ -276,11 +276,11 @@ public sealed partial class NewtGame
             starter.ParentSlot=starterRoot;starter.MoonOrder=0;starter.HasRings=false;
             _systemStarterSlot=_systemActiveSlot=moonSlot;
         }
-        else _systemWorlds[_systemActiveSlot]!.HasRings=ringWorlds[1];
+        else _systemWorlds[_systemActiveSlot]!.HasRings=ringWorlds[primaryIndex];
         yield return $"Capturing world 1 / {GenerationWorldCount}";
         CaptureSystemDeparture(new GameTime());
         var completedWorlds=1;
-        foreach (var choice in Enumerable.Range(0,choices.Length).Where(index => index != 1 || starterOnTemperateGiant))
+        foreach (var choice in Enumerable.Range(0,choices.Length).Where(index => index != primaryIndex || starterOnTemperateGiant))
         {
             var slot=orbitSlots[choice];
             (_mapShape, _mapType) = choices[choice];

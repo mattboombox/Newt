@@ -54,7 +54,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static readonly WorldTool[] EventToolOrder =
         [WorldTool.Meteor, WorldTool.Comet, WorldTool.Tsunami, WorldTool.WatershedShift,
             WorldTool.Evolve, WorldTool.NaturalEvents, WorldTool.Colonist,
-            WorldTool.War, WorldTool.BloodWar, WorldTool.CivilWar, WorldTool.Anarchy];
+            WorldTool.War, WorldTool.BloodWar, WorldTool.NuclearWar, WorldTool.CivilWar, WorldTool.Anarchy];
     private static readonly WorldTool[] WorldToolOrder =
         [WorldTool.OceanSeed, WorldTool.EvolutionChance, WorldTool.Sentience, WorldTool.DayNightCycle];
     private static readonly WorldTool[] PlagueToolOrder =
@@ -63,7 +63,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         [WorldTool.Plankton, WorldTool.Jellyfish, WorldTool.Worm, WorldTool.Trilobite,
             WorldTool.SeaScorpion, WorldTool.Nautilus, WorldTool.Squid,
             WorldTool.Fish, WorldTool.Newt, WorldTool.Snail, WorldTool.MegaSlug, WorldTool.MegaToad, WorldTool.MegaSpider,
-            WorldTool.Sandworm, WorldTool.Therapsid, WorldTool.Monkey, WorldTool.Ape, WorldTool.Deer, WorldTool.Elk,
+            WorldTool.Sandworm, WorldTool.Therapsid, WorldTool.Monkey, WorldTool.Ape, WorldTool.Deer, WorldTool.Goat, WorldTool.Elk,
             WorldTool.Gazelle, WorldTool.Wolf, WorldTool.Dog, WorldTool.Crab, WorldTool.ToothedWhale,
             WorldTool.BaleenWhale, WorldTool.Lich, WorldTool.Custodian];
     private static readonly WorldTool[] BuildingToolOrder =
@@ -74,7 +74,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static readonly WorldTool[] OtherToolOrder =
         [WorldTool.JumpStart, WorldTool.Inspect, WorldTool.PickUp, WorldTool.AltSprite, WorldTool.Lightning, WorldTool.ScreenShot];
     private static readonly WorldTool[] MagicToolOrder =
-        [WorldTool.RaiseUndead, WorldTool.MassTeleport, WorldTool.Teleport, WorldTool.Banish, WorldTool.Rage, WorldTool.Resurrect, WorldTool.Cure, WorldTool.VanquishUndead, WorldTool.FlashFreeze];
+        [WorldTool.RaiseUndead, WorldTool.MassTeleport, WorldTool.Teleport, WorldTool.Banish, WorldTool.Rage, WorldTool.Fear, WorldTool.Resurrect, WorldTool.Cure, WorldTool.VanquishUndead, WorldTool.FlashFreeze];
     private static readonly WorldTool[] WeaponToolOrder =
         [WorldTool.AntiMaterielRifle, WorldTool.GuidedMissiles, WorldTool.Nuke, WorldTool.RocketPod, WorldTool.Laser];
     private static readonly WorldTool[] CultureToolOrder = [WorldTool.LudditeCulture, WorldTool.MonarchyCulture];
@@ -311,6 +311,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         LoadCritterSprite(CritterSpecies.Vampire, "vampire.png");
         LoadApeVariantSprites();
         LoadCritterSprite(CritterSpecies.Deer, "deer.png");
+        LoadCritterSprite(CritterSpecies.Goat, "goat.png");
         LoadCritterSprite(CritterSpecies.Elk, "elk.png");
         LoadCritterSprite(CritterSpecies.Gazelle, "gazelle.png");
         LoadCritterSprite(CritterSpecies.Wolf, "wolf.png");
@@ -346,6 +347,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     protected override void Update(GameTime gameTime)
     {
+        UpdateHeldCritter((float)gameTime.ElapsedGameTime.TotalSeconds);
         if(_systemGenerationSteps is not null)
         {
             AdvanceSystemRegeneration();
@@ -367,7 +369,6 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             ? Stopwatch.GetElapsedTime(_lastPerformanceUpdateTimestamp, performanceTimestamp).TotalSeconds
             : TargetElapsedTime.TotalSeconds;
         _lastPerformanceUpdateTimestamp = performanceTimestamp;
-        UpdateHeldCritter((float)gameTime.ElapsedGameTime.TotalSeconds);
         if (!_systemViewOpen && FoldingPlanetoid)
         {
             if (IsActive)
@@ -592,20 +593,22 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void DrawFrame(GameTime gameTime)
     {
+        if (!_capturingSystemPreview && !_drawingSystemDeparture) PrepareHeldCritterSprite();
         if(_systemGenerationSteps is not null && !_capturingSystemPreview && !_drawingSystemDeparture)
         {
             DrawSystemGenerationProgress(gameTime);
+            DrawTravelCritterOverlay();
             return;
         }
         if (GalaxyVoyageActive && !_capturingSystemPreview && !_drawingSystemDeparture)
-        { DrawGalaxyVoyage(gameTime);return; }
-        if (_galaxyViewOpen) { DrawGalaxyView(); return; }
+        { DrawGalaxyVoyage(gameTime); DrawTravelCritterOverlay(); return; }
+        if (_galaxyViewOpen) { DrawGalaxyView(); DrawTravelCritterOverlay(); return; }
         if (!_capturingSystemPreview && !_drawingSystemDeparture) _skyGalaxyTargets.Clear();
-        PrepareHeldCritterSprite();
         PrepareRageGlyphs();
         if (_systemViewOpen)
         {
             DrawSystemView(gameTime);
+            DrawTravelCritterOverlay();
             return;
         }
         GraphicsDevice.Clear(_capturingSystemPreview ? Color.Transparent : Color.Black);
@@ -892,6 +895,14 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             if (TryLoadCritterSprite(royalFilename, out var royalSprite, out var royalFlash))
                 _apeRoyalSprites[(royalSpecies, royalSailing, royalVeteran)] = (royalSprite, royalFlash);
+        }
+        if (TryLoadCritterSprite("ape-bomber-red.png", out var nuclearBomber, out var nuclearFlash))
+        {
+            _nuclearBomberSprite = nuclearBomber; _nuclearBomberFlashSprite = nuclearFlash;
+        }
+        if (TryLoadCritterSprite("ape-bomber-pirate.png", out var nuclearPirate, out var nuclearPirateFlash))
+        {
+            _nuclearPirateSprite = nuclearPirate; _nuclearPirateFlashSprite = nuclearPirateFlash;
         }
         if (TryLoadCritterSprite("ape-bomber-sailor.png", out var bomberSailor, out var bomberSailorFlash))
         {
@@ -1243,6 +1254,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             (sprite, flashSprite) = royalSprites;
         }
+        else if (critter.IsNuclearBomber && _nuclearBomberSprite is not null)
+        {
+            sprite = inWater ? _nuclearPirateSprite ?? _nuclearBomberSprite : _nuclearBomberSprite;
+            flashSprite = inWater ? _nuclearPirateFlashSprite ?? _nuclearBomberFlashSprite : _nuclearBomberFlashSprite;
+        }
         else if (critter.Species is CritterSpecies.ApeBomber && inWater &&
             _apeBomberSailorSprite is not null)
         {
@@ -1505,7 +1521,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             case WorldTool.Meteor:
                 _meteorMagnitudeIndex = Math.Clamp(_meteorMagnitudeIndex + change, 0, 20);
                 break;
-            case WorldTool.Tsunami or WorldTool.MassTeleport or WorldTool.RaiseUndead or WorldTool.Banish or WorldTool.Rage or WorldTool.Resurrect or WorldTool.Cure or WorldTool.VanquishUndead or WorldTool.FlashFreeze:
+            case WorldTool.Tsunami or WorldTool.MassTeleport or WorldTool.RaiseUndead or WorldTool.Banish or WorldTool.Rage or WorldTool.Fear or WorldTool.Resurrect or WorldTool.Cure or WorldTool.VanquishUndead or WorldTool.FlashFreeze:
                 _eventMagnitudeIndex = Math.Clamp(_eventMagnitudeIndex + change, 0, 10);
                 break;
         }
@@ -1656,7 +1672,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             case WorldTool.MassTeleport when primaryActivated:
                 _world.CreateMassTeleport(position.Value, _eventMagnitudeIndex / 10f);
                 break;
-            case WorldTool.RaiseUndead or WorldTool.Banish or WorldTool.Rage or WorldTool.Resurrect or WorldTool.Cure or WorldTool.VanquishUndead or WorldTool.FlashFreeze when primaryActivated:
+            case WorldTool.RaiseUndead or WorldTool.Banish or WorldTool.Rage or WorldTool.Fear or WorldTool.Resurrect or WorldTool.Cure or WorldTool.VanquishUndead or WorldTool.FlashFreeze when primaryActivated:
                 _world.CastMagicSpell(position.Value, MagicWaveForTool(CurrentTool), _eventMagnitudeIndex / 10f);
                 break;
             case WorldTool.Laser when primaryActivated:
@@ -1814,7 +1830,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
          
                 WorldTool.Fish or WorldTool.Newt or WorldTool.Snail or WorldTool.MegaSlug or WorldTool.MegaToad or
                 WorldTool.MegaSpider or
-                WorldTool.Therapsid or WorldTool.Monkey or WorldTool.Deer or
+                WorldTool.Therapsid or WorldTool.Monkey or WorldTool.Deer or WorldTool.Goat or
                 WorldTool.Ape or WorldTool.Elk or WorldTool.Gazelle or
                 WorldTool.Wolf or WorldTool.Dog or WorldTool.Crab or WorldTool.ToothedWhale or WorldTool.BaleenWhale or
                 WorldTool.Lich or WorldTool.UndeadWarrior or WorldTool.Custodian
@@ -1870,6 +1886,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 break;
             case WorldTool.War when primaryActivated:
             case WorldTool.BloodWar when primaryActivated:
+            case WorldTool.NuclearWar when primaryActivated:
             case WorldTool.CivilWar when primaryActivated:
                 if ((CurrentTool == WorldTool.CivilWar ? _world.GetApeStructureVillage(position.Value) :
                     _world.GetWarToolParticipant(position.Value)) is { } warVillage)
@@ -1893,7 +1910,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                             selected.Species is CritterSpecies.Lich ? selected.Id : null;
                         _warToolStatus = "L select village, camp, lich or nearby wolf den / at war: stop / R cancel";
                     }
-                    else if (_world.TryStartApeWar(
+                    else if (StartSelectedWar(
                         _warAttackerLich is { } selectedLich
                             ? _world.TryGetCritter(selectedLich, out var movingLich) ? movingLich.Position :
                                 new GridPosition(-1, -1)
@@ -1909,6 +1926,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 break;
             case WorldTool.War when secondaryActivated:
             case WorldTool.BloodWar when secondaryActivated:
+            case WorldTool.NuclearWar when secondaryActivated:
             case WorldTool.CivilWar when secondaryActivated:
                 _warAttacker = null; _warAttackerLich = null;
                 _warToolStatus = "L select attacker / settlement at war: stop";
@@ -1994,6 +2012,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.Monkey => CritterSpecies.Monkey,
         WorldTool.Ape => CritterSpecies.Ape,
         WorldTool.Deer => CritterSpecies.Deer,
+        WorldTool.Goat => CritterSpecies.Goat,
         WorldTool.Elk => CritterSpecies.Elk,
         WorldTool.Gazelle => CritterSpecies.Gazelle,
         WorldTool.Wolf => CritterSpecies.Wolf,
@@ -2932,6 +2951,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     ];
 
     private string GetCritterDisplayName(CritterSnapshot critter) =>
+        critter.IsNuclearBomber ? "Barbarian Nuker" :
         _world.IsApeBaron(critter.Id) ? "Baron" :
         _world.IsTraderWarrior(critter.Id)
             ? $"{(critter.IsVeteranWarrior ? "Veteran " : "")}Trader Warrior{(IsWaterTile(critter.Position) ? " Sailor" : "")}" :
@@ -2982,7 +3002,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.Snail => "swamp / jungle foliage",
         CritterSpecies.MegaSlug => "swamp, jungle, bog, and forest foliage",
         CritterSpecies.MegaToad => "broad prey; adjacent worms/cannibalism; fights sea scorpions and squid",
-        CritterSpecies.Therapsid => "adjacent crabs; swamp, jungle, bog, and arid forage",
+        CritterSpecies.Therapsid => "adjacent crabs; swamp, jungle, and bog forage",
         CritterSpecies.Monkey => "swamp, jungle, forest, and bog foliage; snails and crabs",
         CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => "prey except plankton, worms, whales, and its civilization; plus wetland foliage",
         CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor => "stocks up on food at each village visited",
@@ -2991,6 +3011,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.ApeScholar => "village food stores",
         CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeChieftain => "ape prey when village food is low; predators of apes",
         CritterSpecies.Deer => "grassland and forest foliage",
+        CritterSpecies.Goat => "grassland and bare mountain foliage",
         CritterSpecies.Elk => "grassland, tundra, and taiga foliage",
         CritterSpecies.Gazelle => "arid, desert, and grassland foliage",
         CritterSpecies.Wolf => "broad terrestrial prey; therapsids last; never toads",
@@ -3003,6 +3024,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private string GetCritterBehavior(CritterSnapshot critter)
     {
         if (critter.IsFrozen) return "Frozen";
+        if (critter.IsAfraid) return "Fleeing in fear";
         if (critter.IsRaging) return "Enraged";
         if (_world.GetLichNecropolis(critter.Id) is { Retreating: true }) return "Retreating to necropolis for healing";
         if (_world.GetLichNecropolis(critter.Id) is { AtWar: false } home)
@@ -3045,13 +3067,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 CritterSpecies.Newt => "Seeking freshwater or wetland foliage",
                 CritterSpecies.Snail => "Seeking wetland foliage",
                 CritterSpecies.MegaToad => "Ambushing aquatic prey",
-                CritterSpecies.Therapsid => "Foraging in wetlands and arid terrain",
+                CritterSpecies.Therapsid => "Foraging in wetlands and jungles",
                 CritterSpecies.Monkey => "Foraging, hunting snails and crabs, or fleeing predators",
                 CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => "Hunting below 10 village food, wetland foraging, or returning",
                 CritterSpecies.ApeSailor => "Hunting at sea or returning food to harbor",
                 CritterSpecies.ApeWarrior => "Hunting predators of apes",
                 CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeChieftain => "Defending, hunting for village food, or returning food",
-                CritterSpecies.Deer => "Grazing or fleeing predators",
+                CritterSpecies.Deer or CritterSpecies.Goat => "Grazing or fleeing predators",
                 CritterSpecies.MegaSlug => "Seeking swamp, jungle, bog, or forest foliage",
                 CritterSpecies.Elk => "Grazing or fleeing predators",
                 CritterSpecies.Gazelle => "Grazing or fleeing predators",
@@ -3079,7 +3101,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             CritterSpecies.Newt => "Foraging in wetlands and freshwater",
             CritterSpecies.Snail => "Slowly foraging in wetlands",
             CritterSpecies.MegaToad => "Patrolling the water's edge",
-            CritterSpecies.Therapsid => "Foraging in swamps, jungles, bogs, and arid terrain",
+            CritterSpecies.Therapsid => "Foraging in swamps, jungles, and bogs",
             CritterSpecies.Monkey => "Foraging while watching for predators",
             CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => "Hunting below 10 village food or wetland foraging",
             CritterSpecies.ApeTrader => "Traveling between villages on roads (no trading yet)",
@@ -3090,7 +3112,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             CritterSpecies.ApeKing or CritterSpecies.ApeQueen => "Leading its monarchy",
             CritterSpecies.ApeWarrior => "Defending its village from predators",
             CritterSpecies.ApeChieftain => "Leading the defense of its village",
-            CritterSpecies.Deer => "Roaming while watching for predators",
+            CritterSpecies.Deer or CritterSpecies.Goat => "Roaming while watching for predators",
             CritterSpecies.MegaSlug => "Slowly grazing or fleeing predators",
             CritterSpecies.Custodian => "Flying ring patrols, suppressing infections, and visiting teleporters",
             CritterSpecies.Elk => "Slowly roaming while watching for predators",
@@ -3159,11 +3181,15 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _itemDrops.Clear();
         _world.CritterEquipmentDropped -= DropCritterItems;
         _world.BomberDetonated -= ShowBomberDetonation;
+        _world.NuclearWarMissileLaunched -= ShowNuclearWarMissile;
+        _world.NuclearWarDetonated -= ShowNuclearWarDetonation;
         _world.CritterTeleported -= ShowTeleportArrival;
         _world.UndeadRaisedFromRuin -= ShowNecromancyArrival;
         _world.MarketTradeCompleted -= ShowMarketTrade;
         _world.CritterEquipmentDropped += DropCritterItems;
         _world.BomberDetonated += ShowBomberDetonation;
+        _world.NuclearWarMissileLaunched += ShowNuclearWarMissile;
+        _world.NuclearWarDetonated += ShowNuclearWarDetonation;
         _world.CritterTeleported += ShowTeleportArrival;
         _world.UndeadRaisedFromRuin += ShowNecromancyArrival;
         _marketNotices.Clear();
@@ -4896,6 +4922,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.ApeBomber => new Color(130, 165, 50),
         CritterSpecies.Vampire => new Color(170, 90, 105),
         CritterSpecies.Deer => new Color(181, 133, 82),
+        CritterSpecies.Goat => new Color(191, 181, 156),
         CritterSpecies.Elk => new Color(112, 78, 48),
         CritterSpecies.Gazelle => new Color(220, 175, 95),
         CritterSpecies.Wolf or CritterSpecies.Dog => new Color(125, 130, 135),
@@ -4978,6 +5005,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.Monkey => "L spawn: land / jungle",
         WorldTool.Ape => "L spawn: land",
         WorldTool.Deer => "L spawn: grass / forest",
+        WorldTool.Goat => "L spawn: grass / mountains",
         WorldTool.Elk => "L spawn: grass / tundra / taiga",
         WorldTool.Gazelle => "L spawn: grass / arid / desert",
         WorldTool.Wolf => "L spawn: land",
@@ -5007,6 +5035,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.MassTeleport => $"L expanding teleport pulse; -/= {_eventMagnitudeIndex / 10f:0.0}",
         WorldTool.RaiseUndead => $"L raise ruins; -/= {_eventMagnitudeIndex / 10f:0.0}",
         WorldTool.Banish => $"L send to other worlds; -/= {_eventMagnitudeIndex / 10f:0.0}",
+        WorldTool.Fear => $"L fear for 1 min; -/= {_eventMagnitudeIndex / 10f:0.0}",
         WorldTool.Rage => $"L rage for 2 min; -/= {_eventMagnitudeIndex / 10f:0.0}",
         WorldTool.Resurrect => $"L restore life and biome; -/= {_eventMagnitudeIndex / 10f:0.0}",
         WorldTool.Cure => $"L cure sickness and restore undead; -/= {_eventMagnitudeIndex / 10f:0.0}",
@@ -5016,7 +5045,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.Colonist => _colonistToolStatus,
         WorldTool.LudditeCulture => $"10W; {_cultureToolStatus}",
         WorldTool.MonarchyCulture => $"10W; {_monarchyToolStatus}",
-        WorldTool.War or WorldTool.BloodWar => _warToolStatus,
+        WorldTool.War or WorldTool.BloodWar or WorldTool.NuclearWar => _warToolStatus,
         WorldTool.CivilWar => "L village: start civil war / village at war: stop",
         WorldTool.ApeVillage => "L place village with 2 apes",
         WorldTool.Road => _roadToolStatus,
@@ -5050,6 +5079,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.DayNightCycle => "Day/night cycle",
         WorldTool.War => "War",
         WorldTool.BloodWar => "Blood War",
+        WorldTool.NuclearWar => "Nuclear War",
         WorldTool.CivilWar => "Civil War",
         WorldTool.Anarchy => "Anarchy",
         WorldTool.Colonist => "Settler",
@@ -5065,6 +5095,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.RaiseUndead => "Raise Undead",
         WorldTool.Banish => "Banish",
         WorldTool.Rage => "Rage",
+        WorldTool.Fear => "Fear",
         WorldTool.Resurrect => "Resurrect",
         WorldTool.Cure => "Cure",
         WorldTool.VanquishUndead => "Vanquish Undead",
@@ -5166,6 +5197,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         Monkey,
         Ape,
         Deer,
+        Goat,
         Elk,
         Gazelle,
         Wolf,
@@ -5199,6 +5231,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         RaiseUndead,
         Banish,
         Rage,
+        Fear,
         Resurrect,
         Cure,
         VanquishUndead,
@@ -5217,6 +5250,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         Blight,
         War,
         BloodWar,
+        NuclearWar,
         CivilWar,
         Anarchy,
         LudditeCulture,

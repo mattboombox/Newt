@@ -75,7 +75,7 @@ public sealed class AtmosphericEntityTests
     }
 
     [Theory]
-    [InlineData(WaveKind.RaiseUndead)] [InlineData(WaveKind.Banish)] [InlineData(WaveKind.Rage)]
+    [InlineData(WaveKind.RaiseUndead)] [InlineData(WaveKind.Banish)] [InlineData(WaveKind.Rage)] [InlineData(WaveKind.Fear)]
     [InlineData(WaveKind.Resurrect)] [InlineData(WaveKind.FlashFreeze)] [InlineData(WaveKind.Cure)]
     [InlineData(WaveKind.VanquishUndead)] [InlineData(WaveKind.MassTeleport)]
     public void MagicCanReachAtmosphericEntitiesWithoutGround(WaveKind spell)

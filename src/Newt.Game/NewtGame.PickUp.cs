@@ -17,7 +17,8 @@ public sealed partial class NewtGame
     private float _heldStringStretch, _heldStretchVelocity;
     private string _pickUpToolStatus = "L pick up a critter; click again to place";
 
-    private bool PickUpUsesCrosshair => !_systemViewOpen && _view3D && _playerView is PlayerView.FirstPerson;
+    private bool PickUpUsesCrosshair => !_systemViewOpen && !_galaxyViewOpen && !GalaxyVoyageActive &&
+        _view3D && _playerView is PlayerView.FirstPerson;
 
     private Point PickUpScreenPosition(MouseState mouse) => PickUpUsesCrosshair
         ? new Point(GraphicsDevice.Viewport.Width / 2, MapViewportHeight / 2)
@@ -127,7 +128,7 @@ public sealed partial class NewtGame
 
     private float HeldCritterSpriteSize(Point anchor)
     {
-        if (_systemViewOpen || !ReferenceEquals(HeldCritterWorld, _world)) return 32;
+        if (_systemViewOpen || _galaxyViewOpen || GalaxyVoyageActive || !ReferenceEquals(HeldCritterWorld, _world)) return 32;
         if (!_view3D) return TileSize;
         // Reproject every frame so zoom and camera movement cannot leave the
         // carried sprite at its pickup-time pixel size.
@@ -159,5 +160,15 @@ public sealed partial class NewtGame
         var bob = anchor + new Vector2(MathF.Sin(_heldSwingAngle), MathF.Cos(_heldSwingAngle)) * (32 + _heldStringStretch);
         _spriteBatch.Draw(_heldCritterSprite, bob, null, Color.White, -_heldSwingAngle,
             new Vector2(16, 0), HeldCritterSpriteSize(screenPosition) / 32f, SpriteEffects.None, 0);
+    }
+
+    private void DrawTravelCritterOverlay()
+    {
+        if (!_heldCritterId.IsValid || _spriteBatch is null || _heldCritterSprite is null ||
+            _capturingSystemPreview || _drawingSystemDeparture) return;
+        // Draw once above the composed scene, never into either voyage frame.
+        _spriteBatch.Begin(samplerState: SamplerState.PointClamp);
+        DrawHeldCritter();
+        _spriteBatch.End();
     }
 }

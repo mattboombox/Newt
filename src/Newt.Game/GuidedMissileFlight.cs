@@ -12,6 +12,7 @@ internal sealed class GuidedMissileFlight
     private Vector3 _direction;
     private float _trailAge;
     private readonly float _surfaceRadius;
+    private readonly bool _preciseGuidance;
     internal Vector3 Position { get; private set; }
     internal Vector3 Target { get; set; }
     internal float Age { get; private set; }
@@ -21,13 +22,14 @@ internal sealed class GuidedMissileFlight
     internal List<Vector3> Trail { get; } = [];
 
     internal GuidedMissileFlight(Vector3 origin, Vector3 launchDirection, Vector3 target,
-        float surfaceRadius = 0, bool guided = true)
+        float surfaceRadius = 0, bool guided = true, bool preciseGuidance = false)
     {
         Position = origin;
         Target = target;
         _direction = Vector3.Normalize(launchDirection);
         _surfaceRadius = surfaceRadius;
         Guided = guided;
+        _preciseGuidance = preciseGuidance;
         Trail.Add(origin);
     }
 
@@ -43,6 +45,8 @@ internal sealed class GuidedMissileFlight
             var delta = Target - Position;
             var distance = delta.Length();
             var step = (Guided && Age < LaunchSeconds ? 12f : CruiseSpeed) * dt;
+            if (Guided && _preciseGuidance && Age >= LaunchSeconds)
+                step = Math.Min(CruiseSpeed, distance * 2) * dt;
             if (Guided && Age >= LaunchSeconds && distance > 0.0001f)
             {
                 var desired = delta / distance;
@@ -54,8 +58,26 @@ internal sealed class GuidedMissileFlight
                     if (tangent.LengthSquared() > 0.0001f)
                         desired = Vector3.Normalize(Vector3.Normalize(tangent) + up * 0.12f);
                 }
-                var steering = Vector3.Lerp(_direction, desired, 1 - MathF.Exp(-4 * dt));
-                if (steering.LengthSquared() > 0.0001f) _direction = Vector3.Normalize(steering);
+                if (_preciseGuidance)
+                {
+                    // Settlement strikes must turn back even when the target is
+                    // directly below the launch. Lerp cannot turn opposite vectors.
+                    var angle = MathF.Acos(Math.Clamp(Vector3.Dot(_direction, desired), -1, 1));
+                    if (angle > 0.0001f)
+                    {
+                        var axis = Vector3.Cross(_direction, desired);
+                        if (axis.LengthSquared() < 0.000001f)
+                            axis = Vector3.Cross(_direction,
+                                Math.Abs(_direction.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY);
+                        _direction = Vector3.Normalize(Vector3.Transform(_direction,
+                            Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), Math.Min(angle, 16 * dt))));
+                    }
+                }
+                else
+                {
+                    var steering = Vector3.Lerp(_direction, desired, 1 - MathF.Exp(-4 * dt));
+                    if (steering.LengthSquared() > 0.0001f) _direction = Vector3.Normalize(steering);
+                }
             }
             var previous = Position;
             var next = Position + _direction * step;

@@ -839,7 +839,6 @@ public sealed partial class NewtGame
         }
         if(_systemStarSelected)DrawSystemStarPanel();
         if (_setupMenuOpen) DrawSetupMenu();
-        DrawHeldCritter();
         _spriteBatch.End();
     }
 

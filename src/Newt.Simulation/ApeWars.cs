@@ -14,6 +14,7 @@ public sealed partial class SimulationWorld
         public int Attacker = attacker, Defender = defender;
         public int[] Distances = distances;
         public bool BloodWar = bloodWar;
+        public bool Nuclear;
         public bool Jihad;
         public int? AttackerLimit;
         public HashSet<int> RecruitedAttackers = [];
@@ -218,6 +219,7 @@ public sealed partial class SimulationWorld
     private string GetApeWarName(ApeWar war)
     {
         if (war.WolfDen) return "Predator Cull";
+        if (war.Nuclear) return "Nuclear War";
         if (war.CivilWar) return war.Succession is not null ? "Succession War" :
             war.CulturalRevolution ? "Cultural Revolution" : war.Rebellion ? "Rebellion" : "Civil War";
         if (war.MergeOnEnd) return "Unification War";
@@ -480,7 +482,7 @@ public sealed partial class SimulationWorld
 
     private bool TryGetApeWar(int index, out ApeWar war)
     {
-        if (IsTraderWarrior(_critterIds[index]) || _apeSettlerTargets.ContainsKey(_critterIds[index].Value))
+        if (IsCritterAfraid(_critterIds[index]) || IsTraderWarrior(_critterIds[index]) || _apeSettlerTargets.ContainsKey(_critterIds[index].Value))
         {
             war = null!;
             return false;

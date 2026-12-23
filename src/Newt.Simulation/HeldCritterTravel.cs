@@ -45,6 +45,7 @@ public sealed partial class SimulationWorld
         if (_critterBirthCounts.TryGetValue(id.Value, out var births)) destination._critterBirthCounts[newId.Value] = births;
         if (_spellRaisedUndead.Contains(id.Value)) destination._spellRaisedUndead.Add(newId.Value);
         if (_undeadBeastOrigins.TryGetValue(id.Value, out var beastOrigin)) destination._undeadBeastOrigins[newId.Value] = beastOrigin;
+        if (_fearUntil.TryGetValue(id.Value, out var fearUntil)) destination._fearUntil[newId.Value] = destination.Tick + Math.Max(0, fearUntil - Tick);
         if (_rageUntil.TryGetValue(id.Value, out var rageUntil)) destination._rageUntil[newId.Value] = destination.Tick + Math.Max(0, rageUntil - Tick);
         if (_warriorCombatKills.TryGetValue(id.Value, out var kills)) destination._warriorCombatKills[newId.Value] = kills;
         if (_custodianCreatedTicks.TryGetValue(id.Value, out var created)) destination._custodianCreatedTicks[newId.Value] = destination.Tick - (Tick - created);

@@ -65,7 +65,7 @@ public sealed partial class SimulationWorld
 
     private void ApplyCombatDamage(int attacker, int victim)
     {
-        if (IsCritterFrozen(_critterIds[attacker])) return;
+        if (IsCritterFrozen(_critterIds[attacker]) || IsCritterAfraid(_critterIds[attacker])) return;
         RememberTraderAttacker(attacker, victim);
         if (_species[attacker] is CritterSpecies.Vampire && _species[victim] is CritterSpecies.Vampire)
             return;
@@ -91,7 +91,7 @@ public sealed partial class SimulationWorld
             var room = Math.Max(0, attackerCapacity - _energy[attacker]);
             _energy[attacker] += Math.Min(room, gainedEnergy);
         }
-        if (_species[attacker] is CritterSpecies.ApeBomber)
+        if (_species[attacker] is CritterSpecies.ApeBomber && !_nuclearBombers.ContainsKey(_critterIds[attacker].Value))
         {
             _energy[attacker] = Math.Max(0, _energy[attacker] - hitDamage);
             if (_detonatedBombers.Add(_critterIds[attacker].Value))

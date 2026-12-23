@@ -19,7 +19,7 @@ public sealed partial class NewtGame
              WorldMapType.GasGiant or WorldMapType.IceGiant or WorldMapType.AllOcean or WorldMapType.DryWorld)).ToArray();
         if(!types.Contains(_menuMapType))_menuMapType=RandomWorldType(Random.Shared,types);
         SetDefaultMenuSize(shape);
-        _menuTemperature=NaturalMegastructures.Contains(shape)?TemperatureBand.Temperate:SystemOrbitTemperature(SetupOrbitSlot);
+        _menuTemperature=StartingWorldEnvironment.Temperature(shape,SystemOrbitTemperature(SetupOrbitSlot));
         _menuAtmosphere=AtmosphereKind.Normal;
         _menuShielding=MagneticShielding.Strong;
         _menuMoisture=WorldMoisture.Normal;

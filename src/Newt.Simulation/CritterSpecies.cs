@@ -52,4 +52,5 @@ public enum CritterSpecies : byte
     UndeadWolfDog,
     UndeadBeast,
     UndeadWolf,
+    Goat,
 }

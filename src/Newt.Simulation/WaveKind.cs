@@ -16,4 +16,5 @@ public enum WaveKind : byte
     Cure,
     VanquishUndead,
     Nuke,
+    Fear,
 }

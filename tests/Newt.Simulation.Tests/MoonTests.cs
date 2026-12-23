@@ -44,12 +44,12 @@ public sealed class MoonTests
         Assert.Null(MoonOrbitGeometry.RaySphereDistance(Vector3.Zero,Vector3.UnitZ,new(6,6,10),3));
     }
     [Fact]
-    public void StandardPlanetsHaveExclusiveQuarterMoonAndFifthRingOdds()
+    public void StandardPlanetsHaveExclusiveQuarterMoonAndTenthRingOdds()
     {
         var random=new Random(191);
         var samples=Enumerable.Range(0,20000).Select(_=>MoonOrbitGeometry.StandardSatellites(random)).ToArray();
         Assert.InRange(samples.Count(sample=>sample.Moon),4700,5300);
-        Assert.InRange(samples.Count(sample=>sample.Rings),3700,4300);
+        Assert.InRange(samples.Count(sample=>sample.Rings),1800,2200);
         Assert.DoesNotContain(samples,sample=>sample.Moon && sample.Rings);
     }
     [Fact]
@@ -57,7 +57,7 @@ public sealed class MoonTests
     {
         var random=new Random(719);
         Assert.InRange(Enumerable.Range(0,30000).Count(_=>MoonOrbitGeometry.GenerateRings(random,true)),9700,10300);
-        Assert.InRange(Enumerable.Range(0,30000).Count(_=>MoonOrbitGeometry.GenerateRings(random,false)),5700,6300);
+        Assert.InRange(Enumerable.Range(0,30000).Count(_=>MoonOrbitGeometry.GenerateRings(random,false)),2700,3300);
         foreach(var preset in new[]{WorldPreset.PlanetoidStandard,WorldPreset.PlanetoidLarge,WorldPreset.PlanetoidHuge})
         {
             var parentRadius=SystemSceneGeometry.WorldRadius*SystemSceneGeometry.WorldImageScale(WorldMapShape.Planetoid,preset);
