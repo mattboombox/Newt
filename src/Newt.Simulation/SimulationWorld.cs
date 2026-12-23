@@ -6202,7 +6202,7 @@ public sealed partial class SimulationWorld
         if (CanWolfStrikeAdjacentFish(predatorIndex, preyIndex))
         {
             var shorelinePreySpecies = _species[preyIndex];
-            RemoveCritterAt(preyPosition);
+            RemovePredationVictimAt(preyPosition);
             FeedPredatorAt(predatorPosition, shorelinePreySpecies);
             return;
         }
@@ -6210,7 +6210,7 @@ public sealed partial class SimulationWorld
         if (CanStrikeAdjacentFeederCrab(predatorIndex, preyIndex) &&
             !CanCritterLiveOn(predatorIndex, GetIndex(preyPosition)))
         {
-            RemoveCritterAt(preyPosition);
+            RemovePredationVictimAt(preyPosition);
             FeedPredatorAt(predatorPosition, CritterSpecies.Crab);
             return;
         }
@@ -6270,7 +6270,7 @@ public sealed partial class SimulationWorld
                     RecordWarriorCombatKill(defenderIndex);
                     var apeCombatDeath = IsLivingApe(defenderSpecies) && IsLivingApe(attackerSpecies);
                     if (apeCombatDeath) DepositTileNutrition(GetIndex(attackerPosition));
-                    RemoveCritterAt(attackerPosition);
+                    RemovePredationVictimAt(attackerPosition, PredatorConsumesVictim(defenderSpecies, attackerSpecies));
                     if (!apeCombatDeath && defenderSpecies is not CritterSpecies.Jellyfish)
                         FeedPredatorAt(defenderPosition, attackerSpecies);
                 }
@@ -6330,7 +6330,7 @@ public sealed partial class SimulationWorld
         var apeCombatDeath = IsLivingApe(predatorSpecies) && IsLivingApe(preySpecies);
         if (apeCombatDeath) DepositTileNutrition(GetIndex(preyPosition));
         var predatorId = _critterIds[predatorIndex];
-        RemoveCritterAt(preyPosition);
+        RemovePredationVictimAt(preyPosition, PredatorConsumesVictim(predatorSpecies, preySpecies));
         // Death cleanup can remove other critters (for example a lich's army),
         // as well as compact their indices. Only continue for the same survivor.
         if (!_critterIndicesById.TryGetValue(predatorId.Value, out predatorIndex)) return;

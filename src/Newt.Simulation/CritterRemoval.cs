@@ -8,6 +8,25 @@ public sealed partial class SimulationWorld
     /// <summary>Equipment is released on death, first sickness, or direct undead conversion.</summary>
     public event Action<CritterSnapshot, bool>? CritterEquipmentDropped;
     private readonly HashSet<int> _discardedApeEquipment = [];
+    private readonly HashSet<int> _consumedDeaths = [];
+
+    private static bool PredatorConsumesVictim(CritterSpecies predator, CritterSpecies prey) =>
+        !(IsLivingApe(predator) && IsLivingApe(prey)) &&
+        predator is not (CritterSpecies.Custodian or CritterSpecies.Vampire or CritterSpecies.Lich or
+            CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast or CritterSpecies.ApeBomber or CritterSpecies.Jellyfish);
+
+    private bool RemovePredationVictimAt(GridPosition position, bool consumed = true)
+    {
+        if (!consumed) return RemoveCritterAt(position);
+        return TryGetCritterAt(position, out var prey) && RemoveConsumedCritter(prey.Id);
+    }
+
+    private bool RemoveConsumedCritter(CritterId id)
+    {
+        _consumedDeaths.Add(id.Value);
+        try { return RemoveCritter(id); }
+        finally { _consumedDeaths.Remove(id.Value); }
+    }
     private void DiscardApeEquipment(int index)
     {
         var id = _critterIds[index].Value;
@@ -21,7 +40,7 @@ public sealed partial class SimulationWorld
     private readonly HashSet<int> _detonatedBombers = [];
     private void NotifyCritterDeath(int index)
     {
-        LeaveFrozenRemains(index);
+        if (!_consumedDeaths.Contains(_critterIds[index].Value)) LeaveFrozenRemains(index);
         QueueNuclearBomberDeath(index);
         var livingApe = IsLivingApe(_species[index]);
         if (livingApe) DiscardApeEquipment(index);

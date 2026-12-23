@@ -189,12 +189,12 @@ public sealed partial class SimulationWorld
         {
             // One unit per segment gives a five-segment prey exactly 2.5 meals.
             worm.MealUnits += _sandworms[preyId].Tiles.Count;
-            RemoveCritter(new CritterId(preyId));
+            RemoveConsumedCritter(new CritterId(preyId));
         }
         var prey = _occupancy[tile];
         if (prey >= 0)
         {
-            RemoveCritterAtIndex(prey);
+            RemoveConsumedCritter(_critterIds[prey]);
             worm.MealUnits += MealUnitsPerCritter;
         }
         MoveCritter(_critterIndicesById[id], tile, GetPosition(tile), activateTeleporter: false);
@@ -215,7 +215,7 @@ public sealed partial class SimulationWorld
 
         var daughter = tiles.GetRange(secondHead, SandwormDaughterLength);
         var prey = _occupancy[daughter[0]];
-        if (prey >= 0) RemoveCritterAtIndex(prey);
+        if (prey >= 0) RemoveConsumedCritter(_critterIds[prey]);
         for (var index = SandwormDaughterLength; index < tiles.Count; index++)
             _sandwormTiles.Remove(tiles[index]);
         tiles.RemoveRange(SandwormDaughterLength, tiles.Count - SandwormDaughterLength);

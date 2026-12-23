@@ -263,7 +263,7 @@ public sealed partial class SimulationWorld
 
         var preyPosition = _positions[preyIndex];
         var foodEnergy = CritterNutritions.Get(_species[preyIndex]).FoodEnergy;
-        RemoveCritterAt(preyPosition);
+        RemovePredationVictimAt(preyPosition);
         if (!_megaSpiderWebFood.TryGetValue(webTile, out var storedFood) ||
             !_critterIndicesById.TryGetValue(spiderId, out spiderIndex))
         {

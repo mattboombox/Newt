@@ -16,6 +16,41 @@ public sealed class FearAndFrozenRemainsTests
         return world;
     }
 
+    [Theory]
+    [InlineData(Terrain.Plains)]
+    [InlineData(Terrain.Ice)]
+    public void EatenPreyOnFreezingTilesFeedsHunterWithoutLeavingFrozenRemains(Terrain terrain)
+    {
+        var world = World(); var hunterTile = new GridPosition(9, 10);
+        world.SetTerrain(Center, terrain); world.SetTemperature(Center, 0.1f);
+        var hunter = world.AddCritter(CritterSpecies.Wolf, hunterTile);
+        var prey = world.AddCritter(CritterSpecies.Deer, Center);
+        var energy = (int[])typeof(SimulationWorld).GetField("_energy", Private)!.GetValue(world)!;
+        energy[0] = 1;
+        var before = world.GetCritter(0);
+        typeof(SimulationWorld).GetMethod("CommitPredation", Private)!.Invoke(world, [hunterTile, Center, false]);
+        Assert.False(world.TryGetCritter(prey, out _));
+        Assert.True(world.TryGetCritter(hunter, out var after));
+        Assert.Equal(Math.Min(before.MaximumEnergy, before.Energy + CritterNutritions.Get(CritterSpecies.Deer).FoodEnergy), after.Energy);
+        Assert.Empty(world.FrozenCritterRemains);
+    }
+
+    [Fact]
+    public void CombatPredationOnFreezingGroundFeedsWinnerWithoutIceRemains()
+    {
+        var world = World(); var hunterTile = new GridPosition(9, 10);
+        world.SetTemperature(hunterTile, 0.1f); world.SetTemperature(Center, 0.1f);
+        var wolf = world.AddCritter(CritterSpecies.Wolf, hunterTile);
+        var therapsid = world.AddCritter(CritterSpecies.Therapsid, Center);
+        var energy = (int[])typeof(SimulationWorld).GetField("_energy", Private)!.GetValue(world)!;
+        energy[0] = 1; energy[1] = 1;
+        typeof(SimulationWorld).GetMethod("CommitMutualPredatorCombat", Private)!.Invoke(world, [hunterTile, Center]);
+        Assert.Equal(1, world.CritterCount);
+        Assert.True(world.TryGetCritter(wolf, out _) || world.TryGetCritter(therapsid, out _));
+        Assert.True(world.GetCritter(0).Energy > 1);
+        Assert.Empty(world.FrozenCritterRemains);
+    }
+
     [Fact]
     public void FearMakesNoncombatantFleeWithoutChangingItsBiomeAndExpires()
     {
