@@ -7,6 +7,62 @@ public sealed class FearAndFrozenRemainsTests
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     private static readonly GridPosition Center = new(10, 10);
+    [Theory]
+    [InlineData(Terrain.Ocean)]
+    [InlineData(Terrain.DeepOcean)]
+    [InlineData(Terrain.Shallows)]
+    public void ColdDeathsNeverLeaveFrozenBodiesFloatingOnOpenWater(Terrain terrain)
+    {
+        var world = World(); var source = new GridPosition(9, 10);
+        world.SetTerrain(Center, terrain); world.SetTemperature(Center, 0.1f);
+        var id = world.AddCritter(CritterSpecies.Deer, source);
+        Assert.True(world.TryPickUpCritter(source, out _));
+        Assert.True(world.TryPlaceHeldCritter(id, Center, ignoreEnvironment: true));
+        Assert.True(world.RemoveCritterAt(Center));
+        Assert.Empty(world.FrozenCritterRemains);
+    }
+
+    [Fact]
+    public void FrozenDeathDepositsNutritionAndEatingItRemovesTheFrozenBody()
+    {
+        var world = World(); world.SetTemperature(Center, 0.1f);
+        var before = world.GetTileNutrition(Center);
+        world.AddCritter(CritterSpecies.Deer, Center);
+        Assert.True(world.RemoveCritterAt(Center));
+        Assert.Single(world.FrozenCritterRemains);
+        Assert.Equal(before + 1, world.GetTileNutrition(Center));
+        var scavenger = world.AddCritter(CritterSpecies.Deer, Center);
+        var energy = (int[])typeof(SimulationWorld).GetField("_energy", Private)!.GetValue(world)!;
+        energy[0] = 1;
+        Assert.True((bool)typeof(SimulationWorld).GetMethod("TryFeedFromTerrain", Private)!.Invoke(world, [0])!);
+        Assert.Empty(world.FrozenCritterRemains);
+        Assert.Equal(before, world.GetTileNutrition(Center));
+        Assert.True(world.TryGetCritter(scavenger, out var fed)); Assert.Equal(2, fed.Energy);
+    }
+
+    [Fact]
+    public void StarvingFrozenCritterDepositsNutritionOnlyOnce()
+    {
+        var world = World(); world.SetTemperature(Center, 0.1f);
+        var before = world.GetTileNutrition(Center);
+        world.AddCritter(CritterSpecies.Deer, Center);
+        var energy = (int[])typeof(SimulationWorld).GetField("_energy", Private)!.GetValue(world)!;
+        energy[0] = 0;
+        typeof(SimulationWorld).GetMethod("AdvanceCritterLifecycles", Private)!.Invoke(world, null);
+        Assert.Equal(0, world.CritterCount); Assert.Single(world.FrozenCritterRemains);
+        Assert.Equal(before + 1, world.GetTileNutrition(Center));
+    }
+
+    [Fact]
+    public void FrozenRemainsDisappearImmediatelyWhenTheirIceSheetBecomesOpenWater()
+    {
+        var world = World(); world.SetTerrain(Center, Terrain.Ice); world.SetTemperature(Center, 0.1f);
+        world.AddCritter(CritterSpecies.Deer, Center); world.RemoveCritterAt(Center);
+        Assert.Single(world.FrozenCritterRemains);
+        world.SetTerrain(Center, Terrain.Ocean);
+        Assert.Empty(world.FrozenCritterRemains);
+        Assert.True(world.GetTileNutrition(Center) > 0);
+    }
     private static SimulationWorld World()
     {
         var world = new SimulationWorld(50, 30, Terrain.Plains, 17)

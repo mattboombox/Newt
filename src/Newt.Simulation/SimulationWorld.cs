@@ -2007,7 +2007,7 @@ public sealed partial class SimulationWorld
                 // Whale carcasses are deposited when removal is committed so
                 // all death paths receive the same amount, exactly once.
                 if (species is not (CritterSpecies.ToothedWhale or CritterSpecies.BaleenWhale))
-                    DepositTileNutrition(GetIndex(_positions[index]));
+                    DepositCritterDeathNutrition(index);
                 (deaths ??= []).Add(_critterIds[index]);
                 continue;
             }
@@ -6269,7 +6269,7 @@ public sealed partial class SimulationWorld
                     }
                     RecordWarriorCombatKill(defenderIndex);
                     var apeCombatDeath = IsLivingApe(defenderSpecies) && IsLivingApe(attackerSpecies);
-                    if (apeCombatDeath) DepositTileNutrition(GetIndex(attackerPosition));
+                    if (apeCombatDeath) DepositCritterDeathNutrition(attackerIndex);
                     RemovePredationVictimAt(attackerPosition, PredatorConsumesVictim(defenderSpecies, attackerSpecies));
                     if (!apeCombatDeath && defenderSpecies is not CritterSpecies.Jellyfish)
                         FeedPredatorAt(defenderPosition, attackerSpecies);
@@ -6328,7 +6328,7 @@ public sealed partial class SimulationWorld
         if (combatKill || IsPredator(preySpecies))
             RecordWarriorCombatKill(predatorIndex);
         var apeCombatDeath = IsLivingApe(predatorSpecies) && IsLivingApe(preySpecies);
-        if (apeCombatDeath) DepositTileNutrition(GetIndex(preyPosition));
+        if (apeCombatDeath) DepositCritterDeathNutrition(preyIndex);
         var predatorId = _critterIds[predatorIndex];
         RemovePredationVictimAt(preyPosition, PredatorConsumesVictim(predatorSpecies, preySpecies));
         // Death cleanup can remove other critters (for example a lich's army),
@@ -6926,6 +6926,7 @@ public sealed partial class SimulationWorld
         if (_depositedTileNutrition[foodTile] > 0)
         {
             _depositedTileNutrition[foodTile]--;
+            _frozenRemains.Remove(foodTile);
             return true;
         }
 

@@ -2525,6 +2525,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private static string GetCritterDisplayName(CritterSpecies species) => species switch
     {
+        CritterSpecies.Worm => "Sea Worm",
         CritterSpecies.SeaScorpion => "Sea Scorpion",
         CritterSpecies.Sandworm => "Sandworm",
         CritterSpecies.MegaSpider => "Mega Spider",
@@ -5062,6 +5063,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private static string GetToolName(WorldTool tool) => tool switch
     {
+        WorldTool.Worm => "Sea Worm",
         WorldTool.ScreenShot => "Screen Shot",
         WorldTool.WorldSettings => "World Tools",
         WorldTool.SeaLevel => "Sea Level",

@@ -6,7 +6,8 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<int, long> _fearUntil = [];
     private readonly Dictionary<int, CritterSnapshot> _frozenRemains = [];
     private bool _advancingFearMovement;
-    public IEnumerable<CritterSnapshot> FrozenCritterRemains => _frozenRemains.Values;
+    public IEnumerable<CritterSnapshot> FrozenCritterRemains => _frozenRemains.Values
+        .Where(remains => CanSupportFrozenRemains(remains.Position));
     public bool IsCritterAfraid(CritterId id) => _fearUntil.TryGetValue(id.Value, out var until) && Tick < until;
 
     private void FrightenCritter(int index)
@@ -68,11 +69,24 @@ public sealed partial class SimulationWorld
         CritterHabitats.GetHabitat(species) is CritterHabitat.LandDweller or CritterHabitat.Flier or CritterHabitat.LandAndWaterDweller ||
         species is CritterSpecies.ApeSailor or CritterSpecies.ApeTraderSailor;
 
+    private bool CanSupportFrozenRemains(GridPosition position)
+    {
+        var terrain = GetSurfaceTerrain(position);
+        if (terrain is Terrain.Ice) return true;
+        var water = GetSurfaceWater(position);
+        if (water is SurfaceWaterKind.FreshwaterLake)
+            return GetBiome(position) is Biome.Arctic or Biome.FrozenLake;
+        if (water is SurfaceWaterKind.River) return false;
+        return terrain is not (Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows);
+    }
+
     private void LeaveFrozenRemains(int index)
     {
         if (IsGasGiant || IsCritterHeld(_critterIds[index]) || !CanLeaveFrozenRemains(_species[index])) return;
         var position = _positions[index];
         if (GetTemperature(position) >= ClimateSystem.FreezingThreshold) return;
+        DepositCritterDeathNutrition(index);
+        if (!CanSupportFrozenRemains(position)) return;
         // One set of remains per tile bounds memory even on lifeless frozen worlds.
         _frozenRemains[GetIndex(position)] = GetCritter(index) with
         {
@@ -86,7 +100,8 @@ public sealed partial class SimulationWorld
     {
         if (Tick % TicksPerSecond != 0) return;
         foreach (var (tile, remains) in _frozenRemains.ToArray())
-            if (!CanLeaveFrozenRemains(remains.Species) || GetTemperature(remains.Position) >= ClimateSystem.FreezingThreshold)
+            if (!CanLeaveFrozenRemains(remains.Species) || !CanSupportFrozenRemains(remains.Position) ||
+                GetTemperature(remains.Position) >= ClimateSystem.FreezingThreshold)
                 _frozenRemains.Remove(tile);
     }
 }

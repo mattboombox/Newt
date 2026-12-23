@@ -9,6 +9,13 @@ public sealed partial class SimulationWorld
     public event Action<CritterSnapshot, bool>? CritterEquipmentDropped;
     private readonly HashSet<int> _discardedApeEquipment = [];
     private readonly HashSet<int> _consumedDeaths = [];
+    private readonly HashSet<int> _deathNutritionDeposited = [];
+
+    private void DepositCritterDeathNutrition(int index)
+    {
+        if (_deathNutritionDeposited.Add(_critterIds[index].Value))
+            DepositTileNutrition(GetIndex(_positions[index]));
+    }
 
     private static bool PredatorConsumesVictim(CritterSpecies predator, CritterSpecies prey) =>
         !(IsLivingApe(predator) && IsLivingApe(prey)) &&
@@ -40,12 +47,14 @@ public sealed partial class SimulationWorld
     private readonly HashSet<int> _detonatedBombers = [];
     private void NotifyCritterDeath(int index)
     {
-        if (!_consumedDeaths.Contains(_critterIds[index].Value)) LeaveFrozenRemains(index);
+        var id = _critterIds[index].Value;
+        if (!_consumedDeaths.Contains(id)) LeaveFrozenRemains(index);
         QueueNuclearBomberDeath(index);
         var livingApe = IsLivingApe(_species[index]);
         if (livingApe) DiscardApeEquipment(index);
         var detonated = _detonatedBombers.Remove(_critterIds[index].Value);
         if (!livingApe) CritterEquipmentDropped?.Invoke(GetCritter(index), detonated);
         if (CritterDied is { } handler) handler(GetCritter(index), detonated);
+        _deathNutritionDeposited.Remove(id);
     }
 }
