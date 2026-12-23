@@ -5,6 +5,65 @@ namespace Newt.Simulation.Tests;
 
 public sealed class HeldCritterTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlayerCanPlaceHeldLandCrittersOnUnsuitableTerrainLocallyOrAcrossWorlds(bool travel)
+    {
+        foreach (var terrain in new[] { Terrain.Ocean, Terrain.Mountain, Terrain.MegaWall })
+        {
+            var source = World(); var destination = travel ? World() : source;
+            var origin = new GridPosition(8, 8); var target = new GridPosition(20, 15);
+            var id = source.AddCritter(CritterSpecies.Deer, origin);
+            var before = source.GetCritter(0);
+            Assert.True(source.TryPickUpCritter(origin, out _));
+            destination.SetTerrain(target, terrain);
+            Assert.True(source.TryTransferHeldCritterTo(destination, id, target, out var placed, ignoreEnvironment: true));
+            Assert.True(destination.TryGetCritter(placed, out var after));
+            Assert.Equal(target, after.Position); Assert.Equal(before.Energy, after.Energy);
+            Assert.False(after.IsHeld);
+            Assert.True(destination.TryPickUpCritter(target, out _));
+        }
+    }
+
+    [Fact]
+    public void PlayerCanMoveFishOntoDryLandAndStillCannotOverwriteAnotherCritter()
+    {
+        var world = World(); var origin = new GridPosition(8, 8); var target = new GridPosition(20, 15);
+        world.SetTerrain(origin, Terrain.Ocean);
+        var id = world.AddCritter(CritterSpecies.Fish, origin);
+        Assert.True(world.TryPickUpCritter(origin, out _));
+        world.AddCritter(CritterSpecies.Deer, target);
+        Assert.False(world.TryPlaceHeldCritter(id, target, ignoreEnvironment: true));
+        Assert.True(world.IsCritterHeld(id));
+        world.RemoveCritterAt(target);
+        Assert.True(world.TryPlaceHeldCritter(id, target, ignoreEnvironment: true));
+        Assert.True(world.TryGetCritterAt(target, out var fish));
+        Assert.Equal(CritterSpecies.Fish, fish.Species);
+    }
+
+    [Fact]
+    public void PlayerCanPlaceSandwormOffDesertWithItsBodyIntact()
+    {
+        var source = World(Biome.Desert); var destination = World(Biome.Grassland);
+        var id = source.AddCritter(CritterSpecies.Sandworm, new(8, 8));
+        Assert.True(source.TryPickUpCritter(new(8, 8), out _));
+        Assert.True(source.TryTransferHeldCritterTo(destination, id, new(20, 15), out var placed, ignoreEnvironment: true));
+        Assert.True(destination.TryGetSandwormSegment(new(20, 15), out var segment));
+        Assert.Equal(placed, segment.Worm); Assert.Equal(2, segment.Length);
+    }
+
+    [Fact]
+    public void PlayerCanPlaceAndPickUpAgainOnAnAirlessSterileWorld()
+    {
+        var source = World(); var destination = World(); destination.SetAtmosphere(AtmosphereKind.None);
+        var id = source.AddCritter(CritterSpecies.Deer, new(8, 8));
+        Assert.True(source.TryPickUpCritter(new(8, 8), out _));
+        Assert.True(source.TryTransferHeldCritterTo(destination, id, new(20, 15), out var placed, ignoreEnvironment: true));
+        Assert.True(destination.TryGetCritter(placed, out _));
+        Assert.True(destination.TryPickUpCritter(new(20, 15), out _));
+    }
+
     [Fact]
     public void TravelMovesOneCritterWithoutDeathAndPreservesEnergyDiseaseAndFertility()
     {

@@ -3,13 +3,13 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     /// <summary>Moves a held critter between worlds only when placement succeeds.</summary>
-    public bool TryTransferHeldCritterTo(SimulationWorld destination, CritterId id, GridPosition position, out CritterId placed)
+    public bool TryTransferHeldCritterTo(SimulationWorld destination, CritterId id, GridPosition position, out CritterId placed, bool ignoreEnvironment = false)
     {
         ArgumentNullException.ThrowIfNull(destination);
         placed = default;
         if (ReferenceEquals(this, destination))
         {
-            if (!TryPlaceHeldCritter(id, position)) return false;
+            if (!TryPlaceHeldCritter(id, position, ignoreEnvironment)) return false;
             placed = id;
             return true;
         }
@@ -18,8 +18,9 @@ public sealed partial class SimulationWorld
             return false;
         var tile = destination.GetIndex(position);
         var species = _species[index];
-        if (destination._occupancy[tile] >= 0 || destination._sandwormTiles.ContainsKey(tile) || !destination.CanLiveOn(species, tile)) return false;
-        var wasSterile=!destination.IsGasGiant && destination.LifeLevel is LifeLevel.Sterile;
+        if (destination._occupancy[tile] >= 0 || destination._sandwormTiles.ContainsKey(tile) || !ignoreEnvironment && !destination.CanLiveOn(species, tile)) return false;
+        var wasSterile=!destination.IsGasGiant && destination.LifeLevel is LifeLevel.Sterile &&
+            AtmosphereSettings.HasLiquidWater(destination.Atmosphere);
         if(wasSterile)LifeSystem.SetLevel(destination,LifeLevel.Simple,seedPlankton:false);
         // Preserve ID-derived fertility and immunity without colliding with local IDs.
         while (destination._nextCritterId % 2 != id.Value % 2 ||
@@ -34,7 +35,7 @@ public sealed partial class SimulationWorld
         destination._heldCritters[newId.Value] = held;
         if (_sandworms.TryGetValue(id.Value, out var worm))
             destination._sandworms[newId.Value] = new(Enumerable.Repeat(tile, worm.Tiles.Count).ToList(), worm.MealUnits);
-        if (!destination.TryPlaceHeldCritter(newId, position))
+        if (!destination.TryPlaceHeldCritter(newId, position, ignoreEnvironment))
         {
             destination._heldCritters.Remove(newId.Value);
             destination.RemoveCritterAtIndex(destination._critterIndicesById[newId.Value], transferring: true);

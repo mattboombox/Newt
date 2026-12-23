@@ -10,7 +10,7 @@ public sealed partial class SimulationWorld
     public bool TryPickUpCritter(GridPosition position, out CritterId id)
     {
         id = default;
-        if ((!LifeEnabled && !IsGasGiant) || !Contains(position)) return false;
+        if (!Contains(position)) return false;
         var tile = GetIndex(position);
         var index = _occupancy[tile];
         if (index < 0 && _sandwormTiles.TryGetValue(tile, out var wormId)) index = _critterIndicesById[wormId];
@@ -29,12 +29,12 @@ public sealed partial class SimulationWorld
         return true;
     }
 
-    public bool TryPlaceHeldCritter(CritterId id, GridPosition position)
+    public bool TryPlaceHeldCritter(CritterId id, GridPosition position, bool ignoreEnvironment = false)
     {
-        if ((!LifeEnabled && !IsGasGiant) || !Contains(position) || !_heldCritters.TryGetValue(id.Value, out var held) ||
+        if ((!ignoreEnvironment && !LifeEnabled && !IsGasGiant) || !Contains(position) || !_heldCritters.TryGetValue(id.Value, out var held) ||
             !_critterIndicesById.TryGetValue(id.Value, out var index)) return false;
         var tile = GetIndex(position);
-        if (_occupancy[tile] >= 0 || _sandwormTiles.ContainsKey(tile) || !CanCritterOccupyTile(index, tile)) return false;
+        if (_occupancy[tile] >= 0 || _sandwormTiles.ContainsKey(tile) || !ignoreEnvironment && !CanCritterOccupyTile(index, tile)) return false;
         if (_sandworms.TryGetValue(id.Value, out var worm))
         {
             List<int>? body = null;
@@ -45,12 +45,13 @@ public sealed partial class SimulationWorld
                 for (var part = 1; part < worm.Tiles.Count; part++)
                 {
                     next = OffsetSandwormTile(next, direction);
+                    if (!Contains(next)) break;
                     var segment = GetIndex(next);
-                    if (!IsSandwormHabitat(next) || _occupancy[segment] >= 0 ||
+                    if (!ignoreEnvironment && !IsSandwormHabitat(next) || _occupancy[segment] >= 0 ||
                         _sandwormTiles.ContainsKey(segment) || candidate.Contains(segment)) break;
                     candidate.Add(segment);
                 }
-                if (candidate.Count == worm.Tiles.Count && IsSandwormHabitat(position)) { body = candidate; break; }
+                if (candidate.Count == worm.Tiles.Count && (ignoreEnvironment || IsSandwormHabitat(position))) { body = candidate; break; }
             }
             if (body is null) return false;
             worm.Tiles.Clear();

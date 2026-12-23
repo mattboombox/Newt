@@ -259,7 +259,7 @@ public sealed partial class SimulationWorld
         for (var offset = 0; offset < destination._terrain.Length; offset++)
             if (TryTransferHeldCritterTo(destination, id, destination.GetPosition((start + offset) % destination._terrain.Length), out var arrived))
             { destination._pendingBanishArrivals.Add(arrived.Value); return true; }
-        TryPlaceHeldCritter(id, original);
+        TryPlaceHeldCritter(id, original, ignoreEnvironment: true);
         destination._blockedBanishArrivals[key] = stamp;
         return false;
     }

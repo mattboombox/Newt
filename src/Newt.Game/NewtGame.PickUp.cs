@@ -28,9 +28,9 @@ public sealed partial class NewtGame
     {
         if (_heldCritterId.IsValid)
         {
-            if (!HeldCritterWorld.TryTransferHeldCritterTo(_world, _heldCritterId, tile, out _))
+            if (!HeldCritterWorld.TryTransferHeldCritterTo(_world, _heldCritterId, tile, out _, ignoreEnvironment: true))
             {
-                _pickUpToolStatus = "Choose an empty tile suitable for this critter";
+                _pickUpToolStatus = "Choose an empty tile with enough space for this critter";
                 return;
             }
             _heldCritterId = default;
