@@ -64,14 +64,15 @@ public sealed partial class SimulationWorld
         }
     }
 
+    private static bool CanLeaveFrozenRemains(CritterSpecies species) =>
+        CritterHabitats.GetHabitat(species) is CritterHabitat.LandDweller or CritterHabitat.Flier or CritterHabitat.LandAndWaterDweller ||
+        species is CritterSpecies.ApeSailor or CritterSpecies.ApeTraderSailor;
+
     private void LeaveFrozenRemains(int index)
     {
-        if (IsGasGiant || IsCritterHeld(_critterIds[index])) return;
+        if (IsGasGiant || IsCritterHeld(_critterIds[index]) || !CanLeaveFrozenRemains(_species[index])) return;
         var position = _positions[index];
         if (GetTemperature(position) >= ClimateSystem.FreezingThreshold) return;
-        var habitat = CritterHabitats.GetHabitat(_species[index]);
-        if (GetSurfaceTerrain(position) is Terrain.Ice && GetWaterSurfaceElevation(position) is not null &&
-            habitat is not (CritterHabitat.LandDweller or CritterHabitat.Flier or CritterHabitat.LandAndWaterDweller)) return;
         // One set of remains per tile bounds memory even on lifeless frozen worlds.
         _frozenRemains[GetIndex(position)] = GetCritter(index) with
         {
@@ -85,6 +86,7 @@ public sealed partial class SimulationWorld
     {
         if (Tick % TicksPerSecond != 0) return;
         foreach (var (tile, remains) in _frozenRemains.ToArray())
-            if (GetTemperature(remains.Position) >= ClimateSystem.FreezingThreshold) _frozenRemains.Remove(tile);
+            if (!CanLeaveFrozenRemains(remains.Species) || GetTemperature(remains.Position) >= ClimateSystem.FreezingThreshold)
+                _frozenRemains.Remove(tile);
     }
 }

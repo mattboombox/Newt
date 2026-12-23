@@ -105,4 +105,25 @@ public sealed class FearAndFrozenRemainsTests
         { world.AddCritter(CritterSpecies.Deer, Center); world.RemoveCritterAt(Center); }
         Assert.Single(world.FrozenCritterRemains);
     }
+
+    [Theory]
+    [InlineData(CritterSpecies.Plankton)]
+    [InlineData(CritterSpecies.Jellyfish)]
+    [InlineData(CritterSpecies.Fish)]
+    [InlineData(CritterSpecies.Squid)]
+    [InlineData(CritterSpecies.Nautilus)]
+    [InlineData(CritterSpecies.Trilobite)]
+    [InlineData(CritterSpecies.ToothedWhale)]
+    [InlineData(CritterSpecies.BaleenWhale)]
+    [InlineData(CritterSpecies.SeaScorpion)]
+    public void AquaticDeathsNeverLeaveFrozenRemainsWithOrWithoutAnIceSheet(CritterSpecies species)
+    {
+        foreach (var terrain in new[] { Terrain.Ocean, Terrain.Ice })
+        {
+            var world = World(); world.SetTerrain(Center, terrain); world.SetTemperature(Center, 0.1f);
+            world.AddCritter(species, Center);
+            Assert.True(world.RemoveCritterAt(Center));
+            Assert.Empty(world.FrozenCritterRemains);
+        }
+    }
 }
