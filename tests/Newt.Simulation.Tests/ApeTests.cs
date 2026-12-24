@@ -1029,7 +1029,7 @@ public sealed class ApeTests
 
     [Theory]
     [InlineData(Biome.Grassland, ApeStructureKind.Farm)]
-    [InlineData(Biome.Arid, ApeStructureKind.Farm)]
+    [InlineData(Biome.Savannah, ApeStructureKind.Farm)]
     [InlineData(Biome.Swamp, ApeStructureKind.RicePaddy)]
     [InlineData(Biome.Jungle, ApeStructureKind.RicePaddy)]
     [InlineData(Biome.Forest, ApeStructureKind.Orchard)]
@@ -1065,7 +1065,7 @@ public sealed class ApeTests
     [InlineData(Biome.Swamp, ApeStructureKind.RicePaddy, 15)]
     [InlineData(Biome.Jungle, ApeStructureKind.RicePaddy, 15)]
     [InlineData(Biome.Forest, ApeStructureKind.Orchard, 15)]
-    [InlineData(Biome.Arid, ApeStructureKind.Farm, 30)]
+    [InlineData(Biome.Savannah, ApeStructureKind.Farm, 30)]
     public void FiveResidentsBuildBiomeFoodDistrictAtItsProductionRate(
         Biome biome,
         ApeStructureKind expectedStructure,
@@ -1186,7 +1186,7 @@ public sealed class ApeTests
     [InlineData(Biome.Forest, 24)]
     [InlineData(Biome.Swamp, 60)]
     [InlineData(Biome.Grassland, 120)]
-    [InlineData(Biome.Arid, 120)]
+    [InlineData(Biome.Savannah, 120)]
     public void LumberCampBootstrapsWithoutFoodAndProducesWood(
         Biome biome,
         int productionSeconds)
@@ -1252,7 +1252,7 @@ public sealed class ApeTests
     [InlineData(Biome.Taiga, 24)]
     [InlineData(Biome.Swamp, 60)]
     [InlineData(Biome.Grassland, 120)]
-    [InlineData(Biome.Arid, 120)]
+    [InlineData(Biome.Savannah, 120)]
     public void LumberProductionRateDependsOnBiome(Biome biome, int expectedSeconds)
     {
         Assert.Equal(
@@ -1276,7 +1276,7 @@ public sealed class ApeTests
             .First(position => !world.IsOccupied(position) &&
                 world.GetApeStructure(position) is null);
         world.SetTerrain(site, Terrain.Beach);
-        world.SetBiome(site, Biome.Arid);
+        world.SetBiome(site, Biome.Savannah);
 
         Assert.True(world.TryBuildApeStructure(
             village.Y * world.Width + village.X,
@@ -2013,7 +2013,7 @@ public sealed class ApeTests
         Assert.True(SimulationWorld.CanEat(CritterSpecies.ApeSailor, CritterSpecies.ToothedWhale));
         Assert.True(SimulationWorld.CanEat(CritterSpecies.ApeSailor, CritterSpecies.BaleenWhale));
         Assert.Equal(1, SimulationWorld.GetCombatDamage(CritterSpecies.BaleenWhale));
-        Assert.Equal(5, SimulationWorld.GetCombatDamage(CritterSpecies.ToothedWhale));
+        Assert.Equal(6, SimulationWorld.GetCombatDamage(CritterSpecies.ToothedWhale));
         for (ulong seed = 1; seed <= 20; seed++)
         {
             var world = new SimulationWorld(1, 2, Terrain.Ocean, seed);

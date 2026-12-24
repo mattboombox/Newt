@@ -1143,6 +1143,7 @@ public sealed class SimulationWorldTests
             CritterSpecies.Squid,
             CritterSpecies.MegaToad,
             CritterSpecies.Therapsid,
+            CritterSpecies.Monkey,
             CritterSpecies.Ape,
             CritterSpecies.ApeFarmer,
             CritterSpecies.ApeLumberjack,
@@ -2039,7 +2040,7 @@ public sealed class SimulationWorldTests
         foreach (var predator in Enum.GetValues<CritterSpecies>())
         {
             Assert.Equal(
-                predator is CritterSpecies.Squid or CritterSpecies.SeaScorpion or
+                predator is CritterSpecies.Monkey or CritterSpecies.Squid or CritterSpecies.SeaScorpion or
                     CritterSpecies.MegaToad or CritterSpecies.MegaSpider,
                 SimulationWorld.CanEat(predator, CritterSpecies.Worm));
         }
@@ -2835,7 +2836,7 @@ public sealed class SimulationWorldTests
     [InlineData(Biome.Swamp, 7)]
     [InlineData(Biome.Jungle, 9)]
     [InlineData(Biome.Forest, 2)]
-    [InlineData(Biome.Arid, 2)]
+    [InlineData(Biome.Savannah, 2)]
     [InlineData(Biome.Bog, 5)]
     [InlineData(Biome.None, 2)]
     public void HungryTherapsidForagesOnlyInSupportedBiomes(
@@ -2966,7 +2967,7 @@ public sealed class SimulationWorldTests
     [Theory]
     [InlineData(CritterSpecies.Newt)]
     [InlineData(CritterSpecies.Fish)]
-    public void MonkeyLeavesAnimalPreyForPredators(CritterSpecies prey)
+    public void MonkeyEatsAdjacentNoncombatantPrey(CritterSpecies prey)
     {
         var world = new SimulationWorld(1, 2, Terrain.Shallows, seed: 88);
         world.SeasonsEnabled = false;
@@ -2979,16 +2980,18 @@ public sealed class SimulationWorldTests
         }
 
         Assert.Equal(1, world.GetCritterCount(CritterSpecies.Monkey));
-        Assert.Equal(1, world.GetCritterCount(prey));
-        Assert.False(SimulationWorld.CanEat(CritterSpecies.Monkey, prey));
+        Assert.Equal(0, world.GetCritterCount(prey));
+        Assert.True(SimulationWorld.CanEat(CritterSpecies.Monkey, prey));
     }
 
     [Fact]
-    public void MonkeyDoesNotEatAnimalPrey()
+    public void MonkeyDietIncludesNoncombatantsButNotItsOwnKindPlanktonOrJellyfish()
     {
+        var edible = new HashSet<CritterSpecies> { CritterSpecies.Worm, CritterSpecies.Trilobite, CritterSpecies.Nautilus,
+            CritterSpecies.Fish, CritterSpecies.Newt, CritterSpecies.Crab, CritterSpecies.SquidEgg, CritterSpecies.Snail };
         foreach (var prey in Enum.GetValues<CritterSpecies>())
         {
-            Assert.False(SimulationWorld.CanEat(CritterSpecies.Monkey, prey));
+            Assert.Equal(edible.Contains(prey), SimulationWorld.CanEat(CritterSpecies.Monkey, prey));
         }
     }
 
@@ -3230,9 +3233,9 @@ public sealed class SimulationWorldTests
     [InlineData(CritterSpecies.Elk, Biome.Taiga, 20, 6)]
     [InlineData(CritterSpecies.Elk, Biome.Forest, 20, 3)]
     [InlineData(CritterSpecies.Gazelle, Biome.Grassland, 18, 5)]
-    [InlineData(CritterSpecies.Gazelle, Biome.Arid, 18, 3)]
+    [InlineData(CritterSpecies.Gazelle, Biome.Savannah, 18, 3)]
     [InlineData(CritterSpecies.Gazelle, Biome.Forest, 18, 2)]
-    [InlineData(CritterSpecies.Gazelle, Biome.Desert, 18, 3)]
+    [InlineData(CritterSpecies.Gazelle, Biome.Desert, 18, 2)]
     public void GrazersFeedOnlyFromTheirSupportedBiomes(
         CritterSpecies species,
         Biome biome,
@@ -3279,7 +3282,7 @@ public sealed class SimulationWorldTests
 
     [Theory]
     [InlineData(CritterSpecies.Elk, Biome.Taiga)]
-    [InlineData(CritterSpecies.Gazelle, Biome.Arid)]
+    [InlineData(CritterSpecies.Gazelle, Biome.Savannah)]
     public void ElkAndGazellesCanProduceDeerInAdjacentForest(CritterSpecies species, Biome parentBiome)
     {
         var world = new SimulationWorld(1, 2, Terrain.Plains, seed: 94);

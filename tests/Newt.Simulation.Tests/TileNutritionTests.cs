@@ -81,7 +81,7 @@ public sealed class TileNutritionTests
         world.SetTemperature(untouched, 0.8f);
         world.SetBiome(inspected, Biome.Desert);
         world.SetBiome(untouched, Biome.Desert);
-        Assert.Equal(1, world.GetTileNutrition(inspected));
+        Assert.Equal(0, world.GetTileNutrition(inspected));
         world.SetSurfaceWater(inspected, SurfaceWaterKind.FreshwaterLake);
         world.SetSurfaceWater(untouched, SurfaceWaterKind.FreshwaterLake);
         Assert.Equal(3, world.GetTileNutrition(inspected));
@@ -193,7 +193,7 @@ public sealed class TileNutritionTests
     [InlineData(Terrain.Plains, Biome.Forest, SurfaceWaterKind.None, 4)]
     [InlineData(Terrain.Plains, Biome.Swamp, SurfaceWaterKind.None, 5)]
     [InlineData(Terrain.Plains, Biome.Jungle, SurfaceWaterKind.None, 6)]
-    [InlineData(Terrain.Plains, Biome.Desert, SurfaceWaterKind.None, 1)]
+    [InlineData(Terrain.Plains, Biome.Desert, SurfaceWaterKind.None, 0)]
     [InlineData(Terrain.Mountain, Biome.Forest, SurfaceWaterKind.None, 1)]
     [InlineData(Terrain.DeepOcean, Biome.None, SurfaceWaterKind.None, 0)]
     [InlineData(Terrain.Plains, Biome.Desert, SurfaceWaterKind.River, 3)]
@@ -262,9 +262,10 @@ public sealed class TileNutritionTests
     [InlineData(Biome.Grassland, 3)]
     [InlineData(Biome.Taiga, 3)]
     [InlineData(Biome.Bog, 3)]
+    [InlineData(Biome.Savannah, 1)]
     [InlineData(Biome.Arid, 1)]
     [InlineData(Biome.Tundra, 1)]
-    [InlineData(Biome.Desert, 1)]
+    [InlineData(Biome.Desert, 0)]
     [InlineData(Biome.Arctic, 0)]
     public void LandNutritionFollowsBiomeHierarchy(Biome biome, int expectedCapacity)
     {
@@ -490,9 +491,9 @@ public sealed class TileNutritionTests
     private static bool IsSupportedGrazerBiome(CritterSpecies species, Biome biome) =>
         species switch
         {
-            CritterSpecies.Deer => biome is Biome.Grassland or Biome.Forest,
+            CritterSpecies.Deer => biome is Biome.Grassland or Biome.Forest or Biome.Savannah,
             CritterSpecies.Elk => biome is Biome.Grassland or Biome.Tundra or Biome.Taiga,
-            CritterSpecies.Gazelle => biome is Biome.Grassland or Biome.Arid or Biome.Desert,
+            CritterSpecies.Gazelle => biome is Biome.Grassland or Biome.Savannah or Biome.Arid or Biome.Desert,
             _ => false,
         };
 }

@@ -6,6 +6,24 @@ namespace Newt.Simulation.Tests;
 public sealed class ApeTraderTests
 {
     [Fact]
+    public void TraderWarriorCatalogCountsAndCameraSelectionTrackTheEscort()
+    {
+        var world = CreateWorld();
+        Assert.True(world.TryPlaceVillageRoad(First));
+        var trader = Recruit(world, AddMarket(world, First));
+        var guardId = world.GetTraderWarrior(trader.Id)!.Value;
+        Assert.Equal(1, world.TraderWarriorCount);
+        Assert.Equal(1, world.HistoricalTraderWarriorCount);
+        var target = new Newt.Game.PopulationCounts.ClickCycle().Find(world, CritterSpecies.ApeWarrior,
+            Newt.Game.PopulationCounts.Selection.TraderWarriors);
+        Assert.NotNull(target);
+        Assert.Equal(guardId, target.Value.Id);
+        world.RemoveCritterAt(target.Value.Position);
+        Assert.Equal(0, world.TraderWarriorCount);
+        Assert.Equal(1, world.HistoricalTraderWarriorCount);
+    }
+
+    [Fact]
     public void DeliveryQuoteCountsTheConnectedSeaRouteBetweenMarkets()
     {
         var world = CreateWorld(sea: true);

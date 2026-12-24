@@ -195,7 +195,7 @@ public sealed class VillageRoadTests
     [Fact]
     public void RoadCostsMultiplyBiomeDifficultyByElevation()
     {
-        var ordered = new[] { Biome.Grassland, Biome.Arid, Biome.Forest,
+        var ordered = new[] { Biome.Grassland, Biome.Savannah, Biome.Forest,
             Biome.Taiga, Biome.Arctic, Biome.Bog, Biome.Swamp, Biome.Jungle };
         for (var index = 1; index < ordered.Length; index++)
             Assert.True(SimulationWorld.GetRoadConstructionCost(Terrain.Plains, ordered[index]) >

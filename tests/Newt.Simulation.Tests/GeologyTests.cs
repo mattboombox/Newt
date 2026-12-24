@@ -334,6 +334,9 @@ public sealed class GeologyTests
         world.SetElevation(summit, SimulationWorld.MaximumGroundElevation);
         TerrainClassifier.RebuildAll(world);
 
+        world.SetMoisture(summit, 0.2f);
+        ClimateSystem.RebuildBiomeAt(world, summit);
+
         Assert.Equal(Terrain.Mountain, world.GetTerrain(summit));
         Assert.Equal(TemperatureBand.Freezing, world.GetTemperatureBand(summit));
         Assert.Equal(Biome.Arctic, world.GetBiome(summit));

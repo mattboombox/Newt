@@ -15,10 +15,11 @@ public enum Biome : byte
     Forest,
     Swamp,
     Desert,
-    Arid,
+    Savannah,
     Jungle,
     Lake,
     FrozenLake,
     River,
     IrradiatedWasteland,
+    Arid,
 }

@@ -15,7 +15,7 @@ internal static class PopulationCounts
             : reverse ? villages.OrderByDescending(village => village.FoundedTick) : villages.OrderBy(village => village.FoundedTick);
         return ordered.ThenBy(village => village.IsNecropolis).ThenBy(village => Math.Abs(village.Id)).ToArray();
     }
-    internal enum Selection { Species, CondensedApes, Barbarians, BarbarianChiefs, SickApes, Colonists, Barons }
+    internal enum Selection { Species, CondensedApes, Barbarians, BarbarianChiefs, SickApes, Colonists, Barons, ExactSpecies, TraderWarriors, BarbarianWarriors, BiologicalSpecies }
 
     internal sealed class ClickCycle
     {
@@ -54,7 +54,8 @@ internal static class PopulationCounts
     }
 
     internal static CritterSnapshot? FindCritter(SimulationWorld world, CritterSpecies species,
-        Selection selection = Selection.Species, GridPosition? village = null, CritterId previous = default)
+        Selection selection = Selection.Species, GridPosition? village = null, CritterId previous = default,
+        Func<CritterSnapshot, bool>? appearanceMatch = null)
     {
         CritterSnapshot? match = null;
         CritterSnapshot? fallback = null;
@@ -81,6 +82,10 @@ internal static class PopulationCounts
             var barbarian = world.IsBarbarianApe(critter.Id);
             var matches = selection switch
             {
+                Selection.ExactSpecies => critter.Species == species,
+                Selection.BiologicalSpecies => CritterKinds.SpeciesOf(critter.Species) == species,
+                Selection.TraderWarriors => world.IsTraderWarrior(critter.Id),
+                Selection.BarbarianWarriors => world.IsBarbarianWarrior(critter.Id),
                 Selection.CondensedApes => IsCondensedApe(critter.Species),
                 Selection.Barbarians => barbarian && IsApe(critter.Species) && critter.Species != CritterSpecies.ApeChieftain,
                 Selection.Barons => world.IsApeBaron(critter.Id),
@@ -90,7 +95,7 @@ internal static class PopulationCounts
                 _ => ChartSpecies(critter.Species) == ChartSpecies(species) && (!IsApe(species) || !barbarian) &&
                     !(critter.Species == CritterSpecies.Ape && critter.IsColonist) && !world.IsApeBaron(critter.Id),
             };
-            if (matches) Sample(critter, ref match, ref wrapMatch, ref matchCount);
+            if (matches && (appearanceMatch is null || appearanceMatch(critter))) Sample(critter, ref match, ref wrapMatch, ref matchCount);
         }
         return match ?? wrapMatch ?? fallback ?? wrapFallback;
 

@@ -14,7 +14,7 @@ public sealed partial class SimulationWorld
     internal const int NautilusPerceptionRadius = 5;
     private const int SquidPerceptionRadius = 5;
     private const int SquidEggHatchRadius = 2;
-    private const int SeaScorpionPerceptionRadius = 4;
+    private const int SeaScorpionPerceptionRadius = 5;
     private const int MegaToadPerceptionRadius = 3;
     private const int TherapsidPerceptionRadius = 4;
     private const int MonkeyPerceptionRadius = 4;
@@ -881,7 +881,7 @@ public sealed partial class SimulationWorld
     {
         if(IsGasGiant)return;
         var index = GetIndex(position);
-        if(LifeLevel is not LifeLevel.Complex)biome=Biome.None;
+        if(LifeLevel is not LifeLevel.Complex && !LifeSystem.SupportsNonlivingBiome(this,biome))biome=Biome.None;
         if (_surfaceCovers[index] is not SurfaceCover.Stone)
             biome = _surfaceWater[index] switch
             {
@@ -1044,7 +1044,7 @@ public sealed partial class SimulationWorld
 
     internal List<ActiveSpring> ActiveSprings => _activeSprings;
 
-    internal IReadOnlyList<SpringSource> SpringSources => _springSources;
+    public IReadOnlyList<SpringSource> SpringSources => _springSources;
 
     internal HashSet<GridPosition> ActiveSurfaceCovers => _activeSurfaceCovers;
 
@@ -1355,6 +1355,7 @@ public sealed partial class SimulationWorld
         _apeVillageTechnologies.Remove(tileIndex);
         _apeVillageIds.Remove(tileIndex);
         _barbarianVillageTiles.Remove(tileIndex);
+        RefreshBarbarianCampCatalog(tileIndex);
         _anarchyCampTiles.Remove(tileIndex);
         _loneApeSailorSinceTicks.Remove(tileIndex);
 
@@ -1517,6 +1518,7 @@ public sealed partial class SimulationWorld
         _atmosphereDamageFlashes[index] = false;
         _occupancy[tileIndex] = index;
         _speciesCounts[(int)species]++;
+        RecordCritterExistence(id, species);
         if (species is CritterSpecies.Custodian)
             _custodianCreatedTicks[id.Value] = Tick;
         if (species is CritterSpecies.Lich && spawnLichArmy)
@@ -1648,6 +1650,14 @@ public sealed partial class SimulationWorld
     {
         PlanktonRecoveryEnabled = false;
         _nextPlanktonRecoveryTick = long.MaxValue;
+    }
+
+    /// <summary>Cheap render culling data; avoids computing jobs, hunger and reproduction status.</summary>
+    public (GridPosition Position, CritterSpecies Species, bool Held) GetCritterLocation(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        if (index >= _count) throw new ArgumentOutOfRangeException(nameof(index));
+        return (_positions[index], _species[index], IsCritterHeld(_critterIds[index]));
     }
 
     public CritterSnapshot GetCritter(int index)
@@ -1792,6 +1802,9 @@ public sealed partial class SimulationWorld
         HashSet<GridPosition>? reservedPrey = null;
         for (var index = 0; index < _count; index++)
         {
+            // Most creatures are between movement turns. Keep their existing deadlines,
+            // but avoid status/occupancy work until due. Idle apes still wake for food/jobs.
+            if (Tick < _nextMovementTicks[index] && !_slowApeMovementScheduled[index]) continue;
             if (IsCritterHeld(_critterIds[index]) || IsCritterFrozen(_critterIds[index]) || IsCritterRaging(_critterIds[index]) || IsCritterAfraid(_critterIds[index]) || _species[index] is CritterSpecies.Sandworm)
                 continue;
             if (_lethallyDisplacedCritterIds.Contains(_critterIds[index].Value))
@@ -2541,7 +2554,7 @@ public sealed partial class SimulationWorld
         {
             ApeStructureKind.Farm =>
                 _terrain[tileIndex] is not Terrain.Beach &&
-                _biomes[tileIndex] is Biome.Grassland or Biome.Arid &&
+                _biomes[tileIndex] is Biome.Grassland or Biome.Savannah &&
                 CanLiveOn(CritterSpecies.Ape, tileIndex),
             ApeStructureKind.RicePaddy =>
                 _terrain[tileIndex] is not Terrain.Beach &&
@@ -2552,7 +2565,7 @@ public sealed partial class SimulationWorld
             ApeStructureKind.Aquaculture => IsApeAquacultureTile(tileIndex),
             ApeStructureKind.LumberCamp =>
                 _biomes[tileIndex] is
-                    Biome.Forest or Biome.Jungle or Biome.Taiga or Biome.Swamp or Biome.Bog or Biome.Grassland or Biome.Arid &&
+                    Biome.Forest or Biome.Jungle or Biome.Taiga or Biome.Swamp or Biome.Bog or Biome.Grassland or Biome.Savannah &&
                 CanLiveOn(CritterSpecies.Ape, tileIndex),
             ApeStructureKind.NavalDistrict => IsApeHarborTile(tileIndex),
             ApeStructureKind.Market or ApeStructureKind.Library or ApeStructureKind.MilitaryDistrict or ApeStructureKind.LudditeTemple or ApeStructureKind.Castle =>
@@ -2593,7 +2606,7 @@ public sealed partial class SimulationWorld
     private bool IsApeFoodDistrictActive(int tileIndex, ApeStructureKind kind) =>
         IsApeFoodDistrictStructurallyValid(tileIndex, kind) && kind switch
         {
-            ApeStructureKind.Farm => _biomes[tileIndex] is Biome.Grassland or Biome.Arid,
+            ApeStructureKind.Farm => _biomes[tileIndex] is Biome.Grassland or Biome.Savannah,
             ApeStructureKind.RicePaddy => _biomes[tileIndex] is Biome.Swamp or Biome.Jungle,
             ApeStructureKind.Orchard => _biomes[tileIndex] is Biome.Forest,
             ApeStructureKind.Aquaculture => IsApeAquacultureTile(tileIndex),
@@ -2708,11 +2721,18 @@ public sealed partial class SimulationWorld
             return true;
         }
 
-        return _apeAuxiliaryVillages.Any(pair =>
-            pair.Value == villageTile &&
-            WrappedManhattanDistance(
-                position,
-                new GridPosition(pair.Key % Width, pair.Key / Width)) <= 1);
+        if (Connected(position)) return true;
+        foreach (var direction in CardinalDirections)
+        {
+            // Match WrappedManhattanDistance's cube-face neighbors and flat X wrapping.
+            var neighbor = Body == WorldBody.Planetoid ? OffsetTile(position, direction)
+                : new GridPosition((position.X + direction.X + Width) % Width, position.Y + direction.Y);
+            if (Contains(neighbor) && Connected(neighbor)) return true;
+        }
+        return false;
+
+        bool Connected(GridPosition tile) =>
+            _apeAuxiliaryVillages.TryGetValue(GetIndex(tile), out var home) && home == villageTile;
     }
 
     private void AdvanceApeVillages()
@@ -2961,6 +2981,7 @@ public sealed partial class SimulationWorld
         if (isBarbarian)
         {
             _barbarianVillageTiles.Add(villageTile);
+            RefreshBarbarianCampCatalog(villageTile);
             InvalidateTransportNetwork();
             _apeVillageWood.Remove(villageTile);
         }
@@ -2981,6 +3002,7 @@ public sealed partial class SimulationWorld
         }
 
         _barbarianVillageTiles.Add(villageTile);
+        RefreshBarbarianCampCatalog(villageTile);
         InvalidateTransportNetwork();
         _apeVillageWood.Remove(villageTile);
         return true;
@@ -3600,7 +3622,7 @@ public sealed partial class SimulationWorld
         int structureTile,
         ApeStructureKind structure) => structure switch
         {
-            ApeStructureKind.Farm when _biomes[structureTile] is Biome.Arid =>
+            ApeStructureKind.Farm when _biomes[structureTile] is Biome.Savannah =>
                 2 * ApeFarmFoodIntervalTicks,
             ApeStructureKind.Aquaculture => GetApeAquacultureProductionIntervalTicks(
                 CalculateTileNutritionCapacity(structureTile)),
@@ -3649,7 +3671,7 @@ public sealed partial class SimulationWorld
             Biome.Jungle => 30 * TicksPerSecond,
             Biome.Forest or Biome.Taiga => 24 * TicksPerSecond,
             Biome.Swamp or Biome.Bog => 60 * TicksPerSecond,
-            Biome.Grassland or Biome.Arid => 120 * TicksPerSecond,
+            Biome.Grassland or Biome.Savannah => 120 * TicksPerSecond,
             _ => 40 * TicksPerSecond,
         };
 
@@ -4048,6 +4070,7 @@ public sealed partial class SimulationWorld
         UntrackLichWarrior(_critterIds[critterIndex].Value);
         _speciesCounts[(int)currentSpecies]--;
         _speciesCounts[(int)targetSpecies]++;
+        RecordCritterExistence(_critterIds[critterIndex], targetSpecies);
         if (PlanktonRecoveryEnabled && currentSpecies is CritterSpecies.Plankton &&
             targetSpecies is not CritterSpecies.Plankton &&
             GetCritterCount(CritterSpecies.Plankton) == 0)
@@ -4540,6 +4563,7 @@ public sealed partial class SimulationWorld
                 if (candidate == target &&
                     (CanCritterLiveOn(critterIndex, destinationIndex) ||
                         CanWolfStrikeAdjacentFish(critterIndex, preyIndex) ||
+                        CanMonkeyEatAdjacentPrey(critterIndex, preyIndex) ||
                         CanStrikeAdjacentFeederCrab(critterIndex, preyIndex)) &&
                     reservedPrey?.Contains(candidate) is not true)
                 {
@@ -6130,6 +6154,7 @@ public sealed partial class SimulationWorld
                         GetPreyPursuitDistance(critterIndex, occupant)) ||
                     (!CanCritterLiveOn(critterIndex, candidateIndex) &&
                         !CanWolfStrikeAdjacentFish(critterIndex, occupant) &&
+                        !CanMonkeyEatAdjacentPrey(critterIndex, occupant) &&
                         !CanStrikeAdjacentFeederCrab(critterIndex, occupant)))
                 {
                     continue;
@@ -6197,6 +6222,13 @@ public sealed partial class SimulationWorld
         if (CanCritterFight(_species[preyIndex]))
         {
             CommitMutualPredatorCombat(predatorPosition, preyPosition);
+            return;
+        }
+        if (CanMonkeyEatAdjacentPrey(predatorIndex, preyIndex))
+        {
+            var food = _species[preyIndex];
+            RemovePredationVictimAt(preyPosition);
+            FeedPredatorAt(predatorPosition, food);
             return;
         }
         if (CanWolfStrikeAdjacentFish(predatorIndex, preyIndex))
@@ -6404,7 +6436,7 @@ public sealed partial class SimulationWorld
     }
 
     internal static bool CanEat(CritterSpecies predator, CritterSpecies prey) =>
-        predator is CritterSpecies.Monkey ? false :
+        predator is CritterSpecies.Monkey ? IsMonkeyPrey(prey) :
         predator is CritterSpecies.Therapsid ? prey is CritterSpecies.Crab :
         prey is CritterSpecies.Custodian ? false :
         predator is CritterSpecies.MegaSpider && prey is (CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast) ? false :
@@ -6451,7 +6483,7 @@ public sealed partial class SimulationWorld
                 CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.Gazelle,
         CritterSpecies.MegaToad => IsMegaToadPrey(prey),
         CritterSpecies.Therapsid => prey is CritterSpecies.Fish,
-        CritterSpecies.Monkey => false,
+        CritterSpecies.Monkey => IsMonkeyPrey(prey),
         CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf => IsLichPrey(prey),
         CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast => IsLichPrey(prey),
         CritterSpecies.Vampire => IsLivingApe(prey),
@@ -6623,7 +6655,7 @@ public sealed partial class SimulationWorld
             CritterSpecies.Jellyfish => 1,
             CritterSpecies.SeaScorpion or CritterSpecies.Squid => 3,
             CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => 2,
-            CritterSpecies.ToothedWhale => 5,
+            CritterSpecies.ToothedWhale => 6,
             CritterSpecies.Dog => 3,
             CritterSpecies.ApeWarrior => 4,
             CritterSpecies.ApeRoyalGuard => 5,
@@ -6648,6 +6680,10 @@ public sealed partial class SimulationWorld
         IsLivingApe(species) || IsPredator(species) || species is CritterSpecies.Custodian or CritterSpecies.BaleenWhale or
             CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or
             CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug;
+
+    // Sandworms swallow prey rather than dealing ordinary combat damage.
+    private static bool IsMonkeyPrey(CritterSpecies species) =>
+        species is not (CritterSpecies.Plankton or CritterSpecies.Jellyfish or CritterSpecies.Monkey or CritterSpecies.Sandworm) && !CanCritterFight(species);
 
     internal static bool IsPredator(CritterSpecies species) => species is
         CritterSpecies.Dog or
@@ -6682,7 +6718,7 @@ public sealed partial class SimulationWorld
         var dx = Math.Abs(predator.X - prey.X);
         dx = Math.Min(dx, Width - dx);
         var dy = Math.Abs(predator.Y - prey.Y);
-        return IsSmallAdjacentOnlyPrey(_species[preyIndex]) ||
+        return _species[predatorIndex] is CritterSpecies.Monkey || IsSmallAdjacentOnlyPrey(_species[preyIndex]) ||
             _species[predatorIndex] is CritterSpecies.Wolf && _species[preyIndex] is CritterSpecies.Fish
             ? Math.Max(dx, dy) : dx + dy;
     }
@@ -6695,7 +6731,7 @@ public sealed partial class SimulationWorld
         CritterSpecies prey,
         int distance) =>
         !(distance > 1 &&
-            (IsSmallAdjacentOnlyPrey(prey) ||
+            (predator is CritterSpecies.Monkey || IsSmallAdjacentOnlyPrey(prey) ||
                 predator is CritterSpecies.Wolf && prey is CritterSpecies.Fish ||
                 predator is CritterSpecies.MegaToad && prey is CritterSpecies.MegaToad ||
                 predator is CritterSpecies.MegaToad && prey is CritterSpecies.Worm ||
@@ -6779,6 +6815,7 @@ public sealed partial class SimulationWorld
 
     private bool CanPursuePrey(int predatorIndex, int preyIndex)
     {
+        if (_species[predatorIndex] is CritterSpecies.Monkey && !CanMonkeyEatAdjacentPrey(predatorIndex, preyIndex)) return false;
         if (UsesEnergyHuntingRule(_species[predatorIndex]) &&
             !CritterNutritions.Get(_species[predatorIndex]).WantsToHuntAt(_energy[predatorIndex]) &&
             !IsMegaSpiderWebCatch(predatorIndex, preyIndex))
@@ -6854,6 +6891,15 @@ public sealed partial class SimulationWorld
         _species[preyIndex] is CritterSpecies.Crab &&
         IsCrabFeederPredator(_species[predatorIndex]) &&
         WrappedManhattanDistance(_positions[predatorIndex], _positions[preyIndex]) == 1;
+
+    private bool CanMonkeyEatAdjacentPrey(int monkey, int prey)
+    {
+        if (_species[monkey] is not CritterSpecies.Monkey || !IsMonkeyPrey(_species[prey]) ||
+            GetPreyPursuitDistance(monkey, prey) != 1) return false;
+        foreach (var direction in MovementDirections)
+            if (OffsetTile(_positions[monkey], direction) == _positions[prey] && IsMovementDiagonalClear(_positions[monkey], direction)) return true;
+        return false;
+    }
 
     private GridPosition? FindAdjacentFeederCrab(int critterIndex, IReadOnlySet<GridPosition>? reservedPrey)
     {
@@ -7131,8 +7177,9 @@ public sealed partial class SimulationWorld
         Biome.Swamp => 5,
         Biome.Forest => 4,
         Biome.Grassland or Biome.Taiga or Biome.Bog => 3,
-        Biome.Arid => 1,
-        Biome.Tundra or Biome.Desert => 1,
+        Biome.Savannah or Biome.Arid => 1,
+        Biome.Tundra => 1,
+        Biome.Desert => 0,
         _ => 0,
     };
 
@@ -7248,7 +7295,7 @@ public sealed partial class SimulationWorld
         !IsFreshwaterTile(tileIndex) && CanLiveOn(species, tileIndex) && species switch
         {
             CritterSpecies.Deer =>
-                _biomes[tileIndex] is Biome.Grassland or Biome.Forest,
+                _biomes[tileIndex] is Biome.Grassland or Biome.Forest or Biome.Savannah,
             CritterSpecies.Goat =>
                 _terrain[tileIndex] is Terrain.Mountain
                     ? ClimateSystem.ClassifyTemperature(_temperature[tileIndex]) is not TemperatureBand.Freezing
@@ -7258,7 +7305,7 @@ public sealed partial class SimulationWorld
             CritterSpecies.Elk =>
                 _biomes[tileIndex] is Biome.Grassland or Biome.Tundra or Biome.Taiga,
             CritterSpecies.Gazelle =>
-                _biomes[tileIndex] is Biome.Arid or Biome.Grassland or Biome.Desert,
+                _biomes[tileIndex] is Biome.Savannah or Biome.Arid or Biome.Grassland or Biome.Desert,
             _ => false,
         };
 
@@ -8045,8 +8092,11 @@ public sealed partial class SimulationWorld
         _critterBirthCounts.Remove(removedId.Value);
         _barbarianOverflowOrigins.Remove(removedId.Value);
         _warArmyDetours.Remove(removedId.Value);
+        _failedArmyDetours.Remove(removedId.Value);
         _apeFeedingBlockedUntilTicks.Remove(removedId.Value);
         _speciesCounts[(int)removedSpecies]--;
+        _recordedCritterForms.Remove(removedId.Value);
+        _barbarianCatalogSeen.Remove(removedId.Value);
         if (PlanktonRecoveryEnabled && removedSpecies is CritterSpecies.Plankton &&
             GetCritterCount(CritterSpecies.Plankton) == 0)
         {
@@ -8156,9 +8206,9 @@ public sealed partial class SimulationWorld
             ? NexusLayout.ContainsAirspace(this, GetPosition(tileIndex))
             : NexusLayout.Contains(this, GetPosition(tileIndex)))) &&
         (species is CritterSpecies.Custodian ||
-        GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Ice &&
+        GetMovementTerrain(GetPosition(tileIndex)) is Terrain.Ice &&
             _surfaceCovers[tileIndex] is SurfaceCover.None ||
-        (species is CritterSpecies.Goat && GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Mountain
+        (species is CritterSpecies.Goat && GetMovementTerrain(GetPosition(tileIndex)) is Terrain.Mountain
             ? _surfaceCovers[tileIndex] is SurfaceCover.None &&
                 _surfaceWater[tileIndex] is not SurfaceWaterKind.FreshwaterLake
             : species is CritterSpecies.Fish
@@ -8181,7 +8231,7 @@ public sealed partial class SimulationWorld
                     ? IsCrabTile(tileIndex)
                 : CritterHabitats.CanOccupy(
                     CritterHabitats.GetHabitat(species),
-                    GetSurfaceTerrain(GetPosition(tileIndex)),
+                    GetMovementTerrain(GetPosition(tileIndex)),
                     _surfaceWater[tileIndex],
                     _biomes[tileIndex],
                     _surfaceCovers[tileIndex])));
@@ -8213,31 +8263,31 @@ public sealed partial class SimulationWorld
                 : CanCritterLiveOn(critterIndex, tileIndex);
 
     private bool IsApeSettlerTransitTile(int critterIndex, int tileIndex) =>
-        GetSurfaceTerrain(GetPosition(tileIndex)) is not (Terrain.Mountain or Terrain.MegaWall) &&
+        GetMovementTerrain(GetPosition(tileIndex)) is not (Terrain.Mountain or Terrain.MegaWall) &&
         _surfaceCovers[tileIndex] is not SurfaceCover.Lava;
 
     private bool IsTrilobiteTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        GetSurfaceTerrain(GetPosition(tileIndex)) is
+        GetMovementTerrain(GetPosition(tileIndex)) is
             Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows;
 
     private bool IsApeSailorTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Beach ||
+        (GetMovementTerrain(GetPosition(tileIndex)) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Beach ||
             _surfaceWater[tileIndex] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake);
 
     private bool IsFishTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        GetSurfaceTerrain(GetPosition(tileIndex)) is not Terrain.MegaWall &&
-        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows ||
+        GetMovementTerrain(GetPosition(tileIndex)) is not Terrain.MegaWall &&
+        (GetMovementTerrain(GetPosition(tileIndex)) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows ||
             _surfaceWater[tileIndex] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake);
 
     private bool IsCrabTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        GetSurfaceTerrain(GetPosition(tileIndex)) is not Terrain.Ice &&
-        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Beach ||
+        GetMovementTerrain(GetPosition(tileIndex)) is not Terrain.Ice &&
+        (GetMovementTerrain(GetPosition(tileIndex)) is Terrain.Beach ||
             (_biomes[tileIndex] is not (Biome.Arctic or Biome.FrozenLake) &&
-                GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Ocean or Terrain.Shallows or Terrain.Plains or Terrain.Hills or Terrain.Highlands or
+                GetMovementTerrain(GetPosition(tileIndex)) is Terrain.Ocean or Terrain.Shallows or Terrain.Plains or Terrain.Hills or Terrain.Highlands or
                     Terrain.Lowlands or Terrain.Canyon or Terrain.Trench));
 
     internal bool IsValidReproductionSite(CritterSpecies species, GridPosition position) => true;
@@ -8247,24 +8297,24 @@ public sealed partial class SimulationWorld
 
     private bool IsMegaToadTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Shallows or Terrain.Beach or Terrain.Plains or
+        (GetMovementTerrain(GetPosition(tileIndex)) is Terrain.Shallows or Terrain.Beach or Terrain.Plains or
             Terrain.Hills or Terrain.Highlands or Terrain.Lowlands or Terrain.Canyon or Terrain.Trench ||
             IsFreshwaterMountain(tileIndex));
 
     private bool IsNewtTransitTile(int tileIndex) =>
         _surfaceCovers[tileIndex] is SurfaceCover.None &&
-        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or
+        (GetMovementTerrain(GetPosition(tileIndex)) is Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or
             Terrain.Beach or Terrain.Plains or Terrain.Hills or Terrain.Highlands or Terrain.Lowlands or
             Terrain.Canyon or Terrain.Trench || IsFreshwaterMountain(tileIndex));
 
     private bool IsNewtOrdinaryTile(int tileIndex) =>
         IsNewtTransitTile(tileIndex) &&
-        (GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Beach or Terrain.Plains or Terrain.Hills or Terrain.Highlands or
+        (GetMovementTerrain(GetPosition(tileIndex)) is Terrain.Beach or Terrain.Plains or Terrain.Hills or Terrain.Highlands or
             Terrain.Lowlands or Terrain.Canyon or Terrain.Trench ||
             IsFreshwaterMountain(tileIndex));
 
     private bool IsFreshwaterMountain(int tileIndex) =>
-        GetSurfaceTerrain(GetPosition(tileIndex)) is Terrain.Mountain &&
+        GetMovementTerrain(GetPosition(tileIndex)) is Terrain.Mountain &&
         _surfaceWater[tileIndex] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake;
 
     private bool IsNewtFeedingTile(int tileIndex) =>
@@ -8273,7 +8323,7 @@ public sealed partial class SimulationWorld
             _biomes[tileIndex] is not (Biome.Arctic or Biome.FrozenLake));
 
     private bool IsNewtFoliageTile(int tileIndex) =>
-        GetSurfaceTerrain(GetPosition(tileIndex)) is not Terrain.Beach &&
+        GetMovementTerrain(GetPosition(tileIndex)) is not Terrain.Beach &&
         IsNewtOrdinaryTile(tileIndex) &&
         _biomes[tileIndex] is Biome.Swamp or Biome.Jungle or Biome.Bog;
 
@@ -8338,7 +8388,7 @@ public sealed partial class SimulationWorld
         CritterSpecies.Gazelle => 3 * TicksPerSecond,
         CritterSpecies.Wolf or CritterSpecies.Dog => 5 * TicksPerSecond / 2,
         CritterSpecies.Crab => 4 * TicksPerSecond,
-        CritterSpecies.ToothedWhale => 4 * TicksPerSecond,
+        CritterSpecies.ToothedWhale => 7 * TicksPerSecond / 2,
         CritterSpecies.BaleenWhale => 4 * TicksPerSecond,
         _ => throw new ArgumentOutOfRangeException(nameof(species)),
     };

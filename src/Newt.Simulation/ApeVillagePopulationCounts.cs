@@ -6,7 +6,7 @@ public sealed partial class SimulationWorld
     {
         if (!Contains(village)) return 0;
         var home = GetIndex(village);
-        return _apeVillageHomes.Count(pair => pair.Value == home &&
+        return GetVillageResidents(home).Count(pair =>
             _critterIndicesById.TryGetValue(pair.Key, out var index) && IsUnemployedResidentApe(index));
     }
 
@@ -14,6 +14,28 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<int, (int Home, CritterSpecies Species)> _apePopulationMembers = [];
     private long _apePopulationCountsTick = -1;
     private int _apePopulationHomeCount = -1;
+
+    private readonly Dictionary<int, List<KeyValuePair<int, int>>> _villageResidents = [];
+    private long _villageResidentsTick = -1;
+    private int _villageResidentsHomeCount = -1;
+
+    private IReadOnlyList<KeyValuePair<int, int>> GetVillageResidents(int village)
+    {
+        if (_villageResidentsTick != Tick || _villageResidentsHomeCount != _apeVillageHomes.Count)
+        {
+            // Replace the lists: recruitment may change homes while enumerating an old roster.
+            _villageResidents.Clear();
+            foreach (var pair in _apeVillageHomes)
+            {
+                if (!_villageResidents.TryGetValue(pair.Value, out var residents))
+                    _villageResidents[pair.Value] = residents = [];
+                residents.Add(pair);
+            }
+            _villageResidentsTick = Tick;
+            _villageResidentsHomeCount = _apeVillageHomes.Count;
+        }
+        return _villageResidents.TryGetValue(village, out var result) ? result : Array.Empty<KeyValuePair<int, int>>();
+    }
 
     private (int Residents, int Sustaining, int Dogs) GetCachedApePopulation(int village)
     {
@@ -45,6 +67,7 @@ public sealed partial class SimulationWorld
 
     private void RefreshApePopulationMember(int id)
     {
+        RefreshBarbarianCatalogMember(id);
         if (_apePopulationCountsTick != Tick) return;
         if (_apePopulationMembers.Remove(id, out var old))
         {
@@ -60,6 +83,7 @@ public sealed partial class SimulationWorld
 
     private void SetApeVillageHome(int id, int home)
     {
+        _villageResidentsTick = -1;
         _constructionRosterTick = -1;
         if (!CanJoinApeVillage(id, home)) return;
         var previousHome = _apeVillageHomes.GetValueOrDefault(id, -1);
@@ -79,6 +103,7 @@ public sealed partial class SimulationWorld
 
     private bool RemoveApeVillageHome(int id, out int home)
     {
+        _villageResidentsTick = -1;
         _constructionRosterTick = -1;
         if (_apePopulationHomeCount != _apeVillageHomes.Count) _apePopulationCountsTick = -1;
         if (!_apeVillageHomes.Remove(id, out home)) return false;

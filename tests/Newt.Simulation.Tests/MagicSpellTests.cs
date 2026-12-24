@@ -172,6 +172,7 @@ public sealed class MagicSpellTests
         Assert.Null(world.GetApeStructure(Center));
         Assert.True(world.TryGetCritterAt(Center, out var ape)); Assert.Equal(CritterSpecies.Ape, ape.Species);
         var stone = new GridPosition(20, 12);
+        world.SetMoisture(stone, 0.5f);
         world.SetSurfaceCover(stone, SurfaceCover.Stone, long.MaxValue);
         world.CastMagicSpell(stone, WaveKind.Resurrect, 0);
         Assert.Equal(SurfaceCover.None, world.GetSurfaceCover(stone));

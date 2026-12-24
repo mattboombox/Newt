@@ -12,7 +12,7 @@ public sealed class LumberCampRecoveryTests
     [InlineData(Biome.Swamp, 2)]
     [InlineData(Biome.Bog, 2)]
     [InlineData(Biome.Grassland, 1)]
-    [InlineData(Biome.Arid, 1)]
+    [InlineData(Biome.Savannah, 1)]
     public void StaffedCampHarvestsMatchNewBiomeRates(Biome biome, double perMinute)
     {
         var world = Create(4);

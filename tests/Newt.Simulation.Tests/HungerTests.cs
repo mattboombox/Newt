@@ -27,7 +27,7 @@ public sealed class HungerTests
     [InlineData(CritterSpecies.MegaToad, CritterSpecies.Fish, Terrain.Shallows)]
     [InlineData(CritterSpecies.Wolf, CritterSpecies.Monkey, Terrain.Plains)]
     [InlineData(CritterSpecies.MegaSpider, CritterSpecies.Monkey, Terrain.Plains)]
-    public void PredatorsOnlyTargetFoodBelowHungerThreshold(
+    public void PredatorsOnlyTargetFoodBelowFourFifthsHuntingThreshold(
         CritterSpecies species, CritterSpecies prey, Terrain terrain)
     {
         var world = new SimulationWorld(10, 1, terrain, seed: 17);
@@ -35,13 +35,29 @@ public sealed class HungerTests
         var food = new GridPosition(1, 0);
         world.AddCritter(prey, food);
         var energies = (int[])typeof(SimulationWorld).GetField("_energy", Private)!.GetValue(world)!;
-        var threshold = CritterNutritions.Get(species).HungryThreshold;
+        var threshold = CritterNutritions.Get(species).HuntingThreshold;
         energies[0] = threshold + 1;
         Assert.False(world.GetCritter(0).IsHunting);
         Assert.Null(world.FindHunterPrey(0, species, 4, null));
         energies[0] = threshold;
+        Assert.False(CritterNutritions.Get(species).IsHungryAt(threshold));
         Assert.True(world.GetCritter(0).IsHunting);
         Assert.Equal(food, world.FindHunterPrey(0, species, 4, null));
+    }
+
+    [Fact]
+    public void FourFifthsTriggerKeepsSpecialAlwaysHuntingAndUntilFullRules()
+    {
+        var squid = CritterNutritions.Get(CritterSpecies.Squid);
+        Assert.Equal(10, squid.MaximumEnergy);
+        Assert.True(squid.WantsToHuntAt(7));
+        Assert.False(squid.WantsToHuntAt(8));
+        Assert.False(squid.WantsToHuntAt(10));
+        Assert.True(CritterNutritions.Get(CritterSpecies.Jellyfish).WantsToHuntAt(8));
+        Assert.True(CritterNutritions.Get(CritterSpecies.Sandworm).WantsToHuntAt(12));
+        Assert.True(CritterNutritions.Get(CritterSpecies.ToothedWhale).WantsToHuntAt(29));
+        Assert.False(CritterNutritions.Get(CritterSpecies.ToothedWhale).WantsToHuntAt(30));
+        Assert.False(CritterNutritions.Get(CritterSpecies.Custodian).WantsToHuntAt(0));
     }
 
     [Fact]

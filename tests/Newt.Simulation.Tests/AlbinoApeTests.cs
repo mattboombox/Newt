@@ -39,13 +39,13 @@ public sealed class AlbinoApeTests
         return(world,world.AddCritter(species,new(8,8)));
     }
     [Fact]
-    public void ChanceIsAboutOneInSevenThousandAndStableForTheSeed()
+    public void ChanceIsAboutOneInOneThousandAndStableForTheSeed()
     {
         var count=Enumerable.Range(1,1400000).Count(id=>SimulationWorld.RollsAlbinoApe(42,new(id)));
-        Assert.InRange(count,150,250);
+        Assert.InRange(count,1250,1550);
         var (world,id)=Create();Assert.True(world.IsAlbinoApe(id));Assert.True(world.GetCritter(0).IsAlbinoApe);
         Assert.True(SimulationWorld.RollsAlbinoApe(world.Seed,id));
-        Assert.Equal(7000,SimulationWorld.AlbinoApeRarity);
+        Assert.Equal(1000,SimulationWorld.AlbinoApeRarity);
     }
     [Fact]
     public void AlbinoAppearanceDoesNotRestrictAnyApeJob()

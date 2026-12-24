@@ -129,7 +129,7 @@ public sealed class MegaSpiderTests
     [InlineData(Biome.None)]
     [InlineData(Biome.Grassland)]
     [InlineData(Biome.Desert)]
-    [InlineData(Biome.Arid)]
+    [InlineData(Biome.Savannah)]
     [InlineData(Biome.Bog)]
     [InlineData(Biome.Tundra)]
     [InlineData(Biome.Arctic)]

@@ -43,13 +43,16 @@ public readonly record struct CritterNutrition(
     public int MetabolismIntervalTicks => HasMetabolism
         ? MetabolismIntervalSeconds * MetabolismIntervalMultiplier * SimulationWorld.TicksPerSecond : 0;
     public int HungryThreshold => (int)(((long)HungerNumerator * MaximumEnergy - 1) / HungerDenominator);
+    public int HuntingThreshold => (int)((4L * MaximumEnergy - 1) / 5);
 
     /// <summary>Strictly below the species' hunger fraction of maximum energy, without rounding.</summary>
     public bool IsHungryAt(int energy) => HasMetabolism &&
         (long)HungerDenominator * energy < (long)HungerNumerator * MaximumEnergy;
 
     public bool WantsToHuntAt(int energy) => HuntsWhenFull || (HuntsUntilFull
-        ? energy < MaximumEnergy : IsHungryAt(energy));
+        ? energy < MaximumEnergy
+        : FeedingStrategy is CritterFeedingStrategy.TerrainOnly or CritterFeedingStrategy.Photosynthetic
+            ? IsHungryAt(energy) : HasMetabolism && 5L * energy < 4L * MaximumEnergy);
 
     public bool FeedsFromEnvironment => FeedingStrategy is
         CritterFeedingStrategy.Photosynthetic or
@@ -77,7 +80,7 @@ public static class CritterNutritions
     private static readonly CritterNutrition SquidEgg = new(CritterBodySize.Tiny, CritterFeedingStrategy.Hunter, 1,
         CanReproduce: false, HasMetabolism: false);
     private static readonly CritterNutrition Therapsid = new(CritterBodySize.Large, CritterFeedingStrategy.TerrainOnly, 11);
-    private static readonly CritterNutrition Monkey = new(CritterBodySize.Big, CritterFeedingStrategy.TerrainOnly, 8);
+    private static readonly CritterNutrition Monkey = new(CritterBodySize.Big, CritterFeedingStrategy.TerrainFirst, 8);
     private static readonly CritterNutrition Ape = new(CritterBodySize.Large, CritterFeedingStrategy.Hunter, 12,
         VillageFeedingThreshold: 5);
     private static readonly CritterNutrition Deer = new(CritterBodySize.Large, CritterFeedingStrategy.TerrainOnly, 8);

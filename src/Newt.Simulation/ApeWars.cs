@@ -267,7 +267,7 @@ public sealed partial class SimulationWorld
             return false;
         var village = GetIndex(position);
         if (!IsRoadVillage(village) || _apeWars.ContainsKey(village)) return false;
-        var residents = _apeVillageHomes.Where(pair => pair.Value == village &&
+        var residents = GetVillageResidents(village).Where(pair =>
                 !IsTraderWarrior(new CritterId(pair.Key)) &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 (_species[index] is CritterSpecies.Ape or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen ||
@@ -615,7 +615,7 @@ public sealed partial class SimulationWorld
     private void RecruitUnemployedRevolutionApes(ApeWar war)
     {
         var recruited = false;
-        foreach (var id in _apeVillageHomes.Where(pair => pair.Value == war.Attacker).Select(pair => pair.Key).Order().ToArray())
+        foreach (var id in GetVillageResidents(war.Attacker).Select(pair => pair.Key).Order().ToArray())
         {
             if (!_critterIndicesById.TryGetValue(id, out var index) || _species[index] is not CritterSpecies.Ape ||
                 !CanRecruitWarApe(index) || _apeWorkplaces.ContainsKey(id) || war.OriginalRoles.ContainsKey(id)) continue;
@@ -681,6 +681,8 @@ public sealed partial class SimulationWorld
         RecordWarEnded(war, result);
         foreach (var id in _warArmyDetours.Where(pair => pair.Value.War == war.Id).Select(pair => pair.Key).ToArray())
             _warArmyDetours.Remove(id);
+        foreach (var id in _failedArmyDetours.Where(pair => pair.Value.War == war.Id).Select(pair => pair.Key).ToArray())
+            _failedArmyDetours.Remove(id);
         _apeVillageMergeCheckNeeded = true;
         foreach (var id in war.Bombers)
             if (_critterIndicesById.TryGetValue(id, out var index) && _species[index] is CritterSpecies.ApeBomber)

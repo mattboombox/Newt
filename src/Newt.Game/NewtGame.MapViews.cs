@@ -319,6 +319,7 @@ public sealed partial class NewtGame
         }
         else if (_mapView is MapView.Moisture)
         {
+            DrawThreshold(ClimateSystem.ParchedThreshold);
             DrawThreshold(ClimateSystem.DryThreshold);
             DrawThreshold(ClimateSystem.WetThreshold);
         }
@@ -333,7 +334,7 @@ public sealed partial class NewtGame
             DrawThreshold(_world.SeaLevel - TerrainClassifier.DeepOceanDepthThreshold);
             DrawThreshold(_world.SeaLevel);
         }
-        var low = _mapView switch { MapView.Moisture => "Dry 0", MapView.Temperature => "Freezing 0",
+        var low = _mapView switch { MapView.Moisture => $"Parched <{ClimateSystem.ParchedThreshold:0.00}", MapView.Temperature => "Freezing 0",
             MapView.Nutrient => "Empty 0", MapView.Radiation => "Safe 0", _ => "Trench -1" };
         var high = _mapView switch { MapView.Moisture => "Wet 1", MapView.Temperature => "Very hot 1.2",
             MapView.Nutrient => $"Rich {MapViewScale.NutrientScaleMaximum}+", MapView.Radiation => "Extreme 100", _ => "Mountain 2" };
@@ -348,6 +349,7 @@ public sealed partial class NewtGame
         var overUi = mouse.Y >= MapViewportHeight || IsPointerOverMapViewChart(mouse) ||
             IsPointerOverWarCharts(mouse) ||
             (_toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position))) ||
+            IsPointerOverCritterpedia(mouse) ||
             (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position)) ||
             (MarketHistoryVisible && _marketHistoryUiBounds.Contains(mouse.Position)) ||
             (WarHistoryVisible && _warHistoryUiBounds.Contains(mouse.Position)) ||

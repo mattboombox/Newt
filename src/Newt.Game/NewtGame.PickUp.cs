@@ -18,7 +18,7 @@ public sealed partial class NewtGame
     private string _pickUpToolStatus = "L pick up a critter; click again to place";
 
     private bool PickUpUsesCrosshair => !_systemViewOpen && !_galaxyViewOpen && !GalaxyVoyageActive &&
-        _view3D && _playerView is PlayerView.FirstPerson;
+        _view3D && IsWalkingCamera && !_playerCursorFree;
 
     private Point PickUpScreenPosition(MouseState mouse) => PickUpUsesCrosshair
         ? new Point(GraphicsDevice.Viewport.Width / 2, MapViewportHeight / 2)
@@ -98,8 +98,18 @@ public sealed partial class NewtGame
             var eye = Matrix.Invert(view).Translation;
             var (_, sun, _) = SkyAtCamera3D(eye);
             var up = IsPlanetoid3D ? Vector3.Normalize(eye) : SurfaceUp3D(_focus3D.X, _focus3D.Y);
-            brightness = _world.IsShellWorld && _dayNightCycleEnabled?SkyVisuals.InternalLightBrightness(SkyPhase3D()):UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(critter.Position, sun)
+            brightness = (_world.IsShellWorld || HasDarkHostCentralSun3D) && _dayNightCycleEnabled?SkyVisuals.InternalLightBrightness(SkyPhase3D()):UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(critter.Position, sun)
                 : _dayNightCycleEnabled ? MathHelper.SmoothStep(0.34f, 1f, (Vector3.Dot(sun, up) + 0.28f) / 0.50f) : 1f;
+            // This sprite is prepared before the scene's cursor-light footprint.
+            // Use its current cursor position, rather than the critter's pickup tile.
+            if (!IsWalkingCamera && !MapViewActive && !_galaxyViewOpen && !GalaxyVoyageActive &&
+                !_capturingScreenShot && !_capturingSystemPreview && !_drawingSystemDeparture &&
+                !CursorLightPointerOverUi())
+            {
+                var pointer = Mouse.GetState();
+                if (PickTile3D(pointer.X, pointer.Y) is not null)
+                    brightness += ThreeDGeometry.CursorLightBoost(brightness, 0);
+            }
         }
         _heldCritterSprite ??= new RenderTarget2D(GraphicsDevice, 32, 32);
         var viewport = GraphicsDevice.Viewport;

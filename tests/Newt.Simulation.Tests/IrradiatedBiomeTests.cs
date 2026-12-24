@@ -23,17 +23,17 @@ public sealed class IrradiatedBiomeTests
     [Fact]
     public void SparseBiomeBecomesZeroFoodWastelandAndClimateCanRestoreAfterRadiationDrops()
     {
-        var world=World(0.85f,0.1f);
-        Assert.Equal(Biome.Desert,world.GetBiome(new(1,1)));
+        var world=World(0.85f,0.5f);
+        Assert.Equal(Biome.Savannah,world.GetBiome(new(1,1)));
         world.AddNuclearContamination(new(1,1),10);
         Assert.Equal(Biome.IrradiatedWasteland,world.GetBiome(new(1,1)));
         Assert.Equal(0,world.GetTileNutritionCapacity(new(1,1)));
         // Stellar exposure can be removed without discarding the underlying climate.
-        var stellar=World(0.85f,0.1f);
+        var stellar=World(0.85f,0.5f);
         stellar.ConfigureRadiation(3000,MagneticShielding.None);
         Assert.Equal(Biome.IrradiatedWasteland,stellar.GetBiome(new(1,1)));
         stellar.ConfigureRadiation(0,MagneticShielding.Strong);
-        Assert.Equal(Biome.Desert,stellar.GetBiome(new(1,1)));
+        Assert.Equal(Biome.Savannah,stellar.GetBiome(new(1,1)));
         Assert.Equal(1,stellar.GetTileNutritionCapacity(new(1,1)));
     }
     [Theory]
@@ -47,6 +47,18 @@ public sealed class IrradiatedBiomeTests
         Assert.Equal(biome,world.GetBiome(new(1,1)));
         Assert.Equal(capacity,world.GetTileNutritionCapacity(new(1,1)));
     }
+    [Theory]
+    [InlineData(0)] [InlineData(10)] [InlineData(25)] [InlineData(40)] [InlineData(100)]
+    public void DesertRemainsDesertWithoutNaturalNutritionAtAnyRadiation(int radiation)
+    {
+        var world = World(0.85f, 0.05f);
+        GridPosition tile = new(1, 1);
+        world.AddNuclearContamination(tile, radiation);
+        Assert.Equal(Biome.Desert, world.GetBiome(tile));
+        Assert.Equal(0, world.GetTileNutritionCapacity(tile));
+        Assert.Equal(0, world.GetTileNutrition(tile));
+    }
+
     private static SimulationWorld World(float temperature,float moisture)
     {
         var world=new SimulationWorld(4,4,Terrain.Plains,42){SeasonsEnabled=false};

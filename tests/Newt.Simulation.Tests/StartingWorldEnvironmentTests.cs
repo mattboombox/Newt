@@ -55,6 +55,41 @@ public sealed class StartingWorldEnvironmentTests
             Assert.Equal(temperature, StartingWorldEnvironment.Temperature(WorldMapShape.Planetoid, temperature));
     }
 
+    [Fact]
+    public void NaturalMegastructuresRarelyUseLargeAndMegaSizes()
+    {
+        foreach(var shape in StartingWorldEnvironment.Megastructures)
+        {
+            var sizes=Enumerable.Range(0,100).Select(i=>
+                StartingWorldEnvironment.MegastructurePreset(new Draw(i,100),shape)).ToArray();
+            Assert.Equal(2,sizes.Count(size=>size.Name=="Mega"));
+            if(shape is WorldMapShape.RingWorld or WorldMapShape.ONeillCylinder)
+            {
+                Assert.Equal(8,sizes.Count(size=>size.Name=="Large"));
+                Assert.Equal(3,sizes.Distinct().Count());
+            }
+            else Assert.Equal(2,sizes.Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public void EngineeredStartersCanChooseFreezingThroughScorchingRegardlessOfOrbit()
+    {
+        TemperatureBand[] expected = [TemperatureBand.Freezing, TemperatureBand.Cold,
+            TemperatureBand.Temperate, TemperatureBand.Hot, TemperatureBand.Scorching];
+        foreach(var shape in StartingWorldEnvironment.Megastructures)
+        foreach(var orbit in WorldTemperatureSettings.Levels)
+        {
+            var actual = Enumerable.Range(0, expected.Length).Select(i =>
+                StartingWorldEnvironment.StarterTemperature(new Draw(i,expected.Length),shape,orbit)).ToArray();
+            Assert.Equal(expected,actual);
+        }
+        foreach(var orbit in WorldTemperatureSettings.Levels)
+            Assert.Equal(orbit,StartingWorldEnvironment.StarterTemperature(new Draw(-1),WorldMapShape.Planetoid,orbit));
+        Assert.False(StartingWorldEnvironment.IsEngineeredStarterTemperature(TemperatureBand.Subzero));
+        Assert.False(StartingWorldEnvironment.IsEngineeredStarterTemperature(TemperatureBand.Infernal));
+    }
+
     // Each allowed draw must map to one distinct option, rather than clamping
     // several random values onto a preferred atmosphere, field or moisture.
     private sealed class Draw(int index, int? expectedCount = null) : Random
@@ -151,13 +186,45 @@ public sealed class StartingWorldEnvironmentTests
     }
 
     [Fact]
-    public void StarterKeepsNormalAtmosphereAndMoistureAndStrongShielding()
+    public void StarterKeepsNormalAtmosphereAndStrongShielding()
     {
         var random = new Draw(-1); // Starter defaults must not consume a random draw.
         Assert.Equal(AtmosphereKind.Normal, StartingWorldEnvironment.Atmosphere(random, true));
         Assert.Equal(MagneticShielding.Strong, StartingWorldEnvironment.Shielding(random, true));
-        Assert.Equal(WorldMoisture.Normal, StartingWorldEnvironment.Moisture(random, true, TemperatureBand.Temperate));
         Assert.Equal(LifeLevel.Complex, StartingWorldEnvironment.Life(random, true, AtmosphereKind.Normal));
+    }
+
+    [Fact]
+    public void RegeneratedStarterRandomizesAllSafeShieldingLevels()
+    {
+        var random = new Random(543);
+        var levels = Enumerable.Range(0, 100).Select(_ => StartingWorldEnvironment.RegeneratedShielding(
+            random, new RadiationSpectrum(10,10,10), WorldMapShape.Planetoid)).ToHashSet();
+        Assert.True(levels.SetEquals(Enum.GetValues<MagneticShielding>()));
+    }
+
+    [Fact]
+    public void RegeneratedStarterRejectsUnsafeFieldsAndIncludesParentProtection()
+    {
+        var exposure = new RadiationSpectrum(0,0,4000);
+        var random = new Random(544);
+        for(var i=0;i<100;i++)
+            Assert.Equal(MagneticShielding.Strong, StartingWorldEnvironment.RegeneratedShielding(
+                random, exposure, WorldMapShape.Planetoid));
+        Assert.False(StartingWorldEnvironment.IsSafeStarterShielding(MagneticShielding.Weak,exposure,WorldMapShape.Planetoid));
+        Assert.True(StartingWorldEnvironment.IsSafeStarterShielding(MagneticShielding.None,exposure,
+            WorldMapShape.Planetoid,MagneticShielding.Strong));
+        Assert.True(StartingWorldEnvironment.IsSafeStarterShielding(MagneticShielding.None,exposure,WorldMapShape.ShellWorld));
+        Assert.True(StartingWorldEnvironment.IsSafeStarterShielding(MagneticShielding.None,exposure,WorldMapShape.ONeillCylinder));
+    }
+
+    [Fact]
+    public void StarterMoistureIncludesVeryLowThroughHighWithEqualDraws()
+    {
+        var expected = new[] { WorldMoisture.VeryLow, WorldMoisture.Low, WorldMoisture.Normal, WorldMoisture.High };
+        var actual = Enumerable.Range(0, expected.Length)
+            .Select(i => StartingWorldEnvironment.Moisture(new Draw(i), true, TemperatureBand.Temperate)).ToArray();
+        Assert.Equal(expected, actual);
     }
 
     [Fact]

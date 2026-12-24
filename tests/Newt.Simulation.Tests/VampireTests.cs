@@ -6,10 +6,11 @@ namespace Newt.Simulation.Tests;
 public sealed class VampireTests
 {
     [Theory]
-    [InlineData(8, true)]
-    [InlineData(9, false)]
-    [InlineData(12, false)]
-    public void VampiresHuntUntilThreeQuartersEnergy(int energy, bool hungry)
+    [InlineData(8, true, true)]
+    [InlineData(9, false, true)]
+    [InlineData(10, false, false)]
+    [InlineData(12, false, false)]
+    public void VampiresHuntBelowFourFifthsWhileKeepingTheirHungerBoundary(int energy, bool hungry, bool hunts)
     {
         var world = CreateWorld();
         var vampire = world.AddCritter(CritterSpecies.Vampire, new(10, 10));
@@ -17,7 +18,7 @@ public sealed class VampireTests
         SetEnergy(world, vampire, energy);
         var nutrition = CritterNutritions.Get(CritterSpecies.Vampire);
         Assert.Equal(hungry, nutrition.IsHungryAt(energy));
-        Assert.Equal(hungry, world.FindHunterPrey(0, CritterSpecies.Vampire, 8, null) is not null);
+        Assert.Equal(hunts, world.FindHunterPrey(0, CritterSpecies.Vampire, 8, null) is not null);
         Assert.Equal(4, SimulationWorld.GetCombatDamage(CritterSpecies.Vampire));
     }
 

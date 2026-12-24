@@ -12,6 +12,7 @@ public sealed partial class NewtGame
         public Vector3 Position = position;
         public SystemStarType Star = star, Companion = companion;
         public bool Binary = binary;
+        public bool HasStarter;
         public int NebulaColor = Random.Shared.Next(6);
         public GalaxySystemState? State;
     }
@@ -21,6 +22,7 @@ public sealed partial class NewtGame
     private (int A, int B)[] _galaxyLinks = [];
     private int _currentGalaxySystem;
     private bool _galaxyViewOpen, _galaxyGeneratingSystem;
+    private bool _galaxyConnectionsVisible = true;
     private PlayerView _galaxyArrivalPlayerView;
     private bool _galaxyArrivalCursorFree;
     private float _galaxyYaw = 0.2f, _galaxyPitch = 0.55f, _galaxyZoom = 1;
@@ -37,17 +39,25 @@ public sealed partial class NewtGame
     private void EnsureGalaxy()
     {
         if (_galaxySystems is not null) return;
+        _galaxySystemCount=Math.Max(GalaxyGeometry.MinimumSystems,_galaxySystemCount);
         var positions = GalaxyGeometry.Positions(Random.Shared, _galaxySystemCount, _galaxyShape);
         _galaxySystems = positions.Select(position =>
         {
             var (star,binary,companion) = SystemStarSettings.RandomConfiguration(Random.Shared);
             return new GalaxySystem(Framework(position),star,binary,companion);
         }).ToArray();
-        _currentGalaxySystem = Random.Shared.Next(_galaxySystems.Length);
+        _galaxySystems[0].Star=SystemStarType.SupermassiveBlackHole;
+        _galaxySystems[0].Binary=false;
+        _currentGalaxySystem = Random.Shared.Next(1,_galaxySystems.Length);
         _galaxyStarterSystem = _galaxyHomeSystem = _currentGalaxySystem;
+        _galaxySystems[_currentGalaxySystem].HasStarter=true;
         _galaxyLinks = GalaxyGeometry.Links(positions,Random.Shared);
+        if(_systemStarType is SystemStarType.SupermassiveBlackHole)
+            (_systemStarType,_systemBinary,_systemCompanionType)=SystemStarSettings.RandomConfiguration(Random.Shared);
         SyncGalaxyStar();
     }
+
+    private bool IsCentralGalaxySystem=>_galaxySystems is not null && _currentGalaxySystem==0;
 
     private void SyncGalaxyStar()
     {
@@ -123,6 +133,7 @@ public sealed partial class NewtGame
 
     private Rectangle GalaxyOverviewBounds => new(12,12,Math.Min(350,GraphicsDevice.Viewport.Width-24),_galaxyEditorOpen?228:210);
     private Rectangle GalaxyHomeBounds => new(24,174,112,26);
+    private Rectangle GalaxyConnectionsBounds => new(144,174,204,26);
     private Rectangle GalaxyEditBounds => new(24,140,64,26);
     private Rectangle GalaxyVisitBounds => new(212,103,136,26);
     private Rectangle GalaxyReturnBounds => new(24,103,180,26);
@@ -164,6 +175,12 @@ public sealed partial class NewtGame
         _galaxyPitch = MathHelper.WrapAngle(_galaxyPitch);
         if (ZoomGalaxyCamera(mouse.ScrollWheelValue-_previousMouse.ScrollWheelValue)) return;
         if (mouse.LeftButton is not ButtonState.Pressed || _previousMouse.LeftButton is not ButtonState.Released) return;
+        if(GalaxyConnectionsBounds.Contains(mouse.Position))
+        {
+            _galaxyConnectionsVisible=!_galaxyConnectionsVisible;
+            _galaxyLastClickedSystem=-1;
+            return;
+        }
         if (GalaxyHomeBounds.Contains(mouse.Position))
         {
             _galaxySelectedSystem=_galaxyHomeSystem;
@@ -221,8 +238,10 @@ public sealed partial class NewtGame
         var previousHover=_galaxyTargets.Where(target=>target.Bounds.Contains(pointer)).Select(target=>target.Id).FirstOrDefault(-1);
         _galaxyTargets.Clear();
         _spriteBatch!.Begin(samplerState:SamplerState.PointClamp);
+        var focusedSystem=_galaxySelectedSystem>=0?_galaxySelectedSystem:_currentGalaxySystem;
         foreach (var (a,b) in _galaxyLinks)
         {
+            if(!_galaxyConnectionsVisible && a!=focusedSystem && b!=focusedSystem)continue;
             if (!ProjectCelestial(_galaxySystems![a].Position,view,projection,out var start,out _) ||
                 !ProjectCelestial(_galaxySystems[b].Position,view,projection,out var end,out _)) continue;
             var delta = end-start; var length=delta.Length(); if(length<1)continue;
@@ -230,13 +249,12 @@ public sealed partial class NewtGame
                 DrawSystemLine(start+delta*(d/length),start+delta*(Math.Min(d+7,length)/length),Color.White*0.65f);
         }
         var labels=new List<(int Id,Vector2 Screen,Rectangle Marker,string Text,string Description)>();
-        var focusedSystem=_galaxySelectedSystem>=0?_galaxySelectedSystem:_currentGalaxySystem;
         foreach (var id in Enumerable.Range(0,_galaxySystems!.Length).OrderByDescending(id=>Vector3.Distance(Matrix.Invert(view).Translation,_galaxySystems[id].Position)))
         {
             var system=_galaxySystems[id];
             if(!ProjectCelestial(system.Position,view,projection,out var screen,out var depth))continue;
             var pixelSize=Math.Clamp(100*MathF.Sqrt(GalaxyExtent)/depth,0.8f,2.4f);
-            var bounds=DrawGalaxySystemMarker(id,screen,Math.Max(1,(int)MathF.Round(pixelSize*1.5f)),1,nebulaScale:1.5f);
+            var bounds=DrawGalaxySystemMarker(id,screen,Math.Max(1,(int)MathF.Round(pixelSize*1.5f)),1,nebulaScale:1.5f,scaleStars:true);
             if(id==_galaxyHomeSystem)DrawGalaxyHomeDiamond(bounds);
             bounds.Inflate(5,5);
             _galaxyTargets.Insert(0,(id,bounds));
@@ -285,6 +303,7 @@ public sealed partial class NewtGame
         _spriteBatch.DrawString(_hudFont!,"Arrows / middle drag: rotate",new Vector2(24,68),UiMuted);
         _spriteBatch.DrawString(_hudFont!,"Wheel: zoom; keep zooming to enter",new Vector2(24,85),UiMuted);
         DrawSystemButton(GalaxyHomeBounds,"Home");
+        DrawSystemButton(GalaxyConnectionsBounds,_galaxyConnectionsVisible?"Hide connections":"Show connections");
         DrawSystemButton(GalaxyEditBounds,"Edit");
         _spriteBatch.DrawString(_hudFont!,"System count / shape",new Vector2(98,146),UiMuted);
         DrawSystemButton(GalaxyReturnBounds,"M / Esc: current system");

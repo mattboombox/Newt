@@ -8,7 +8,8 @@ internal static class GalaxyGeometry
 {
     internal static readonly GalaxyShape[] AvailableShapes = [GalaxyShape.Web, GalaxyShape.Spiral2, GalaxyShape.Spiral3, GalaxyShape.Spiral4, GalaxyShape.Spiral6, GalaxyShape.Ring, GalaxyShape.Irregular];
     internal static GalaxyShape RandomShape(Random random) => AvailableShapes[random.Next(AvailableShapes.Length)];
-    internal const int DefaultSystems = 100;
+    internal const int DefaultSystems = 1000;
+    internal const int MinimumSystems = 2;
     internal const int MaximumSystems = 1000;
     internal static float Extent(int count, GalaxyShape shape) => 2 *
         (shape is GalaxyShape.Web or GalaxyShape.Irregular ? MathF.Cbrt(Math.Max(1, count / 5f)) : MathF.Sqrt(Math.Max(1, count / 5f)));
@@ -26,7 +27,9 @@ internal static class GalaxyGeometry
         var radius = 24 * extent;
         var positions = new Vector3[count];
         float Signed() => random.NextSingle() * 2 - 1;
-        for (var i = 0; i < count; i++)
+        // Reserve the origin for the galaxy's unique central black hole.
+        positions[0] = Vector3.Zero;
+        for (var i = 1; i < count; i++)
         {
             Vector3 point;
             var attempts = 0;

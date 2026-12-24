@@ -33,7 +33,7 @@ public sealed partial class SimulationWorld
         {
             var farmers = _apeFarmers.Where(pair => _apeAuxiliaryVillages.GetValueOrDefault(pair.Key, -1) == village &&
                 HasApeFarmer(pair.Key)).Select(pair => pair.Value).ToHashSet();
-            recruit = _apeVillageHomes.Where(pair => pair.Value == village &&
+            recruit = GetVillageResidents(village).Where(pair =>
                     _critterIndicesById.TryGetValue(pair.Key, out var index) && CanRecruitApeForRole(index,CritterSpecies.ApeLumberjack) &&
                     !IsCritterHeld(_critterIds[index]) && !_apeSettlerTargets.ContainsKey(pair.Key) &&
                     !_apeCarriedFood.ContainsKey(pair.Key) &&
@@ -72,7 +72,7 @@ public sealed partial class SimulationWorld
     }
 
     private int FindVillageLumberRecruit(int villageTile, int campTile) =>
-        _apeVillageHomes.Where(pair => pair.Value == villageTile &&
+        GetVillageResidents(villageTile).Where(pair =>
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 !IsCritterHeld(_critterIds[index]) && _species[index] is CritterSpecies.Ape && !_plagues.ContainsKey(pair.Key) &&
                 CanRecruitApeForRole(index,CritterSpecies.ApeLumberjack) && !_apeWorkplaces.ContainsKey(pair.Key) &&

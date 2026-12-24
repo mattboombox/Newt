@@ -29,13 +29,21 @@ public static class LifeSystem
         // Suppression is immediate; restoring complex biomes uses stone recovery.
         ClimateSystem.RebuildMoistureAndBiomes(world);
         if(level is not LifeLevel.Complex)
-            for(var y=0;y<world.Height;y++)for(var x=0;x<world.Width;x++)world.SetBiome(new(x,y),Biome.None);
+            for(var y=0;y<world.Height;y++)for(var x=0;x<world.Width;x++)
+            {
+                var tile = new GridPosition(x,y);
+                world.SetBiome(tile,ClimateSystem.GetClimateBiome(world,tile));
+            }
         if(level is not LifeLevel.Sterile && seedPlankton)world.EnablePlanktonRecovery();
     }
 
     public static bool IsBarrenStoneTerrain(Terrain terrain) => terrain is
         Terrain.Plains or Terrain.Hills or Terrain.Highlands or Terrain.Lowlands or
         Terrain.Canyon or Terrain.Trench;
+
+    internal static bool SupportsNonlivingBiome(SimulationWorld world, Biome biome) =>
+        world.Atmosphere is not AtmosphereKind.None && !world.HasMoltenSurface && !world.IsGasGiant &&
+        (biome is Biome.Desert || biome is Biome.Arctic && world.MoistureLevel is not WorldMoisture.None);
 
     /// <summary>
     /// A biome-less ordinary land tile is stone. Biome.None retains its literal

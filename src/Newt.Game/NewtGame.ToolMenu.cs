@@ -426,7 +426,7 @@ public sealed partial class NewtGame
         };
         DrawApeStructureSprite(structure, x, y, size, tool == WorldTool.BarbarianApeVillage);
     }
-    private void DrawCritterIcon(CritterSpecies species, Rectangle bounds, Texture2D? icon = null)
+    private void DrawCritterIcon(CritterSpecies species, Rectangle bounds, Texture2D? icon = null, Color? tint = null)
     {
         var sprite = icon ?? (species == CritterSpecies.Sandworm ? _sandwormHead : _critterSprites.GetValueOrDefault(species));
         if (sprite is null) return;
@@ -434,6 +434,6 @@ public sealed partial class NewtGame
         var width = Math.Max(1, (int)(sprite.Width * scale));
         var height = Math.Max(1, (int)(sprite.Height * scale));
         _spriteBatch!.Draw(sprite, new Rectangle(bounds.X + (bounds.Width - width) / 2,
-            bounds.Y + (bounds.Height - height) / 2, width, height), Color.White);
+            bounds.Y + (bounds.Height - height) / 2, width, height), tint ?? Color.White);
     }
 }

@@ -143,8 +143,8 @@ public sealed partial class SimulationWorld
         if (direction.X == 0 || direction.Y == 0) return true;
         var first = OffsetTile(position, new(direction.X, 0));
         var second = OffsetTile(position, new(0, direction.Y));
-        return Contains(first) && Contains(second) && GetTerrain(first) is not Terrain.Mountain &&
-            GetTerrain(second) is not Terrain.Mountain;
+        return Contains(first) && Contains(second) && GetMovementTerrain(first) is not Terrain.Mountain &&
+            GetMovementTerrain(second) is not Terrain.Mountain;
     }
 
     public bool TryPlaceVillageRoad(GridPosition position, bool force = true)

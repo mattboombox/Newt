@@ -9,9 +9,14 @@ public enum StonePalette : byte
 
 public static class StonePalettes
 {
-    private static readonly StonePalette[] Available=Enum.GetValues<StonePalette>().Where(p=>p is not StonePalette.Mixed).ToArray();
+    private static readonly StonePalette[] Available=Enum.GetValues<StonePalette>().Where(p=>p is not (StonePalette.Mixed or StonePalette.BlackGlass)).ToArray();
     public static IReadOnlyList<StonePalette> All { get; }=Array.AsReadOnly(Available);
-    public static StonePalette Normalize(StonePalette palette)=>palette is StonePalette.Mixed?StonePalette.Slate:palette;
+    public static StonePalette Normalize(StonePalette palette)=>palette switch
+    {
+        StonePalette.Mixed => StonePalette.Slate,
+        StonePalette.BlackGlass => StonePalette.Charcoal,
+        _ => palette,
+    };
     public static StonePalette Cycle(StonePalette palette,int direction)
     {
         var index=Array.IndexOf(Available,Normalize(palette));
@@ -30,7 +35,8 @@ public static class StonePalettes
 
 public sealed partial class SimulationWorld
 {
-    public StonePalette AtmosphereColor {get;internal set;}=StonePalette.Cream;
+    private StonePalette _atmosphereColor = StonePalette.Cream;
+    public StonePalette AtmosphereColor {get=>StonePalettes.Normalize(_atmosphereColor);internal set=>_atmosphereColor=StonePalettes.Normalize(value);}
     public void SetAtmosphereColor(StonePalette palette)
     {
         if(!Enum.IsDefined(palette))throw new ArgumentOutOfRangeException(nameof(palette));

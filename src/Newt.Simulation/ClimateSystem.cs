@@ -11,6 +11,7 @@ public static class ClimateSystem
     public const float ColdThreshold = 0.33f;
     public const float HotThreshold = 0.67f;
     public const float DryThreshold = 0.33f;
+    public const float ParchedThreshold = 0.15f;
     public const float WetThreshold = 0.67f;
     private const float RiverMoistureStrength = 0.45f;
     private const float RiverMoistureReach = 6f;
@@ -171,7 +172,13 @@ public static class ClimateSystem
         // Stone is represented ecologically by the absence of a biome. The
         // surface cover remains only as transient recovery-timer metadata for
         // impacts and cooled lava.
-        if(world.HasMoltenSurface || world.LifeLevel is not LifeLevel.Complex || world.IsTerraformBiomePending(position))return Biome.None;
+        if(world.HasMoltenSurface)return Biome.None;
+        // Desert and Arctic are physical, nutrition-free surfaces. Arctic also
+        // requires world moisture; neither needs a living ecosystem.
+        if(world.GetTerrain(position) is Terrain.Glacier && LifeSystem.SupportsNonlivingBiome(world,Biome.Arctic))return Biome.Arctic;
+        if(LifeSystem.SupportsNonlivingBiome(world,biome) && world.GetTerrain(position) is not Terrain.Glacier &&
+            world.GetSurfaceCover(position) is not SurfaceCover.Stone)return biome;
+        if(world.LifeLevel is not LifeLevel.Complex || world.IsTerraformBiomePending(position))return Biome.None;
         if (world.GetTerrain(position) is Terrain.Glacier) return Biome.Arctic;
         if (world.Atmosphere is (AtmosphereKind.None or AtmosphereKind.Trace))
             return biome is Biome.Arctic ? Biome.Arctic : Biome.None;
@@ -195,6 +202,12 @@ public static class ClimateSystem
     {
         var temperatureBand = ClassifyTemperature(temperature);
         var moistureBand = ClassifyMoisture(moisture);
+        if (moistureBand is MoistureBand.Parched) return temperatureBand switch
+        {
+            TemperatureBand.Hot => Biome.Desert,
+            TemperatureBand.Freezing => Biome.Arctic,
+            _ => Biome.None,
+        };
         if (temperatureBand is TemperatureBand.Freezing)
         {
             return Biome.Arctic;
@@ -222,9 +235,9 @@ public static class ClimateSystem
 
         return moistureBand switch
         {
-            MoistureBand.Dry => Biome.Desert,
+            MoistureBand.Dry => Biome.Arid,
             MoistureBand.Wet => Biome.Jungle,
-            _ => Biome.Arid,
+            _ => Biome.Savannah,
         };
     }
 
@@ -245,6 +258,7 @@ public static class ClimateSystem
 
     internal static MoistureBand ClassifyMoisture(float moisture)
     {
+        if (moisture < ParchedThreshold) return MoistureBand.Parched;
         if (moisture < DryThreshold)
         {
             return MoistureBand.Dry;

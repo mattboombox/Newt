@@ -95,12 +95,13 @@ public sealed partial class NewtGame
             .Where(type=>type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon or WorldMapType.Marble or WorldMapType.GasGiant or WorldMapType.IceGiant or WorldMapType.Earth or WorldMapType.Mars)).ToArray();
         _mapType=RandomWorldType(Random.Shared,types);
         _preset=StandardSystemPreset(_mapShape);
-        _generationTemperature=StartingWorldEnvironment.Temperature(_mapShape,SystemOrbitTemperature(SystemStarterSlot));
+        _generationTemperature=StartingWorldEnvironment.StarterTemperature(Random.Shared,_mapShape,SystemOrbitTemperature(SystemStarterSlot));
     }
 
     private static WorldPreset StandardSystemPreset(WorldMapShape shape) => SystemSceneGeometry.StandardPreset(shape);
 
     private static WorldPreset StartingSystemPreset(Random random, WorldMapShape shape) =>
+        NaturalMegastructures.Contains(shape)?StartingWorldEnvironment.MegastructurePreset(random,shape):
         shape is WorldMapShape.Board or WorldMapShape.Planetoid && random.Next(2) == 0
             ? shape is WorldMapShape.Planetoid ? WorldPreset.PlanetoidSmall : WorldPreset.Small
             : StandardSystemPreset(shape);
@@ -120,8 +121,9 @@ public sealed partial class NewtGame
     private void RandomizeStartingClimate(bool starter = true)
     {
         starter &= SystemHasStarter;
-        _generationTemperature=StartingWorldEnvironment.Temperature(_mapShape,
-            starter?SystemOrbitTemperature(SystemStarterSlot):_generationTemperature);
+        _generationTemperature=starter
+            ? StartingWorldEnvironment.StarterTemperature(Random.Shared,_mapShape,SystemOrbitTemperature(SystemStarterSlot))
+            : StartingWorldEnvironment.Temperature(_mapShape,_generationTemperature);
         _generationStoneColor=null;_generationAtmosphereColor=null;_generationMixedStoneSeed=null;
         (_generationSeasonsEnabled, _generationUniformClimate) = StartingClimate(Random.Shared, _mapShape);
         _generationAtmosphere = StartingAtmosphere(Random.Shared,starter);
@@ -150,7 +152,11 @@ public sealed partial class NewtGame
 
     private IEnumerable<string> RegenerateSystemStages()
     {
-        if (!_galaxyGeneratingSystem)
+        if(_galaxySystems is {} systems && _currentGalaxySystem==_galaxyHomeSystem)
+            systems[_currentGalaxySystem].HasStarter=true;
+        if(IsCentralGalaxySystem)
+            (_systemStarType,_systemBinary,_systemCompanionType)=(SystemStarType.SupermassiveBlackHole,false,SystemStarType.RedDwarf);
+        else if (!_galaxyGeneratingSystem)
             (_systemStarType,_systemBinary,_systemCompanionType)=SystemStarSettings.RandomConfiguration(Random.Shared);
         _systemStarSelected=false;
         // Moon slots disappear when the saved-world array returns to solar slots.

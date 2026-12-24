@@ -5,6 +5,21 @@ namespace Newt.Simulation.Tests;
 
 public sealed class ThreeDGeometryTests
 {
+    [Fact]
+    public void CursorLightFadesAcrossNearbyTilesWithoutChangingDaylight()
+    {
+        const float night = 0.24f;
+        var center = ThreeDGeometry.CursorLightBoost(night, 0);
+        var adjacent = ThreeDGeometry.CursorLightBoost(night, 1);
+        var outer = ThreeDGeometry.CursorLightBoost(night, 4);
+        Assert.Equal(ThreeDGeometry.CursorLightBrightness, night + center);
+        Assert.True(center > adjacent && adjacent > outer && outer > 0);
+        Assert.Equal(0, ThreeDGeometry.CursorLightBoost(night, 6.25f));
+        Assert.Equal(0, ThreeDGeometry.CursorLightBoost(night, 100));
+        Assert.Equal(0, ThreeDGeometry.CursorLightBoost(1, 0));
+        Assert.Equal(0, ThreeDGeometry.CursorLightBoost(ThreeDGeometry.CursorLightBrightness, 0));
+    }
+
     [Theory]
     [InlineData(1f, 0f)]
     [InlineData(2f, 0f)]

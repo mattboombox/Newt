@@ -41,6 +41,8 @@ public static class RadiationSystem
             MidpointRounding.AwayFromZero),0,Maximum);
     internal static Biome FilterBiome(SimulationWorld world,GridPosition tile,Biome biome)
     {
+        // Bare desert has no vegetation or natural food for radiation to destroy.
+        if (biome is Biome.Desert) return biome;
         var terrain=world.GetTerrain(tile);
         if(terrain is Terrain.Glacier or Terrain.MegaWall or Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice ||
             world.GetSurfaceWater(tile) is not SurfaceWaterKind.None || world.GetSurfaceCover(tile) is not SurfaceCover.None)return biome;

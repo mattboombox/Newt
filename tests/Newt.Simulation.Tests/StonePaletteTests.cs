@@ -9,10 +9,12 @@ public sealed class StonePaletteTests
     {
         var generated=Enumerable.Range(0,10000).Select(seed=>StonePalettes.FromSeed((ulong)seed)).ToArray();
         Assert.DoesNotContain(StonePalette.Mixed,generated);
+        Assert.DoesNotContain(StonePalette.BlackGlass,generated);
         Assert.Equal(StonePalettes.Count,generated.Distinct().Count());
         var random=new Random(42);
         var randomized=Enumerable.Range(0,10000).Select(_=>StonePalettes.Pick(random)).ToArray();
         Assert.DoesNotContain(StonePalette.Mixed,randomized);
+        Assert.DoesNotContain(StonePalette.BlackGlass,randomized);
         Assert.Equal(StonePalettes.Count,randomized.Distinct().Count());
     }
     [Fact]
@@ -28,11 +30,28 @@ public sealed class StonePaletteTests
     }
 
     [Fact]
+    public void RetiredBlackGlassUsesCharcoalAndCannotBeSelected()
+    {
+        Assert.DoesNotContain(StonePalette.BlackGlass, StonePalettes.All);
+        Assert.Equal(StonePalette.Charcoal, StonePalettes.Normalize(StonePalette.BlackGlass));
+        Assert.Equal("Charcoal", StoneColors.Name(StonePalette.BlackGlass));
+        var world = new SimulationWorld(24, 16, Terrain.Plains, 42) { StoneColor = StonePalette.BlackGlass };
+        Assert.Equal(StonePalette.Charcoal, world.StoneColor);
+        world.SetAtmosphereColor(StonePalette.BlackGlass);
+        Assert.Equal(StonePalette.Charcoal, world.AtmosphereColor);
+        var original = StoneColors.Sample(world, new(4, 4));
+        world.StoneColor = StonePalette.Charcoal;
+        Assert.Equal(original, StoneColors.Sample(world, new(4, 4)));
+        Assert.Equal(StonePalette.SilverGneiss, StonePalettes.Cycle(StonePalette.ChalkWhite, 1));
+        Assert.Equal(StonePalette.ChalkWhite, StonePalettes.Cycle(StonePalette.SilverGneiss, -1));
+    }
+
+    [Fact]
     public void OriginalPaletteNumbersRemainStableAndAllPalettesCanGenerate()
     {
         Assert.Equal(1,(int)StonePalette.Charcoal);Assert.Equal(2,(int)StonePalette.Slate);
         Assert.Equal(5,(int)StonePalette.DustyPink);Assert.Equal(17,(int)StonePalette.OliveAsh);
-        Assert.Equal(17,StonePalettes.Count);
+        Assert.Equal(16,StonePalettes.Count);
         for(var seed=0;seed<StonePalettes.Count;seed++)
         {
             var world=WorldGenerator.Generate(new WorldGenerationOptions(WorldPreset.Micro,(ulong)seed,StoneColor:StonePalettes.All[seed]));

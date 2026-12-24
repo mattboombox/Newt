@@ -1,4 +1,5 @@
 #:property PublishAot=false
+#:property TieredCompilation=false
 // Build the simulation Release DLL, then:
 // dotnet run --file tools/VillageBenchmark.cs -c Release -- <simulation-dll-path>
 // Synthetic dense village; phase timings exclude rendering and world generation.
@@ -20,7 +21,7 @@ const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
 object Position(int x, int y) => Activator.CreateInstance(position, x, y)!;
 foreach (var phase in new[] { "AdvanceApeVillages", "AdvanceCritterLifecycles", "AdvanceCritterLifecyclesReady", "AdvanceCritterMovements", "AdvanceCritterMovementsFarmers" })
 {
-    var world = Activator.CreateInstance(type, 1280, 44, Enum.Parse(terrain, "Plains"), 17UL)!;
+    var world = Activator.CreateInstance(type, 1280, 44, Enum.Parse(terrain, "Plains"), 17UL, false)!;
     type.GetProperty("SeasonsEnabled")!.SetValue(world, false);
     type.GetProperty("ApeVillageMergingEnabled")!.SetValue(world, false);
     assembly.GetType("Newt.Simulation.NaturalEvents")!.GetMethod("SetEnabled")!.Invoke(null, [world, false]);

@@ -26,9 +26,9 @@ internal static class RoadConstructionRules
         if (temperature is TemperatureBand.Freezing) biome = Biome.Arctic;
         var biomeCost = biome switch
         {
-            Biome.Arid => 12,
+            Biome.Savannah => 12,
             Biome.Forest or Biome.Tundra => 14,
-            Biome.Desert or Biome.Taiga => 16,
+            Biome.Arid or Biome.Desert or Biome.Taiga => 16,
             Biome.Bog => 28,
             Biome.Swamp => 30,
             Biome.Jungle => 32,

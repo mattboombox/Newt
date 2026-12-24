@@ -130,7 +130,7 @@ public sealed partial class NewtGame
         if (_world.GetApeConstructionSite(tile) is not null) return _buildingSprites.ContainsKey("construction-site");
         if (_world.GetApeStructure(tile) is { } structure &&
             _buildingSprites.ContainsKey(ApeBuildingSpriteName(structure, _world.IsBarbarianVillage(tile),
-                _world.GetBiome(tile) is Biome.Arid))) return true;
+                _world.GetBiome(tile) is Biome.Savannah))) return true;
         return _world.HasNecropolis(tile) && _buildingSprites.ContainsKey("necropolis") ||
             _world.HasVampireLair(tile) && _buildingSprites.ContainsKey("vampire-den") ||
             _world.HasTeleporter(tile) && _buildingSprites.ContainsKey("teleporter") ||

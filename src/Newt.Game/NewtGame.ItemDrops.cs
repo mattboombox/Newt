@@ -171,6 +171,7 @@ public sealed partial class NewtGame
             // A quad in the local ground plane stays flat on planar, ring, and planetoid terrain.
             var brightness = MapViewActive ? 1f : UsePlanetoidDaylight3D
                 ? PlanetoidTileBrightness3D(landing, sunDirection) : terrainBrightness;
+            brightness = CursorLitBrightness(landing, brightness);
             var waterTint = EconomyMapView ? item.SettlementTint
                 : submerged ? new Color(135, 170, 195) : Color.White;
             var tint = RadiationMapView?Color.White*(item.Opacity*0.65f):WithSpriteBrightness(new Color(waterTint, (int)(waterTint.A * item.Opacity)), brightness);

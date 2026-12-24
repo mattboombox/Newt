@@ -6,6 +6,27 @@ namespace Newt.Simulation.Tests;
 public sealed class PopulationCountsTests
 {
     [Fact]
+    public void AppearanceFilteredPopulationLinksCycleOnlyMatchingLivingCritters()
+    {
+        var world = new SimulationWorld(10, 10, Terrain.Plains);
+        world.AddCritter(CritterSpecies.Ape, new(1, 1));
+        var farmers = new[] { world.AddCritter(CritterSpecies.ApeFarmer, new(2, 1)), world.AddCritter(CritterSpecies.ApeFarmer, new(3, 1)) };
+        CritterSnapshot? Find(CritterId previous = default) => PopulationCounts.FindCritter(world, CritterSpecies.Ape,
+            PopulationCounts.Selection.BiologicalSpecies, previous: previous, appearanceMatch: c => c.Species == CritterSpecies.ApeFarmer);
+        var first = Find()!.Value;
+        var second = Find(first.Id)!.Value;
+        Assert.Contains(first.Id, farmers);
+        Assert.Contains(second.Id, farmers);
+        Assert.NotEqual(first.Id, second.Id);
+        Assert.Equal(first.Id, Find(second.Id)!.Value.Id);
+        world.RemoveCritterAt(first.Position);
+        Assert.Equal(second.Id, Find(first.Id)!.Value.Id);
+        world.RemoveCritterAt(second.Position);
+        Assert.Null(Find());
+        Assert.Equal(1, world.GetBiologicalSpeciesCount(CritterSpecies.Ape));
+    }
+
+    [Fact]
     public void PopulationClicksVisitEveryCritterInForwardIdOrderBeforeRepeating()
     {
         var world = new SimulationWorld(20, 10, Terrain.Plains);

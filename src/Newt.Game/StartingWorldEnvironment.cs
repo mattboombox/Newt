@@ -16,12 +16,36 @@ internal static class StartingWorldEnvironment
         forceMegastructure || random.Next(5) == 0
             ? Megastructures[random.Next(Megastructures.Length)] : WorldMapShape.Planetoid;
 
+    internal static WorldPreset MegastructurePreset(Random random, WorldMapShape shape)
+    {
+        var roll=random.Next(100);
+        return shape switch
+        {
+            WorldMapShape.RingWorld=>roll<2?WorldPreset.RingMega:roll<10?WorldPreset.RingLarge:WorldPreset.Ring,
+            WorldMapShape.ONeillCylinder=>roll<2?WorldPreset.ONeillCylinderMega:roll<10?WorldPreset.ONeillCylinderLarge:WorldPreset.ONeillCylinder,
+            WorldMapShape.Nexus=>roll<2?WorldPreset.NexusMega:WorldPreset.Nexus,
+            WorldMapShape.ShellWorld=>roll<2?WorldPreset.ShellMega:WorldPreset.ShellStandard,
+            _=>throw new ArgumentOutOfRangeException(nameof(shape)),
+        };
+    }
+
     internal static TemperatureBand Temperature(WorldMapShape shape, TemperatureBand orbit) =>
         Megastructures.Contains(shape) && orbit is TemperatureBand.Subzero or TemperatureBand.Infernal
             ? TemperatureBand.Temperate : orbit;
 
+    private static readonly TemperatureBand[] EngineeredStarterTemperatures =
+        [TemperatureBand.Freezing, TemperatureBand.Cold, TemperatureBand.Temperate, TemperatureBand.Hot, TemperatureBand.Scorching];
+
+    internal static bool IsEngineeredStarterTemperature(TemperatureBand temperature) =>
+        EngineeredStarterTemperatures.Contains(temperature);
+
+    internal static TemperatureBand StarterTemperature(Random random, WorldMapShape shape, TemperatureBand orbit) =>
+        Megastructures.Contains(shape)
+            ? EngineeredStarterTemperatures[random.Next(EngineeredStarterTemperatures.Length)] : orbit;
+
     private static readonly MagneticShielding[] ShieldingLevels = Enum.GetValues<MagneticShielding>();
     private static readonly WorldMoisture[] MoistureLevels = WorldMoistureSettings.Levels;
+    private static readonly WorldMoisture[] StarterMoistureLevels = [WorldMoisture.VeryLow, WorldMoisture.Low, WorldMoisture.Normal, WorldMoisture.High];
     private static readonly WorldMoisture[] ScorchingMoistureLevels = [WorldMoisture.None, WorldMoisture.VeryLow, WorldMoisture.Low];
     private static readonly LifeLevel[] LifeLevels = Enum.GetValues<LifeLevel>();
     private static readonly LifeLevel[] ThickLifeLevels = [LifeLevel.Sterile, LifeLevel.Simple];
@@ -31,6 +55,22 @@ internal static class StartingWorldEnvironment
 
     internal static MagneticShielding Shielding(Random random, bool starter) => starter
         ? MagneticShielding.Strong : ShieldingLevels[random.Next(ShieldingLevels.Length)];
+
+    internal static bool IsSafeStarterShielding(MagneticShielding shielding, RadiationSpectrum exposure,
+        WorldMapShape shape, MagneticShielding external = MagneticShielding.None)
+    {
+        if (shape is WorldMapShape.ShellWorld or WorldMapShape.ONeillCylinder) return true;
+        var effective = (MagneticShielding)Math.Max((int)shielding, (int)external);
+        var radiation = RadiationSystem.Background(exposure, effective, AtmosphereKind.Normal);
+        return (radiation * 132 + 50) / 100 <= RadiationSystem.BarrenThreshold;
+    }
+
+    internal static MagneticShielding RegeneratedShielding(Random random, RadiationSpectrum exposure,
+        WorldMapShape shape, MagneticShielding external = MagneticShielding.None)
+    {
+        var levels = ShieldingLevels.Where(level => IsSafeStarterShielding(level, exposure, shape, external)).ToArray();
+        return levels.Length > 0 ? levels[random.Next(levels.Length)] : MagneticShielding.Strong;
+    }
 
     internal static LifeLevel Life(Random random, bool starter, AtmosphereKind atmosphere, WorldMoisture moisture=WorldMoisture.Normal)
     {
@@ -44,7 +84,7 @@ internal static class StartingWorldEnvironment
 
     internal static WorldMoisture Moisture(Random random, bool starter, TemperatureBand effectiveTemperature)
     {
-        if (starter) return WorldMoisture.Normal;
+        if (starter) return StarterMoistureLevels[random.Next(StarterMoistureLevels.Length)];
         if (effectiveTemperature is TemperatureBand.Infernal) return WorldMoisture.None;
         var levels = effectiveTemperature is TemperatureBand.Scorching ? ScorchingMoistureLevels : MoistureLevels;
         return levels[random.Next(levels.Length)];

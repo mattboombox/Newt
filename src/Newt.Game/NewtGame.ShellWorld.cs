@@ -21,9 +21,15 @@ public sealed partial class NewtGame
     private RenderTarget2D? _shellSunSprite;
     private AlphaTestEffect? _shellSunEffect;
     private readonly VertexPositionColorTexture[] _shellSunQuad=new VertexPositionColorTexture[6];
+    private bool HasDarkHostCentralSun3D=>_world.Body is WorldBody.Nexus or WorldBody.RingWorld &&
+        SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType);
+    private Vector3 CentralSunPosition3D=>_world.IsShellWorld?Vector3.Zero:
+        _world.Body is WorldBody.RingWorld?new Vector3(0,RingGeometry.Radius(_world.Width),0):
+        new Vector3(_world.Width/2f,0,_world.Height/2f);
     private void PrepareShellSunSprite3D()
     {
-        if(!_world.IsShellWorld || _capturingSystemPreview || _shellSunSprite is not null)return;
+        if((!_world.IsShellWorld && !HasDarkHostCentralSun3D) ||
+            (_capturingSystemPreview && !HasDarkHostCentralSun3D) || _shellSunSprite is not null)return;
         var targets=GraphicsDevice.GetRenderTargets();var viewport=GraphicsDevice.Viewport;
         _shellSunSprite=new RenderTarget2D(GraphicsDevice,32,32);
         GraphicsDevice.SetRenderTarget(_shellSunSprite);GraphicsDevice.Clear(Color.Transparent);
@@ -33,16 +39,18 @@ public sealed partial class NewtGame
     }
     private void DrawShellSun3D(Matrix view,Matrix projection)
     {
-        if(!_world.IsShellWorld || _capturingSystemPreview || _shellSunSprite is null)return;
+        if((!_world.IsShellWorld && !HasDarkHostCentralSun3D) ||
+            (_capturingSystemPreview && !HasDarkHostCentralSun3D) || _shellSunSprite is null)return;
         var camera=Matrix.Invert(view);
         var radius=Math.Max(1.2f,PlanetoidGeometry.Radius(_world.Width)*0.04f);
         var right=camera.Right*radius;var up=camera.Up*radius;
         var brightness=_dayNightCycleEnabled?SkyVisuals.CylinderRodBrightness(SkyPhase3D()):1;
         var color=new Color(new Vector3(brightness));
-        var a=new VertexPositionColorTexture(-right+up,color,new Vector2(0,0));
-        var b=new VertexPositionColorTexture(right+up,color,new Vector2(1,0));
-        var c=new VertexPositionColorTexture(right-up,color,new Vector2(1,1));
-        var d=new VertexPositionColorTexture(-right-up,color,new Vector2(0,1));
+        var center=CentralSunPosition3D;
+        var a=new VertexPositionColorTexture(center-right+up,color,new Vector2(0,0));
+        var b=new VertexPositionColorTexture(center+right+up,color,new Vector2(1,0));
+        var c=new VertexPositionColorTexture(center+right-up,color,new Vector2(1,1));
+        var d=new VertexPositionColorTexture(center-right-up,color,new Vector2(0,1));
         _shellSunQuad[0]=a;_shellSunQuad[1]=b;_shellSunQuad[2]=c;_shellSunQuad[3]=a;_shellSunQuad[4]=c;_shellSunQuad[5]=d;
         _shellSunEffect??=new AlphaTestEffect(GraphicsDevice){VertexColorEnabled=true,ReferenceAlpha=1,AlphaFunction=CompareFunction.Greater};
         _shellSunEffect.World=Matrix.Identity;_shellSunEffect.View=view;_shellSunEffect.Projection=projection;_shellSunEffect.Texture=_shellSunSprite;

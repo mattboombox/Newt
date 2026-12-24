@@ -86,7 +86,8 @@ public sealed partial class SimulationWorld
 
     private Dictionary<int, int> GetAttackingFrontDistances(ApeWar war)
     {
-        var period = Tick / TicksPerSecond;
+        // Keep the one-second cadence, spreading independent wars across that second.
+        var period = (Tick + war.Id % TicksPerSecond) / TicksPerSecond;
         if (war.AttackFrontPeriod == period && war.AttackFrontRevision == _transportRevision)
             return war.AttackFrontDistances;
         war.AttackFrontPeriod = period;
@@ -117,7 +118,7 @@ public sealed partial class SimulationWorld
 
     private int[]? GetDefendingArmyAdvanceDistances(ApeWar war)
     {
-        var period = Tick / TicksPerSecond;
+        var period = (Tick + war.Id % TicksPerSecond) / TicksPerSecond;
         if (war.DefenderAdvancePeriod != period || war.DefenderAdvanceRevision != _transportRevision)
         {
             war.DefenderAdvancePeriod = period;

@@ -26,7 +26,7 @@ public sealed partial class SimulationWorld
         if (!storageTooSmall && !productionTooLow && shortage <= VillageProductionTradeBudget(village, wood: false) ||
             Tick < _apeFoodExpansionTicks.GetValueOrDefault(village))
             return false;
-        var available = _apeVillageHomes.Count(pair => pair.Value == village &&
+        var available = GetVillageResidents(village).Count(pair =>
             _critterIndicesById.TryGetValue(pair.Key, out var index) &&
             _species[index] is CritterSpecies.Ape && !_plagues.ContainsKey(pair.Key) &&
             !_apeSettlerTargets.ContainsKey(pair.Key) && !_apeCarriedFood.ContainsKey(pair.Key));
@@ -98,7 +98,7 @@ public sealed partial class SimulationWorld
         if (Tick < due)
             return;
         _apeFarmerRecruitmentTicks[farmTile] = Tick + 30 * TicksPerSecond;
-        var recruitId = _apeVillageHomes.Where(pair => pair.Value == villageTile &&
+        var recruitId = GetVillageResidents(villageTile).Where(pair =>
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
                 _species[index] is CritterSpecies.Ape && !_plagues.ContainsKey(pair.Key) &&
                 CanRecruitApeForRole(index,CritterSpecies.ApeFarmer) && !_apeWorkplaces.ContainsKey(pair.Key) &&

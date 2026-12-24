@@ -5,20 +5,22 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
-    private enum ViewPanel { Special, Population, Market, WarHistory }
+    private enum ViewPanel { Special, Population, Market, WarHistory, Critterpedia }
     private bool _viewMenuOpen, _playerCursorFree;
+    private bool PlayerMouseCaptured => IsWalkingCamera && !_playerCursorFree &&
+        !_setupMenuOpen && !_controlsWindowOpen;
     private readonly Dictionary<ViewPanel, Point> _viewPanelPositions = [];
     private ViewPanel? _draggingViewPanel;
     private Point _viewDragStart, _viewDragOrigin;
     private bool _viewDragMoved;
     private Rectangle ViewMenuIconBounds => new(12, 12, 30, 28);
     private Rectangle ControlsHelpButtonBounds => new(ViewMenuIconBounds.Right + 6, ViewMenuIconBounds.Y, 30, 28);
-    private Rectangle ViewMenuBounds => new(12, 44, 230, 180);
+    private Rectangle ViewMenuBounds => new(12, 44, 230, 210);
 
     private Rectangle PositionViewPanel(ViewPanel panel, Rectangle bounds)
     {
         var position = _viewPanelPositions.GetValueOrDefault(panel,
-            new Point(bounds.X, panel is ViewPanel.Special ? bounds.Y : Math.Max(52, bounds.Y)));
+            new Point(bounds.X, panel is ViewPanel.Special or ViewPanel.Critterpedia ? bounds.Y : Math.Max(52, bounds.Y)));
         bounds.X = Math.Clamp(position.X, 0, Math.Max(0, GraphicsDevice.Viewport.Width - bounds.Width));
         bounds.Y = Math.Clamp(position.Y, panel is ViewPanel.Special ? 28 : 0,
             Math.Max(panel is ViewPanel.Special ? 28 : 0, MapViewportHeight - bounds.Height));
@@ -58,6 +60,16 @@ public sealed partial class NewtGame
         {
             var delta = mouse.Position - _viewDragStart;
             if (delta.X * delta.X + delta.Y * delta.Y > 16) _viewDragMoved = true;
+            if (_viewDragMoved && dragging == ViewPanel.Critterpedia && _critterpediaExpanded)
+            {
+                var fraction = Math.Clamp((float)(_viewDragStart.X - _viewDragOrigin.X) / Math.Max(1, _critterpediaBounds.Width), 0, 1);
+                var titleOffset = _viewDragStart.Y - _viewDragOrigin.Y;
+                _critterpediaExpanded = false;
+                var restored = CritterpediaWindowBounds;
+                _viewDragOrigin = new Point(mouse.X - (int)(restored.Width * fraction), mouse.Y - titleOffset);
+                _viewDragStart = mouse.Position;
+                delta = Point.Zero;
+            }
             if (_viewDragMoved) _viewPanelPositions[dragging] = _viewDragOrigin + delta;
             if (mouse.LeftButton == ButtonState.Released)
             {
@@ -78,7 +90,7 @@ public sealed partial class NewtGame
             {
                 if (pressed)
                 {
-                    var row = Math.Clamp((mouse.Y - ViewMenuBounds.Y) / 30, 0, 5);
+                    var row = Math.Clamp((mouse.Y - ViewMenuBounds.Y) / 30, 0, 6);
                     if (row == 0)
                     {
                         _specialViewOpen = !_specialViewOpen;
@@ -93,6 +105,7 @@ public sealed partial class NewtGame
                         if (_setupMenuOpen) CancelMapSelector();
                         else OpenSystemView();
                     }
+                    else if (row == 6) { ToggleCritterpedia(); _viewMenuOpen = false; }
                     else if (_setupMenuOpen) CancelMapSelector();
                     else EditVisitedWorld();
                     _uiMouseCaptured = true;
@@ -107,6 +120,13 @@ public sealed partial class NewtGame
             }
         }
         if (_setupMenuOpen) return false;
+        if (CritterpediaVisible && pressed &&
+            new Rectangle(_critterpediaBounds.X + 8, _critterpediaBounds.Y + 4,
+                Math.Max(1, _critterpediaBounds.Width - 16), 48).Contains(mouse.Position) &&
+            !_critterpediaCloseBounds.Contains(mouse.Position) && !_critterpediaExpandBounds.Contains(mouse.Position) &&
+            !_critterpediaFitBounds.Contains(mouse.Position))
+            return StartDrag(ViewPanel.Critterpedia, _critterpediaBounds);
+        if (HandleCritterpediaInput(mouse)) return true;
         if (WarHistoryVisible && _warHistoryUiBounds.Contains(mouse.Position))
         {
             var bounds = _warHistoryUiBounds;
@@ -173,9 +193,9 @@ public sealed partial class NewtGame
         var helpSize = _hudFont.MeasureString("?");
         _spriteBatch.DrawString(_hudFont, "?", new Vector2(help.Center.X - helpSize.X / 2, help.Center.Y - helpSize.Y / 2), UiAccent);
         if (!_viewMenuOpen) return;
-        string[] names = ["Special View", "Population Chart", "Market History", "War History", "System", "Edit World"];
+        string[] names = ["Special View", "Population Chart", "Market History", "War History", "System", "Edit World", "Critterpedia"];
         bool[] open = [_specialViewOpen, _populationWindowMode is 1 or 2 or 3,
-            _marketHistoryOpen, _warHistoryOpen, false, _setupMenuOpen];
+            _marketHistoryOpen, _warHistoryOpen, false, _setupMenuOpen, _critterpediaOpen];
         var bounds = ViewMenuBounds;
         DrawUiPanel(bounds);
         for (var row = 0; row < names.Length; row++)

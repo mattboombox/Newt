@@ -119,6 +119,18 @@ public sealed partial class NewtGame
         !(IsIce3D(critter.Position) && WaterElevation3D(critter.Position) is not null &&
           !ThreeDGeometry.StandsOnIce(CritterHabitats.GetHabitat(critter.Species)) && !IsSurfaceSailor3D(critter));
 
+    private readonly HashSet<GridPosition> _frozenCubeTiles = [];
+    private void RefreshFrozenCubeTiles()
+    {
+        _frozenCubeTiles.Clear();
+        foreach (var remains in _world.FrozenCritterRemains)
+            if (ShowFreezeBox(remains)) _frozenCubeTiles.Add(remains.Position);
+    }
+
+    private bool StandsBesideFrozenCube(CritterSnapshot critter) =>
+        !critter.IsFrozen && !critter.IsHeld && _frozenCubeTiles.Contains(critter.Position) &&
+        (ThreeDGeometry.StandsOnIce(CritterHabitats.GetHabitat(critter.Species)) || IsSurfaceSailor3D(critter));
+
     private void DrawMagicEffects2D()
     {
         if (_view3D || _capturingSystemPreview) return;
@@ -179,8 +191,8 @@ public sealed partial class NewtGame
                 var bottom = Point(0, 0.02f, 0);
                 var top = Point(0, 0.75f, 0);
                 var right = camera.Right * 0.34f;
-                var brightness = UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(tile, AlignedSystemSunDirection()) : daylight;
-                var color = Color.White * brightness;
+                var brightness = CursorLitBrightness(tile, UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(tile, AlignedSystemSunDirection()) : daylight);
+                var color = new Color(new Vector3(brightness));
                 var a = new VertexPositionColorTexture(bottom - right, color, new Vector2(0, 1));
                 var b = new VertexPositionColorTexture(bottom + right, color, new Vector2(1, 1));
                 var c = new VertexPositionColorTexture(top + right, color, new Vector2(1, 0));
@@ -192,7 +204,7 @@ public sealed partial class NewtGame
             }
             if (ShowFreezeBox(critter))
             {
-                var brightness = UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(tile, AlignedSystemSunDirection()) : daylight;
+                var brightness = CursorLitBrightness(tile, UsePlanetoidDaylight3D ? PlanetoidTileBrightness3D(tile, AlignedSystemSunDirection()) : daylight);
                 var sheet = GetTerrainColor(Terrain.Ice, _world.GetTemperatureBand(tile)).ToVector3() * brightness;
                 var ice = new Color(new Vector4(sheet * 0.8f, 0.3f));
                 // Hollow box assembled from thin ice-sheet panels, not a solid glowing block.
@@ -232,6 +244,7 @@ public sealed partial class NewtGame
         GraphicsDevice.RasterizerState = RasterizerState.CullNone;
         if (_frozenRemainsSprites3D.Count > 0)
         {
+            GraphicsDevice.BlendState = BlendState.AlphaBlend;
             _rageEffect ??= new BasicEffect(GraphicsDevice) { VertexColorEnabled = true, TextureEnabled = true };
             _rageEffect.View = view; _rageEffect.Projection = projection;
             GraphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
@@ -247,6 +260,7 @@ public sealed partial class NewtGame
                 }
             }
         }
+        GraphicsDevice.BlendState = BlendState.NonPremultiplied;
         var vertices = _magicVertices3D.ToArray();
         foreach (var pass in _magicEffect3D.CurrentTechnique.Passes)
         {

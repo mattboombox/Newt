@@ -9,8 +9,9 @@ public sealed partial class NewtGame
 {
     private int _galaxyHomeSystem, _galaxyStarterSystem;
     private bool _galaxyRegenerating;
-    private bool SystemHasStarter => _galaxySystems is null || _currentGalaxySystem == _galaxyStarterSystem;
-    private void ApplyStarterSetupDefaults()
+    private bool SystemHasStarter => _galaxySystems is null || _currentGalaxySystem == _galaxyStarterSystem ||
+        _galaxySystems[_currentGalaxySystem].HasStarter;
+    private void ApplyStarterSetupDefaults(bool randomizeEnvironment = false)
     {
         if(!SystemHasStarter || SetupOrbitSlot!=SystemStarterSlot)return;
         var shape=MenuMapShapes[_menuMapShapeIndex];
@@ -18,11 +19,19 @@ public sealed partial class NewtGame
             (WorldMapType.Earth or WorldMapType.Mars or WorldMapType.Moon or WorldMapType.Marble or
              WorldMapType.GasGiant or WorldMapType.IceGiant or WorldMapType.AllOcean or WorldMapType.DryWorld)).ToArray();
         if(!types.Contains(_menuMapType))_menuMapType=RandomWorldType(Random.Shared,types);
-        SetDefaultMenuSize(shape);
-        _menuTemperature=StartingWorldEnvironment.Temperature(shape,SystemOrbitTemperature(SetupOrbitSlot));
+        if(!StartingWorldEnvironment.Megastructures.Contains(shape))
+            _menuTemperature=SystemOrbitTemperature(SetupOrbitSlot);
+        else if(randomizeEnvironment || !StartingWorldEnvironment.IsEngineeredStarterTemperature(_menuTemperature))
+            _menuTemperature=StartingWorldEnvironment.StarterTemperature(Random.Shared,shape,SystemOrbitTemperature(SetupOrbitSlot));
         _menuAtmosphere=AtmosphereKind.Normal;
-        _menuShielding=MagneticShielding.Strong;
-        _menuMoisture=WorldMoisture.Normal;
+        var exposure=SystemStellarSpectrum(SetupOrbitSlot);
+        var parent=MoonParent(SetupOrbitSlot);
+        var external=parent>=0?_systemWorlds[parent]!.World.Shielding:MagneticShielding.None;
+        if(randomizeEnvironment || !StartingWorldEnvironment.IsSafeStarterShielding(_menuShielding,exposure,shape,external))
+            _menuShielding=StartingWorldEnvironment.RegeneratedShielding(Random.Shared,exposure,shape,external);
+        _menuMoisture=randomizeEnvironment
+            ? StartingWorldEnvironment.Moisture(Random.Shared,true,_menuTemperature)
+            : StartingWorldEnvironment.MinimumStarterMoisture(_menuMoisture);
         _menuLifeLevel=LifeLevel.Complex;
         _menuUniformClimate=false;
     }
@@ -104,42 +113,51 @@ public sealed partial class NewtGame
         }
     }
 
-    private Rectangle DrawGalaxySystemMarker(int id, Vector2 center, int pixels, float opacity, float nebulaScale = 1)
+    private Rectangle DrawGalaxySystemMarker(int id, Vector2 center, int pixels, float opacity, float nebulaScale = 1, bool scaleStars = false)
     {
         var node=_galaxySystems![id];
         var x=(int)MathF.Round(center.X);var y=(int)MathF.Round(center.Y);
-        DrawStar(x-(node.Binary?3*pixels:0),y,node.Star);
-        if(node.Binary)DrawStar(x+3*pixels,y,node.Companion);
+        var bounds=DrawStar(x-(node.Binary?3*pixels:0),y,node.Star);
+        if(node.Binary)bounds=Rectangle.Union(bounds,DrawStar(x+3*pixels,y,node.Companion));
         if(node.Star is SystemStarType.Nebula)
         {
             var nebulaHalfWidth=(int)MathF.Ceiling(8*pixels*nebulaScale);
             var nebulaHalfHeight=(int)MathF.Ceiling(6*pixels*nebulaScale);
             return new Rectangle(x-nebulaHalfWidth,y-nebulaHalfHeight,nebulaHalfWidth*2,nebulaHalfHeight*2);
         }
-        var halfWidth=(node.Binary?8:5)*pixels;
-        return new Rectangle(x-halfWidth,y-5*pixels,halfWidth*2+pixels,11*pixels);
+        return bounds;
 
-        void DrawStar(int sx,int sy,SystemStarType type)
+        Rectangle DrawStar(int sx,int sy,SystemStarType type)
         {
-            if(type is SystemStarType.Nebula) { DrawNebulaSprite(new Vector2(sx,sy),8*pixels*nebulaScale,opacity,node.NebulaColor);return; }
-            var color=StarTint(type)*opacity;
-            if(type is SystemStarType.BlackHole)
+            if(type is SystemStarType.Nebula)
             {
-                _spriteBatch!.Draw(_pixel!,new Rectangle(sx-2*pixels,sy-2*pixels,5*pixels,5*pixels),UiBorder*opacity);
-                _spriteBatch.Draw(_pixel!,new Rectangle(sx-pixels,sy-pixels,3*pixels,3*pixels),Color.Black*opacity);
-                return;
+                DrawNebulaSprite(new Vector2(sx,sy),8*pixels*nebulaScale,opacity,node.NebulaColor);
+                return new Rectangle(sx-8*pixels,sy-6*pixels,16*pixels,12*pixels);
+            }
+            var size=pixels*(scaleStars || type is SystemStarType.SupermassiveBlackHole?SystemStarSettings.GalaxySize(type):1);
+            void Draw(int dx,int dy,int width,int height,Color tint)=>
+                _spriteBatch!.Draw(_pixel!,new Vector2(sx+dx*size,sy+dy*size),null,tint,0,Vector2.Zero,
+                    new Vector2(width*size,height*size),SpriteEffects.None,0);
+            var half=(int)MathF.Ceiling(5*size);
+            var marker=new Rectangle(sx-half,sy-half,2*half+(int)MathF.Ceiling(size),2*half+(int)MathF.Ceiling(size));
+            var color=StarTint(type)*opacity;
+            if(type is SystemStarType.BlackHole or SystemStarType.SupermassiveBlackHole)
+            {
+                Draw(-2,-2,5,5,UiBorder*opacity);
+                Draw(-1,-1,3,3,Color.Black*opacity);
+                return marker;
             }
             // Taper the halo toward the tips instead of revealing a square quad.
             for(var row=-4;row<=4;row++)
             {
                 var halfWidth=4-Math.Abs(row);
                 var strength=0.035f+0.09f*(1-Math.Abs(row)/4f);
-                _spriteBatch!.Draw(_pixel!,new Rectangle(sx-halfWidth*pixels,sy+row*pixels,
-                    (halfWidth*2+1)*pixels,pixels),color*strength);
+                Draw(-halfWidth,row,halfWidth*2+1,1,color*strength);
             }
-            _spriteBatch!.Draw(_pixel!,new Rectangle(sx-2*pixels,sy,5*pixels,pixels),color);
-            _spriteBatch.Draw(_pixel!,new Rectangle(sx,sy-2*pixels,pixels,5*pixels),color);
-            _spriteBatch.Draw(_pixel!,new Rectangle(sx-pixels,sy-pixels,3*pixels,3*pixels),color);
+            Draw(-2,0,5,1,color);
+            Draw(0,-2,1,5,color);
+            Draw(-1,-1,3,3,color);
+            return marker;
         }
     }
 

@@ -47,6 +47,7 @@ public sealed partial class NewtGame
         var overUi=mouse.Y>=MapViewportHeight || IsPointerOverMapViewChart(mouse) ||
             IsPointerOverWarCharts(mouse) ||
             (_toolMenuOpen && (ToolCategoryMenuBounds.Contains(mouse.Position) || ToolChoiceMenuBounds.Contains(mouse.Position))) ||
+            IsPointerOverCritterpedia(mouse) ||
             (PopulationChartVisible && _populationUiBounds.Contains(mouse.Position)) ||
             (MarketHistoryVisible && _marketHistoryUiBounds.Contains(mouse.Position)) ||
             (WarHistoryVisible && _warHistoryUiBounds.Contains(mouse.Position)) ||

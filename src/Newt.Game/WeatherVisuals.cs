@@ -67,7 +67,7 @@ internal static class WeatherVisuals
         seconds >= bornAt && seconds - bornAt < DropLifetime(kind);
 
     internal static PrecipitationKind Precipitation(float density, MoistureBand moisture, TemperatureBand temperature) =>
-        density < RainCloudDensity || moisture == MoistureBand.Dry ? PrecipitationKind.None :
+        density < RainCloudDensity || moisture is MoistureBand.Parched ? PrecipitationKind.None :
         temperature == TemperatureBand.Freezing ? PrecipitationKind.Snow : PrecipitationKind.Rain;
 
     // Shared with the river waterfall droplets, including the short splash phase.
@@ -78,6 +78,12 @@ internal static class WeatherVisuals
     {
         var progress = Math.Clamp(age / 0.73f, 0, 1);
         return progress * progress;
+    }
+
+    internal static float SpringRise(float age)
+    {
+        var progress = Math.Clamp(age / 0.73f, 0, 1);
+        return 0.24f * 4 * progress * (1 - progress);
     }
 
     internal static float SnowFall(double seconds, double phase, int drop) =>

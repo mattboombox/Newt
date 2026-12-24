@@ -20,7 +20,7 @@ public sealed class LumberCampPlacementTests
     [InlineData(Biome.Taiga, Biome.Swamp)]
     [InlineData(Biome.Swamp, Biome.Grassland)]
     [InlineData(Biome.Bog, Biome.Grassland)]
-    [InlineData(Biome.Grassland, Biome.Arid)]
+    [InlineData(Biome.Grassland, Biome.Savannah)]
     public void LumberCampPrefersFastestAvailableSiteEvenOutsideVillageCluster(Biome best, Biome other)
     {
         var world = new SimulationWorld(80, 30, Terrain.Plains, seed: 17);

@@ -8,13 +8,15 @@ public sealed partial class NewtGame
 {
     private const float SettlementWildlifeOpacity = 0.7f;
     private GridPosition? _hoveredSettlement;
+    private CritterId? _hoveredConstructionWorker;
     private bool _settlementHoverFromPopulationChart;
 
     private bool IsHighlightedSettlementCenter(GridPosition tile) =>
         !_capturingScreenShot && (_hoveredSettlement == tile || _hoveredWarCenters.Contains(tile));
 
     private bool IsHoveredSettlementMember(CritterSnapshot critter) =>
-        !_capturingScreenShot && _hoveredSettlement is { } owner && _world.GetSettlementMemberHome(critter.Id) == owner;
+        !_capturingScreenShot && (_hoveredConstructionWorker == critter.Id ||
+            _hoveredSettlement is { } owner && _world.GetSettlementMemberHome(critter.Id) == owner);
 
     private static Color SettlementViewColor(SettlementFaction faction, int settlementId = 0)
     {
@@ -88,9 +90,11 @@ public sealed partial class NewtGame
     private void UpdateSettlementHover()
     {
         _hoveredSettlement = null;
+        _hoveredConstructionWorker = null;
         _settlementHoverFromPopulationChart = false;
-        if (_mapView is not (MapView.Normal or MapView.Orbital or MapView.Economy) || _setupMenuOpen) return;
+        if (_mapView is not (MapView.Normal or MapView.Orbital or MapView.Economy or MapView.Nutrient or MapView.Radiation) || _setupMenuOpen) return;
         var mouse = Mouse.GetState();
+        if (IsPointerOverCritterpedia(mouse)) return;
         if (MarketHistoryVisible && _marketHistoryUiBounds.Contains(mouse.Position)) return;
         if (WarHistoryVisible && _warHistoryUiBounds.Contains(mouse.Position)) return;
         if (mouse.Y >= MapViewportHeight || IsPointerOverMapViewChart(mouse) || IsPointerOverWarCharts(mouse) ||
@@ -108,8 +112,11 @@ public sealed partial class NewtGame
                     }
             return;
         }
-        if (EconomyMapView && ScreenToWorld(mouse.X, mouse.Y) is { } tile)
-            _hoveredSettlement = _world.GetSettlementHoverOwner(tile);
+        if (ScreenToWorld(mouse.X, mouse.Y) is { } tile)
+        {
+            _hoveredConstructionWorker = _world.GetApeConstructionSite(tile)?.Lumberjack;
+            if (EconomyMapView) _hoveredSettlement = _world.GetSettlementHoverOwner(tile);
+        }
     }
 
     private void DrawSettlementHover(Rectangle bounds)

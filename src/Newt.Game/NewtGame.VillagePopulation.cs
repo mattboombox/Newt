@@ -9,6 +9,20 @@ public sealed partial class NewtGame
 {
     private Rectangle _populationTitleBounds;
     private Rectangle _populationCloseBounds;
+    private SimulationWorld? _populationSummaryWorld;
+    private long _populationSummaryTick = -1;
+    private IReadOnlyList<VillagePopulationSnapshot>? _populationSummary;
+
+    private IReadOnlyList<VillagePopulationSnapshot> VillagePopulationSummary()
+    {
+        if (_populationSummary is null || _populationSummaryWorld != _world || _populationSummaryTick != _world.Tick)
+        {
+            _populationSummary = _world.GetVillagePopulations();
+            _populationSummaryWorld = _world;
+            _populationSummaryTick = _world.Tick;
+        }
+        return _populationSummary;
+    }
 
     private void CyclePopulationChart()
     {
@@ -47,7 +61,7 @@ public sealed partial class NewtGame
 
     private void RecordVillagePopulationSamples()
     {
-        var villages = _world.GetVillagePopulations();
+        var villages = VillagePopulationSummary();
         var active = villages.Select(village => village.Id).ToHashSet();
         foreach (var key in _villagePopulationHistory.Keys.Where(key => !active.Contains(key.Village)).ToArray())
             _villagePopulationHistory.Remove(key);
@@ -114,7 +128,7 @@ public sealed partial class NewtGame
     private void DrawVillagePopulationWindow()
     {
         _villagePopulationLinks.Clear();
-        var villages = PopulationCounts.SortVillages(_world.GetVillagePopulations(), _villagePopulationSort, _villagePopulationSortReverse);
+        var villages = PopulationCounts.SortVillages(VillagePopulationSummary(), _villagePopulationSort, _villagePopulationSortReverse);
         if (_populationExpansionWorld != _world)
         {
             _populationExpansionWorld = _world;

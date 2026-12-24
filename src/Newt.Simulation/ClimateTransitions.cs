@@ -13,7 +13,9 @@ public sealed partial class SimulationWorld
     internal void SetClimateBiome(GridPosition tile,Biome biome)
     {
         var index=GetIndex(tile);
-        if(!_gradualClimateBiomes || GetTerrain(tile) is Terrain.Glacier or Terrain.MegaWall or
+        if(!_gradualClimateBiomes || Atmosphere is AtmosphereKind.None && GetBiome(tile) is Biome.Desert ||
+            LifeLevel is not LifeLevel.Complex && GetBiome(tile) is Biome.Arctic && !LifeSystem.SupportsNonlivingBiome(this,Biome.Arctic) ||
+            GetTerrain(tile) is Terrain.Glacier or Terrain.MegaWall or
             Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice ||
             GetSurfaceWater(tile) is not SurfaceWaterKind.None ||
             GetBiome(tile) is Biome.River or Biome.Lake or Biome.FrozenLake ||

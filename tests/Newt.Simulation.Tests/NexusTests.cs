@@ -30,7 +30,8 @@ public sealed class NexusTests
         {
             var inner = NexusLayout.ArmPosition(nexus, arm, 0.22f);
             Assert.True(nexus.GetTemperature(inner) > 0.8f);
-            Assert.Equal(Biome.Desert, nexus.GetBiome(inner));
+            Assert.Equal(nexus.GetMoisture(inner) < ClimateSystem.ParchedThreshold ? Biome.Desert : Biome.Arid,
+                nexus.GetBiome(inner));
             var outer = NexusLayout.ArmPosition(nexus, arm);
             Assert.Equal(natural.GetMoisture(outer), nexus.GetMoisture(outer), 5);
             Assert.Equal(natural.GetMoisture(inner), nexus.GetMoisture(inner), 5);

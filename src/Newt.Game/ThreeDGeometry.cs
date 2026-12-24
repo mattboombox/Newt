@@ -5,6 +5,14 @@ namespace Newt.Game;
 /// <summary>Shared finite-map geometry, independent of the graphics device.</summary>
 internal static class ThreeDGeometry
 {
+    internal const float CursorLightRadius = 2.5f;
+    internal const float CursorLightBrightness = 0.88f;
+    internal static float CursorLightBoost(float brightness, float distanceSquared)
+    {
+        var falloff = Math.Clamp(1 - Math.Max(0, distanceSquared) / (CursorLightRadius * CursorLightRadius), 0, 1);
+        return Math.Max(0, CursorLightBrightness - brightness) * falloff * falloff;
+    }
+
     internal const float TunnelHeight = 1f;
 
     internal static GridPosition Neighbor(SimulationWorld world, GridPosition tile, GridPosition direction) =>
@@ -94,6 +102,25 @@ internal static class ThreeDGeometry
         var distance = velocity * acceleratingTime + 0.5f * PlayerFallAcceleration * acceleratingTime * acceleratingTime;
         return (distance + PlayerTerminalFallSpeed * (seconds - acceleratingTime),
             Math.Min(PlayerTerminalFallSpeed, velocity + PlayerFallAcceleration * seconds));
+    }
+
+    internal static (float X, float Z, float RightX, float RightZ) FrozenCubeNeighbor(CritterId id) =>
+        (id.Value & 3) switch
+        {
+            0 => (0.40f, 0, 0, 1),
+            1 => (0, 0.40f, -1, 0),
+            2 => (-0.40f, 0, 0, -1),
+            _ => (0, -0.40f, 1, 0),
+        };
+
+    internal static (System.Numerics.Vector3 Center, System.Numerics.Vector3 Right, System.Numerics.Vector3 Up)
+        FrozenNeighborFrame(System.Numerics.Vector3 foot, System.Numerics.Vector3 up,
+            System.Numerics.Vector3 tangent, float fullSize)
+    {
+        up = System.Numerics.Vector3.Normalize(up);
+        tangent -= up * System.Numerics.Vector3.Dot(tangent, up);
+        var half = fullSize * 0.5f;
+        return (foot + up * half, System.Numerics.Vector3.Normalize(tangent) * half, up * half);
     }
 
     internal static (float X, float Z) CritterOffset(CritterId id)

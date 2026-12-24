@@ -506,6 +506,7 @@ public sealed partial class SimulationWorld
         _speciesCounts[(int)_species[index]]--;
         _species[index] = form;
         _speciesCounts[(int)form]++;
+        RecordCritterExistence(_critterIds[index], form);
     }
     private GridPosition? TryMoveApeTrader(int index, IReadOnlySet<GridPosition>? reservedPrey)
     {
@@ -573,6 +574,7 @@ public sealed partial class SimulationWorld
         {
             _speciesCounts[(int)oldForm]--;
             _speciesCounts[(int)form]++;
+            RecordCritterExistence(_critterIds[index], form);
         }
         if (GetIndex(_positions[index]) != next)
             MoveCritter(index, next, GetPosition(next), activateTeleporter: false);

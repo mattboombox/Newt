@@ -10,7 +10,7 @@ public sealed partial class SimulationWorld
 
     private void RefreshDefendingArmyDeployment(ApeWar war)
     {
-        var period = Tick / TicksPerSecond;
+        var period = (Tick + war.Id % TicksPerSecond) / TicksPerSecond;
         if (war.DefenderDeploymentPeriod == period && war.DefenderDeploymentRosterCount == war.DefendingWarriors.Count) return;
         war.DefenderDeploymentPeriod = period;
         war.DefenderDeploymentRosterCount = war.DefendingWarriors.Count;

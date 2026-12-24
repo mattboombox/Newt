@@ -6,6 +6,9 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<int, int> _warriorTraders = [];
     private readonly Dictionary<int, int> _traderWarriorThreats = [];
     private readonly HashSet<int> _tradersPreviouslyGuarded = [];
+    private long _historicalTraderWarriorCount;
+    public int TraderWarriorCount => _warriorTraders.Count;
+    public long HistoricalTraderWarriorCount => _historicalTraderWarriorCount;
 
     public bool IsTraderWarrior(CritterId warrior) => _warriorTraders.ContainsKey(warrior.Value);
 
@@ -52,6 +55,7 @@ public sealed partial class SimulationWorld
             _energy[_critterIndicesById[id.Value]] = CritterNutritions.Get(CritterSpecies.ApeWarrior).MaximumEnergy;
             _traderWarriors[traderId] = id.Value;
             _warriorTraders[id.Value] = traderId;
+            _historicalTraderWarriorCount++;
             _tradersPreviouslyGuarded.Add(traderId);
             return;
         }

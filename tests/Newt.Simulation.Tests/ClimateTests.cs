@@ -52,7 +52,7 @@ public sealed class ClimateTests
     }
 
     [Fact]
-    public void LifelessWorldKeepsDesertAndArcticBiomes()
+    public void LifelessWorldKeepsDesertAndArcticButNotLivingBiomes()
     {
         var world = new SimulationWorld(5, 1, Terrain.Plains);
         world.HasOceans = false;
@@ -87,9 +87,9 @@ public sealed class ClimateTests
         ClimateSystem.RebuildBiomesFromCurrentMoisture(world);
 
         Assert.Equal(Biome.None, world.GetBiome(ordinary));
-        Assert.Equal(Biome.None, world.GetBiome(desert));
-        Assert.Equal(Biome.None, world.GetBiome(arcticPlain));
-        Assert.Equal(Biome.None, world.GetBiome(snowyMountain));
+        Assert.Equal(Biome.Desert, world.GetBiome(desert));
+        Assert.Equal(Biome.Arctic, world.GetBiome(arcticPlain));
+        Assert.Equal(Biome.Arctic, world.GetBiome(snowyMountain));
         Assert.Equal(Biome.None, world.GetBiome(ice));
     }
 
@@ -98,6 +98,7 @@ public sealed class ClimateTests
     {
         var world = new SimulationWorld(8, 4, Terrain.Plains, seed: 73);
         world.HasOceans = false;
+        world.GlobalMoistureOffset = 0.4f; // Regrowth needs moisture after the climate rebuild.
         for (var y = 0; y < world.Height; y++)
         {
             for (var x = 0; x < world.Width; x++)
@@ -539,6 +540,9 @@ public sealed class ClimateTests
         var position = new GridPosition(20, 13);
         TerrainClassifier.RebuildAll(world);
 
+        world.SetMoisture(position, 0.2f);
+        ClimateSystem.RebuildBiomeAt(world, position);
+
         Assert.Equal(Biome.Grassland, world.GetBiome(position));
         Assert.Equal(Terrain.Hills, world.GetTerrain(position));
     }
@@ -604,6 +608,12 @@ public sealed class ClimateTests
 
         TerrainClassifier.RebuildAll(world);
 
+        foreach (var tile in new[] { plains, hills, mountain })
+        {
+            world.SetMoisture(tile, 0.2f);
+            ClimateSystem.RebuildBiomeAt(world, tile);
+        }
+
         Assert.Equal(Terrain.Plains, world.GetTerrain(plains));
         Assert.Equal(Terrain.Hills, world.GetTerrain(hills));
         Assert.Equal(Terrain.Mountain, world.GetTerrain(mountain));
@@ -621,8 +631,8 @@ public sealed class ClimateTests
     [InlineData(0.50f, 0.20f, Biome.Grassland)]
     [InlineData(0.50f, 0.50f, Biome.Forest)]
     [InlineData(0.55f, 0.80f, Biome.Swamp)]
-    [InlineData(0.80f, 0.20f, Biome.Desert)]
-    [InlineData(0.80f, 0.50f, Biome.Arid)]
+    [InlineData(0.80f, 0.20f, Biome.Arid)]
+    [InlineData(0.80f, 0.50f, Biome.Savannah)]
     [InlineData(0.80f, 0.80f, Biome.Jungle)]
     public void TemperatureAndMoistureClassifyBiome(float temperature, float moisture, Biome expected)
     {
@@ -644,7 +654,10 @@ public sealed class ClimateTests
     }
 
     [Theory]
-    [InlineData(0.00f, MoistureBand.Dry)]
+    [InlineData(0.00f, MoistureBand.Parched)]
+    [InlineData(0.099f, MoistureBand.Parched)]
+    [InlineData(0.149f, MoistureBand.Parched)]
+    [InlineData(0.15f, MoistureBand.Dry)]
     [InlineData(0.32f, MoistureBand.Dry)]
     [InlineData(0.33f, MoistureBand.Normal)]
     [InlineData(0.66f, MoistureBand.Normal)]

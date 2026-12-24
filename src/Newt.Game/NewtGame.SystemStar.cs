@@ -32,16 +32,16 @@ public sealed partial class NewtGame
     private static Color StarTint(SystemStarType type)=>type switch
     {
         SystemStarType.OrangeStar=>new Color(255,180,95),SystemStarType.RedGiant=>new Color(255,85,55),SystemStarType.RedDwarf=>new Color(255,115,80),
-        SystemStarType.Nebula=>new Color(140,125,220),SystemStarType.NeutronStar=>new Color(180,220,255),SystemStarType.BlackHole=>Color.Black,SystemStarType.BrownDwarf=>new Color(125,58,32),
+        SystemStarType.Nebula=>new Color(140,125,220),SystemStarType.NeutronStar=>new Color(180,220,255),SystemStarType.BlackHole or SystemStarType.SupermassiveBlackHole=>Color.Black,SystemStarType.BrownDwarf=>new Color(125,58,32),
         SystemStarType.WhiteDwarf=>new Color(225,240,255),SystemStarType.BlueSupergiant=>new Color(150,205,255),
         _=>new Color(255,235,150),
     };
-    private float StellarDaylight3D=>_capturingSystemPreview || !_dayNightCycleEnabled || _world.IsShellWorld || _world.Body is WorldBody.ONeillCylinder
+    private float StellarDaylight3D=>_capturingSystemPreview || !_dayNightCycleEnabled || _world.IsShellWorld || HasDarkHostCentralSun3D || _world.Body is WorldBody.ONeillCylinder
         ?1:SystemStarSettings.VisibleLight(_systemStarType,_systemBinary,_systemCompanionType);
     private void DrawSystemStarSprite(Vector2 center,float pixelSize,Color tint,float opacity,SystemStarType type)
     {
         if(type is SystemStarType.Nebula) { DrawNebulaSprite(center,pixelSize*10,opacity);return; }
-        if(type is not SystemStarType.BlackHole)
+        if(type is not (SystemStarType.BlackHole or SystemStarType.SupermassiveBlackHole))
         {
             DrawSunSprite(center,pixelSize,tint*opacity);
             if(type is SystemStarType.BrownDwarf)
@@ -119,6 +119,11 @@ public sealed partial class NewtGame
     }
     private void HandleSystemStarEditor(Point pointer)
     {
+        if(IsCentralGalaxySystem)
+        {
+            if(SystemStarApplyBounds.Contains(pointer)||SystemStarCancelBounds.Contains(pointer))_systemStarSelected=false;
+            return;
+        }
         var direction=SystemStarPreviousBounds.Contains(pointer)?-1:SystemStarNextBounds.Contains(pointer)?1:0;
         if(direction!=0)
         {
@@ -139,7 +144,8 @@ public sealed partial class NewtGame
         var bounds=SystemSelectionBounds;
         DrawUiPanel(bounds);
         _spriteBatch!.DrawString(_hudFont!,"EDIT STAR",new Vector2(bounds.X+12,bounds.Y+12),UiAccent);
-        DrawSystemButton(SystemStarPreviousBounds,"<");DrawSystemButton(SystemStarNextBounds,">");
+        if(!IsCentralGalaxySystem)
+        { DrawSystemButton(SystemStarPreviousBounds,"<");DrawSystemButton(SystemStarNextBounds,">"); }
         _spriteBatch.DrawString(_hudFont!,$"{SystemStarSettings.GroupName(_starDraftType)} / {SystemStarSettings.Name(_starDraftType)}",new Vector2(bounds.X+54,bounds.Y+46),UiText);
         var allowed=SystemStarSettings.AllowsBinary(_starDraftType);
         DrawSystemButton(SystemBinaryBounds,allowed?$"Binary: {(_starDraftBinary?"On":"Off")}":"Binary unavailable");
@@ -168,6 +174,7 @@ public sealed partial class NewtGame
     }
     private void SetSystemStarConfiguration(SystemStarType type,bool binary,SystemStarType companion)
     {
+        if(IsCentralGalaxySystem != (type is SystemStarType.SupermassiveBlackHole))return;
         if(!Enum.IsDefined(type)||!Enum.IsDefined(companion)||binary && (!SystemStarSettings.AllowsBinary(type)||!SystemStarSettings.AllowsBinary(companion)))throw new ArgumentOutOfRangeException(nameof(type));
         if(type==_systemStarType && binary==_systemBinary && (!binary || companion==_systemCompanionType))return;
         var previous=_systemStarType;var previousBinary=_systemBinary;var previousCompanion=_systemCompanionType;

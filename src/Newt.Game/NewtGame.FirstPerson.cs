@@ -108,7 +108,9 @@ public sealed partial class NewtGame
             _firstPersonMouseReady = false;
             return;
         }
-        allowMouseInput &= !_playerCursorFree && (PickUpUsesCrosshair || (CurrentTool is not WorldTool.PickUp && !_heldCritterId.IsValid));
+        // A chart beneath the centered cursor or the selected tool must not
+        // override the player's middle-click capture choice.
+        allowMouseInput = PlayerMouseCaptured;
         IsMouseVisible = !allowMouseInput;
         seconds = Math.Clamp(seconds, 0, 0.1f);
         _ringCameraTurnRemaining = Math.Max(0, _ringCameraTurnRemaining - seconds);

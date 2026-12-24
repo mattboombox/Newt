@@ -83,8 +83,10 @@ public sealed class WeatherVisualTests
     }
     [Theory]
     [InlineData(0.2f, MoistureBand.Wet, TemperatureBand.Temperate, PrecipitationKind.None)]
-    [InlineData(0.4f, MoistureBand.Dry, TemperatureBand.Hot, PrecipitationKind.None)]
-    [InlineData(0.4f, MoistureBand.Dry, TemperatureBand.Freezing, PrecipitationKind.None)]
+    [InlineData(0.4f, MoistureBand.Dry, TemperatureBand.Hot, PrecipitationKind.Rain)]
+    [InlineData(0.4f, MoistureBand.Parched, TemperatureBand.Hot, PrecipitationKind.None)]
+    [InlineData(0.4f, MoistureBand.Parched, TemperatureBand.Freezing, PrecipitationKind.None)]
+    [InlineData(0.4f, MoistureBand.Dry, TemperatureBand.Freezing, PrecipitationKind.Snow)]
     [InlineData(0.4f, MoistureBand.Normal, TemperatureBand.Cold, PrecipitationKind.Rain)]
     [InlineData(0.4f, MoistureBand.Wet, TemperatureBand.Temperate, PrecipitationKind.Rain)]
     [InlineData(0.4f, MoistureBand.Normal, TemperatureBand.Freezing, PrecipitationKind.Snow)]
@@ -96,7 +98,7 @@ public sealed class WeatherVisualTests
     public void DropsRemainInFlightAfterEmissionStopsAndExpireAfterLanding()
     {
         Assert.Equal(PrecipitationKind.None,
-            WeatherVisuals.Precipitation(0.4f, MoistureBand.Dry, TemperatureBand.Temperate));
+            WeatherVisuals.Precipitation(0.4f, MoistureBand.Parched, TemperatureBand.Temperate));
         // Stopping new emission must not cancel the earlier wet-ground droplet.
         Assert.True(WeatherVisuals.IsDropAlive(10.6, 10, PrecipitationKind.Rain));
         Assert.True(WeatherVisuals.IsDropAlive(11, 10, PrecipitationKind.Rain));
@@ -177,6 +179,17 @@ public sealed class WeatherVisualTests
         var landing = ThreeDGeometry.FirstPersonFlightHeight(2, 0, null, true, false, false,
             0.1f, 32, fallingDistance: 10);
         Assert.Equal((1.2f, false), landing);
+    }
+
+    [Fact]
+    public void SpringDropletsRiseAndReturnToTheSurfaceWithinTheWaterfallCycle()
+    {
+        Assert.Equal(0, WeatherVisuals.SpringRise(0));
+        Assert.Equal(0, WeatherVisuals.SpringRise(0.73f));
+        Assert.Equal(0, WeatherVisuals.SpringRise(1));
+        Assert.InRange(WeatherVisuals.SpringRise(0.365f), 0.239f, 0.241f);
+        Assert.True(WeatherVisuals.SpringRise(0.3f) > WeatherVisuals.SpringRise(0.1f));
+        Assert.True(WeatherVisuals.SpringRise(0.6f) < WeatherVisuals.SpringRise(0.4f));
     }
 
     [Fact]

@@ -10,7 +10,7 @@ public sealed class VillageFoodBalanceTests
     private static int Tile(SimulationWorld world, GridPosition position) => position.Y * world.Width + position.X;
     private static Dictionary<int, int> Store(SimulationWorld world, string name) =>
         (Dictionary<int, int>)typeof(SimulationWorld).GetField(name, Private)!.GetValue(world)!;
-    private static SimulationWorld Create(int farms, Biome biome = Biome.Arid)
+    private static SimulationWorld Create(int farms, Biome biome = Biome.Savannah)
     {
         var world = new SimulationWorld(80, 50, Terrain.Plains, seed: 17) { SeasonsEnabled = false, ApeVillageMergingEnabled = false };
         NaturalEvents.SetEnabled(world, false);

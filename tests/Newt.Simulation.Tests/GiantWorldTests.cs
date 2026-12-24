@@ -6,7 +6,7 @@ public sealed class GiantWorldTests
     [InlineData(LifeLevel.Sterile,LifeLevel.Sterile)]
     [InlineData(LifeLevel.Simple,LifeLevel.Simple)]
     [InlineData(LifeLevel.Complex,LifeLevel.Simple)]
-    public void ThickAtmosphereAllowsSterileOrSimpleButNoLandBiomes(LifeLevel requested,LifeLevel expected)
+    public void ThickAtmosphereAllowsSterileOrSimpleButNoLivingLandBiomes(LifeLevel requested,LifeLevel expected)
     {
         var world=WorldGenerator.Generate(new(new WorldPreset("Test",96,64),42,
             MapType:WorldMapType.Marble,Temperature:TemperatureBand.Cold,Atmosphere:AtmosphereKind.Thick,LifeLevel:requested));
@@ -15,7 +15,8 @@ public sealed class GiantWorldTests
         for(var y=0;y<world.Height;y++)for(var x=0;x<world.Width;x++)
         {
             var tile=new GridPosition(x,y);
-            if(world.GetSurfaceWater(tile) is SurfaceWaterKind.None)Assert.Equal(Biome.None,world.GetBiome(tile));
+            if(world.GetSurfaceWater(tile) is SurfaceWaterKind.None)
+                Assert.Contains(world.GetBiome(tile), new[] { Biome.None, Biome.Desert, Biome.Arctic });
         }
         if(expected is LifeLevel.Sterile)Assert.Equal(0,world.CritterCount);
     }

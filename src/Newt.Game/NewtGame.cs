@@ -347,6 +347,16 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     protected override void Update(GameTime gameTime)
     {
+        DiscoverPresentCritters();
+        SurveyCritterpediaAppearances();
+        var summaryMouse = Mouse.GetState();
+        if (Keyboard.GetState().GetPressedKeyCount() != 0 || summaryMouse.LeftButton == ButtonState.Pressed ||
+            summaryMouse.RightButton == ButtonState.Pressed || summaryMouse.MiddleButton == ButtonState.Pressed ||
+            summaryMouse.ScrollWheelValue != _previousMouse.ScrollWheelValue)
+        {
+            _populationSummary = null;
+            _warSummary = null;
+        }
         UpdateHeldCritter((float)gameTime.ElapsedGameTime.TotalSeconds);
         if(_systemGenerationSteps is not null)
         {
@@ -486,7 +496,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             if (WasPressed(keyboard, Keys.Z)) CycleViewZoom3D();
             if (_view3D && WasPressed(keyboard, Keys.L)) CycleRenderDistance3D();
             HandlePlayerCursorToggle(mouse);
-            var pointerBlockedByUi = HandleControlsHelpButtonInput(mouse) || HandleControlsWindowInput(mouse) || HandleWorldHudSpeedInput(mouse) || HandleWorldSettingsInput(mouse) || HandleViewMenuInput(mouse) || HandleToolMenuInput(mouse);
+            var pointerBlockedByUi = !PlayerMouseCaptured &&
+                (HandleControlsHelpButtonInput(mouse) || HandleControlsWindowInput(mouse) || HandleWorldHudSpeedInput(mouse) || HandleWorldSettingsInput(mouse) || HandleViewMenuInput(mouse) || HandleToolMenuInput(mouse));
+            if (PlayerMouseCaptured) _uiMouseCaptured = false;
             var worldBeforeSkyClick = _world;
             pointerBlockedByUi |= HandleSkyWorldTravel(mouse, gameTime.ElapsedGameTime.TotalSeconds, pointerBlockedByUi);
             if (_systemViewOpen || !ReferenceEquals(worldBeforeSkyClick, _world))
@@ -630,6 +642,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
+        RefreshSpringSourceTiles();
         var visibleColumns = MapBaseOffsetX > 0
             ? MapWidth2D
             : GraphicsDevice.Viewport.Width / TileSize + 2;
@@ -760,6 +773,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void DrawVisibleCritters2D(int visibleColumns, int visibleRows, bool aboveIce)
     {
+        RefreshFrozenCubeTiles();
         for (var index = 0; index < _world.CritterCount; index++)
         {
             var critter = _world.GetCritter(index);
@@ -801,6 +815,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         if (MarketHistoryVisible) DrawMarketHistoryWindow();
         if (WarHistoryVisible) DrawWarHistoryWindow();
         DrawMapViewChart();
+        DrawCritterpedia();
         DrawWorldSettings();
         if (!_hudHidden && _toolMenuOpen) DrawToolMenu();
         if (_controlsWindowOpen)
@@ -1074,7 +1089,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var path = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Critters", fileName);
         if (!File.Exists(path)) return null;
         using var stream = File.OpenRead(path);
-        return Texture2D.FromStream(GraphicsDevice, stream);
+        var texture = Texture2D.FromStream(GraphicsDevice, stream);
+        _critterpediaSpriteFiles[texture] = fileName;
+        return texture;
     }
 
     private void SetWindowIconFromNewtSprite()
@@ -1344,12 +1361,21 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         if (critter.IsAncientCustodian && _ancientCustodianSprite is not null)
             (sprite, flashSprite) = (_ancientCustodianSprite, _ancientCustodianFlashSprite);
 
+        ObserveCritterpediaSprite(critter.Species, sprite);
         return (sprite, flashSprite);
     }
 
     private void DrawCritter(CritterSnapshot critter, int screenX, int screenY, float brightness = 1f, bool drawHeld = false)
     {
         if (critter.IsHeld && !drawHeld) return;
+        var originX = MapOffsetX + screenX * TileSize;
+        var originY = MapOffsetY + screenY * TileSize;
+        if (!_view3D && !_drawing3DAtlas && StandsBesideFrozenCube(critter))
+        {
+            var side = ThreeDGeometry.FrozenCubeNeighbor(critter.Id);
+            originX += (int)MathF.Round(side.X * TileSize);
+            originY += (int)MathF.Round(side.Z * TileSize);
+        }
         var (sprite, flashSprite) = GetCritterDrawSprites(critter);
         if (sprite is not null)
         {
@@ -1363,7 +1389,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             }
             if (EconomyMapView)
             {
-                var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
+                var bounds = new Rectangle(originX, originY, TileSize, TileSize);
                 var settlementTint = _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter));
                 var inhabitant = IsSettlementCritter(critter);
                 if (!inhabitant) settlementTint *= SettlementWildlifeOpacity;
@@ -1377,7 +1403,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             }
             if (_mapView is MapView.Nutrient || RadiationMapView)
             {
-                var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
+                var bounds = new Rectangle(originX, originY, TileSize, TileSize);
                 _spriteBatch!.Draw(NutrientCritterSprite(sprite), bounds,
                     (RadiationMapView?Color.White:_warTypeHoverTints.GetValueOrDefault(critter.Id, Color.White)) * (RadiationMapView && _drawing3DAtlas?1f:NutrientCritterOpacity));
                 return;
@@ -1387,7 +1413,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 sprite = flashSprite;
             }
 
-            var destination = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize,
+            var destination = new Rectangle(originX, originY,
                 TileSize, TileSize);
             var color = critter.IsDamageFlashing ? GetDamageFlashColor(critter) : Color.White;
             var tint = WithSpriteBrightness(color, brightness);
@@ -1434,8 +1460,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _spriteBatch!.Draw(
             _pixel,
             new Rectangle(
-                MapOffsetX + screenX * TileSize + GetCritterMarkerInset(),
-                MapOffsetY + screenY * TileSize + GetCritterMarkerInset(),
+                originX + GetCritterMarkerInset(),
+                originY + GetCritterMarkerInset(),
                 GetCritterMarkerSize(),
                 GetCritterMarkerSize()),
             _mapView is MapView.Nutrient || RadiationMapView ? new Color(155, 155, 155) * NutrientCritterOpacity :
@@ -2540,6 +2566,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.ApeFarmer => "Ape Farmer",
         CritterSpecies.ApeLumberjack => "Ape Lumberjack",
         CritterSpecies.Dog => "Dog",
+        CritterSpecies.Vampire => "Ape Vampire",
         CritterSpecies.ApeChieftain => "Ape Chieftain",
         CritterSpecies.ApeKing => "Ape King",
         CritterSpecies.ApeQueen => "Ape Queen",
@@ -2617,7 +2644,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var elevation = _world.GetElevation(position);
         var terrain = _world.GetTerrain(position);
         var radiation=_world.GetRadiation(position);
-        var penalty=radiation is >=10 and <40?$" (-{RadiationSystem.NutritionPenalty(radiation)})":"";
+        var penalty=_world.GetBiome(position) is not Biome.Desert && radiation is >=10 and <40?$" (-{RadiationSystem.NutritionPenalty(radiation)})":"";
         return
         [
             $"X {position.X}, Y {position.Y}",
@@ -2660,7 +2687,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             Terrain.Shallows => $"{temperature} Shallows",
             Terrain.Beach => $"{temperature} Beach",
             _ when biome is Biome.IrradiatedWasteland => "Irradiated Wasteland",
-            _ when biome is not Biome.None && RadiationSystem.NutritionPenalty(_world.GetRadiation(position))>0 =>
+            _ when biome is not (Biome.None or Biome.Desert) && RadiationSystem.NutritionPenalty(_world.GetRadiation(position))>0 =>
                 $"Irradiated {biome} {GetTerrainDisplayName(terrain)}",
             _ when biome is not Biome.None => $"{biome} {GetTerrainDisplayName(terrain)}",
             _ => GetTerrainDisplayName(terrain),
@@ -2872,9 +2899,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 _world.IsApeStructureOperational(position) ? $"Production {lumberRate:0.#} wood/simulated min" : "Production inactive"];
         }
         if (structure is ApeStructureKind.Market)
-            return [$"Traders {_world.GetApeMarketTraderCount(position)} / 1",
-                "Trader / escort: 2 wood + 1 wealth each",
-                "Routes: roads and harbor crossings"];
+            return [$"Traders {_world.GetApeMarketTraderCount(position)} / 1"];
         if (structure is ApeStructureKind.Library && _world.GetApeStructureVillage(position) is { } village)
         {
             var technologies = _world.GetApeVillageTechnologies(village);
@@ -2956,7 +2981,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _world.IsApeBaron(critter.Id) ? "Baron" :
         _world.IsTraderWarrior(critter.Id)
             ? $"{(critter.IsVeteranWarrior ? "Veteran " : "")}Trader Warrior{(IsWaterTile(critter.Position) ? " Sailor" : "")}" :
-        critter.IsColonist ? (critter.Species is CritterSpecies.Vampire ? "Vampire Settler" : "Ape Settler") :
+        critter.IsColonist ? (critter.Species is CritterSpecies.Vampire ? "Ape Vampire Settler" : "Ape Settler") :
         _world.IsBarbarianApe(critter.Id) ? critter.Species switch
         {
             CritterSpecies.Dog => "Barbarian Dog",
@@ -2967,7 +2992,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         } : GetCritterDisplayName(critter.Species);
 
     private static string GetPlagueDescription(CritterSnapshot critter) =>
-        critter.Species is CritterSpecies.Vampire ? "Vampire: immune to ape plagues, feeds through damage" :
+        critter.Species is CritterSpecies.Vampire ? "Ape Vampire: immune to ape plagues, feeds through damage" :
         critter.Species is CritterSpecies.Lich ? "Raises killed apes; army collapses on lich death" :
         critter.Species is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast ? "Undead: gains energy on kills; no metabolism" :
         critter.Species is CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf
@@ -3004,17 +3029,17 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.MegaSlug => "swamp, jungle, bog, and forest foliage",
         CritterSpecies.MegaToad => "broad prey; adjacent worms/cannibalism; fights sea scorpions and squid",
         CritterSpecies.Therapsid => "adjacent crabs; swamp, jungle, and bog forage",
-        CritterSpecies.Monkey => "swamp, jungle, forest, and bog foliage; snails and crabs",
+        CritterSpecies.Monkey => "wetland and forest foliage; adjacent harmless prey, except plankton and jellyfish",
         CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => "prey except plankton, worms, whales, and its civilization; plus wetland foliage",
         CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor => "stocks up on food at each village visited",
         CritterSpecies.ApeSailor => "sea life except plankton, worms, and whales",
-        CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.Dog => "predators that hunt apes, except whales",
-        CritterSpecies.ApeScholar => "village food stores",
+        CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.Dog => "predators that hunt apes, except whales",
+        CritterSpecies.ApeScholar or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop => "village food stores",
         CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeChieftain => "ape prey when village food is low; predators of apes",
-        CritterSpecies.Deer => "grassland and forest foliage",
+        CritterSpecies.Deer => "grassland, forest, and savannah foliage",
         CritterSpecies.Goat => "grassland and bare mountain foliage",
         CritterSpecies.Elk => "grassland, tundra, and taiga foliage",
-        CritterSpecies.Gazelle => "arid, desert, and grassland foliage",
+        CritterSpecies.Gazelle => "grassland, savannah, and arid foliage",
         CritterSpecies.Wolf => "broad terrestrial prey; therapsids last; never toads",
         CritterSpecies.Crab => "beach and shallow detritus",
         CritterSpecies.ToothedWhale => "fish and marine predators; apes at sea; land prey in shallows; adjacent crabs",
@@ -3069,7 +3094,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 CritterSpecies.Snail => "Seeking wetland foliage",
                 CritterSpecies.MegaToad => "Ambushing aquatic prey",
                 CritterSpecies.Therapsid => "Foraging in wetlands and jungles",
-                CritterSpecies.Monkey => "Foraging, hunting snails and crabs, or fleeing predators",
+                CritterSpecies.Monkey => "Foraging, grabbing adjacent noncombatants, or fleeing predators",
                 CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => "Hunting below 10 village food, wetland foraging, or returning",
                 CritterSpecies.ApeSailor => "Hunting at sea or returning food to harbor",
                 CritterSpecies.ApeWarrior => "Hunting predators of apes",
@@ -3610,7 +3635,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private void RandomizeSetup()
     {
         var shape = MenuMapShapes[_menuMapShapeIndex];
-        var types = SetupMapTypes(shape);
+        var preset=GetSetupPreset(shape);
+        var types = SetupMapTypes(shape).Where(type=>!WorldGenerator.IsGiantType(type) ||
+            preset==WorldPreset.PlanetoidLarge || preset==WorldPreset.PlanetoidHuge).ToArray();
         _menuMapType = RandomWorldType(Random.Shared,types);
         _menuTemperature=SystemOrbitTemperature(SetupOrbitSlot);
         _menuAtmosphere=StartingWorldEnvironment.Atmosphere(Random.Shared,false);
@@ -3620,14 +3647,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _menuAtmosphereColor=StonePalettes.Pick(Random.Shared);
         _menuStoneColor=StonePalettes.Pick(Random.Shared);
         PreviewMenuStoneColor();
-        if (GetSpecialMenuSizes(shape) is { } sizes)
-            _menuRingSizeIndex = Random.Shared.Next(sizes.Length);
-        else
-            _menuSizeIndex = Random.Shared.Next(MenuSizes.Length);
 
         _seed = CreateRandomSeed();
         FinishSeedTyping();
-        ApplyStarterSetupDefaults();
+        ApplyStarterSetupDefaults(randomizeEnvironment:true);
         LockGasGiantSetup();
     }
 
@@ -3885,6 +3908,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             color *= WaterSurfaceTintAlpha3D / 255f;
             _spriteBatch.Draw(_pixel, new Rectangle(originX, originY, TileSize, TileSize), color);
+            DrawSpringSpray2D(worldPosition, originX, originY, GetSurfaceWaterColor(water), elapsedSeconds);
             return;
         }
 
@@ -3898,6 +3922,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         if (!IsIce3D(worldPosition))
         {
             DrawRiverFlow(worldPosition, connections, originX, originY, width, elapsedSeconds);
+            DrawSpringSpray2D(worldPosition, originX, originY, color, elapsedSeconds);
         }
     }
 
@@ -4380,13 +4405,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         if (TryDrawApeBuildingSprite(structure,
             new(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize),
-            _world.IsBarbarianVillage(position), _world.GetBiome(position) is Biome.Arid, position)) return;
+            _world.IsBarbarianVillage(position), _world.GetBiome(position) is Biome.Savannah, position)) return;
         var size = Math.Max(2, TileSize * 3 / 4);
         var inset = (TileSize - size) / 2;
         var x = MapOffsetX + screenX * TileSize + inset;
         var y = MapOffsetY + screenY * TileSize + inset;
         DrawApeStructureSprite(structure, x, y, size, _world.IsBarbarianVillage(position),
-            _world.GetBiome(position) is Biome.Arid);
+            _world.GetBiome(position) is Biome.Savannah);
     }
 
     private void DrawApeStructureSprite(ApeStructureKind structure, int x, int y, int size,
@@ -4666,6 +4691,13 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return ShadeOceanBed(_world.SeaLevel - elevation, temperatureBand);
         }
 
+        if (terrain is Terrain.Beach)
+        {
+            var rock = StonePaletteColor(position);
+            var (r, g, b) = StoneColors.BeachTint((rock.R, rock.G, rock.B));
+            return ScaleColor(new Color(r, g, b), TerrainShading.GetBrightness(terrain, elevation, _world.SeaLevel));
+        }
+
         if (terrain is Terrain.Mountain)
         {
             var snowy = temperatureBand is TemperatureBand.Freezing;
@@ -4681,7 +4713,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             ? ShadeLandElevation(stone ? StonePaletteColor(position) : BlendLandBiomeColor(position, GetBiomeLandColor(biome)),
                 elevation, biome is Biome.Arctic)
             : stone ? StonePaletteColor(position) : GetTerrainColor(terrain, temperatureBand);
-        if(!stone && IsBiomeLandTerrain(terrain) && biome is not (Biome.None or Biome.Arctic or Biome.IrradiatedWasteland))
+        if(!stone && IsBiomeLandTerrain(terrain) && biome is not (Biome.None or Biome.Arctic or Biome.Desert or Biome.IrradiatedWasteland))
             color=IrradiatedBiomeColor(color,_world.GetRadiation(position));
         return ScaleColor(color, TerrainShading.GetBrightness(terrain, elevation, _world.SeaLevel));
     }
@@ -4856,8 +4888,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         Biome.Grassland => new Color(112, 145, 68),
         Biome.Forest => new Color(42, 112, 62),
         Biome.Swamp => new Color(35, 91, 67),
-        Biome.Desert => new Color(205, 172, 94),
-        Biome.Arid => new Color(164, 153, 76),
+        Biome.Desert => new Color(205, 181, 136),
+        Biome.Savannah => new Color(164, 153, 76),
+        Biome.Arid => new Color(193, 161, 109),
         Biome.Jungle => new Color(25, 105, 53),
         Biome.Lake => new Color(44, 150, 176),
         Biome.FrozenLake => new Color(224, 233, 232),
@@ -5005,10 +5038,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.Therapsid => "L spawn: land",
         WorldTool.Monkey => "L spawn: land / jungle",
         WorldTool.Ape => "L spawn: land",
-        WorldTool.Deer => "L spawn: grass / forest",
+        WorldTool.Deer => "L spawn: grass / forest / savannah",
         WorldTool.Goat => "L spawn: grass / mountains",
         WorldTool.Elk => "L spawn: grass / tundra / taiga",
-        WorldTool.Gazelle => "L spawn: grass / arid / desert",
+        WorldTool.Gazelle => "L spawn: grass / savannah / arid / desert",
         WorldTool.Wolf => "L spawn: land",
         WorldTool.Dog => "L spawn: joins nearest village; otherwise wolf",
         WorldTool.Lich => "L spawn: raises apes; crosses water slowly",

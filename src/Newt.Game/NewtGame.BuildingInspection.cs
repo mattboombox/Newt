@@ -108,7 +108,7 @@ public sealed partial class NewtGame
             DrawTeleporterSprite(x, y, size);
         else if (_world.GetApeStructure(position) is { } structure)
             DrawApeStructureSprite(structure, x, y, size, _world.IsBarbarianVillage(position),
-                _world.GetBiome(position) == Biome.Arid);
+                _world.GetBiome(position) == Biome.Savannah);
     }
 
     private void DrawRemainsInspectionIcon(Texture2D? sprite, Rectangle bounds)

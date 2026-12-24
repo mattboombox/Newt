@@ -124,6 +124,7 @@ public sealed class HydrologyTests
 
         var source = new GridPosition(4, 0);
         world.SetElevation(source, 0.8f);
+        world.GlobalMoistureOffset = 0.4f; // Supply enough moisture for a snow-covered summit.
         TerrainClassifier.RebuildAll(world);
 
         Assert.Equal(Terrain.Mountain, world.GetTerrain(source));

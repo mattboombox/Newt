@@ -24,12 +24,12 @@ public sealed partial class NewtGame
             int[] changes = [-100, -10, -1, 1, 10, 100];
             for (var i = 0; i < changes.Length; i++)
                 if (GalaxyCountButton(i).Contains(mouse.Position))
-                    _galaxyEditorCount = Math.Clamp(_galaxyEditorCount + changes[i], 1, GalaxyGeometry.MaximumSystems);
+                    _galaxyEditorCount = Math.Clamp(_galaxyEditorCount + changes[i], GalaxyGeometry.MinimumSystems, GalaxyGeometry.MaximumSystems);
             if (GalaxyShapeBounds.Contains(mouse.Position))
                 _galaxyEditorShape = GalaxyGeometry.AvailableShapes[(Array.IndexOf(GalaxyGeometry.AvailableShapes,_galaxyEditorShape)+1)%GalaxyGeometry.AvailableShapes.Length];
             apply |= GalaxyApplyBounds.Contains(mouse.Position);
         }
-        if (WasPressed(keyboard, Keys.Left)) _galaxyEditorCount = Math.Max(1, _galaxyEditorCount - 1);
+        if (WasPressed(keyboard, Keys.Left)) _galaxyEditorCount = Math.Max(GalaxyGeometry.MinimumSystems, _galaxyEditorCount - 1);
         if (WasPressed(keyboard, Keys.Right)) _galaxyEditorCount = Math.Min(GalaxyGeometry.MaximumSystems, _galaxyEditorCount + 1);
         if (!apply) return;
         _galaxySystemCount = _galaxyEditorCount;

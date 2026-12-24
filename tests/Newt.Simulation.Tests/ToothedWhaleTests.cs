@@ -179,7 +179,7 @@ public sealed class ToothedWhaleTests
         for (var tick = 0; tick < 30 * SimulationWorld.TicksPerSecond && world.CritterCount == 2; tick++)
             world.AdvanceOneTick();
         Assert.Equal(1, world.CritterCount);
-        Assert.Equal(5, SimulationWorld.GetCombatDamage(CritterSpecies.ToothedWhale));
+        Assert.Equal(6, SimulationWorld.GetCombatDamage(CritterSpecies.ToothedWhale));
         Assert.Equal(1, SimulationWorld.GetCombatDamage(CritterSpecies.BaleenWhale));
     }
 
@@ -278,7 +278,8 @@ public sealed class ToothedWhaleTests
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(shallows)!;
         energies[1] = CritterNutritions.Get(CritterSpecies.Deer).MaximumEnergy;
 
-        for (var tick = 0; tick < 4 * SimulationWorld.TicksPerSecond; tick++)
+        // Observe one attack opportunity; the faster whale can kill on its second.
+        for (var tick = 0; tick < SimulationWorld.GetMovementIntervalTicks(CritterSpecies.ToothedWhale); tick++)
         {
             ocean.AdvanceOneTick();
             shallows.AdvanceOneTick();
@@ -380,10 +381,10 @@ public sealed class ToothedWhaleTests
     }
 
     [Fact]
-    public void ToothedWhaleMovesEveryFourSecondsAndPerceivesSevenTiles()
+    public void ToothedWhaleMovesEveryThreeAndHalfSecondsAndPerceivesSevenTiles()
     {
         Assert.Equal(
-            4 * SimulationWorld.TicksPerSecond,
+            7 * SimulationWorld.TicksPerSecond / 2,
             SimulationWorld.GetMovementIntervalTicks(CritterSpecies.ToothedWhale));
         Assert.Equal(7, SimulationWorld.ToothedWhalePerceptionRadius);
     }

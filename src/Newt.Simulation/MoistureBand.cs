@@ -6,4 +6,5 @@ public enum MoistureBand : byte
     Dry,
     Normal,
     Wet,
+    Parched,
 }

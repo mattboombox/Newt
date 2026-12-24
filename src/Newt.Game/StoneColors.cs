@@ -5,15 +5,15 @@ namespace Newt.Game;
 
 internal static class StoneColors
 {
-    internal static string Name(StonePalette palette)=>palette switch
+    internal static string Name(StonePalette palette)=>StonePalettes.Normalize(palette) switch
     {
         StonePalette.Mixed=>"Slate",StonePalette.WarmGray=>"Warm gray",StonePalette.DustyPink=>"Dusty pink",
         StonePalette.RustRed=>"Rust red",StonePalette.OchreGold=>"Ochre gold",
         StonePalette.MossGreen=>"Moss green",StonePalette.BlueGreen=>"Blue green",
         StonePalette.BlueGray=>"Blue gray",StonePalette.LavenderGray=>"Lavender gray",
         StonePalette.BuffSandstone=>"Buff sandstone",StonePalette.ChalkWhite=>"Chalk white",
-        StonePalette.BlackGlass=>"Black glass",StonePalette.SilverGneiss=>"Silver gneiss",
-        StonePalette.OliveAsh=>"Olive ash",_=>palette.ToString(),
+        StonePalette.SilverGneiss=>"Silver gneiss",
+        StonePalette.OliveAsh=>"Olive ash",_=>StonePalettes.Normalize(palette).ToString(),
     };
     private static readonly Vector3[] Dark=[new(48,51,53),new(48,51,53),new(68,80,94),new(113,105,94),new(166,153,126),new(130,100,96)];
     private static readonly Vector3[] Light=[new(205,193,162),new(87,86,82),new(125,140,151),new(170,156,137),new(219,209,180),new(190,149,137)];
@@ -32,7 +32,7 @@ internal static class StoneColors
         new(new(112,57,67),new(153,83,80),new(65,57,68),new(187,155,129),Fabric.Veins), // Jasper / quartz
         new(new(177,145,105),new(207,180,133),new(132,104,81),new(226,207,166),Fabric.Beds), // Cemented sandstone
         new(new(200,199,187),new(224,215,198),new(143,151,155),new(177,146,134),Fabric.Veins), // Quartzite / iron stains
-        new(new(34,33,40),new(62,52,57),new(99,67,53),new(136,132,126),Fabric.Flow), // Obsidian / devitrified bands
+        default, // Reserved legacy Black Glass slot; normalized to Charcoal.
         new(new(133,139,141),new(185,181,169),new(67,74,79),new(205,198,181),Fabric.Folded), // Quartz-feldspar / mica gneiss
         new(new(123,127,91),new(160,153,113),new(91,103,91),new(190,179,145),Fabric.Mottled), // Altered volcanic tuff
     ];
@@ -83,6 +83,11 @@ internal static class StoneColors
         GeologicalColor(Additional[(int)palette-Dark.Length],point,seed,broad,(int)palette-Dark.Length);
 
     internal static (byte R,byte G,byte B) Sample(SimulationWorld world,GridPosition tile)=>SampleColor(world,tile,true);
+    // A light sand tint retains the beach's underlying mineral colors and veins.
+    internal static (byte R, byte G, byte B) BeachTint((byte R, byte G, byte B) stone) =>
+        ((byte)MathF.Round(stone.R * 0.74f + 230 * 0.26f),
+         (byte)MathF.Round(stone.G * 0.74f + 216 * 0.26f),
+         (byte)MathF.Round(stone.B * 0.74f + 190 * 0.26f));
     internal static (byte R,byte G,byte B) SampleFormation(SimulationWorld world,GridPosition tile)=>SampleColor(world,tile,false);
     internal static (byte R,byte G,byte B) SampleAtmosphere(SimulationWorld world,GridPosition tile)=>SampleColor(world,tile,true,world.AtmosphereColor);
     private static (byte R,byte G,byte B) SampleColor(SimulationWorld world,GridPosition tile,bool grain,StonePalette? overridePalette=null)
@@ -100,7 +105,7 @@ internal static class StoneColors
         var source=world.Seed;
         var seed=unchecked((uint)(source^(source>>32)));
         var broad=Smooth(0.22f,0.78f,Fractal(point*0.65f,seed));
-        var palette=overridePalette??world.StoneColor;
+        var palette=StonePalettes.Normalize(overridePalette??world.StoneColor);
         var color=PaletteColor(palette,point,seed,broad);
         var hash=unchecked(world.Seed^(ulong)(uint)tile.X*2654435761UL^(ulong)(uint)tile.Y*2246822519UL);
         hash=unchecked((hash^(hash>>30))*0xBF58476D1CE4E5B9UL);

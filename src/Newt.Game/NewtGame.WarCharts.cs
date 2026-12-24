@@ -18,6 +18,9 @@ public sealed partial class NewtGame
     private const int WarChartGap = 8;
     private readonly Dictionary<long, WarChartHistory> _warCharts = [];
     private IReadOnlyList<ActiveApeWar> _activeWars = [];
+    private IReadOnlyList<ActiveApeWar>? _warSummary;
+    private SimulationWorld? _warSummaryWorld;
+    private long _warSummaryTick = -1;
     private IReadOnlyList<ActiveApeWar> _visibleWarCharts = [];
     private readonly HashSet<long> _dismissedWarCharts = [];
     private readonly List<(Rectangle Bounds, long WarId)> _warChartCloseButtons = [];
@@ -126,7 +129,13 @@ public sealed partial class NewtGame
 
     private void UpdateWarCharts()
     {
-        _activeWars = _world.GetActiveApeWars();
+        if (_warSummary is null || _warSummaryWorld != _world || _warSummaryTick != _world.Tick)
+        {
+            _warSummary = _world.GetActiveApeWars();
+            _warSummaryWorld = _world;
+            _warSummaryTick = _world.Tick;
+        }
+        _activeWars = _warSummary;
         var activeIds = _activeWars.Select(war => war.Id).ToHashSet();
         foreach (var id in _warChartPositions.Keys.Where(id => !activeIds.Contains(id)).ToArray())
             _warChartPositions.Remove(id);

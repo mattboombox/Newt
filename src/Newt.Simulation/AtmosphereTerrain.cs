@@ -14,6 +14,14 @@ public sealed partial class SimulationWorld
             ? TerrainClassifier.ClassifyOcean(SeaLevel-_elevation[index],GetTemperature(tile)) : _terrain[index];
     }
 
+    // Preserve glacier appearance and nutrition; only locomotion sees a mountain.
+    internal Terrain GetMovementTerrain(GridPosition tile)
+    {
+        var surface = GetSurfaceTerrain(tile);
+        return surface is Terrain.Glacier && GetElevation(tile) > TerrainClassifier.MountainElevationThreshold
+            ? Terrain.Mountain : surface;
+    }
+
     internal void SetGlacierOceanCoverage(GridPosition tile,bool covered)
     {
         var index=GetIndex(tile);

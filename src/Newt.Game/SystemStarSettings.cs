@@ -2,15 +2,15 @@ using Newt.Simulation;
 
 namespace Newt.Game;
 
-internal enum SystemStarType { Normal, RedGiant, RedDwarf, BlueSupergiant, WhiteDwarf, NeutronStar, BlackHole, BrownDwarf, OrangeStar, Nebula }
+internal enum SystemStarType { Normal, RedGiant, RedDwarf, BlueSupergiant, WhiteDwarf, NeutronStar, BlackHole, BrownDwarf, OrangeStar, Nebula, SupermassiveBlackHole }
 
 internal static class SystemStarSettings
 {
     internal static int EngulfedOrbits(SystemStarType type) => type switch
-    { SystemStarType.RedGiant => 1, SystemStarType.BlueSupergiant => 2, SystemStarType.Nebula => 5, _ => 0 };
+    { SystemStarType.RedGiant => 1, SystemStarType.BlueSupergiant or SystemStarType.SupermassiveBlackHole => 2, SystemStarType.Nebula => 5, _ => 0 };
     internal const int OrbitCount=10;
     internal const int StarterSlot=3;
-    internal static bool AllowsBinary(SystemStarType type)=>type is not (SystemStarType.RedGiant or SystemStarType.BlueSupergiant or SystemStarType.Nebula) && Enum.IsDefined(type);
+    internal static bool AllowsBinary(SystemStarType type)=>type is not (SystemStarType.RedGiant or SystemStarType.BlueSupergiant or SystemStarType.Nebula or SystemStarType.SupermassiveBlackHole) && Enum.IsDefined(type);
     internal static readonly SystemStarType[] CommonStars=[SystemStarType.RedDwarf,SystemStarType.Normal,SystemStarType.OrangeStar,SystemStarType.RedGiant];
     internal static readonly SystemStarType[] ExoticStars=[SystemStarType.BlueSupergiant,SystemStarType.BlackHole,SystemStarType.WhiteDwarf,SystemStarType.NeutronStar];
     internal static readonly SystemStarType[] RareStars=[SystemStarType.BrownDwarf,SystemStarType.Nebula];
@@ -46,10 +46,10 @@ internal static class SystemStarSettings
         var shift=heat>0?(int)Math.Floor(Math.Log2(heat)):-WorldTemperatureSettings.Levels.Length-1;
         return WorldTemperatureSettings.Levels.Length-1-slot+shift;
     }
-    internal static double HeatPower(SystemStarType type)=>type is SystemStarType.BlackHole or SystemStarType.Nebula?0:type is SystemStarType.OrangeStar?0.75:Math.Pow(2,HeatShift(type));
+    internal static double HeatPower(SystemStarType type)=>type is SystemStarType.BlackHole or SystemStarType.SupermassiveBlackHole or SystemStarType.Nebula?0:type is SystemStarType.OrangeStar?0.75:Math.Pow(2,HeatShift(type));
     internal static float VisibleLight(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)
     {
-        static float Single(SystemStarType star)=>star switch {SystemStarType.BlackHole or SystemStarType.Nebula=>0,SystemStarType.BrownDwarf=>0.15f,_=>1};
+        static float Single(SystemStarType star)=>star switch {SystemStarType.BlackHole or SystemStarType.SupermassiveBlackHole or SystemStarType.Nebula=>0,SystemStarType.BrownDwarf=>0.15f,_=>1};
         return Math.Min(1,Single(type)+(binary && AllowsBinary(type) && AllowsBinary(companion)?Single(companion):0));
     }
     internal static int ColdLevels(SystemStarType type,int slot,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)=>Math.Max(0,-TemperatureLevel(type,slot,binary,companion));
@@ -84,7 +84,12 @@ internal static class SystemStarSettings
         var binary=random.Next(3)==0 && group.Any(AllowsBinary);
         var choices=binary?group.Where(AllowsBinary).ToArray():group;
         var primary=PickWeighted(random,choices,GenerationWeight);
-        return (primary,binary,binary?PickWeighted(random,choices,CompanionWeight):SystemStarType.RedDwarf);
+        return (primary,binary,binary?PickWeighted(random,SmallStars,CompanionWeight):SystemStarType.RedDwarf);
+    }
+    internal static bool IsDarkHost(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)
+    {
+        static bool Dark(SystemStarType star)=>star is SystemStarType.Nebula or SystemStarType.BlackHole or SystemStarType.SupermassiveBlackHole or SystemStarType.BrownDwarf;
+        return Dark(type) && (!binary || !AllowsBinary(type) || !AllowsBinary(companion) || Dark(companion));
     }
     internal static int RadiationPower(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf) => SingleRadiationPower(type)+(binary && AllowsBinary(type) && AllowsBinary(companion)?SingleRadiationPower(companion):0);
     // Workbook channel mixes, with hostile-star ratings raised to leave
@@ -93,7 +98,7 @@ internal static class SystemStarSettings
     {
         SystemStarType.OrangeStar=>0.85,SystemStarType.RedDwarf=>36,SystemStarType.WhiteDwarf=>20,SystemStarType.RedGiant=>0.7,
         SystemStarType.BlueSupergiant=>80,SystemStarType.NeutronStar=>125,
-        SystemStarType.BlackHole or SystemStarType.BrownDwarf or SystemStarType.Nebula=>0,_=>1,
+        SystemStarType.BlackHole or SystemStarType.SupermassiveBlackHole or SystemStarType.BrownDwarf or SystemStarType.Nebula=>0,_=>1,
     };
     private static int SingleRadiationPower(SystemStarType type)=>(int)Math.Round(65*RadiationHardness(type),MidpointRounding.AwayFromZero);
     internal static RadiationSpectrum Exposure(SystemStarType type,int slot,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)
@@ -112,11 +117,18 @@ internal static class SystemStarSettings
         return spectrum;
     }
     internal static float Size(SystemStarType type) => type switch
-    { SystemStarType.Nebula=>1.4f,SystemStarType.OrangeStar=>0.75f,SystemStarType.NeutronStar=>0.28f,SystemStarType.BlackHole=>0.3f,SystemStarType.BrownDwarf=>0.3f,SystemStarType.RedGiant=>1.75f,SystemStarType.RedDwarf or SystemStarType.WhiteDwarf=>0.35f,SystemStarType.BlueSupergiant=>2.6f,_=>1 };
+    { SystemStarType.SupermassiveBlackHole=>2.6f,SystemStarType.Nebula=>1.4f,SystemStarType.OrangeStar=>0.75f,SystemStarType.NeutronStar=>0.28f,SystemStarType.BlackHole=>0.3f,SystemStarType.BrownDwarf=>0.3f,SystemStarType.RedGiant=>1.75f,SystemStarType.RedDwarf or SystemStarType.WhiteDwarf=>0.35f,SystemStarType.BlueSupergiant=>2.6f,_=>1 };
     internal static float SpritePixelScale(float imageDiameter,SystemStarType type)=>
         Math.Clamp(imageDiameter*Size(type)/15f,0.05f,64*Math.Max(1,Size(type)));
+    internal static float GalaxySize(SystemStarType type)=>type switch
+    {
+        SystemStarType.SupermassiveBlackHole=>3f,SystemStarType.RedGiant=>1.25f,
+        SystemStarType.BlueSupergiant=>1.5f,
+        SystemStarType.WhiteDwarf or SystemStarType.RedDwarf or SystemStarType.NeutronStar or SystemStarType.BrownDwarf=>0.7f,
+        _=>1f,
+    };
     internal static string Name(SystemStarType type) => type switch
-    { SystemStarType.Nebula=>"Nebula",SystemStarType.OrangeStar=>"Orange Star",SystemStarType.RedGiant=>"Red Giant",SystemStarType.RedDwarf=>"Red Dwarf",SystemStarType.WhiteDwarf=>"White Dwarf",SystemStarType.NeutronStar=>"Neutron Star",SystemStarType.BlackHole=>"Black Hole",SystemStarType.BrownDwarf=>"Brown Dwarf",SystemStarType.BlueSupergiant=>"Blue Supergiant",_=>"Yellow Star" };
+    { SystemStarType.SupermassiveBlackHole=>"Supermassive Black Hole",SystemStarType.Nebula=>"Nebula",SystemStarType.OrangeStar=>"Orange Star",SystemStarType.RedGiant=>"Red Giant",SystemStarType.RedDwarf=>"Red Dwarf",SystemStarType.WhiteDwarf=>"White Dwarf",SystemStarType.NeutronStar=>"Neutron Star",SystemStarType.BlackHole=>"Black Hole",SystemStarType.BrownDwarf=>"Brown Dwarf",SystemStarType.BlueSupergiant=>"Blue Supergiant",_=>"Yellow Star" };
     internal static float ClimateOffset(TemperatureBand temperature)=>WorldTemperatureSettings.Offset(temperature);
     internal static float UniformTemperature(TemperatureBand temperature)=>WorldTemperatureSettings.Uniform(temperature);
 }

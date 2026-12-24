@@ -22,9 +22,9 @@ public sealed class HighlandsTests
     }
 
     [Theory]
-    [InlineData(0.5f, 0.1f, Biome.Grassland)]
+    [InlineData(0.5f, 0.2f, Biome.Grassland)]
     [InlineData(0.5f, 0.5f, Biome.Forest)]
-    [InlineData(0.25f, 0.1f, Biome.Tundra)]
+    [InlineData(0.25f, 0.2f, Biome.Tundra)]
     [InlineData(0.25f, 0.5f, Biome.Taiga)]
     [InlineData(0.1f, 0.5f, Biome.Arctic)]
     [InlineData(0.5f, 0.9f, Biome.Forest)]

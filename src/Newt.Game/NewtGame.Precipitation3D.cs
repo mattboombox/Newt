@@ -155,9 +155,8 @@ public sealed partial class NewtGame
             if (local.Z < 0 || local.Z >= _world.Height) continue;
             var tile = MapTile3D((int)MathF.Floor(local.X), (int)MathF.Floor(local.Z));
             if (_world.Body is WorldBody.Nexus && !_nexusCloudFootprint3D[tile.Y * _world.Width + tile.X]) continue;
-            if (_world.GetBiome(tile) is Biome.Desert) continue;
             var kind = WeatherVisuals.Precipitation(WeatherVisuals.RainCloudDensity,
-                MoistureBand.Normal, _world.GetTemperatureBand(tile));
+                _world.GetMoistureBand(tile), _world.GetTemperatureBand(tile));
             if (kind is PrecipitationKind.None) continue;
             if (_world.Atmosphere is AtmosphereKind.Trace && kind is not PrecipitationKind.Snow) continue;
             var surfaceHeight = Math.Max(TileHeight3D(tile),

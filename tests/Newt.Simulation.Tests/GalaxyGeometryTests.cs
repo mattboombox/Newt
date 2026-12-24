@@ -42,9 +42,22 @@ public sealed class GalaxyGeometryTests
     }
 
     [Fact]
-    public void GalaxyDefaultsToOneHundredAndRejectsCountsAboveOneThousand()
+    public void EveryGalaxyShapeReservesExactlyOneSeparatedCenter()
     {
-        Assert.Equal(100,GalaxyGeometry.DefaultSystems);
+        foreach(var shape in GalaxyGeometry.AvailableShapes)
+        {
+            var points=GalaxyGeometry.Positions(new Random(573),100,shape);
+            Assert.Equal(Vector3.Zero,points[0]);
+            Assert.Single(points,point=>point==Vector3.Zero);
+            Assert.All(points.Skip(1),point=>Assert.True(point.LengthSquared()>=400));
+            Assert.NotEmpty(GalaxyGeometry.Neighbors(GalaxyGeometry.Links(points),0));
+        }
+    }
+
+    [Fact]
+    public void GalaxyDefaultsToOneThousandAndRejectsCountsAboveOneThousand()
+    {
+        Assert.Equal(1000,GalaxyGeometry.DefaultSystems);
         Assert.Equal(1000,GalaxyGeometry.MaximumSystems);
         Assert.Throws<ArgumentOutOfRangeException>(()=>GalaxyGeometry.Positions(new Random(1),1001));
     }
@@ -89,7 +102,7 @@ public sealed class GalaxyGeometryTests
         if(shape is GalaxyShape.Ring)
         {
             var radius=24*GalaxyGeometry.Extent(GalaxyGeometry.MaximumSystems,shape);
-            Assert.All(points,p=>Assert.InRange(MathF.Sqrt(p.X*p.X+p.Z*p.Z),radius*.7f,radius*1.05f));
+            Assert.All(points.Skip(1),p=>Assert.InRange(MathF.Sqrt(p.X*p.X+p.Z*p.Z),radius*.7f,radius*1.05f));
         }
     }
 

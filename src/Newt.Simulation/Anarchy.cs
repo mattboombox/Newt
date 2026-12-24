@@ -42,6 +42,7 @@ public sealed partial class SimulationWorld
             if (Residential(site)) RemoveApeStructureAt(GetPosition(site));
             SetApeStructure(site, ApeStructureKind.Village);
             _barbarianVillageTiles.Add(site);
+            RefreshBarbarianCampCatalog(site);
             _anarchyCampTiles.Add(site);
             _apeVillageIds[site] = _nextApeVillageId++;
             _apeVillageFood[site] = 0;

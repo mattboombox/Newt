@@ -27,8 +27,9 @@ public sealed class CoastalNicheTests
     [Theory]
     [InlineData(CritterSpecies.Deer, Biome.Grassland)]
     [InlineData(CritterSpecies.Deer, Biome.Forest)]
+    [InlineData(CritterSpecies.Deer, Biome.Savannah)]
     [InlineData(CritterSpecies.Gazelle, Biome.Grassland)]
-    [InlineData(CritterSpecies.Gazelle, Biome.Arid)]
+    [InlineData(CritterSpecies.Gazelle, Biome.Savannah)]
     [InlineData(CritterSpecies.Gazelle, Biome.Desert)]
     [InlineData(CritterSpecies.Elk, Biome.Grassland)]
     [InlineData(CritterSpecies.Elk, Biome.Tundra)]
@@ -46,6 +47,8 @@ public sealed class CoastalNicheTests
         world.AddCritter(species, position);
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
         var feed = typeof(SimulationWorld).GetMethod("TryFeedFromTerrain", flags)!;
+        if (biome is Biome.Desert)
+            typeof(SimulationWorld).GetMethod("DepositTileNutrition", flags)!.Invoke(world, [0]);
         Assert.Equal(true, feed.Invoke(world, [0]));
 
         world.SetTerrain(position, Terrain.Beach);
@@ -99,7 +102,7 @@ public sealed class CoastalNicheTests
     [InlineData(CritterSpecies.Therapsid, Biome.Swamp)]
     [InlineData(CritterSpecies.Therapsid, Biome.Jungle)]
     [InlineData(CritterSpecies.Therapsid, Biome.Bog)]
-    [InlineData(CritterSpecies.Therapsid, Biome.Arid)]
+    [InlineData(CritterSpecies.Therapsid, Biome.Savannah)]
     public void BeachOccupantsCannotFeedFromBiomeOrAdjacentRiver(CritterSpecies species, Biome biome)
     {
         var world = new SimulationWorld(2, 1, Terrain.Plains) { SeasonsEnabled = false };

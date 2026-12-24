@@ -2,7 +2,7 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
-    internal const int AlbinoApeRarity=7000;
+    internal const int AlbinoApeRarity=1000;
     private readonly HashSet<int> _albinoApes=[];
     private readonly Dictionary<int,bool> _albinoAppearanceOverrides=[];
     private readonly Dictionary<int,bool> _custodianAppearanceOverrides=[];

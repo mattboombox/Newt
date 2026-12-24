@@ -10,7 +10,7 @@ public sealed class LifeLevelTests
         var world=WorldGenerator.Generate(new(new WorldPreset("Test",48,32),42,
             Shape:WorldMapShape.Board,Atmosphere:atmosphere,Moisture:WorldMoisture.None,LifeLevel:LifeLevel.Complex));
         Assert.Equal(LifeLevel.Simple,world.LifeLevel);
-        Assert.All(Tiles(world),tile=>Assert.Equal(Biome.None,world.GetBiome(tile)));
+        Assert.All(Tiles(world),tile=>AssertNoLivingBiome(world,tile));
         LifeSystem.SetLevel(world,LifeLevel.Complex);
         Assert.Equal(LifeLevel.Simple,world.LifeLevel);
     }
@@ -23,7 +23,7 @@ public sealed class LifeLevelTests
         world.SetMoistureLevel(WorldMoisture.None);
         Assert.Equal(LifeLevel.Simple,world.LifeLevel);
         Assert.Equal(1,world.CritterCount);
-        Assert.All(Tiles(world),tile=>Assert.Equal(Biome.None,world.GetBiome(tile)));
+        Assert.All(Tiles(world),tile=>AssertNoLivingBiome(world,tile));
         Assert.False(world.TryPlaceTerraformBuilding(new(2,2),TerraformBuildingKind.Terraformer));
         world.SetMoistureLevel(WorldMoisture.Normal);
         Assert.Equal(LifeLevel.Simple,world.LifeLevel);
@@ -37,9 +37,16 @@ public sealed class LifeLevelTests
         var world=new SimulationWorld(8,8,Terrain.Plains,42);
         world.ApplyEnvironmentSettings(new(WorldPreset.Small,42,Moisture:WorldMoisture.None,LifeLevel:LifeLevel.Complex));
         Assert.Equal(LifeLevel.Simple,world.LifeLevel);
-        Assert.All(Tiles(world),tile=>Assert.Equal(Biome.None,world.GetBiome(tile)));
+        Assert.All(Tiles(world),tile=>AssertNoLivingBiome(world,tile));
     }
 
+    private static void AssertNoLivingBiome(SimulationWorld world, GridPosition tile)
+    {
+        var biome = world.GetBiome(tile);
+        Assert.True(biome is Biome.None || world.Atmosphere is not AtmosphereKind.None &&
+            (biome is Biome.Desert || biome is Biome.Arctic && world.MoistureLevel is not WorldMoisture.None),
+            $"Unexpected biome {biome} on a world without complex life.");
+    }
     private static IEnumerable<GridPosition> Tiles(SimulationWorld world)=>Enumerable.Range(0,world.Height)
         .SelectMany(y=>Enumerable.Range(0,world.Width).Select(x=>new GridPosition(x,y)));
     [Theory]
@@ -69,10 +76,10 @@ public sealed class LifeLevelTests
         world.SetBiome(new(4,4),Biome.Grassland);world.AddCritter(CritterSpecies.Ape,new(4,4));
         world.SetAtmosphere(atmosphere);
         Assert.Equal(LifeLevel.Sterile,world.LifeLevel);Assert.Equal(0,world.CritterCount);
-        Assert.All(Tiles(world),t=>Assert.Equal(Biome.None,world.GetBiome(t)));
+        Assert.All(Tiles(world),t=>AssertNoLivingBiome(world,t));
         world.SetAtmosphere(AtmosphereKind.Normal);
         Assert.Equal(LifeLevel.Sterile,world.LifeLevel);
-        Assert.All(Tiles(world).Where(t=>world.GetSurfaceWater(t) is SurfaceWaterKind.None),t=>Assert.Equal(Biome.None,world.GetBiome(t)));
+        Assert.All(Tiles(world).Where(t=>world.GetSurfaceWater(t) is SurfaceWaterKind.None),t=>AssertNoLivingBiome(world,t));
     }
 
     [Theory]
@@ -87,7 +94,7 @@ public sealed class LifeLevelTests
         world.SetAtmosphere(AtmosphereKind.Normal);
         for(var tick=0;tick<50*SimulationWorld.TicksPerSecond;tick++)world.AdvanceOneTick();
         Assert.Equal(LifeLevel.Sterile,world.LifeLevel);
-        Assert.All(Tiles(world).Where(t=>world.GetSurfaceWater(t) is SurfaceWaterKind.None),t=>Assert.Equal(Biome.None,world.GetBiome(t)));
+        Assert.All(Tiles(world).Where(t=>world.GetSurfaceWater(t) is SurfaceWaterKind.None),t=>AssertNoLivingBiome(world,t));
         var source=Tiles(world).First(t=>world.GetTerrain(t) is Terrain.Plains or Terrain.Hills or Terrain.Highlands &&
             world.GetSurfaceWater(t) is SurfaceWaterKind.None && world.GetSurfaceCover(t) is SurfaceCover.None);
         Assert.True(world.TryPlaceTerraformBuilding(source,TerraformBuildingKind.Terraformer));
@@ -109,7 +116,7 @@ public sealed class LifeLevelTests
         {
             Assert.Equal(LifeLevel.Sterile,world.LifeLevel);
             Assert.All(Tiles(world).Where(t=>world.GetSurfaceWater(t) is SurfaceWaterKind.None),
-                t=>Assert.Equal(Biome.None,world.GetBiome(t)));
+                t=>AssertNoLivingBiome(world,t));
             if(level is LifeLevel.Sterile)Assert.Equal(0,world.CritterCount);
         }
         for(var step=0;step<3;step++)
@@ -139,7 +146,7 @@ public sealed class LifeLevelTests
         LifeSystem.SetLevel(world,level);
         ClimateSystem.AdjustGlobalTemperature(world,0.2f);
         for(var tick=0;tick<50*SimulationWorld.TicksPerSecond;tick++)world.AdvanceOneTick();
-        Assert.All(Tiles(world),t=>Assert.Equal(Biome.None,world.GetBiome(t)));
+        Assert.All(Tiles(world),t=>AssertNoLivingBiome(world,t));
         Assert.Equal(level is LifeLevel.Simple,world.LifeEnabled);
     }
     [Theory]
@@ -159,7 +166,7 @@ public sealed class LifeLevelTests
             Assert.All(Enumerable.Range(0,world.CritterCount),i=>Assert.Equal(CritterSpecies.Plankton,world.GetCritter(i).Species));
         }
         if(level is not LifeLevel.Complex)
-            Assert.All(Tiles(world).Where(t=>world.GetSurfaceWater(t) is SurfaceWaterKind.None),t=>Assert.Equal(Biome.None,world.GetBiome(t)));
+            Assert.All(Tiles(world).Where(t=>world.GetSurfaceWater(t) is SurfaceWaterKind.None),t=>AssertNoLivingBiome(world,t));
         else Assert.Contains(Tiles(world),t=>world.GetBiome(t) is Biome.Forest or Biome.Grassland or Biome.Jungle);
     }
     [Fact]
@@ -171,7 +178,7 @@ public sealed class LifeLevelTests
         Assert.True(world.TrySpawnCritter(CritterSpecies.Ape,new(3,3)));
         Assert.Equal(LifeLevel.Simple,world.LifeLevel);
         Assert.Equal(1,world.GetCritterCount(CritterSpecies.Ape));
-        Assert.All(Tiles(world),t=>Assert.Equal(Biome.None,world.GetBiome(t)));
+        Assert.All(Tiles(world),t=>AssertNoLivingBiome(world,t));
         Assert.False(world.TrySpawnCritter(CritterSpecies.Ape,new(3,3)));
     }
     [Fact]
@@ -213,6 +220,6 @@ public sealed class LifeLevelTests
         world.BeginMapTypeTransition(options with{LifeLevel=LifeLevel.Sterile});
         while(world.IsMapTypeTransitioning)world.AdvanceMapTypeTransition();
         Assert.Equal(LifeLevel.Sterile,world.LifeLevel);Assert.Equal(0,world.CritterCount);
-        Assert.All(Tiles(world).Where(t=>world.GetSurfaceWater(t) is SurfaceWaterKind.None),t=>Assert.Equal(Biome.None,world.GetBiome(t)));
+        Assert.All(Tiles(world).Where(t=>world.GetSurfaceWater(t) is SurfaceWaterKind.None),t=>AssertNoLivingBiome(world,t));
     }
 }

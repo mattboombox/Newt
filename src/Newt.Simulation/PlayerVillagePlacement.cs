@@ -12,7 +12,7 @@ public sealed partial class SimulationWorld
         if (kind is ApeStructureKind.LumberCamp)
         {
             if (tile >= 0) return 60d * TicksPerSecond * GetApeLumberHarvestYield(_biomes[tile]) / GetApeLumberProductionIntervalTicks(_biomes[tile]);
-            Biome[] biomes = [Biome.Jungle, Biome.Forest, Biome.Taiga, Biome.Swamp, Biome.Bog, Biome.Grassland, Biome.Arid];
+            Biome[] biomes = [Biome.Jungle, Biome.Forest, Biome.Taiga, Biome.Swamp, Biome.Bog, Biome.Grassland, Biome.Savannah];
             return biomes.Average(biome => 60d * TicksPerSecond * GetApeLumberHarvestYield(biome) / GetApeLumberProductionIntervalTicks(biome));
         }
         if (kind is not ApeStructureKind.Farm) return 0;
