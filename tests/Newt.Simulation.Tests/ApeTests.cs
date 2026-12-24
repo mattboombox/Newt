@@ -1065,7 +1065,7 @@ public sealed class ApeTests
     [InlineData(Biome.Swamp, ApeStructureKind.RicePaddy, 15)]
     [InlineData(Biome.Jungle, ApeStructureKind.RicePaddy, 15)]
     [InlineData(Biome.Forest, ApeStructureKind.Orchard, 15)]
-    [InlineData(Biome.Savannah, ApeStructureKind.Farm, 30)]
+    [InlineData(Biome.Savannah, ApeStructureKind.Farm, 20)]
     public void FiveResidentsBuildBiomeFoodDistrictAtItsProductionRate(
         Biome biome,
         ApeStructureKind expectedStructure,

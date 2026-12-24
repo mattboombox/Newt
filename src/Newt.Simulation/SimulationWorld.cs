@@ -3623,7 +3623,7 @@ public sealed partial class SimulationWorld
         ApeStructureKind structure) => structure switch
         {
             ApeStructureKind.Farm when _biomes[structureTile] is Biome.Savannah =>
-                2 * ApeFarmFoodIntervalTicks,
+                20 * TicksPerSecond,
             ApeStructureKind.Aquaculture => GetApeAquacultureProductionIntervalTicks(
                 CalculateTileNutritionCapacity(structureTile)),
             _ => ApeFarmFoodIntervalTicks,

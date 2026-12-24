@@ -5,7 +5,7 @@ namespace Newt.Simulation.Tests;
 public sealed class PlayerVillagePlacementTests
 {
     [Theory]
-    [InlineData(Biome.Savannah, 2, 1)]
+    [InlineData(Biome.Savannah, 3, 1)]
     [InlineData(Biome.Forest, 3, 5)]
     [InlineData(Biome.Taiga, 4, 5)]
     [InlineData(Biome.Jungle, 4, 4)]
@@ -88,7 +88,7 @@ public sealed class PlayerVillagePlacementTests
         Assert.True(world.TryPlaceApeBuilding(target, ApeStructureKind.Farm));
         Assert.Equal(expected, world.GetApeStructure(target));
         if (expected is not ApeStructureKind.Aquaculture)
-            Assert.Equal(biome is Biome.Savannah ? 2d : biome is Biome.Forest ? 3d : 4d, world.GetApeStructureProductionPerMinute(target));
+            Assert.Equal(biome is Biome.Savannah or Biome.Forest ? 3d : 4d, world.GetApeStructureProductionPerMinute(target));
         Assert.Equal(Village, world.GetApeStructureVillage(target));
         Assert.Equal(Math.Max(0, wood - SimulationWorld.GetApeStructureWoodCost(expected)),
             world.GetApeVillageWood(Village));

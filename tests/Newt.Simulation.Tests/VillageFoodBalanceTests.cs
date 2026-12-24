@@ -36,14 +36,15 @@ public sealed class VillageFoodBalanceTests
         (bool)typeof(SimulationWorld).GetMethod("NeedsEmergencyApeFarm", Private)!.Invoke(world, [Tile(world, Home)])!;
 
     [Theory]
-    [InlineData(3, true)]
-    [InlineData(4, true)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
     [InlineData(5, false)]
     public void VillagesSeekProductionStrictlyAboveConsumptionEvenWithFullStores(int farms, bool expand)
     {
         var world = Create(farms);
         Assert.Equal(8d, world.GetApeVillageExpectedFoodConsumptionPerMinute(Home), 6);
-        Assert.Equal(farms * 2d, world.GetApeVillageFoodPerMinute(Home), 6);
+        Assert.Equal(farms * 3d, world.GetApeVillageFoodPerMinute(Home), 6);
         Assert.Equal(expand, NeedsFarm(world));
     }
 
