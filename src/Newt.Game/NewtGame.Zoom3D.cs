@@ -17,10 +17,17 @@ public sealed partial class NewtGame
     private void CycleViewZoom3D()
     {
         if (!_view3D) return;
-        _viewZoomStep3D = (_viewZoomStep3D + 1) % 3;
+        SetViewZoom3D((_viewZoomStep3D + 1) % 3);
+    }
+
+    private void SetViewZoom3D(int step)
+    {
+        if (step == _viewZoomStep3D) return;
+        var sound = step < _viewZoomStep3D ? _zoomOutSound : _zoomInSound;
+        _viewZoomStep3D = step;
         try
         {
-            (_viewZoomStep3D == 0 ? _zoomOutSound : _zoomInSound)?.Play(0.65f, 0, 0);
+            sound?.Play(0.65f, 0, 0);
         }
         catch (NoAudioHardwareException)
         {

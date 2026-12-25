@@ -101,6 +101,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             "V  Free camera / first person",
             "C  First / third person",
             "Z  Zoom 1x / 2x / 4x",
+            "- / +  Zoom or adjust active tool",
             "F  Cycle special views",
             "Middle mouse / arrows  Rotate camera",
             "L  Change 3D render distance"]),
@@ -400,6 +401,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var mouse = Mouse.GetState();
         var gamePad = GamePad.GetState(PlayerIndex.One);
         var acceptInput = IsActive && !_waitingForInputRelease;
+        if (!acceptInput || _setupMenuOpen || (_galaxyViewOpen && _galaxyEditorOpen) ||
+            (_systemViewOpen && _systemRenameSlot >= 0))
+            _zoomRepeat.Advance(false, false, 0);
         UpdateIdleAutoSpeed(gameTime.ElapsedGameTime.TotalSeconds,keyboard,mouse);
         if (!acceptInput)
         {
@@ -475,7 +479,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 base.Update(gameTime);
                 return;
             }
-            HandleWorldShortcuts(keyboard, mouse, gameTime.ElapsedGameTime.TotalSeconds);
+            HandleWorldShortcuts(keyboard, mouse, gameTime.ElapsedGameTime.TotalSeconds, out var zoomStep);
             if (_systemViewOpen)
             {
                 _previousKeyboard = keyboard;
@@ -498,7 +502,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             if (_view3D && WasPressed(keyboard, Keys.L)) CycleRenderDistance3D();
             HandlePlayerCursorToggle(mouse);
             var pointerBlockedByUi = !PlayerMouseCaptured &&
-                (HandleSettlementCommandPanel(mouse) || HandleControlsHelpButtonInput(mouse) || HandleControlsWindowInput(mouse) || HandleWorldHudSpeedInput(mouse) || HandleWorldSettingsInput(mouse) || HandleViewMenuInput(mouse) || HandleToolMenuInput(mouse));
+                (_viewMenuOpen && ViewMenuBounds.Contains(mouse.Position) && HandleViewMenuInput(mouse) ||
+                 HandleSettlementCommandPanel(mouse) || HandleControlsHelpButtonInput(mouse) || HandleControlsWindowInput(mouse) || HandleWorldHudSpeedInput(mouse) || HandleWorldSettingsInput(mouse) || HandleViewMenuInput(mouse) || HandleToolMenuInput(mouse));
             if (PlayerMouseCaptured) _uiMouseCaptured = false;
             var worldBeforeSkyClick = _world;
             pointerBlockedByUi |= HandleSkyWorldTravel(mouse, gameTime.ElapsedGameTime.TotalSeconds, pointerBlockedByUi);
@@ -510,10 +515,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 return;
             }
             CancelChartCameraPanForInput(keyboard, mouse, pointerBlockedByUi);
+            if (zoomStep != 0) CancelChartCameraPan();
             if (_view3D)
-                HandleCamera3D(keyboard, mouse, (float)gameTime.ElapsedGameTime.TotalSeconds, !pointerBlockedByUi);
+                HandleCamera3D(keyboard, mouse, (float)gameTime.ElapsedGameTime.TotalSeconds, !pointerBlockedByUi, zoomStep);
             else
-                HandleCamera(keyboard, mouse, !pointerBlockedByUi);
+                HandleCamera(keyboard, mouse, !pointerBlockedByUi, zoomStep);
             if (_systemViewOpen)
             {
                 _previousKeyboard = keyboard;
@@ -1520,8 +1526,22 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private int GetCritterMarkerInset() => (TileSize - GetCritterMarkerSize()) / 2;
 
-    private void HandleWorldShortcuts(KeyboardState keyboard, MouseState mouse, double elapsedSeconds)
+    private readonly ZoomKeyRepeat _zoomRepeat = new(ToolRepeatDelaySeconds, ToolRepeatIntervalSeconds);
+
+    private int ZoomKeyStep(KeyboardState keyboard, double elapsedSeconds)
     {
+        var minus = keyboard.IsKeyDown(Keys.OemMinus) || keyboard.IsKeyDown(Keys.Subtract);
+        var plus = keyboard.IsKeyDown(Keys.OemPlus) || keyboard.IsKeyDown(Keys.Add);
+        return _zoomRepeat.Advance(minus, plus, elapsedSeconds);
+    }
+
+    private int CameraZoomDelta(MouseState mouse, int step, bool allowMouseInput = true) =>
+        step != 0 ? step * 120 : allowMouseInput ? mouse.ScrollWheelValue - _previousMouse.ScrollWheelValue : 0;
+
+    private void HandleWorldShortcuts(KeyboardState keyboard, MouseState mouse, double elapsedSeconds, out int zoomStep)
+    {
+        zoomStep = 0;
+        var step = ZoomKeyStep(keyboard, elapsedSeconds);
         if (WasPressed(keyboard, Keys.OemQuestion))
         {
             _controlsWindowOpen = !_controlsWindowOpen;
@@ -1530,13 +1550,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             CyclePopulationChart();
         }
-        else if ((WasPressed(keyboard, Keys.OemMinus) || WasPressed(keyboard, Keys.Subtract)))
+        else if (step != 0)
         {
-            AdjustActiveToolMagnitude(-1);
-        }
-        else if ((WasPressed(keyboard, Keys.OemPlus) || WasPressed(keyboard, Keys.Add)))
-        {
-            AdjustActiveToolMagnitude(1);
+            if (SettlementCommandActive || !TryAdjustActiveToolMagnitude(step)) zoomStep = step;
         }
         else if (WasPressed(keyboard, Keys.H))
         {
@@ -1564,7 +1580,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
     }
 
-    private void AdjustActiveToolMagnitude(int change)
+    private bool TryAdjustActiveToolMagnitude(int change)
     {
         switch (CurrentTool)
         {
@@ -1586,7 +1602,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             case WorldTool.Tsunami or WorldTool.MassTeleport or WorldTool.RaiseUndead or WorldTool.Banish or WorldTool.Rage or WorldTool.Fear or WorldTool.Resurrect or WorldTool.Cure or WorldTool.VanquishUndead or WorldTool.FlashFreeze:
                 _eventMagnitudeIndex = Math.Clamp(_eventMagnitudeIndex + change, 0, 10);
                 break;
+            default:
+                return false;
         }
+        return true;
     }
 
     private void HandleActiveTool(MouseState mouse, double elapsedSeconds)
@@ -2143,7 +2162,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _ => throw new ArgumentOutOfRangeException(nameof(category)),
     };
 
-    private void HandleCamera(KeyboardState keyboard, MouseState mouse, bool allowMouseInput = true)
+    private void HandleCamera(KeyboardState keyboard, MouseState mouse, bool allowMouseInput, int zoomStep)
     {
         var panStep = keyboard.IsKeyDown(Keys.LeftShift) ? 4 : 1;
         if (keyboard.IsKeyDown(Keys.A) || keyboard.IsKeyDown(Keys.Left))
@@ -2163,14 +2182,15 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             _cameraY += panStep;
         }
 
-        if (TryOpenSystemFromZoom(_zoomIndex == 0,
-            mouse.ScrollWheelValue - _previousMouse.ScrollWheelValue, allowMouseInput)) return;
-        var zoomDirection = allowMouseInput ? Math.Sign(mouse.ScrollWheelValue - _previousMouse.ScrollWheelValue) : 0;
-        var anchor = zoomDirection == 0 ? null : ScreenToWorld(mouse.X, mouse.Y);
+        var delta = CameraZoomDelta(mouse, zoomStep, allowMouseInput);
+        if (TryOpenSystemFromZoom(_zoomIndex == 0, delta, allowMouseInput || zoomStep != 0)) return;
+        var zoomDirection = Math.Sign(delta);
+        var point = zoomStep == 0 ? mouse.Position : new Point(GraphicsDevice.Viewport.Width / 2, MapViewportHeight / 2);
+        var anchor = zoomDirection == 0 ? null : ScreenToWorld(point.X, point.Y);
         if (anchor is { } tile) anchor = MapLocation2D(tile);
-        if (zoomDirection != 0 && IsPlanetoid3D && mouse.Y >= 0 && mouse.Y < MapViewportHeight)
-            anchor = new GridPosition(_cameraX + FloorDiv(mouse.X - MapOffsetX, TileSize),
-                _cameraY + FloorDiv(mouse.Y - MapOffsetY, TileSize));
+        if (zoomDirection != 0 && IsPlanetoid3D && point.Y >= 0 && point.Y < MapViewportHeight)
+            anchor = new GridPosition(_cameraX + FloorDiv(point.X - MapOffsetX, TileSize),
+                _cameraY + FloorDiv(point.Y - MapOffsetY, TileSize));
         var previousZoomIndex = _zoomIndex;
         if (zoomDirection > 0)
         {
@@ -2183,9 +2203,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         if (_zoomIndex != previousZoomIndex && anchor is not null)
         {
-            // Keep the world tile under the pointer in the same screen region.
-            _cameraX = anchor.Value.X - (mouse.X - MapOffsetX) / TileSize;
-            _cameraY = anchor.Value.Y - (mouse.Y - MapOffsetY) / TileSize;
+            _cameraX = anchor.Value.X - (point.X - MapOffsetX) / TileSize;
+            _cameraY = anchor.Value.Y - (point.Y - MapOffsetY) / TileSize;
         }
 
         _cameraX = ConstrainCameraX(_cameraX);
@@ -3948,7 +3967,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             color *= WaterSurfaceTintAlpha3D / 255f;
             _spriteBatch.Draw(_pixel, new Rectangle(originX, originY, TileSize, TileSize), color);
-            DrawSpringSpray2D(worldPosition, originX, originY, GetSurfaceWaterColor(water), elapsedSeconds);
+            if (ShowEffect(WorldEffect.Rivers))
+                DrawSpringSpray2D(worldPosition, originX, originY, GetSurfaceWaterColor(water), elapsedSeconds);
             return;
         }
 
@@ -3959,7 +3979,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         var connections = _world.GetRiverConnections(worldPosition);
         DrawRiverConnections(connections, originX, originY, centerX, centerY, width, color);
-        if (!IsIce3D(worldPosition))
+        if (ShowEffect(WorldEffect.Rivers) && !IsIce3D(worldPosition))
         {
             DrawRiverFlow(worldPosition, connections, originX, originY, width, elapsedSeconds);
             DrawSpringSpray2D(worldPosition, originX, originY, color, elapsedSeconds);
@@ -4080,10 +4100,14 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private void DrawWaterSurfaceArt(int screenX, int screenY, GridPosition tile, double elapsedSeconds)
     {
         if (_world.GetSurfaceCover(tile) is SurfaceCover.Lava) return;
+        if (!ShowEffect(WorldEffect.Rivers) && !ShowEffect(WorldEffect.Waves)) return;
         var mouths = GetRiverMouths(tile);
         if (mouths != RiverConnection.None)
-            DrawRiverMouthSpray(screenX, screenY, tile, mouths, elapsedSeconds);
-        else
+        {
+            if (ShowEffect(WorldEffect.Rivers))
+                DrawRiverMouthSpray(screenX, screenY, tile, mouths, elapsedSeconds);
+        }
+        else if (ShowEffect(WorldEffect.Waves))
             DrawShallowWaves(screenX, screenY, tile, BeachwardDirection(tile), elapsedSeconds);
     }
 

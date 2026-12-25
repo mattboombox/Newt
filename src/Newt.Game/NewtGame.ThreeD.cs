@@ -113,7 +113,7 @@ public sealed partial class NewtGame
     private void DrawStars3D(Matrix viewProjection, Color sky, Vector3 sun, Vector3 up, float twilight, float dawn, Matrix? orientation = null, float sizeScale = 1)
     {
         if (!_systemViewOpen && !_galaxyViewOpen) _skyGalaxyTargets.Clear();
-        if (twilight == 0 && StarOpacity3D(sky) <= 0)
+        if (!ShowEffect(WorldEffect.Stars) || twilight == 0 && StarOpacity3D(sky) <= 0)
             return;
 
         var viewport = GraphicsDevice.Viewport;
@@ -491,14 +491,16 @@ public sealed partial class NewtGame
             0, Math.Max(0, _world.Height - viewport.Height / TileSize));
     }
 
-    private void HandleCamera3D(KeyboardState keyboard, MouseState mouse, float seconds, bool allowMouseInput = true)
+    private void HandleCamera3D(KeyboardState keyboard, MouseState mouse, float seconds, bool allowMouseInput, int zoomStep)
     {
+        var zoomDelta = CameraZoomDelta(mouse, zoomStep, allowMouseInput);
         if (IsWalkingCamera)
         {
             _systemZoomOutWheelUnits = 0;
-            if (allowMouseInput && _playerView is PlayerView.ThirdPerson)
-                _thirdPersonDistance = Math.Clamp(_thirdPersonDistance * MathF.Pow(0.85f,
-                    (mouse.ScrollWheelValue - _previousMouse.ScrollWheelValue) / 120f),
+            if (_playerView is PlayerView.FirstPerson && zoomStep != 0)
+                SetViewZoom3D(Math.Clamp(_viewZoomStep3D + zoomStep, 0, 2));
+            if (zoomDelta != 0 && _playerView is PlayerView.ThirdPerson)
+                _thirdPersonDistance = Math.Clamp(_thirdPersonDistance * MathF.Pow(0.85f, zoomDelta / 120f),
                     MinimumThirdPersonDistance, MaximumThirdPersonDistance);
             HandleFirstPerson(keyboard, mouse, seconds, allowMouseInput);
             return;
@@ -527,10 +529,9 @@ public sealed partial class NewtGame
         if (movement.LengthSquared() > 0) movement.Normalize();
         var speed = keyboard.IsKeyDown(Keys.LeftShift) ? 2.5f : 1;
         MoveCameraOnMap3D(movement * seconds * _distance3D * 0.65f * speed);
-        if (TryOpenSystemFromZoom(_distance3D >= MaximumDistance3D,
-            mouse.ScrollWheelValue - _previousMouse.ScrollWheelValue, allowMouseInput)) return;
-        if (allowMouseInput) _distance3D = Math.Clamp(_distance3D * MathF.Pow(0.85f,
-            (mouse.ScrollWheelValue - _previousMouse.ScrollWheelValue) / 120f), 6, MaximumDistance3D);
+        if (TryOpenSystemFromZoom(_distance3D >= MaximumDistance3D, zoomDelta, allowMouseInput || zoomStep != 0)) return;
+        if (allowMouseInput || zoomStep != 0)
+            _distance3D = Math.Clamp(_distance3D * MathF.Pow(0.85f, zoomDelta / 120f), 6, MaximumDistance3D);
         WrapCamera3D();
     }
 
@@ -579,7 +580,8 @@ public sealed partial class NewtGame
     private Viewport Viewport3D() => new(0, 0, GraphicsDevice.Viewport.Width,
         _drawingSystemDeparture || _capturingSystemPreview ? GraphicsDevice.Viewport.Height : MapViewportHeight);
 
-    private int RenderDistanceLevel3D => !IsMegaCylinder3D ? _renderDistanceLevel3D :
+    private int RenderDistanceLevel3D => !WorldGraphicsActive ? 0 :
+        _customDistance || !IsMegaCylinder3D ? _renderDistanceLevel3D :
         _playerView is PlayerView.FirstPerson ? _megaCylinderFirstPersonDistanceLevel3D :
         _megaCylinderRenderDistanceLevel3D;
 
@@ -588,8 +590,9 @@ public sealed partial class NewtGame
 
     private void CycleRenderDistance3D()
     {
+        _beforePotato = null;
         var next = (RenderDistanceLevel3D + 1) % ThreeDGeometry.RenderDistanceLevels;
-        if (!IsMegaCylinder3D)
+        if (_customDistance || !IsMegaCylinder3D)
             _renderDistanceLevel3D = next;
         else if (_playerView is PlayerView.FirstPerson)
             _megaCylinderFirstPersonDistanceLevel3D = next;
@@ -1007,13 +1010,17 @@ public sealed partial class NewtGame
         _terrainEffect3D.DiffuseColor = Vector3.One;
         if (!_capturingSystemPreview && !_drawingSystemDeparture)
         {
-            DrawTwilight3D(view, projection, sky, sunDirection, skyUp, twilight, dawn);
+            if (ShowEffect(WorldEffect.Twilight))
+                DrawTwilight3D(view, projection, sky, sunDirection, skyUp, twilight, dawn);
             DrawStars3D(view * projection, sky, sunDirection, skyUp, twilight, dawn, SystemStarOrientation(), SystemSceneGeometry.SkyMagnification(projection.M22));
-            DrawOrbitalPaths3D(view, projection);
+            if (ShowEffect(WorldEffect.Planets)) DrawOrbitalPaths3D(view, projection);
             DrawWorldCelestials(view, projection, inFrontOfWorld: false);
-            DrawMoonParent3D(view,projection);
-            DrawNearbySisterMoons(view,projection);
-            DrawNearbyPlanetRings(view,projection,MoonParent(_systemActiveSlot));
+            if (ShowEffect(WorldEffect.Planets))
+            {
+                DrawMoonParent3D(view,projection);
+                DrawNearbySisterMoons(view,projection);
+                DrawNearbyPlanetRings(view,projection,MoonParent(_systemActiveSlot));
+            }
         }
         GraphicsDevice.BlendState = BlendState.Opaque;
         GraphicsDevice.DepthStencilState = DepthStencilState.Default;
@@ -1253,7 +1260,8 @@ public sealed partial class NewtGame
 
         DrawLightning3D(view, projection, depthMaskOnly: true);
         DrawShellSun3D(view,projection);
-        DrawClouds3D(elapsedSeconds, frustum, bounds, terrainBrightness, view, projection);
+        if (ShowEffect(WorldEffect.Clouds))
+            DrawClouds3D(elapsedSeconds, frustum, bounds, terrainBrightness, view, projection);
         DrawLightning3D(view, projection);
         DrawRifleShots3D(view, projection, terrainBrightness, sunDirection);
         if (!_capturingSystemPreview)
@@ -1301,7 +1309,7 @@ public sealed partial class NewtGame
                 if (!ContainsTile3D(x, y)) continue;
                 var tile = MapTile3D(x, y);
                 var detailIndex=tile.Y*_world.Width+tile.X;
-                var spring = _springSourceTiles.Contains(tile);
+                var spring = ShowEffect(WorldEffect.Rivers) && _springSourceTiles.Contains(tile);
                 if(_world.LifeLevel is LifeLevel.Sterile && _giantDetailTiles3D is {} known && known[detailIndex]==1 &&
                     !hasImpactWave && !spring && hovered!=tile)continue;
                 var water = _world.GetSurfaceWater(tile);
@@ -1318,7 +1326,8 @@ public sealed partial class NewtGame
                     _world.GetVolcanoState(tile) is { } state && state != VolcanoState.Extinct;
                 var drawColumn = !_world.IsMoltenTile(tile) && _world.GetSurfaceCover(tile) is SurfaceCover.Lava;
                 var hasWaterSurfaceArt = !_world.HasMoltenSurface && !drawColumn && !river &&
-                    (GetRiverMouths(tile) != RiverConnection.None || BeachwardDirection(tile) != Vector2.Zero);
+                    (ShowEffect(WorldEffect.Rivers) && GetRiverMouths(tile) != RiverConnection.None ||
+                     ShowEffect(WorldEffect.Waves) && BeachwardDirection(tile) != Vector2.Zero);
                 var hasSandworm = _world.TryGetSandwormSegment(tile, out _);
                 var hasTunnel = _world.GetRoadTunnelEntrances(tile).Count > 0;
                 var infrastructure = EconomyMapView ? InfrastructureAt(tile) : default;
@@ -1549,7 +1558,7 @@ public sealed partial class NewtGame
             }
             var c = b with { Y = topHeight };
             var d = a with { Y = topHeight };
-            if ((outflows & segment.Connection) != 0 && topHeight - bottom >= 0.14f)
+            if ((outflows & segment.Connection) != 0 && topHeight - bottom >= 0.14f && ShowEffect(WorldEffect.Rivers))
             {
                 var normal = new Vector3(segment.FaceX, 0, segment.FaceY);
                 AddWaterfallSpray3D(owner, a, b, normal, topHeight - bottom, color, elapsedSeconds);

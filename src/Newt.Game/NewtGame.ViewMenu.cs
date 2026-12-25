@@ -15,7 +15,9 @@ public sealed partial class NewtGame
     private bool _viewDragMoved;
     private Rectangle ViewMenuIconBounds => new(12, 12, 30, 28);
     private Rectangle ControlsHelpButtonBounds => new(ViewMenuIconBounds.Right + 6, ViewMenuIconBounds.Y, 30, 28);
-    private Rectangle ViewMenuBounds => new(12, 44, 230, 210);
+    private Rectangle ViewMenuBounds => _graphicsMenu && !_setupMenuOpen
+        ? new(12, 44, 280, GraphicsRows.Length * 30)
+        : new(12, 44, 230, _setupMenuOpen ? 210 : 240);
 
     private Rectangle PositionViewPanel(ViewPanel panel, Rectangle bounds)
     {
@@ -53,7 +55,7 @@ public sealed partial class NewtGame
     {
         if (_hudHidden) return false;
         if (HandleControlsHelpButtonInput(mouse)) return true;
-        if (!_setupMenuOpen && _controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) return false;
+        if (!_viewMenuOpen && !_setupMenuOpen && _controlsWindowOpen && _controlsUiBounds.Contains(mouse.Position)) return false;
         if (_draggingWarChart is not null && HandleWarChartDrag(mouse)) return true;
         var pressed = mouse.LeftButton == ButtonState.Pressed && _previousMouse.LeftButton == ButtonState.Released;
         if (_draggingViewPanel is { } dragging)
@@ -81,7 +83,11 @@ public sealed partial class NewtGame
         }
         if (ViewMenuIconBounds.Contains(mouse.Position))
         {
-            if (pressed) _viewMenuOpen = !_viewMenuOpen;
+            if (pressed)
+            {
+                _graphicsMenu = false;
+                _viewMenuOpen = !_viewMenuOpen;
+            }
             return true;
         }
         if (_viewMenuOpen)
@@ -90,8 +96,10 @@ public sealed partial class NewtGame
             {
                 if (pressed)
                 {
-                    var row = Math.Clamp((mouse.Y - ViewMenuBounds.Y) / 30, 0, 6);
-                    if (row == 0)
+                    var row = (mouse.Y - ViewMenuBounds.Y) / 30;
+                    if (_graphicsMenu && !_setupMenuOpen) ClickGraphicsRow(row);
+                    else if (row == 7) _graphicsMenu = true;
+                    else if (row == 0)
                     {
                         _specialViewOpen = !_specialViewOpen;
                         if (!_specialViewOpen) _mapView = MapView.Normal;
@@ -193,17 +201,18 @@ public sealed partial class NewtGame
         var helpSize = _hudFont.MeasureString("?");
         _spriteBatch.DrawString(_hudFont, "?", new Vector2(help.Center.X - helpSize.X / 2, help.Center.Y - helpSize.Y / 2), UiAccent);
         if (!_viewMenuOpen) return;
-        string[] names = ["Special View", "Population Chart", "Market History", "War History", "System", "Edit World", "Critterpedia"];
+        if (_graphicsMenu && !_setupMenuOpen) { DrawGraphicsMenu(); return; }
+        string[] names = ["Special View", "Population Chart", "Market History", "War History", "System", "Edit World", "Critterpedia", "Graphics"];
         bool[] open = [_specialViewOpen, _populationWindowMode is 1 or 2 or 3,
-            _marketHistoryOpen, _warHistoryOpen, false, _setupMenuOpen, _critterpediaOpen];
+            _marketHistoryOpen, _warHistoryOpen, false, _setupMenuOpen, _critterpediaOpen, false];
         var bounds = ViewMenuBounds;
         DrawUiPanel(bounds);
-        for (var row = 0; row < names.Length; row++)
+        for (var row = 0; row < bounds.Height / 30; row++)
         {
             var item = new Rectangle(bounds.X + 1, bounds.Y + row * 30 + 2, bounds.Width - 2, 27);
             _spriteBatch.Draw(_pixel, item, item.Contains(Mouse.GetState().Position)
                 ? UiHover : open[row] ? UiSelected : MenuBackgroundColor);
-            _spriteBatch.DrawString(_hudFont, $"{(open[row] ? "[x]" : "[ ]")} {names[row]}",
+            _spriteBatch.DrawString(_hudFont, row == 7 ? "Graphics >" : $"{(open[row] ? "[x]" : "[ ]")} {names[row]}",
                 new Vector2(item.X + 10, item.Y + 6), open[row] ? UiAccent : UiText);
         }
     }

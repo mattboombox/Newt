@@ -467,12 +467,26 @@ public sealed partial class NewtGame
     private int SystemWorldCount=>_systemWorlds.Count(world=>world is not null);
     private Rectangle SystemOverviewBounds=>new(12,12,
         Math.Min(GraphicsDevice.Viewport.Width-24,Math.Max(360,(int)MathF.Ceiling(_hudFont?.MeasureString(SystemOverviewTitle).X??0)+24)),180);
-    private Rectangle SystemSetHomeBounds=>new(SystemOverviewBounds.X+12,SystemOverviewBounds.Y+142,136,28);
+    private Rectangle SystemSetHomeBounds=>new(SystemOverviewBounds.X+12,SystemOverviewBounds.Y+142,112,28);
+    private Rectangle SystemGoHomeBounds=>new(SystemSetHomeBounds.Right+8,SystemSetHomeBounds.Y,90,28);
+    private Rectangle SystemGalaxyButtonBounds=>new(SystemOverviewBounds.Right-130,SystemOverviewBounds.Y+142,118,28);
     private Rectangle SystemReturnButtonBounds=>new(SystemOverviewBounds.Right-148,SystemOverviewBounds.Y+106,136,28);
     private Rectangle SystemRegenerateButtonBounds=>new(SystemOverviewBounds.X+12,SystemOverviewBounds.Y+106,190,28);
-    private bool HandleSystemOverviewClick(MouseState mouse)
+    private bool HandleSystemOverviewInput(KeyboardState keyboard, MouseState mouse)
     {
-        if(mouse.LeftButton is not ButtonState.Pressed || _previousMouse.LeftButton is not ButtonState.Released || !SystemOverviewBounds.Contains(mouse.Position))return false;
+        var clicked = mouse.LeftButton is ButtonState.Pressed && _previousMouse.LeftButton is ButtonState.Released;
+        if (WasPressed(keyboard, Keys.G) || (clicked && SystemGalaxyButtonBounds.Contains(mouse.Position)))
+        {
+            BeginSystemToGalaxyZoom();
+            return true;
+        }
+        if (WasPressed(keyboard, Keys.H) || (clicked && SystemGoHomeBounds.Contains(mouse.Position)))
+        {
+            EnsureGalaxy();
+            BeginGalaxyVoyage(_galaxyHomeSystem);
+            return true;
+        }
+        if (!clicked || !SystemOverviewBounds.Contains(mouse.Position)) return false;
         if(SystemSetHomeBounds.Contains(mouse.Position)) { EnsureGalaxy();_galaxyHomeSystem=_currentGalaxySystem; }
         else if(SystemRegenerateButtonBounds.Contains(mouse.Position))RegenerateSystem();
         else if(_systemActiveSlot>=0 && SystemReturnButtonBounds.Contains(mouse.Position))VisitSystemWorld(_systemActiveSlot);
@@ -485,8 +499,10 @@ public sealed partial class NewtGame
         _spriteBatch!.DrawString(_hudFont!,SystemOverviewTitle,new Vector2(bounds.X+12,bounds.Y+10),UiAccent);
         _spriteBatch.DrawString(_hudFont!,$"Worlds: {SystemWorldCount} | Neighboring systems: {GalaxyGeometry.Neighbors(_galaxyLinks,_currentGalaxySystem).Count()}",new Vector2(bounds.X+12,bounds.Y+34),UiText);
         _spriteBatch.DrawString(_hudFont!,"Empty slot: new world; zoom out: galaxy",new Vector2(bounds.X+12,bounds.Y+57),UiMuted);
-        _spriteBatch.DrawString(_hudFont!,"Arrows / drag: orbit; wheel: zoom",new Vector2(bounds.X+12,bounds.Y+78),UiMuted);
+        _spriteBatch.DrawString(_hudFont!,"Arrows / drag: orbit; wheel or +/-: zoom",new Vector2(bounds.X+12,bounds.Y+78),UiMuted);
         DrawSystemButton(SystemSetHomeBounds,_currentGalaxySystem==_galaxyHomeSystem?"Home system":"Set Home");
+        DrawSystemButton(SystemGoHomeBounds,"H: Home");
+        DrawSystemButton(SystemGalaxyButtonBounds,"G: Galaxy View");
         DrawSystemButton(SystemRegenerateButtonBounds,"N: regenerate system");
         if(_systemActiveSlot>=0)DrawSystemButton(SystemReturnButtonBounds,"M / Esc: return");
     }
@@ -552,7 +568,7 @@ public sealed partial class NewtGame
                 FinishSystemRename();
             return;
         }
-        if(HandleSystemOverviewClick(mouse))return;
+        if(HandleSystemOverviewInput(keyboard,mouse))return;
         if (WasPressed(keyboard, Keys.N))
         {
             RegenerateSystem();
@@ -560,7 +576,7 @@ public sealed partial class NewtGame
         }
         if (_systemTransition >= 1)
         {
-            ZoomSystemCamera(mouse.ScrollWheelValue-_previousMouse.ScrollWheelValue);
+            ZoomSystemCamera(CameraZoomDelta(mouse, ZoomKeyStep(keyboard, time.ElapsedGameTime.TotalSeconds)));
             if(_systemVisitingSlot>=0)return;
             var rotation = (float)time.ElapsedGameTime.TotalSeconds * 1.2f;
             if (keyboard.IsKeyDown(Keys.Left)) _systemCameraYaw -= rotation;

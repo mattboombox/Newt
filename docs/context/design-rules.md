@@ -5,6 +5,10 @@ Inspect source/tests before changing precise values.
 
 ## Galaxies, stars, and travel
 
+- Press or hold minus to zoom out or equals/plus to zoom in, including numpad minus
+  and plus. World tools with magnitude or screenshot size controls take priority.
+  First person steps through 1x, 2x and 4x. Other cameras use wheel zoom steps.
+
 - Galaxies default to 1,000 systems, also the cap. Shapes include Web, Ring,
   Irregular, and spirals with 2/3/4/6 arms. Spirals share the improved six-arm
   treatment, including a populated center.
@@ -15,9 +19,12 @@ Inspect source/tests before changing precise values.
 - Connections form a local web rather than a long string. Normally at most three
   connections, with about one sixth of systems eligible for four. Distance limits
   apply across shapes, with necessary connectivity bridges treated specially.
-  Hiding lines still shows links for the focused system. Labels appear only for
+  In galaxy view, C toggles connection lines. They start hidden except for
+  links to the focused system. Labels appear only for
   focused/hovered systems.
-- Home can be set from system view and reached from galaxy view. Original
+- In system view, G opens the galaxy and H travels to the home system.
+  Set Home changes the destination. In galaxy view, H or the Home button
+  focuses the home system without starting travel. Original
   starter systems retain starter status; regenerating the current home system
   also creates a starter world. Other fresh systems need no starter.
 - Common stars: red dwarf, yellow, orange, red giant. Exotic: blue supergiant,

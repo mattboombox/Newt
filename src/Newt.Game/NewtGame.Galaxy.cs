@@ -22,9 +22,10 @@ public sealed partial class NewtGame
     private (int A, int B)[] _galaxyLinks = [];
     private int _currentGalaxySystem;
     private bool _galaxyViewOpen, _galaxyGeneratingSystem;
-    private bool _galaxyConnectionsVisible = true;
+    private bool _galaxyConnectionsVisible;
     private PlayerView _galaxyArrivalPlayerView;
     private bool _galaxyArrivalCursorFree;
+    private const float GalaxyRotationSeconds = 600f;
     private float _galaxyYaw = 0.2f, _galaxyPitch = 0.55f, _galaxyZoom = 1;
     private int _systemGalaxyWheelUnits;
     private int _galaxyZoomInWheelUnits;
@@ -167,7 +168,12 @@ public sealed partial class NewtGame
         if (_galaxyEditorOpen) { UpdateGalaxyEditor(keyboard,mouse); return; }
         if (WasPressed(keyboard,Keys.N)) { RegenerateGalaxy(); return; }
         if (WasPressed(keyboard,Keys.M) || WasPressed(keyboard,Keys.Escape)) { BeginGalaxySystemZoom(_currentGalaxySystem); return; }
-        var speed = (float)time.ElapsedGameTime.TotalSeconds * 1.2f;
+        var elapsed = (float)time.ElapsedGameTime.TotalSeconds;
+        if (mouse.MiddleButton == ButtonState.Released && mouse.LeftButton == ButtonState.Released &&
+            !keyboard.IsKeyDown(Keys.Left) && !keyboard.IsKeyDown(Keys.Right) &&
+            !keyboard.IsKeyDown(Keys.Up) && !keyboard.IsKeyDown(Keys.Down))
+            _galaxyYaw = MathHelper.WrapAngle(_galaxyYaw + MathHelper.TwoPi * elapsed / GalaxyRotationSeconds);
+        var speed = elapsed * 1.2f;
         if (keyboard.IsKeyDown(Keys.Left)) _galaxyYaw -= speed;
         if (keyboard.IsKeyDown(Keys.Right)) _galaxyYaw += speed;
         if (keyboard.IsKeyDown(Keys.Up)) _galaxyPitch += speed;
@@ -175,20 +181,22 @@ public sealed partial class NewtGame
         if (mouse.MiddleButton is ButtonState.Pressed && _previousMouse.MiddleButton is ButtonState.Pressed)
         { _galaxyYaw -= (mouse.X-_previousMouse.X)*0.006f; _galaxyPitch += (mouse.Y-_previousMouse.Y)*0.006f; }
         _galaxyPitch = MathHelper.WrapAngle(_galaxyPitch);
-        if (ZoomGalaxyCamera(mouse.ScrollWheelValue-_previousMouse.ScrollWheelValue)) return;
-        if (mouse.LeftButton is not ButtonState.Pressed || _previousMouse.LeftButton is not ButtonState.Released) return;
-        if(GalaxyConnectionsBounds.Contains(mouse.Position))
+        var clicked = mouse.LeftButton is ButtonState.Pressed && _previousMouse.LeftButton is ButtonState.Released;
+        if (WasPressed(keyboard, Keys.H) || (clicked && GalaxyHomeBounds.Contains(mouse.Position)))
+        {
+            _galaxySelectedSystem = _galaxyHomeSystem;
+            _galaxyLastClickedSystem = -1;
+            _galaxyZoomInWheelUnits = 0;
+            return;
+        }
+        if (ZoomGalaxyCamera(CameraZoomDelta(mouse, ZoomKeyStep(keyboard, time.ElapsedGameTime.TotalSeconds)))) return;
+        if (WasPressed(keyboard, Keys.C) || (clicked && GalaxyConnectionsBounds.Contains(mouse.Position)))
         {
             _galaxyConnectionsVisible=!_galaxyConnectionsVisible;
             _galaxyLastClickedSystem=-1;
             return;
         }
-        if (GalaxyHomeBounds.Contains(mouse.Position))
-        {
-            _galaxySelectedSystem=_galaxyHomeSystem;
-            _galaxyLastClickedSystem=-1;_galaxyZoomInWheelUnits=0;
-            return;
-        }
+        if (!clicked) return;
         if (GalaxyReturnBounds.Contains(mouse.Position)) { BeginGalaxySystemZoom(_currentGalaxySystem); return; }
         if (_galaxySelectedSystem>=0 && GalaxyVisitBounds.Contains(mouse.Position)) { BeginGalaxySystemZoom(_galaxySelectedSystem);return; }
         if(GalaxyEditBounds.Contains(mouse.Position))
@@ -303,9 +311,9 @@ public sealed partial class NewtGame
         if (_galaxyEditorOpen) { DrawGalaxyEditor();_spriteBatch.End();return; }
         _spriteBatch.DrawString(_hudFont!,"Click: focus; double click: enter",new Vector2(24,48),UiText);
         _spriteBatch.DrawString(_hudFont!,"Arrows / middle drag: rotate",new Vector2(24,68),UiMuted);
-        _spriteBatch.DrawString(_hudFont!,"Wheel: zoom; keep zooming to enter",new Vector2(24,85),UiMuted);
-        DrawSystemButton(GalaxyHomeBounds,"Home");
-        DrawSystemButton(GalaxyConnectionsBounds,_galaxyConnectionsVisible?"Hide connections":"Show connections");
+        _spriteBatch.DrawString(_hudFont!,"Wheel or +/-: zoom; zoom in to enter",new Vector2(24,85),UiMuted);
+        DrawSystemButton(GalaxyHomeBounds,"H: Home");
+        DrawSystemButton(GalaxyConnectionsBounds, _galaxyConnectionsVisible ? "C: Hide connections" : "C: Show connections");
         DrawSystemButton(GalaxyEditBounds,"Edit");
         _spriteBatch.DrawString(_hudFont!,"System count / shape",new Vector2(98,146),UiMuted);
         DrawSystemButton(GalaxyReturnBounds,"M / Esc: current system");

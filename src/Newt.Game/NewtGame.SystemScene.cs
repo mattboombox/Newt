@@ -180,7 +180,7 @@ public sealed partial class NewtGame
         if(_systemBinary)_systemDepthOrder.Add((-3,Vector3.Distance(eye,SystemScenePoint(SystemCanonicalStar(1)))));
         for (var slot = 0; slot < _systemWorlds.Length; slot++)
         {
-            if (slot == _systemActiveSlot && !includeActiveWorld) continue;
+            if (!includeActiveWorld && (slot == _systemActiveSlot || !ShowEffect(WorldEffect.Planets))) continue;
             if(!includeActiveWorld && IsNearbySisterMoon(slot))continue;
             if(!includeActiveWorld && slot==MoonParent(_systemActiveSlot) && _systemWorlds[slot]?.World.IsGasGiant is true)continue;
             if (_systemWorlds[slot]?.Preview is null && slot != _systemActiveSlot) continue;
