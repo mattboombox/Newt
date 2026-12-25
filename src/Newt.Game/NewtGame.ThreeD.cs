@@ -390,6 +390,7 @@ public sealed partial class NewtGame
 
     private void ToggleWalkingCamera()
     {
+        if(SettlementCommandActive)return;
         CancelChartCameraPan();
         if (!_view3D) return;
         if (!IsWalkingCamera)
@@ -448,6 +449,7 @@ public sealed partial class NewtGame
 
     private void TogglePlayerPerspective()
     {
+        if(SettlementCommandActive)return;
         if (!IsWalkingCamera) return;
         // Perspective changes keep the same walker. Never re-enter or reset its
         // position, height, ice state, heading, or future character attributes.

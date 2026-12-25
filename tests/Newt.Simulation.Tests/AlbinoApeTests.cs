@@ -76,7 +76,7 @@ public sealed class AlbinoApeTests
     {
         var (world,id)=Create();
         Call(world,"ChangeCritterSpecies",0,CritterSpecies.UndeadApe,false,false);
-        Assert.Equal(CritterSpecies.UndeadApe,world.GetCritter(0).Species);Assert.False(world.IsAlbinoApe(id));
+        Assert.Equal(CritterSpecies.UndeadApe,world.GetCritter(0).Species);Assert.True(world.IsAlbinoApe(id));
         world.CastMagicSpell(new(8,8),WaveKind.Cure,0);
         Assert.Equal(CritterSpecies.Ape,world.GetCritter(0).Species);Assert.True(world.IsAlbinoApe(id));
     }
@@ -227,6 +227,17 @@ public sealed class AlbinoApeTests
             Call(world,"DrainRadiationEnergy",0);Call(world,"DrainAtmosphereEnergy",0);
         }
         Assert.True(world.GetCritter(0).Energy<energy);Assert.True(world.IsAlbinoApe(id));
+    }
+
+    [Fact]
+    public void UndeadApesSupportNaturalAlbinoAppearanceAndTheAltTool()
+    {
+        var (world,id)=Create(CritterSpecies.UndeadApe);
+        Assert.True(world.GetCritter(0).IsAlbinoApe);
+        Assert.True(world.TryCycleCritterSpriteAt(new(8,8)));
+        Assert.False(world.IsAlbinoApe(id));
+        Assert.True(world.TryCycleCritterSpriteAt(new(8,8)));
+        Assert.True(world.IsAlbinoApe(id));
     }
 
     [Fact]

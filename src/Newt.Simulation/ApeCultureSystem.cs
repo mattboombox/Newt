@@ -94,6 +94,7 @@ public sealed partial class SimulationWorld
 
     internal bool TryDevelopApeCulture(int village)
     {
+        if(village==_commandVillage)return false;
         if (_apeVillageCultures.ContainsKey(village) || _apeOverlords.ContainsKey(village)) return false;
         if (GetApeVillageResidentCountByTile(village) < ApeCulturePopulationThreshold)
         {

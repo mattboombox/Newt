@@ -15,7 +15,7 @@ public sealed partial class SimulationWorld
         public int[] StaffRecruits = [];
         public ApeStructureKind Kind = kind;
         public ApeCulture? Culture = culture;
-        public bool Replacement, ReplacedShanty;
+        public bool Replacement, ReplacedShanty, PlayerPlaced;
         public long LastProgressTick;
         public readonly Dictionary<int, int> Workers = [];
     }
@@ -46,6 +46,10 @@ public sealed partial class SimulationWorld
 
     private IEnumerable<int> VillageConstructionLumberjacks(int village)
     {
+        if(village==_commandVillage)
+            return GetVillageResidents(village).Where(pair=>_critterIndicesById.TryGetValue(pair.Key,out var index) &&
+                _species[index] is CritterSpecies.Ape or CritterSpecies.ApeLumberjack && !_settlementOrders.ContainsKey(pair.Key))
+                .OrderBy(pair=>_species[_critterIndicesById[pair.Key]] is CritterSpecies.ApeLumberjack?0:1).Select(pair=>pair.Key);
         if (GetCritterCount(CritterSpecies.ApeLumberjack) == 0) return Array.Empty<int>();
         if (_constructionRosterTick != Tick)
         {
@@ -71,7 +75,7 @@ public sealed partial class SimulationWorld
     private bool TryStartApeConstruction(int village, int site, ApeStructureKind kind, ApeCulture? culture = null)
     {
         if (_apeConstructionSites.ContainsKey(site) ||
-            !HasVillageLumberjack(village)) return false;
+            !HasVillageLumberjack(village) && village!=_commandVillage) return false;
         var builders = VillageConstructionLumberjacks(village).Count(id => IsAvailableConstructionWorker(id, village));
         if (_apeConstructionJobs.Values.Count(job => job.Village == village) >= builders) return false;
         if (kind is ApeStructureKind.Market or ApeStructureKind.Library or ApeStructureKind.NavalDistrict or
@@ -80,6 +84,7 @@ public sealed partial class SimulationWorld
         var job = new ApeConstruction(village, _apeVillageIds[village], site, kind, culture)
         {
             LastProgressTick = Tick,
+            PlayerPlaced = village==_commandVillage,
             Replacement = _apeBuildingRebuilds.ContainsKey((village, kind)),
             StaffRecruits = AvailableBuildingRecruits(village, kind),
         };
@@ -109,8 +114,10 @@ public sealed partial class SimulationWorld
         _apeWorkerSearches.Remove(id);
     }
     private bool IsAvailableConstructionWorker(int id, int village) =>
-        _critterIndicesById.TryGetValue(id, out var index) && _species[index] is CritterSpecies.ApeLumberjack &&
-        _apeVillageHomes.GetValueOrDefault(id, -1) == village && !IsCritterHeld(_critterIds[index]) && !_plagues.ContainsKey(id);
+        _critterIndicesById.TryGetValue(id, out var index) &&
+        (_species[index] is CritterSpecies.ApeLumberjack || _species[index] is CritterSpecies.Ape &&
+            (village==_commandVillage || _apeConstructionWorkers.TryGetValue(id,out var site) && _apeConstructionJobs.GetValueOrDefault(site)?.PlayerPlaced is true)) &&
+        _apeVillageHomes.GetValueOrDefault(id, -1) == village && !_settlementOrders.ContainsKey(id) && !IsCritterHeld(_critterIds[index]) && !_plagues.ContainsKey(id);
 
     private void AssignApeConstructionWorkers(ApeConstruction job)
     {

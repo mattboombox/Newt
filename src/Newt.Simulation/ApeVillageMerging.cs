@@ -21,7 +21,7 @@ public sealed partial class SimulationWorld
         _nextApeVillageMergeCheckTick = Tick + ApeVillageMergeRecheckTicks;
 
         var parents = _apeStructures.Where(pair => pair.Value is ApeStructureKind.Village &&
-                !_barbarianVillageTiles.Contains(pair.Key))
+                pair.Key!=_commandVillage && !_barbarianVillageTiles.Contains(pair.Key))
             .ToDictionary(pair => pair.Key, pair => pair.Key);
         if (parents.Count < 2)
             return;

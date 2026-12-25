@@ -82,7 +82,8 @@ public sealed partial class SimulationWorld
         species is CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack or CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or
             CritterSpecies.ApeScholar or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or CritterSpecies.ApeBomber;
 
-    private bool CanRecruitApeForRole(int index,CritterSpecies role)=>CanRecruitApe(index);
+    private bool CanRecruitApeForRole(int index,CritterSpecies role)=>CanRecruitApe(index) &&
+        (!_settlementOrders.ContainsKey(_critterIds[index].Value) || _species[index]==role);
 
     private bool CanRecruitApe(int index) =>
         !IsCritterAfraid(_critterIds[index]) && !IsCritterHeld(_critterIds[index]) && !_apeBuildingStaffReservations.Contains(_critterIds[index].Value) &&

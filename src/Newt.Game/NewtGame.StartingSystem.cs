@@ -137,6 +137,7 @@ public sealed partial class NewtGame
     private void RegenerateSystem()=>BeginSystemRegeneration(visitStarter:false);
     private void BeginSystemRegeneration(bool visitStarter)
     {
+        if(SettlementCommandActive)return;
         if(_systemGenerationSteps is not null)return;
         _systemGenerationVisitStarter=visitStarter;
         _systemGenerationPlayerView=_playerView;

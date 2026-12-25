@@ -15,6 +15,7 @@ public sealed partial class NewtGame
     {
         if (_setupMenuOpen) return true;
         var mouse = Mouse.GetState();
+        if(IsPointerOverCommandPanel(mouse.Position))return true;
         return mouse.X < 0 || mouse.X >= GraphicsDevice.Viewport.Width || mouse.Y < 0 || mouse.Y >= MapViewportHeight ||
             IsPointerOverMapViewChart(mouse) || IsPointerOverWarCharts(mouse) ||
             (!_hudHidden && IsPointerOverToolMenu(mouse)) ||

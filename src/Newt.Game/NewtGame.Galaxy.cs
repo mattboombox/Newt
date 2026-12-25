@@ -77,6 +77,7 @@ public sealed partial class NewtGame
 
     private void OpenGalaxyView()
     {
+        if(SettlementCommandActive)return;
         EnsureGalaxy(); StoreGalaxySystem();
         _galaxyViewOpen = true; _systemViewOpen = true;
         _galaxySelectedSystem=_currentGalaxySystem;_galaxyLastClickedSystem=-1;_galaxyFocusCenter=_galaxySystems![_currentGalaxySystem].Position;_galaxyZoom=1;
@@ -87,6 +88,7 @@ public sealed partial class NewtGame
 
     private void OpenGalaxySystem(int id)
     {
+        if(SettlementCommandActive)return;
         EnsureGalaxy();
         if (id < 0 || id >= _galaxySystems!.Length || _systemGenerationSteps is not null) return;
         _galaxyArrivalPlayerView = _playerView; _galaxyArrivalCursorFree = _playerCursorFree;

@@ -15,14 +15,14 @@ public sealed partial class SimulationWorld
     }
     private void RegisterAlbinoApe(CritterId id,CritterSpecies species)
     {
-        var supported=species is CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeWarrior ||
+        var supported=species is CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeWarrior or CritterSpecies.UndeadApe ||
             species is CritterSpecies.ApeSailor or CritterSpecies.ApeWarrior &&
             _critterIndicesById.TryGetValue(id.Value,out var index) && IsBarbarianApe(index);
         if(supported && (_albinoAppearanceOverrides.TryGetValue(id.Value,out var chosen)?chosen:RollsAlbinoApe(Seed,id)))_albinoApes.Add(id.Value);
     }
     public bool IsAlbinoApe(CritterId id)=>_albinoApes.Contains(id.Value) &&
         _critterIndicesById.TryGetValue(id.Value,out var index) &&
-        (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor);
+        (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or CritterSpecies.UndeadApe);
     private bool CanRecruitWarApe(int index)=>!IsCritterAfraid(_critterIds[index]) && CanRecruitApeForRole(index,CritterSpecies.Ape);
     private void ChangeWarCritterSpecies(int index,CritterSpecies targetSpecies,bool preserveEnergy,bool preserveApeVillage=false)=>
         ChangeCritterSpecies(index,targetSpecies,preserveEnergy,preserveApeVillage);
@@ -36,7 +36,7 @@ public sealed partial class SimulationWorld
             _custodianAppearanceOverrides[id]=!critter.IsAncientCustodian;
             return true;
         }
-        if(!IsLivingApe(critter.Species) && critter.Species is not (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor))return false;
+        if(!IsLivingApe(critter.Species) && critter.Species is not (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or CritterSpecies.UndeadApe))return false;
         var albino=!_albinoApes.Contains(id);
         _albinoAppearanceOverrides[id]=albino;
         if(albino)_albinoApes.Add(id);else _albinoApes.Remove(id);

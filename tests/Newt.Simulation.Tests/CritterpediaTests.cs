@@ -36,6 +36,8 @@ public sealed class CritterpediaTests
     [InlineData("ape-warrior-red-veteran.png", CritterSpecies.Ape)]
     [InlineData("ape-sailor-warrior-blue-veteran.png", CritterSpecies.Ape)]
     [InlineData("ape-albino-farmer-sailor.png", CritterSpecies.Ape)]
+    [InlineData("sick-ape-albino.png", CritterSpecies.Ape)]
+    [InlineData("undead-ape-albino.png", CritterSpecies.UndeadApe)]
     [InlineData("ape-pirate-veteran-yellow.png", CritterSpecies.Ape)]
     [InlineData("vampire-colonist-sailor.png", CritterSpecies.Vampire)]
     [InlineData("wolf-dog.png", CritterSpecies.Dog)]

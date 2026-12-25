@@ -26,6 +26,7 @@ public sealed partial class NewtGame
 
     private void BeginGalaxyVoyage(int destination)
     {
+        if(SettlementCommandActive)return;
         if(GalaxyVoyageActive || _systemGenerationSteps is not null || destination==_currentGalaxySystem)return;
         EnsureGalaxy();_galaxyVoyageExitOnly=false;
         _galaxyVoyageSource=_currentGalaxySystem;_galaxyVoyageDestination=destination;
@@ -44,6 +45,7 @@ public sealed partial class NewtGame
 
     private void BeginGalaxySystemZoom(int destination)
     {
+        if(SettlementCommandActive)return;
         if(GalaxyVoyageActive || _systemGenerationSteps is not null)return;
         _galaxyVoyageSource=_currentGalaxySystem;_galaxyVoyageDestination=destination;
         _galaxyVoyageExitOnly=false;

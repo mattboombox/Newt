@@ -134,6 +134,7 @@ public sealed partial class NewtGame
 
     private void OpenSystemView()
     {
+        if(SettlementCommandActive){_commandStatus="End Command before leaving this world";return;}
         if (_systemViewOpen) return;
         _systemStarSelected=false;
         _systemFocusSlot=-1;_systemFocusCenter=Vector3.Zero;
@@ -165,6 +166,7 @@ public sealed partial class NewtGame
 
     private bool TryOpenSystemFromZoom(bool atMaximumZoomOut, int wheelDelta, bool allowMouseInput)
     {
+        if(SettlementCommandActive)return false;
         if (!allowMouseInput || !atMaximumZoomOut || wheelDelta > 0)
         {
             _systemZoomOutWheelUnits = 0;
@@ -300,6 +302,7 @@ public sealed partial class NewtGame
 
     private void EnterSystemWorld(int slot)
     {
+        if(SettlementCommandActive)return;
         if (_systemWorlds[slot] is not { } saved) return;
         if (slot != _systemActiveSlot)
         {
@@ -349,6 +352,7 @@ public sealed partial class NewtGame
 
     private void EditVisitedWorld()
     {
+        if(SettlementCommandActive)return;
         if (_systemActiveSlot < 0) return;
         StoreSystemWorld();
         EditSystemWorld(_systemActiveSlot);

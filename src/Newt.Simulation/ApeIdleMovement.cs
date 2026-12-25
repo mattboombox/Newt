@@ -9,6 +9,7 @@ public sealed partial class SimulationWorld
     {
         if (!IsUnemployedResidentApe(index)) return false;
         var id = _critterIds[index].Value;
+        if(_settlementOrders.ContainsKey(id) || _apeConstructionWorkers.ContainsKey(id))return false;
         return _apeVillageHomes.ContainsKey(id) && !_apeCarriedFood.ContainsKey(id) &&
             !IsScatteringApeRefugee(id) && !_returningWarSailors.ContainsKey(id) &&
             _preyTargets[index] < 0 && !ShouldApeHunt(index) &&

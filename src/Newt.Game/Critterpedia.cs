@@ -26,7 +26,7 @@ internal static class Critterpedia
     internal static CritterSpecies? SpriteSpecies(string filename)
     {
         var name = Path.GetFileNameWithoutExtension(filename).ToLowerInvariant();
-        if (name == "ape" || name.StartsWith("ape-") || name == "sick-ape") return CritterSpecies.Ape;
+        if (name == "ape" || name.StartsWith("ape-") || name.StartsWith("sick-ape")) return CritterSpecies.Ape;
         if (name.StartsWith("vampire")) return CritterSpecies.Vampire;
         if (name.StartsWith("undead-wolf-dog") || name.StartsWith("undead-dog")) return CritterSpecies.UndeadDog;
         if (name.StartsWith("undead-wolf")) return CritterSpecies.UndeadWolf;

@@ -11,6 +11,8 @@ public sealed partial class NewtGame
     private bool _systemGenerationCursorFree;
     private bool HandleWorldRegenerationShortcut(KeyboardState keyboard,double seconds)
     {
+        if(SettlementCommandActive)
+        {if(WasPressed(keyboard,Keys.N))_commandStatus="End Command before regenerating";return false;}
         if(!WasPressed(keyboard,Keys.N))return false;
         RegenerateVisitedGalaxyWorld();
         return true;

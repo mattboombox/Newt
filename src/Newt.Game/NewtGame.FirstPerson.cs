@@ -85,6 +85,7 @@ public sealed partial class NewtGame
 
     private void EnterFirstPerson()
     {
+        if(SettlementCommandActive)return;
         _playerCursorFree = false;
         RandomizePlayerGhostSprite();
         _playerView = PlayerView.FirstPerson;

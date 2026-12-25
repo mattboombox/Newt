@@ -51,6 +51,7 @@ public sealed partial class NewtGame
 
     private void ToggleWorldSettings()
     {
+        if(SettlementCommandActive)return;
         _worldSettingsOpen = !_worldSettingsOpen;
         _hudHidden = false;
         ResetToolRepeat();

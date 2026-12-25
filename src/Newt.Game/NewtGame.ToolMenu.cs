@@ -25,6 +25,7 @@ public sealed partial class NewtGame
 
     private bool HandleToolMenuKeyboard(KeyboardState keyboard, double elapsedSeconds)
     {
+        if(SettlementCommandActive)return false;
         var key = Keys.None;
         foreach (var candidate in ToolNavigationKeys)
             if (WasPressed(keyboard, candidate))
@@ -227,6 +228,7 @@ public sealed partial class NewtGame
 
     private void DrawToolHud(int hudY, int width, MouseState mouse)
     {
+        if(SettlementCommandActive){DrawSettlementCommandHud();return;}
         var icon = ToolHudMenuIconBounds;
         _spriteBatch!.Draw(_pixel!, icon, UiBorder);
         _spriteBatch.Draw(_pixel!, new Rectangle(icon.X + 1, icon.Y + 1, 22, 18),
@@ -309,6 +311,7 @@ public sealed partial class NewtGame
 
     private void DrawSpecialToolIcon(WorldTool tool, Rectangle bounds)
     {
+        if(tool is WorldTool.CommandSettlement){DrawCritterIcon(CritterSpecies.ApeChieftain,bounds);return;}
         switch (tool)
         {
             case WorldTool.Plague:

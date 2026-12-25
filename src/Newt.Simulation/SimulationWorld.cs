@@ -1835,11 +1835,12 @@ public sealed partial class SimulationWorld
                 continue;
 
             var isStranded = !CanCritterRemainOnTile(index, GetIndex(_positions[index]));
-            _slowApeMovementScheduled[index] = UsesSlowUnemployedApeMovement(index);
+            _slowApeMovementScheduled[index] = !_settlementOrders.ContainsKey(_critterIds[index].Value) && UsesSlowUnemployedApeMovement(index);
             if (_species[index] is CritterSpecies.Lich) TryRaiseDeadFromRuin(index);
             _nextMovementTicks[index] += GetCritterMovementIntervalTicks(index) *
                 (isStranded && _species[index] is not CritterSpecies.ToothedWhale
                     ? StrandedMovementIntervalMultiplier : 1);
+            if(TryMoveSettlementUnit(index,reservedPrey))continue;
             if (TryScatterApeRefugee(index, reservedPrey)) continue;
             if (TryFeedFromWhaleFall(index))
                 continue;
@@ -1848,7 +1849,7 @@ public sealed partial class SimulationWorld
                 : IsTraderWarrior(_critterIds[index]) ? TryMoveTraderWarrior(index, reservedPrey)
                 : isStranded
                 ? TryMoveStranded(index)
-                : _species[index] is CritterSpecies.ApeLumberjack && TryMoveApeConstructionWorker(index, reservedPrey)
+                : _apeConstructionWorkers.ContainsKey(_critterIds[index].Value) && TryMoveApeConstructionWorker(index, reservedPrey)
                     ? null
                 : _returningWarSailors.ContainsKey(_critterIds[index].Value) && !TryGetApeWar(index, out _)
                     ? TryReturnWarSailor(index, reservedPrey)
@@ -3103,6 +3104,7 @@ public sealed partial class SimulationWorld
         bool allowInsufficientFood = false,
         int requestedTargetVillageTile = -1, bool keepDestination = false)
     {
+        if(villageTile==_commandVillage)return false;
         var foodCost = ApeSettlerFoodCost;
         if (!allowInsufficientFood && food < foodCost)
         {
@@ -3291,6 +3293,7 @@ public sealed partial class SimulationWorld
     private bool TryBuildApeStructure(int villageTile, ApeStructureKind kind, bool useBuilder, out int site)
     {
         site = -1;
+        if(villageTile==_commandVillage)return false;
         if (useBuilder && !CanStaffNewApeBuilding(villageTile, kind)) return false;
         if (kind is ApeStructureKind.NavalDistrict && HasApeStructure(villageTile, kind)) return false;
         var replacing = _apeBuildingRebuilds.TryGetValue((villageTile, kind), out var pending);
@@ -3362,6 +3365,7 @@ public sealed partial class SimulationWorld
 
     private int FindApeConstructionSite(int villageTile, ApeStructureKind kind)
     {
+        if(villageTile==_commandVillage)return -1;
         if (kind is ApeStructureKind.ResidentialDistrict)
         {
             var shanty = _apeAuxiliaryVillages.Where(pair => pair.Value == villageTile &&
@@ -3458,6 +3462,7 @@ public sealed partial class SimulationWorld
 
     private bool TryLaunchLoneApeSailorColonist(int villageTile, int population)
     {
+        if(villageTile==_commandVillage)return false;
         var sailorId = population == 1
             ? _apeVillageHomes
                 .Where(pair => pair.Value == villageTile &&
@@ -8057,6 +8062,7 @@ public sealed partial class SimulationWorld
         var lastIndex = _count - 1;
         var removedId = _critterIds[critterIndex];
         _albinoApes.Remove(removedId.Value);
+        _settlementOrders.Remove(removedId.Value);
         _albinoAppearanceOverrides.Remove(removedId.Value);_custodianAppearanceOverrides.Remove(removedId.Value);
         _fearUntil.Remove(removedId.Value);
         _rageUntil.Remove(removedId.Value); _frozenCritters.Remove(removedId.Value);

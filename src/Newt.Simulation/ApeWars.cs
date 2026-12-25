@@ -14,6 +14,7 @@ public sealed partial class SimulationWorld
         public int Attacker = attacker, Defender = defender;
         public int[] Distances = distances;
         public bool BloodWar = bloodWar;
+        public readonly HashSet<int> CommandedCombatants=[];
         public bool Nuclear;
         public bool Jihad;
         public int? AttackerLimit;
@@ -325,6 +326,7 @@ public sealed partial class SimulationWorld
 
     public bool TryStartApeWar(GridPosition attackerBuilding, GridPosition defenderBuilding, bool bloodWar = false)
     {
+        if(!_issuingSettlementWar && Contains(attackerBuilding) && GetApeStructureVillage(attackerBuilding) is {} commanded && GetIndex(commanded)==_commandVillage)return false;
         if (!Contains(attackerBuilding) || !Contains(defenderBuilding))
             return false;
         if (_wolfDenCharges.ContainsKey(GetIndex(defenderBuilding)))
@@ -423,6 +425,12 @@ public sealed partial class SimulationWorld
             var unemployed = residents[side].Where(id => _species[_critterIndicesById[id]] is CritterSpecies.Ape && CanRecruitWarApe(_critterIndicesById[id])).ToArray();
             foreach (var id in unemployed)
             {
+                if(_apeVillageHomes.GetValueOrDefault(id,-1)==_commandVillage)
+                {
+                    if(side==0)continue;
+                    if(_settlementOrders.ContainsKey(id))
+                    {war.CommandedCombatants.Add(id);war.DefendingWarriors.Add(id);continue;}
+                }
                 if (side == 0 && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
                 if (side == 1 && !TryPayWarRecruitment(war, id)) continue;
                 ChangeWarCritterSpecies(_critterIndicesById[id], WarRecruitSpecies(war, id),
@@ -521,6 +529,7 @@ public sealed partial class SimulationWorld
         !_apeSettlerTargets.ContainsKey(_critterIds[second].Value) &&
         (AreWolfDenWarEnemies(first, second) || AreLichWarEnemies(first, second) || (AreWarEnemies(first, second) &&
         (IsBarbarianWarFighter(first) && IsLivingApe(_species[second]) ||
+            TryGetApeWar(first,out var commandedWar) && commandedWar.CommandedCombatants.Contains(_critterIds[second].Value) ||
             IsBarbarianWarFighter(second) || _species[second] is CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen ||
             TryGetApeWar(first, out var war) && war.BloodWar &&
             WarAttackingVillage(war, _apeVillageHomes[_critterIds[first].Value]))));
@@ -758,7 +767,8 @@ public sealed partial class SimulationWorld
         (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.Dog);
 
     private bool IsSurvivingWarrior(int id) => _critterIndicesById.TryGetValue(id, out var index) &&
-        (IsApeMilitary(_species[index]) || IsBarbarianWarFighter(index));
+        (IsApeMilitary(_species[index]) || IsBarbarianWarFighter(index) ||
+            _apeWars.TryGetValue(SettlementUnitHome(new(id)),out var war) && war.CommandedCombatants.Contains(id));
 
     private bool IsSurvivingCivilWarFighter(int id) => _critterIndicesById.TryGetValue(id, out var index) &&
         (IsApeMilitary(_species[index]) || _species[index] is CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen);

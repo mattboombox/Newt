@@ -32,7 +32,7 @@ public sealed partial class NewtGame
         foreach (var (index, critter) in _visibleCritters3D)
         {
             // Hover outlines depend on transient UI state; draw those normally.
-            if (_hoveredWarMembers.Contains(critter.Id) || IsHoveredSettlementMember(critter)) continue;
+            if (_commandSelection.Contains(critter.Id) || _hoveredWarMembers.Contains(critter.Id) || IsHoveredSettlementMember(critter)) continue;
             var brightness = UsePlanetoidDaylight3D
                 ? PlanetoidTileBrightness3D(critter.Position, sunDirection) : terrainBrightness;
             brightness = CursorLitBrightness(critter.Position, brightness);
