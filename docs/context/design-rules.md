@@ -1,0 +1,214 @@
+# Current design rules and decisions
+
+This records the latest accepted direction, not every intermediate request.
+Inspect source/tests before changing precise values.
+
+## Galaxies, stars, and travel
+
+- Galaxies default to 1,000 systems, also the cap. Shapes include Web, Ring,
+  Irregular, and spirals with 2/3/4/6 arms. Spirals share the improved six-arm
+  treatment, including a populated center.
+- Every galaxy has exactly one reserved supermassive black hole at the center.
+  Ordinary black holes can occur elsewhere. The central object is larger, has no
+  heat/radiation, consumes its inner two orbit positions, and is excluded from
+  ordinary random selection/binaries.
+- Connections form a local web rather than a long string. Normally at most three
+  connections, with about one sixth of systems eligible for four. Distance limits
+  apply across shapes, with necessary connectivity bridges treated specially.
+  Hiding lines still shows links for the focused system. Labels appear only for
+  focused/hovered systems.
+- Home can be set from system view and reached from galaxy view. Original
+  starter systems retain starter status; regenerating the current home system
+  also creates a starter world. Other fresh systems need no starter.
+- Common stars: red dwarf, yellow, orange, red giant. Exotic: blue supergiant,
+  white dwarf, neutron star, black hole. Brown dwarfs are especially rare;
+  nebulas have separate weighting in the rare group. Actual probabilities live
+  in `SystemStarSettings.cs`, superseding earlier simple rarity proposals.
+- Binaries are roughly one third where eligible. Companions can mix common and
+  exotic small stars; they are not forced into the primary's rarity group.
+  Red giants, blue supergiants, nebulas, and the central black hole are excluded
+  from binaries.
+- Brown dwarfs are striped/dwarf-sized and have a Freezing innermost orbit.
+  Blue supergiants have two innermost available Infernal orbits. Neutron stars
+  strongly irradiate. Radiation is spectral with atmosphere/field shielding,
+  including background exposure on airless unshielded worlds. UI shows exposure
+  rather than the calculation. Do not replace the model with flat subtraction
+  without a design request.
+- Nebulas have no heat/radiation, visually engulf the first five orbits, and are
+  large in world skies/galaxy view. Star apparent size follows size and distance;
+  dwarfs/neutron stars are smallest, red giants larger, blue supergiants larger again.
+- World clicks focus at the default system angle; galaxy clicks preserve galaxy
+  angle. Wheel zoom visits worlds/systems. Leaving a world focuses that world at
+  the default system angle; leaving a system centers it closely in galaxy view.
+  Do not jump unnecessarily to the star or restore an awkward orientation.
+- Connected neighbors only appear as clickable sky/system stars, tinted by host,
+  with close pairs for binaries. Voyages travel world → system → galaxy →
+  destination → system. Neighbor squares/counts appear in orbital overlays.
+- `N` regenerates the viewed world/system/galaxy. Command Settlement blocks it.
+  Loading retains system view with a themed progress bar. Empty orbits keep their
+  creation squares but do not show orbit lines.
+
+## Worlds and starters
+
+- Starter systems normally have 4–7 primary worlds within capacity; other systems
+  have one through available capacity. Rare boards: at most one per system.
+  Natural megastructures: at most one per system. Earth/Mars maps are rare and
+  cannot be starters; Marble and gas giants also cannot be starters.
+- Initial starters are Standard sized and can be eligible moons. Ordinary starters
+  use safe orbital climates. Moisture is Very Low through High, atmosphere Normal,
+  life Complex, initial field Strong. Starter regeneration randomizes moisture
+  within those limits and shielding among safe choices, keeps Normal air, and
+  follows orbit for ordinary-world temperature.
+- About one fifth of starter shape selections choose a megastructure; hostile
+  hosts can require one. Ring/shell/Nexus/cylinder starters can have engineered
+  temperatures from Freezing through Scorching independently of orbit. Do not
+  force all of them to Temperate.
+- Natural megastructures can rarely be Mega sized; rings/cylinders also have
+  intermediate Large sizes. Shell/Nexus choices are Standard or Mega. Regeneration
+  and Edit World Randomize preserve size; explicit Size edits can change it.
+- Gas giants are surface-free planetoids, always Large/Huge, Thick air, Strong
+  field, Sterile. Navigation sits just above the cloud body with units slightly
+  embedded. No ordinary elevation, biome, moisture, volcano, or seasonal temperature
+  simulation; seasons affect tilt only. They can spawn in Temperate zones too.
+- Giant colors favor tan/brown/red/orange when hot and blue/green/purple when cold.
+  Ordinary solid worlds may independently have Thick air; they are not giants.
+- Meteors/weapons/magic/damage and custodians work on giants. Impacts are atmospheric
+  effects without craters, lava, lingering radiation, or cloud holes. Teleporters
+  and field generators/dampeners are allowed. HUD says Atmosphere with its color,
+  not a missing magenta tile. No ordinary sky above their navigation layer.
+- Moons are planetoids, Standard or smaller. Standard parents allow one, Large
+  two, Huge three. Ordinary Standard parents have a one-quarter moon chance.
+  Giant count weights before size caps: zero 3/12, one 4/12, two 4/12, three 1/12.
+  Eligible moons can be starters. Parent magnetic protection applies.
+- Moons cannot have rings. Standard parents cannot have both a ring and a moon.
+  Rings: one-third chance on giants, one-tenth on ordinary planetoids. Colors vary;
+  rings remain visible through clouds, transitions, and from moons. Spacing and
+  labels must avoid misleading overlap.
+- Shell worlds are inward planetoids with mega-wall pole openings/gray undersides,
+  no separate clipping outer shell/round rim. Fly-through of the opaque internal
+  sun flips controls/orientation as on other inward habitats. Cylinders have a
+  light rod. Ring/Nexus worlds around dark hosts without luminous companions have
+  central suns, visible in world images and zoom transitions.
+
+## Climate, moisture, life, and colors
+
+- World moisture UI order: None, Very Low, Low, Normal, High. It controls sea
+  level/water supply and river amount, not blanket tile overrides. None permits
+  no rain/rivers. Very Low seas/rivers are below Low; Low max sea level is in
+  trenches. Marble is smooth but varied enough for oceans and permits rivers.
+- Infernal always has None moisture; Scorching permits None/Very Low/Low.
+  Tiers are Subzero, Freezing, Cold, Temperate, Hot, Scorching, Infernal. Subzero
+  is entirely cold. Lava is a level with high stone protruding above it.
+- Thick air warms one step with orbital-distance constraints: remote Subzero
+  orbits need not become Freezing; Hot cannot jump to Infernal just by adding
+  Thick air. Preserve the orbital model rather than only clamping displayed tiers.
+- None/Trace air forces Sterile, including when reduced again. Adding atmosphere
+  alone does not seed life/biomes. Thick permits Sterile or Simple, not forced life.
+  None world moisture forbids Complex. Random fields/air/moisture/life are equally
+  weighted among eligible choices subject to starter/environmental constraints.
+- Sterile: no natural critters/living biomes; manual critter placement upgrades to
+  Simple. Simple: plankton and descendants, no living biomes. Complex: full ecology.
+  Physical Desert exists without Complex if air exceeds None; Arctic also requires
+  moisture above None. Desert has no inherent nutrition and does not become
+  irradiated wasteland as a nutrition-state conversion.
+- Terraformers spread biomes, upgrade Sterile toward Complex subject to caps, and
+  become ruins when finished. Atmosphere/field/temperature buildings must not
+  secretly seed biomes. HUD offsets show building temperature/air/shield effects.
+- Per-tile moisture: Parched below 0.15, Dry below 0.33, Normal below 0.67, then
+  Wet. Parched is not another WorldMoisture enum choice. Hot+Parched Desert;
+  Hot+Dry Arid; Hot+Normal Savannah; Hot+Wet Jungle. Other Parched temperatures
+  produce stone or Arctic if cold enough. Parched cannot rain; Dry can. Special
+  moisture view includes Parched.
+- Savannah is the renamed old Arid, retaining old color. New Arid is muted richer
+  desert, not bright orange. Deserts are tan again. River beds use local stone;
+  warm beaches lighter/tanner stone, cold-temperature beaches untanned stone.
+- Plankton can spawn under ice sheets. Mountain-tall glaciers follow mountain
+  movement rules without food. Preserve full nutrition across seasonal biome changes.
+- World editing preserves critters/buildings where possible, avoids the old slow
+  animation, and need not regenerate for color-only changes. Stone previews live
+  while cycling. A request for all climate fields to preview live was withdrawn.
+- Stone patches/veins are irregular, deterministic, coherent at wraps/face seams,
+  available on any orbit. Mixed/Black Glass are removed from selection/randomization
+  but retained as reserved legacy enum values. Atmosphere color is separate.
+  Thick-air sky gaps should fit atmosphere color, and dark cloud layers must leave
+  water/ice readable. Preserve non-Thick sky behavior.
+
+## Critters and conflict
+
+- Ordinary predator hunt trigger: below four-fifths maximum energy, distinct from
+  general hunger and species exceptions. Sea scorpions detect five tiles like
+  squid; squid stay faster. Toothed whales: damage 6, movement interval 3.5 seconds.
+- Deer feed grassland/forest/Savannah; gazelles also the new Arid. Elk strictly
+  grassland/tundra/taiga. Goats traverse mountains/snowy mountains and feed on
+  grassland/non-snowy mountains. Non-snowy mountains provide one nutrition only
+  goats can use. Therapsids do not feed on Arid.
+- Monkeys adjacent-eat most harmless critters except plankton/jellyfish, respecting
+  other explicit exclusions; this does not imply distant pursuit. Internal Worm's
+  displayed name is Sea Worm.
+- Staffed dry/yellow Savannah farms produce three food per simulated minute;
+  normal farms four. Do not restore old lower dry-farm production.
+- Terrestrial death on freezing tiles can leave a frozen body; aquatic critters
+  below ice sheets do not. No floating ice cubes on ordinary water. Death deposits
+  tile nutrition; consumption removes remains. Predation feeds the hunter without
+  an extra cube. Living units sharing a remains tile stay normal-sized/outside it.
+- Albino apes: 1/1,000, inherited by offspring, no job or disease restrictions.
+  Missing alternate art falls back to normal same-role art. Deliberately ignore
+  colored war/culture headbands for albinos; they still fight normally. Alt Sprite
+  also switches ancient/ordinary custodians. Sick/undead have appropriate variants.
+- Frozen sprites stay opaque at night; undead albino eyes glow. Building eyes,
+  openings, and geothermal orange use existing glow handling aligned underwater.
+- Defenders send half toward attackers, half patrol. Nuclear War is player-only,
+  not natural technology/events. One 1-Mt missile per military district, at most
+  one per target. Military first, then civic targets, village-center fallback;
+  stagger launches, 50% retaliation. Single-building settlements get one target.
+  Barbarian Nukers travel/detonate on arrival or death. Close missiles must not
+  spiral into terrain because of turning limits.
+- Fear unrecruits war apes and causes random fleeing with blue/purple punctuation.
+  Comets are manual-only, magnitude 0–1, glacier/white icy trail, one moisture step
+  per impact irrespective of magnitude, respecting environmental limits.
+- Pickup carries critters across galaxy travel and places without ordinary habitat
+  restrictions. Shockwaves remove clouds above the affected area.
+
+## Critterpedia and general UI
+
+- Species-only tree. Ape jobs/headbands/sailors/veterans belong under Ape; vampire
+  settler/sailor under Ape Vampire. Dog/Undead Dog include wolf-dog variants. Undead
+  occupy a disconnected tree section; Lich stays separate. Vampire Plague unchanged.
+- Individual appearances unlock when an actual instance appears on the current
+  world, even offscreen. Unseen variants including albinos stay blacked out. Cards
+  slowly cycle discovered variants. Available art or UI previews are not sightings.
+- Counts are current-world population and unique individuals ever present, not
+  accumulated job changes. Click current count/live discovered variant to pan to
+  an instance. Details show diet/stats/traits, no redundant prey/hunting or footer.
+  Single-appearance species default to Details. Movable/expandable window respects
+  HUD/top-left buttons, with scrollable variant galleries.
+- Welcome controls opens on launch; movable/mouse-closable, opened by top-left `?`.
+  Text is brief/grouped, no fake save/load. Speed arrows clickable, below minimum
+  pauses, speed value toggles pause. Auto enables after inactivity and is capped
+  at 1× with zero critters. Zero-critters life status needs no zero count.
+- Cursor light is free-cam only, covering nearby tiles/critters/buildings and carried
+  critter; not a first/third-person lamp. Middle mouse toggles walking mouse capture.
+
+## Command Settlement
+
+Implemented, not merely proposed. Other → Command Settlement selects one ordinary
+village. Left HUD becomes resources, selection, Army/Build/Stop/building choices,
+and End. Free cam only; travel, regeneration, world editing, walking blocked.
+
+Box selection prioritizes owned military over civilians when both are covered.
+Regular apes can still attack critters. Right-click issues formation/move or target
+orders. Attacking another village starts war; an **enemy civilian target** makes
+it Blood War. Sending one's own civilians does not by itself. Existing alliance
+and war restrictions apply.
+
+Controlled-village automatic building, expansion, settler launch, autonomous war
+declarations, and related development pause. Farming/research/reproduction/staffing
+and survival continue; other villages remain autonomous. Explicit orders use real
+pathfinding/combat; incoming wars can mobilize defenders. Player units still hunger.
+
+Construction uses connected valid sites, resources, population/staff limits, and
+worker build time. Idle apes can bootstrap construction. Choices include farms,
+lumber, housing, military, library, market, harbor, shanty, and qualifying
+castle/temple development. No free-build bypass. End restores AI; paid jobs can
+finish. Village identity checks end control if it disappears. This remains local
+light control rather than a global empire system.

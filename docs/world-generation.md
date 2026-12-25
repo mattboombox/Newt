@@ -1,5 +1,7 @@
 # World generation
 
+> Historical background: generation and starter rules have evolved. Use [current rules](context/design-rules.md) and source/tests for current behavior.
+
 New worlds are generated from a size preset, a 64-bit seed, and a target land
 fraction. Identical options produce identical terrain.
 

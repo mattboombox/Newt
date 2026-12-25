@@ -1,5 +1,7 @@
 # Architecture
 
+> Historical background: some topology and numerical descriptions below are outdated. Start with [current architecture](context/architecture.md), [current rules](context/design-rules.md), and source/tests.
+
 ## Goals
 
 Newt must simulate large worlds and thousands of critters predictably while

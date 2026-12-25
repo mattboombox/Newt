@@ -1,5 +1,7 @@
 # Adding critters and buildings
 
+> This guide contains illustrative examples and older implementation details. Read [current architecture](context/architecture.md), including alternate sprites and bookkeeping, and inspect source/tests before applying them.
+
 This guide is for someone who knows C# but is new to Newt's code. It covers a
 standalone critter, a settlement building, and a critter with its own building.
 Rabbit, Workshop, and Beaver/Lodge below are examples to implement, not existing

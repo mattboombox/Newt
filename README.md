@@ -1,5 +1,10 @@
 # Newt
 
+> **Development handoff:** Start with [AGENTS.md](AGENTS.md) and the maintained
+> [current project context](docs/context/README.md), especially on a new machine.
+> Sections below contain historical controls, generation rules, and balance values.
+> Where they differ, use current context and source/tests. Save/load is not implemented.
+
 Newt is a deterministic ecosystem simulation in C# with
 MonoGame.
 

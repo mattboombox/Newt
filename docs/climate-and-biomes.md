@@ -1,5 +1,7 @@
 # Climate and biomes
 
+> Historical background: moisture, life constraints, and terrain rules have evolved. See [current rules](context/design-rules.md) and verify values in source/tests.
+
 ## Purpose
 
 Newt uses two normalized climate fields to classify biologically useful biomes

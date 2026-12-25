@@ -1,0 +1,104 @@
+# Current architecture
+
+## Boundaries
+
+`src/Newt.Simulation` is the headless gameplay library. It owns world generation,
+terrain/climate, critters, movement, feeding, evolution, villages, wars, spells,
+events, construction, and settlement commands. It has no MonoGame dependency.
+
+`src/Newt.Game` is the MonoGame DesktopGL application. It owns input, tools, UI,
+camera modes, world/system/galaxy presentation, sprites, shaders, lighting,
+sounds, visual effects, and scene travel. Many `NewtGame.*.cs` files are partial
+pieces of the same host. Prefer the relevant focused partial over adding more
+unrelated responsibilities to `NewtGame.cs`.
+
+`tests/Newt.Simulation.Tests` uses xUnit. In addition to referencing Simulation,
+it links selected pure Game helpers for topology, UI data, visual calculations,
+palettes, generation rules, and camera geometry. This is intentional: keep those
+helpers independent of a live graphics device.
+
+## Where to look
+
+| Area | Main entry points |
+| --- | --- |
+| Tick, dense critter data, lifecycle | `SimulationWorld.cs` and focused Simulation partials; `CritterSnapshot.cs`, `CritterSpecies.cs` |
+| Diet, habitat, evolution | `CritterNutrition.cs`, `CritterHabitat.cs`, `CritterEvolution.cs`, `CritterKinds.cs` |
+| Generation, climate, water | `WorldGenerator*`, `WorldGenerationOptions.cs`, `TerrainClassifier.cs`, `Hydrology*`, `ClimateSystem.cs`, `ClimateTransitions.cs`, `WorldMoisture.cs` |
+| Atmosphere, life, radiation | `Atmosphere*`, `LifeSystem.cs`, `Radiation.cs`, `RadiationSpectrum.cs` |
+| Villages and work | `ApeFarming.cs`, `ApeConstruction.cs`, `ApeBuildingStaffing.cs`, `ApeResearch.cs`, `ApeCultureSystem.cs` |
+| War and trade | `ApeWars.cs`, `WarRecruitment.cs`, `NuclearWars.cs`, `ApeTraders.cs`, `TraderWarriors.cs` |
+| Movement cost | `SurfacePathfinding.cs`, `ApeSearchBudgets.cs`, worker/surface route caches and village management phases |
+| Player settlement control | Simulation `SettlementCommand.cs`; Game `NewtGame.SettlementCommand.cs`; `SettlementCommandTests.cs` |
+| Tools and settings | `NewtGame.ToolMenu.cs`, `NewtGame.ViewMenu.cs`, `NewtGame.WorldSettings.cs`, tool definitions/loaders in `NewtGame.cs` |
+| System generation | `NewtGame.StartingSystem.cs`, `NewtGame.SystemGeneration.cs`, `StartingWorldEnvironment.cs`, `SystemStarSettings.cs` |
+| System/sky travel | `NewtGame.SystemView.cs`, `NewtGame.SystemScene.cs`, `NewtGame.SystemStar.cs`, `NewtGame.SkyWorldTravel.cs` |
+| Galaxy | `NewtGame.Galaxy*.cs`, `GalaxyGeometry.cs` |
+| Moons and rings | `NewtGame.Moons.cs`, `NewtGame.NearbyMoons.cs`, `NewtGame.PlanetRings.cs`, `MoonOrbitGeometry.cs` |
+| Surface geometry | `PlanetoidGeometry.cs`, `RingGeometry.cs`, `ShellGeometry.cs`, Simulation layout helpers, `NewtGame.ShellWorld.cs`, `NewtGame.Ring3D.cs` |
+| Pixel art and glow | sprite loading/draw dispatch in `NewtGame.cs`; `BuildingGlow.cs`; role-specific Game partials |
+| Stone and atmosphere colors | Game `StoneColors.cs`; Simulation `StonePalette.cs`; atmosphere uses a separate palette property |
+| Critterpedia | `Critterpedia.cs`, `NewtGame.Critterpedia*.cs`, Simulation `CritterKnowledge.cs` |
+| Population/camera helpers | `PopulationCounts.cs`, `ChartCameraPan.cs`, `SystemSceneGeometry.cs`, `SystemOrbitGeometry.cs`, `OrbitalViewGeometry.cs` |
+| Darkness/clouds/screenshots | `NewtGame.CursorLight.cs`, cloud rendering partials, `ScreenshotStorage.cs`, content effects |
+
+Some topics span several partials; search callers and tests before changing a
+single entry point. The table is a navigation aid, not an exhaustive dependency list.
+
+## Simulation invariants
+
+Ticks are fixed at 20 per simulated second. Rendering frames and accelerated
+simulation do not change that unit. Critters use dense arrays with stable
+`CritterId` handles and index lookups. Death/removal can move another critter into
+an index; do not retain array indices across mutating operations. Species/role
+changes and undead transformations also need their bookkeeping preserved.
+
+Occupancy, held critters, frozen remains, segmented critters, water/ice layers,
+and path caches have special rules. Avoid introducing a second unsynchronized
+position or ownership representation. Settlement control routes explicit orders
+through existing movement/combat/construction rather than teleporting units or
+creating free structures.
+
+World shapes have different neighbors and orientations. Planetoids traverse cube
+faces; rings/cylinders/shells have inward geometry; shell poles have exit holes;
+Nexus/board edges can be finite. Raw X/Y deltas and universal wrapping assumptions
+are unsafe. Use layout and neighbor helpers and test seams/openings when relevant.
+
+Gas giants intentionally expose a navigable coordinate layer without normal
+terrain data. Terrain-dependent events must respect this instead of manufacturing
+a solid surface. Visible parent planets/moons do not imply every world in a galaxy
+is actively simulated. Worlds are cached in memory; unvisited systems are lazily
+generated. Inactive worlds are generally paused. There is no disk persistence yet.
+
+## Performance and rendering pitfalls
+
+- Keep per-critter work bounded. Repeated whole-population scans, unconstrained
+  pathfinding, and per-frame allocations become expensive at tens of thousands
+  of critters. Reuse existing count caches, search budgets, and phased work.
+- Keep cache invalidation correct when roles, homes, deaths, buildings, terrain,
+  climate, or visual state change. Faster stale data is not a correct optimization.
+- Preserve random sequencing where feasible when optimizing; seeded comparisons
+  become misleading if unrelated random draws change.
+- Preserve alpha when applying darkness. Frozen critters must remain opaque;
+  emissive eyes/windows are separately full bright. Atlas UVs and underwater
+  overlays must align with the base sprite.
+- Restore render targets, viewport, depth/blend/sampler state, and matching
+  sprite-batch boundaries after special rendering. Actual graphics checks matter.
+- System regeneration changes slot arrays and moon relationships. Validate both
+  bounds and nullability of selected/hovered slots during loading and drawing.
+- Climate adjustment APIs can reject zero changes. Skip zero deltas when rebasing
+  terraforming settings instead of weakening validation indiscriminately.
+- World moisture's numeric enum order is not its UI order; retired stone enum
+  values remain in source. Use the public helpers for selection/randomization.
+
+## Adding alternate sprites
+
+Put source PNGs under `Content/Sprites/Critters`. Check loading and role dispatch
+in `LoadApeVariantSprites`/`AlbinoApeDrawSprites` and relevant role helpers, including
+trader warriors. Register the same appearance in Critterpedia, player/flash draws,
+and emissive handling where applicable. Optional files use same-role normal art
+as fallback. Do not infer job eligibility from sprite availability.
+
+Appearance discovery must reflect an actual critter appearing on the current
+world. Galleries, menu icons, previews, and generated sprite sheets do not count
+as sightings. Preserve the distinction between species identity, job, alternate
+appearance, and historical individual counts.

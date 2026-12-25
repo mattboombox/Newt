@@ -1,5 +1,12 @@
 # Product vision
 
+Implementation status: [current project context](context/README.md) distinguishes
+implemented features from aspirations here. Command Settlement now offers
+one-village unit/construction control, suspending that village's automatic
+development while active; other settlements and ordinary survival remain
+autonomous. Individual critter possession/stat progression remain future ideas.
+First/third-person viewing alone is not possession.
+
 ## The promise
 
 Newt is a living terrarium.
