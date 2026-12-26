@@ -22,8 +22,10 @@ Inspect source/tests before changing precise values.
   In galaxy view, C toggles connection lines. They start hidden except for
   links to the focused system. Labels appear only for
   focused/hovered systems.
-- In system view, G opens the galaxy and H travels to the home system.
-  Set Home changes the destination. In galaxy view, H or the Home button
+- In system view, G opens the galaxy and H focuses the current system's starter
+  world (including a starter moon), as does the H: Starter button. Systems without
+  a surviving starter have no starter button and H does nothing. The Home system /
+  Set Home button is removed from system view. In galaxy view, H or the Home button
   focuses the home system without starting travel. Original
   starter systems retain starter status; regenerating the current home system
   also creates a starter world. Other fresh systems need no starter.

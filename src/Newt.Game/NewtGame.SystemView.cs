@@ -467,8 +467,9 @@ public sealed partial class NewtGame
     private int SystemWorldCount=>_systemWorlds.Count(world=>world is not null);
     private Rectangle SystemOverviewBounds=>new(12,12,
         Math.Min(GraphicsDevice.Viewport.Width-24,Math.Max(360,(int)MathF.Ceiling(_hudFont?.MeasureString(SystemOverviewTitle).X??0)+24)),180);
-    private Rectangle SystemSetHomeBounds=>new(SystemOverviewBounds.X+12,SystemOverviewBounds.Y+142,112,28);
-    private Rectangle SystemGoHomeBounds=>new(SystemSetHomeBounds.Right+8,SystemSetHomeBounds.Y,90,28);
+    private bool SystemStarterAvailable=>SystemHasStarter && SystemStarterSlot>=0 &&
+        SystemStarterSlot<_systemWorlds.Length && _systemWorlds[SystemStarterSlot] is not null;
+    private Rectangle SystemStarterBounds=>new(SystemOverviewBounds.X+12,SystemOverviewBounds.Y+142,112,28);
     private Rectangle SystemGalaxyButtonBounds=>new(SystemOverviewBounds.Right-130,SystemOverviewBounds.Y+142,118,28);
     private Rectangle SystemReturnButtonBounds=>new(SystemOverviewBounds.Right-148,SystemOverviewBounds.Y+106,136,28);
     private Rectangle SystemRegenerateButtonBounds=>new(SystemOverviewBounds.X+12,SystemOverviewBounds.Y+106,190,28);
@@ -480,15 +481,13 @@ public sealed partial class NewtGame
             BeginSystemToGalaxyZoom();
             return true;
         }
-        if (WasPressed(keyboard, Keys.H) || (clicked && SystemGoHomeBounds.Contains(mouse.Position)))
+        if (WasPressed(keyboard, Keys.H) || (SystemStarterAvailable && clicked && SystemStarterBounds.Contains(mouse.Position)))
         {
-            EnsureGalaxy();
-            BeginGalaxyVoyage(_galaxyHomeSystem);
+            if(SystemStarterAvailable)FocusSystemWorld(SystemStarterSlot);
             return true;
         }
         if (!clicked || !SystemOverviewBounds.Contains(mouse.Position)) return false;
-        if(SystemSetHomeBounds.Contains(mouse.Position)) { EnsureGalaxy();_galaxyHomeSystem=_currentGalaxySystem; }
-        else if(SystemRegenerateButtonBounds.Contains(mouse.Position))RegenerateSystem();
+        if(SystemRegenerateButtonBounds.Contains(mouse.Position))RegenerateSystem();
         else if(_systemActiveSlot>=0 && SystemReturnButtonBounds.Contains(mouse.Position))VisitSystemWorld(_systemActiveSlot);
         return true;
     }
@@ -500,8 +499,7 @@ public sealed partial class NewtGame
         _spriteBatch.DrawString(_hudFont!,$"Worlds: {SystemWorldCount} | Neighboring systems: {GalaxyGeometry.Neighbors(_galaxyLinks,_currentGalaxySystem).Count()}",new Vector2(bounds.X+12,bounds.Y+34),UiText);
         _spriteBatch.DrawString(_hudFont!,"Empty slot: new world; zoom out: galaxy",new Vector2(bounds.X+12,bounds.Y+57),UiMuted);
         _spriteBatch.DrawString(_hudFont!,"Arrows / drag: orbit; wheel or +/-: zoom",new Vector2(bounds.X+12,bounds.Y+78),UiMuted);
-        DrawSystemButton(SystemSetHomeBounds,_currentGalaxySystem==_galaxyHomeSystem?"Home system":"Set Home");
-        DrawSystemButton(SystemGoHomeBounds,"H: Home");
+        if(SystemStarterAvailable)DrawSystemButton(SystemStarterBounds,"H: Starter");
         DrawSystemButton(SystemGalaxyButtonBounds,"G: Galaxy View");
         DrawSystemButton(SystemRegenerateButtonBounds,"N: regenerate system");
         if(_systemActiveSlot>=0)DrawSystemButton(SystemReturnButtonBounds,"M / Esc: return");
