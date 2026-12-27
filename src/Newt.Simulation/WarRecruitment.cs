@@ -86,6 +86,7 @@ public sealed partial class SimulationWorld
         if (IsCritterAfraid(new(id))) return false;
         if (war.PaidRecruits.Contains(id)) return true;
         if (!_apeVillageHomes.TryGetValue(id, out var home)) return false;
+        if(home==_commandVillage)return _critterIndicesById.TryGetValue(id,out var commandedIndex) && IsApeMilitary(_species[commandedIndex]);
         if (war.CivilWar || _barbarianVillageTiles.Contains(home) || _barracksWarriors.Contains(id)) return true;
         PlanWarBombers(war, home);
         var wealth = war.PlannedBombers.Contains(id) ||

@@ -39,6 +39,7 @@ public sealed partial class SimulationWorld
         if (_traderWarriors.ContainsKey(traderId)) return;
         if (!_traderJourneys.TryGetValue(traderId, out var journey) ||
             !_apeAuxiliaryVillages.TryGetValue(journey.Market, out var home) || !CanPayTraderRecruitment(home)) return;
+        if(!SettlementRecruitmentEnabled(home,SettlementRecruitKind.TraderGuard))return;
         var position = _positions[trader];
         if (_tradersPreviouslyGuarded.Contains(traderId) && GetApeStructureVillage(position) is null) return;
         foreach (var direction in MovementDirections)

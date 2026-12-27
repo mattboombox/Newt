@@ -427,9 +427,9 @@ public sealed partial class SimulationWorld
             {
                 if(_apeVillageHomes.GetValueOrDefault(id,-1)==_commandVillage)
                 {
-                    if(side==0)continue;
-                    if(_settlementOrders.ContainsKey(id))
+                    if(side==1 && _settlementOrders.ContainsKey(id))
                     {war.CommandedCombatants.Add(id);war.DefendingWarriors.Add(id);continue;}
+                    continue;
                 }
                 if (side == 0 && !TryAdmitWarAttacker(war, id, recruit: true)) continue;
                 if (side == 1 && !TryPayWarRecruitment(war, id)) continue;
@@ -580,6 +580,12 @@ public sealed partial class SimulationWorld
                 ? !IsWarVillage(war.Defender) || !GetBloodWarTargets(war).Any()
                 : !IsWarVillage(war.Defender) ||
                     defenders * 10 <= war.DefendingWarriors.Count;
+            // A player decides whether to keep fighting; an army-ratio check
+            // must not surrender or merge away a still-inhabited controlled village.
+            if(_commandVillage==war.Attacker && IsWarVillage(war.Attacker) && GetApeVillageResidentCountByTile(war.Attacker)>0)
+                attackerLost=false;
+            if(_commandVillage==war.Defender && IsWarVillage(war.Defender) && GetApeVillageResidentCountByTile(war.Defender)>0)
+                defenderLost=false;
             if (!attackerLost && !defenderLost)
             {
                 if (war.CivilWar && Tick % TicksPerSecond == 0)

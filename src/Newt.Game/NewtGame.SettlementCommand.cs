@@ -9,10 +9,13 @@ public sealed partial class NewtGame
 {
     private SimulationWorld? _commandWorld;
     private readonly HashSet<CritterId> _commandSelection=[];
-    private bool _commandDragging,_commandBuildingsOpen;
+    private bool _commandDragging,_commandBuildingsOpen,_commandAddSelection;
     private Point _commandDragStart,_commandDragEnd;
     private ApeStructureKind? _commandBuilding;
     private GridPosition? _commandDestination;
+    private CritterId _commandTarget;
+    private readonly Dictionary<SimulationWorld,Dictionary<int,long>> _settlementControlHistory=[];
+    private long _settlementControlSequence;
     private string _commandStatus="Drag to select; right-click to move or attack";
     private static readonly (ApeStructureKind Kind,string Label)[] CommandBuildings=
     [ (ApeStructureKind.Farm,"Farm"),(ApeStructureKind.LumberCamp,"Lumber camp"),
@@ -23,17 +26,25 @@ public sealed partial class NewtGame
     private bool SettlementCommandActive=>ReferenceEquals(_commandWorld,_world) && _world.CommandedSettlement is not null;
     private Rectangle CommandHudBounds=>new(0,MapViewportHeight,GraphicsDevice.Viewport.Width/5,HudHeight);
     private Rectangle CommandEndBounds=>new(CommandHudBounds.Right-(CommandHudBounds.Width<300?80:114),MapViewportHeight+5,CommandHudBounds.Width<300?70:104,23);
-    private Rectangle CommandActionBounds(int column)=>new(10+column*(CommandHudBounds.Width-20)/3,
-        MapViewportHeight+70,(CommandHudBounds.Width-20)/3-5,24);
-    private Rectangle CommandBuildPanel=>new(8,Math.Max(52,MapViewportHeight-260),Math.Min(440,GraphicsDevice.Viewport.Width-16),252);
-    private Rectangle CommandBuildChoice(int index)=>new(CommandBuildPanel.X+8+index%2*(CommandBuildPanel.Width-16)/2,
-        CommandBuildPanel.Y+30+index/2*42,(CommandBuildPanel.Width-16)/2-5,39);
+    private Rectangle CommandActionBounds(int column)=>new(10+column*(CommandHudBounds.Width-20)/4,
+        MapViewportHeight+70,(CommandHudBounds.Width-20)/4-4,24);
+    private Rectangle CommandBuildPanel=>new(8,Math.Max(52,MapViewportHeight-144),Math.Min(300,GraphicsDevice.Viewport.Width-16),136);
+    private Rectangle CommandBuildChoice(int index)=>new(CommandBuildPanel.X+8+index%5*(CommandBuildPanel.Width-16)/5,
+        CommandBuildPanel.Y+30+index/5*48,(CommandBuildPanel.Width-16)/5-4,44);
     private bool IsPointerOverCommandPanel(Point point)=>SettlementCommandActive &&
-        (CommandHudBounds.Contains(point) || _commandBuildingsOpen && CommandBuildPanel.Contains(point));
+        (CommandHudBounds.Contains(point) || _commandBuildingsOpen && CommandBuildPanel.Contains(point) ||
+            _commandTrainingOpen && CommandTrainingPanel.Contains(point));
     private void BeginSettlementCommand(GridPosition position)
     {
         if(_heldCritterId.IsValid){_commandStatus="Put down the held critter first";return;}
         if(!_world.TryBeginSettlementCommand(position))return;
+        if(_world.CommandedSettlement is {} village && _world.GetPopulationSettlementId(village) is {} villageId)
+        {
+            if(!_settlementControlHistory.TryGetValue(_world,out var history))_settlementControlHistory[_world]=history=[];
+            history[villageId]=++_settlementControlSequence;
+        }
+        _commandTarget=default;
+        _commandTrainingOpen=false;_commandTrainingSite=_world.CommandedSettlement;_commandTrainingTick=-1;
         _commandWorld=_world;_commandSelection.Clear();_commandBuilding=null;_commandBuildingsOpen=false;_commandDestination=null;
         _commandDragging=false;_playerView=PlayerView.FreeCamera;_playerCursorFree=true;
         _firstPersonMouseReady=false;IsMouseVisible=true;_hudHidden=false;
@@ -45,7 +56,8 @@ public sealed partial class NewtGame
     {
         _commandWorld?.EndSettlementCommand();_commandWorld=null;_commandSelection.Clear();
         _commandDragging=false;_commandBuildingsOpen=false;_commandBuilding=null;
-        _commandDestination=null;
+        _commandDestination=null;_commandTarget=default;
+        _commandTrainingOpen=false;_commandTrainingSite=null;_commandTrainingTick=-1;
     }
     private void ValidateSettlementCommandMode()
     {
@@ -68,6 +80,7 @@ public sealed partial class NewtGame
         {
             _commandDragging=false;
             if(CommandEndBounds.Contains(mouse.Position)){EndSettlementCommandMode();return true;}
+            if(HandleCommandTrainingClick(mouse.Position))return true;
             if(CommandActionBounds(0).Contains(mouse.Position))
             {
                 _commandSelection.Clear();
@@ -75,8 +88,17 @@ public sealed partial class NewtGame
                 {var c=_world.GetCritter(i);if(_world.CanCommandSettlementUnit(c.Id)&&SimulationWorld.IsSettlementMilitary(c.Species))_commandSelection.Add(c.Id);}
                 _commandBuilding=null;
             }
-            else if(CommandActionBounds(1).Contains(mouse.Position))_commandBuildingsOpen=!_commandBuildingsOpen;
-            else if(CommandActionBounds(2).Contains(mouse.Position))_world.StopSettlementUnits(_commandSelection);
+            else if(CommandActionBounds(1).Contains(mouse.Position)){_commandBuildingsOpen=!_commandBuildingsOpen;_commandTrainingOpen=false;}
+            else if(CommandActionBounds(2).Contains(mouse.Position))
+            {
+                if(_commandTrainingOpen)_commandTrainingOpen=false;
+                else if(_world.CommandedSettlement is {} village)OpenCommandTraining(village);
+            }
+            else if(CommandActionBounds(3).Contains(mouse.Position))
+            {
+                _world.StopSettlementUnits(_commandSelection);_commandDestination=null;_commandTarget=default;
+                _commandStatus="Selected units returned to normal behavior";
+            }
             else if(_commandBuildingsOpen)
                 for(var i=0;i<CommandBuildings.Length;i++)if(CommandBuildChoice(i).Contains(mouse.Position))
                 { _commandBuilding=CommandBuildings[i].Kind;_commandStatus="Click a connected site; right-click cancels";break; }
@@ -128,7 +150,7 @@ public sealed partial class NewtGame
     }
     private void HandleSettlementCommandWorldInput(MouseState mouse,KeyboardState keyboard)
     {
-        if(WasPressed(keyboard,Keys.Escape)){_commandBuilding=null;_commandBuildingsOpen=false;_commandDragging=false;return;}
+        if(WasPressed(keyboard,Keys.Escape)){_commandBuilding=null;_commandBuildingsOpen=false;_commandTrainingOpen=false;_commandDragging=false;return;}
         if(mouse.RightButton is ButtonState.Pressed && _previousMouse.RightButton is ButtonState.Released)
         {
             _commandDragging=false;
@@ -140,7 +162,7 @@ public sealed partial class NewtGame
             {
                 if(!target.IsValid && _world.TryGetCritterAt(destination,out var victim) && !_world.CanCommandSettlementUnit(victim.Id))target=victim.Id;
                 var count=_world.OrderSettlementUnits(_commandSelection,destination,target);
-                if(count>0)_commandDestination=destination;
+                if(count>0){_commandDestination=destination;_commandTarget=target;}
                 var units=count==1?"unit":"units";
                 _commandStatus=count==0?"No valid order for selected units":target.IsValid?$"{count} {units} attacking":$"{count} {units} moving";
             }
@@ -158,7 +180,13 @@ public sealed partial class NewtGame
                 }
                 return;
             }
+            if(ScreenToWorld(mouse.X,mouse.Y) is {} training && _world.CommandedSettlement is {} village &&
+                _world.GetApeStructureVillage(training)==village &&
+                _world.GetApeStructure(training) is ApeStructureKind.Village or ApeStructureKind.ResidentialDistrict &&
+                !_world.TryGetCritterAt(training,out _))
+            {OpenCommandTraining(training);return;}
             _commandDragging=true;_commandDragStart=_commandDragEnd=mouse.Position;
+            _commandAddSelection=keyboard.IsKeyDown(Keys.LeftShift) || keyboard.IsKeyDown(Keys.RightShift);
         }
         if(!_commandDragging)return;
         _commandDragEnd=mouse.Position;
@@ -175,7 +203,17 @@ public sealed partial class NewtGame
             if(click?distance<=225:box.Contains(projected))candidates.Add((critter.Id,distance));
         }
         IEnumerable<CritterId> picked=click?candidates.OrderBy(c=>c.Distance).Take(1).Select(c=>c.Id):candidates.Select(c=>c.Id);
-        _commandSelection.Clear();_commandSelection.UnionWith(_world.PrioritizeSettlementSelection(picked));
+        var selected=_world.PrioritizeSettlementSelection(picked);
+        if(_commandAddSelection && click)
+        {
+            foreach(var id in selected)
+                if(!_commandSelection.Remove(id))_commandSelection.Add(id);
+        }
+        else
+        {
+            if(!_commandAddSelection)_commandSelection.Clear();
+            _commandSelection.UnionWith(selected);
+        }
         _commandStatus="Right-click to move; right-click a critter to attack";
     }
     private Rectangle CommandDragBounds=>new(Math.Min(_commandDragStart.X,_commandDragEnd.X),Math.Min(_commandDragStart.Y,_commandDragEnd.Y),
@@ -191,11 +229,16 @@ public sealed partial class NewtGame
     {
         if(!SettlementCommandActive)return;
         if(_commandDragging)DrawCommandBox(CommandDragBounds,Color.White);
-        if(_commandDestination is {} destination)
+        if(_commandTarget.IsValid)
         {
-            var marker=new CritterSnapshot(default,CritterSpecies.Ape,destination,1,1,false,false,false);
-            if(TryCommandUnitScreenPosition(marker,out var screen))DrawCommandBox(new((int)screen.X-5,(int)screen.Y-5,10,10),UiAccent);
+            if(_world.TryGetCritter(_commandTarget,out var target))
+            {
+                if(TryCommandUnitScreenPosition(target,out var screen))
+                    DrawCommandBox(new((int)screen.X-12,(int)screen.Y-12,24,24),Color.Red);
+            }
+            else {_commandTarget=default;_commandDestination=null;}
         }
+        else if(_commandDestination is {} destination)DrawCommandDestination(destination);
         if(_commandBuilding is {} building && !CursorLightPointerOverUi() && ScreenToWorld(Mouse.GetState().X,Mouse.GetState().Y) is {} tile)
         {
             var valid=_world.CanPlaceSettlementConstruction(tile,building,out var reason);
@@ -208,31 +251,91 @@ public sealed partial class NewtGame
             }
             DrawCommandText(reason,CommandBuildPanel.X,CommandBuildPanel.Y-19,tint);
         }
+        DrawCommandTraining();
         if(_commandBuildingsOpen)
         {
             DrawUiPanel(CommandBuildPanel);DrawCommandText("CONSTRUCTION",CommandBuildPanel.X+10,CommandBuildPanel.Y+8,UiAccent);
             for(var i=0;i<CommandBuildings.Length;i++)
             {
                 var (kind,label)=CommandBuildings[i];var rect=CommandBuildChoice(i);
-                DrawSystemButton(rect,label);
-                DrawCommandText($"{SimulationWorld.GetApeStructureWoodCost(kind)} wood  {SimulationWorld.GetApeStructureFoodCost(kind)} food  {SimulationWorld.GetApeStructureWealthCost(kind)} wealth",
-                    rect.X+6,rect.Y+22,UiMuted);
+                DrawSystemButton(rect,"");
+                DrawApeStructureSprite(kind,rect.Center.X-16,rect.Center.Y-16,32);
+                if(rect.Contains(Mouse.GetState().Position))
+                {
+                    var parts=new (string Text,Color Tint)[]
+                    {
+                        ($"{label}: ",UiText),
+                        ($"{SimulationWorld.GetApeStructureWoodCost(kind)} wood",EconomyWoodColor),
+                        (" | ",UiMuted),
+                        ($"{SimulationWorld.GetApeStructureFoodCost(kind)} food",EconomyFoodColor),
+                        (" | ",UiMuted),
+                        ($"{SimulationWorld.GetApeStructureWealthCost(kind)} wealth",Color.Gold),
+                    };
+                    var width=(int)MathF.Ceiling(parts.Sum(part=>_hudFont!.MeasureString(part.Text).X))+16;
+                    var bounds=new Rectangle(Math.Clamp(rect.X,0,Math.Max(0,GraphicsDevice.Viewport.Width-width)),CommandBuildPanel.Y-29,width,25);
+                    DrawUiPanel(bounds);
+                    var textX=(float)bounds.X+8;
+                    foreach(var part in parts)
+                    {
+                        _spriteBatch!.DrawString(_hudFont!,part.Text,new Vector2(textX,bounds.Y+6),part.Tint);
+                        textX+=_hudFont!.MeasureString(part.Text).X;
+                    }
+                }
             }
         }
+    }
+    private void DrawCommandDestination(GridPosition tile)
+    {
+        var marker=new CritterSnapshot(default,CritterSpecies.Ape,tile,1,1,false,false,false);
+        if(!TryCommandUnitScreenPosition(marker,out _))return;
+        var corners=new Vector2[4];
+        if(!_view3D)
+        {
+            var location=MapLocation2D(tile);
+            var x=MapOffsetX+WrappedScreenX(location.X)*TileSize;
+            var y=MapOffsetY+(location.Y-_cameraY)*TileSize;
+            corners=[new(x,y),new(x+TileSize,y),new(x+TileSize,y+TileSize),new(x,y+TileSize)];
+        }
+        else
+        {
+            var (view,projection)=Matrices3D();var viewport=Viewport3D();
+            var height=TileHeight3D(tile);
+            if(WaterElevation3D(tile) is {} water)height=Math.Max(height,ThreeDGeometry.ColumnHeight(water));
+            var x=_world.Body is WorldBody.Nexus?tile.X:tile.X+MathF.Round((_focus3D.X-tile.X)/_world.Width)*_world.Width;
+            for(var i=0;i<4;i++)
+            {
+                var local=new Vector3(x+(i is 1 or 2?0.95f:0.05f),height+0.04f,tile.Y+(i>=2?0.95f:0.05f));
+                var projected=viewport.Project(WorldPoint3D(local,tile),projection,view,Matrix.Identity);
+                if(projected.Z<0 || projected.Z>1)return;
+                corners[i]=new(projected.X,projected.Y);
+            }
+        }
+        for(var i=0;i<4;i++)DrawSystemLine(corners[i],corners[(i+1)%4],Color.White);
     }
     private void DrawSettlementCommandHud()
     {
         if(_world.CommandedSettlement is not {} village)return;
+        RefreshCommandTraining();
         var y=MapViewportHeight;
         var title=CommandHudBounds.Width<360?"COMMAND":$"COMMAND / {_world.GetApeSettlementName(village,false)}";
         while(title.Length>0 && _hudFont!.MeasureString(title).X>CommandEndBounds.X-20)title=title[..^1];
         DrawCommandText(title,10,y+8,UiAccent);DrawSystemButton(CommandEndBounds,CommandHudBounds.Width<300?"End":"End Command");
-        DrawCommandText($"Food {_world.GetApeVillageFood(village)} | Wood {_world.GetApeVillageWood(village)} | $ {_world.GetApeVillageWealth(village)}",10,y+30,UiText);
-        DrawCommandText($"Population {_world.GetApeVillageResidentCount(village)} | Selected {_commandSelection.Count}",10,y+49,UiText);
-        DrawSystemButton(CommandActionBounds(0),"Army");DrawSystemButton(CommandActionBounds(1),"Build");DrawSystemButton(CommandActionBounds(2),"Stop");
+        var resourceX=10f;
+        foreach(var resource in new (string Text,Color Color)[]
+            {($"Food {_world.GetApeVillageFood(village)}",EconomyFoodColor),(" | ",UiMuted),
+             ($"Wood {_world.GetApeVillageWood(village)}",EconomyWoodColor),(" | ",UiMuted),
+             ($"$ {_world.GetApeVillageWealth(village)}",Color.Gold)})
+        {
+            _spriteBatch!.DrawString(_hudFont!,resource.Text,new Vector2(resourceX,y+30),resource.Color);
+            resourceX+=_hudFont!.MeasureString(resource.Text).X;
+        }
+        DrawCommandText($"Pop {_world.GetApeVillageResidentCount(village)} | Sel {_commandSelection.Count} | Fert {_commandFertility}",10,y+49,UiText);
+        DrawSystemButton(CommandActionBounds(0),"Army");DrawSystemButton(CommandActionBounds(1),"Build");
+        DrawSystemButton(CommandActionBounds(2),"Train");DrawSystemButton(CommandActionBounds(3),"Stop");
+        DrawSystemButton(CommandAutoBirthBounds,_world.SettlementAutoReproduction?"Auto reproduction: On":"Auto reproduction: Off");
         var text=_commandStatus;var max=CommandHudBounds.Width-20;
         while(text.Length>0 && _hudFont!.MeasureString(text).X>max)text=text[..^1];
-        DrawCommandText(text,10,y+102,UiMuted);DrawCommandText("Drag: select | Right click: order",10,y+121,UiMuted);
+        DrawCommandText(text,10,y+124,UiMuted);
     }
     private void DrawCommandText(string text,int x,int y,Color tint)=>
         _spriteBatch!.DrawString(_hudFont!,text,new Vector2(x,y),tint);

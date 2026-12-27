@@ -79,6 +79,7 @@ public sealed partial class SimulationWorld
 
     private bool TrySurrenderWarDefender(ApeWar war)
     {
+        if(_commandVillage==war.Defender)return false;
         if (war.CivilWar || !IsWarVillage(war.Attacker) || !IsWarVillage(war.Defender)) return false;
         var attackers = war.AttackingWarriors.Count(IsSurvivingWarrior);
         if (attackers == 0) return false;

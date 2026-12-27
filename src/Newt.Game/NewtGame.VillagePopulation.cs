@@ -57,7 +57,7 @@ public sealed partial class NewtGame
     private const int VillagePopulationRowHeight = 24;
     private PopulationCounts.VillageSort _villagePopulationSort;
     private bool _villagePopulationSortReverse;
-    private Rectangle _villageAgeSortBounds, _villageCountSortBounds;
+    private Rectangle _villageAgeSortBounds, _villageCountSortBounds, _villageControlledSortBounds;
 
     private void RecordVillagePopulationSamples()
     {
@@ -84,10 +84,11 @@ public sealed partial class NewtGame
 
     private void HandleVillagePopulationClick(MouseState mouse)
     {
-        if (_villageAgeSortBounds.Contains(mouse.Position) || _villageCountSortBounds.Contains(mouse.Position))
+        if (_villageAgeSortBounds.Contains(mouse.Position) || _villageCountSortBounds.Contains(mouse.Position) || _villageControlledSortBounds.Contains(mouse.Position))
         {
             var sort = _villageAgeSortBounds.Contains(mouse.Position)
-                ? PopulationCounts.VillageSort.Age : PopulationCounts.VillageSort.Population;
+                ? PopulationCounts.VillageSort.Age : _villageCountSortBounds.Contains(mouse.Position)
+                    ? PopulationCounts.VillageSort.Population : PopulationCounts.VillageSort.LastControlled;
             _villagePopulationSortReverse = sort == _villagePopulationSort && !_villagePopulationSortReverse;
             _villagePopulationSort = sort;
             _villagePopulationScroll = 0;
@@ -128,7 +129,8 @@ public sealed partial class NewtGame
     private void DrawVillagePopulationWindow()
     {
         _villagePopulationLinks.Clear();
-        var villages = PopulationCounts.SortVillages(VillagePopulationSummary(), _villagePopulationSort, _villagePopulationSortReverse);
+        var villages = PopulationCounts.SortVillages(VillagePopulationSummary(), _villagePopulationSort, _villagePopulationSortReverse,
+            _settlementControlHistory.GetValueOrDefault(_world));
         if (_populationExpansionWorld != _world)
         {
             _populationExpansionWorld = _world;
@@ -145,7 +147,7 @@ public sealed partial class NewtGame
                 rows.Add((village, entry.Key, entry.Value));
         }
         const int padding = 16;
-        const int headerHeight = 78;
+        const int headerHeight = 104;
         const int footerHeight = 30;
         var maximumRows = Math.Max(1, (MapViewportHeight - 24 - headerHeight - footerHeight) / VillagePopulationRowHeight);
         var visibleRows = Math.Min(maximumRows, Math.Max(1, rows.Count));
@@ -182,6 +184,10 @@ public sealed partial class NewtGame
             _villagePopulationSort == PopulationCounts.VillageSort.Age && _villagePopulationSortReverse ? "Age: newest first" : "Age: oldest first");
         DrawSortButton(_villageCountSortBounds, PopulationCounts.VillageSort.Population,
             _villagePopulationSort == PopulationCounts.VillageSort.Population && _villagePopulationSortReverse ? "Population: smallest first" : "Population: largest first");
+        _villageControlledSortBounds=new Rectangle(bounds.X+padding,bounds.Y+77,bounds.Width-padding*2,22);
+        DrawSortButton(_villageControlledSortBounds,PopulationCounts.VillageSort.LastControlled,
+            _villagePopulationSort==PopulationCounts.VillageSort.LastControlled && _villagePopulationSortReverse
+                ? "Last controlled: oldest first" : "Last controlled: most recent first");
         if (rows.Count == 0)
             _spriteBatch.DrawString(_hudFont!, "No settlements exist.", new Vector2(bounds.X + padding, bounds.Y + headerHeight), textColor);
         for (var i = 0; i < visibleRows && i + _villagePopulationScroll < rows.Count; i++)

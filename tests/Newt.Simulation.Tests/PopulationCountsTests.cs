@@ -79,6 +79,15 @@ public sealed class PopulationCountsTests
         Assert.Equal(new[] { first, second, third }, sorted.Select(row => row.Id));
     }
     [Fact]
+    public void LastControlledSortUsesRecencyAndLeavesNeverControlledSettlementsLast()
+    {
+        VillagePopulationSnapshot Row(int id)=>new(id,new(0,0),false,null,0,new Dictionary<CritterSpecies,int>());
+        var rows=new[]{Row(1),Row(2),Row(3)};
+        var history=new Dictionary<int,long>{{1,2},{3,5}};
+        Assert.Equal(new[]{3,1,2},PopulationCounts.SortVillages(rows,PopulationCounts.VillageSort.LastControlled,false,history).Select(row=>row.Id));
+        Assert.Equal(new[]{2,1,3},PopulationCounts.SortVillages(rows,PopulationCounts.VillageSort.LastControlled,true,history).Select(row=>row.Id));
+    }
+    [Fact]
     public void LandAndSailorTradersShareCountsAndCameraSelection()
     {
         var world = CreateWorld();

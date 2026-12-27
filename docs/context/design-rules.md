@@ -53,7 +53,7 @@ Inspect source/tests before changing precise values.
 - Connected neighbors only appear as clickable sky/system stars, tinted by host,
   with close pairs for binaries. Voyages travel world → system → galaxy →
   destination → system. Neighbor squares/counts appear in orbital overlays.
-- `N` regenerates the viewed world/system/galaxy. Command Settlement blocks it.
+- `N` regenerates the viewed world/system/galaxy. Active Command Settlement blocks it.
   Loading retains system view with a themed progress bar. Empty orbits keep their
   creation squares but do not show orbit lines.
 
@@ -202,18 +202,56 @@ Inspect source/tests before changing precise values.
 
 Implemented, not merely proposed. Other → Command Settlement selects one ordinary
 village. Left HUD becomes resources, selection, Army/Build/Stop/building choices,
-and End. Free cam only; travel, regeneration, world editing, walking blocked.
+and End. Free cam only; regeneration, world editing, and walking modes are blocked
+while active. Leaving the world for system/galaxy travel automatically ends control.
+Resources use the economy-view colors. Construction choices are sprite buttons;
+building names and costs appear on hover, with food green, wood brown, and wealth
+gold matching resource colors. A flat tile square marks a move destination
+and a red square follows the current attack target. Settlement population sorting
+includes Last controlled (most recent first, reversible), tracked per world/session.
 
 Box selection prioritizes owned military over civilians when both are covered.
+Shift-click toggles an individual unit; Shift-drag adds the newly picked units
+without clearing existing selections. Military priority applies to the newly
+dragged group, leaving previously selected units intact. Ordinary click/drag
+still replaces the selection. Shift is captured when the selection gesture starts.
 Regular apes can still attack critters. Right-click issues formation/move or target
-orders. Attacking another village starts war; an **enemy civilian target** makes
+orders with adjacent walking steps and normal movement timing, not catch-up bursts
+or long transport hops. Stop releases selected units to normal AI. Civilians waiting
+at their destination return to normal AI after ten simulated seconds (checked on
+their movement turns); military units keep their orders until stopped/reordered.
+Attacking another village starts war; an **enemy civilian target** makes
 it Blood War. Sending one's own civilians does not by itself. Existing alliance
 and war restrictions apply.
 
 Controlled-village automatic building, expansion, settler launch, autonomous war
 declarations, and related development pause. Farming/research/reproduction/staffing
-and survival continue; other villages remain autonomous. Explicit orders use real
-pathfinding/combat; incoming wars can mobilize defenders. Player units still hunger.
+and survival continue subject to the reproduction/recruitment controls below;
+other villages remain autonomous. Explicit orders use real pathfinding/combat.
+Player units still hunger. A controlled village does not automatically surrender,
+abandon itself during war, or lose through army-ratio checks while it still has
+residents. Combat damage, deaths, and actual building destruction still apply.
+
+Auto reproduction is a command-HUD toggle, On by default. Off stops automatic ape
+births and surplus growth feeding for this village; ordinary feeding remains.
+Ending command restores normal autonomous reproduction. Train opens a shared
+recruitment panel; clicking an empty village/residential building chooses that
+ape-training location. Remaining available fertility is shown in the HUD/panel.
+Training buttons show sprites and current count/capacity; names and colored
+resource costs appear only on hover, with a reason if recruitment is unavailable.
+Training an ape pays the normal reproduction food cost (currently 6), consumes one
+birth from an eligible resident, inherits albino appearance, and requires housing
+capacity plus a free tile at/adjacent to the chosen owned birth building.
+
+Warriors, sailors, and scholars recruit existing available civilians in place,
+retaining one civilian. Capacity and prices are settlement-wide: four warriors
+per military district; sailors use the existing harbor/population limit; two
+scholars per library. Existing first-recruit discounts remain. Markets recruit
+traders, and trader guards are separately purchased, with existing routes, costs,
+and capacity requirements. Automatic specialist/paid hiring is suspended for the
+controlled village, including paid civilian war levies; already-trained soldiers
+can fight. Farming, lumber staffing, existing scholars' research, and other
+villages' recruitment continue. Recruitment does not teleport existing residents.
 
 Construction uses connected valid sites, resources, population/staff limits, and
 worker build time. Idle apes can bootstrap construction. Choices include farms,
@@ -221,3 +259,6 @@ lumber, housing, military, library, market, harbor, shanty, and qualifying
 castle/temple development. No free-build bypass. End restores AI; paid jobs can
 finish. Village identity checks end control if it disappears. This remains local
 light control rather than a global empire system.
+Purchased shanty construction costs 2 food. Controlled villages do not automatically
+create or remove shanties; NPC emergency overflow housing retains its existing
+behavior and is distinct from purchased construction.

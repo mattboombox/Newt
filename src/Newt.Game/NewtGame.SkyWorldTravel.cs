@@ -15,7 +15,6 @@ public sealed partial class NewtGame
 
     private bool HandleSkyWorldTravel(MouseState mouse, double elapsedSeconds, bool blocked)
     {
-        if(SettlementCommandActive)return false;
         _skyWorldInputSeconds += elapsedSeconds;
         if (blocked || !_view3D)
         {

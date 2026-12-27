@@ -9,6 +9,7 @@ public sealed partial class SimulationWorld
 
     private void EnsureApeShantyHousing(int village)
     {
+        if(village==_commandVillage)return;
         while (GetApeVillageResidentCountByTile(village) > GetApeVillagePopulationCapacityByTile(village))
         {
             if (_barbarianVillageTiles.Contains(village) &&
@@ -22,6 +23,7 @@ public sealed partial class SimulationWorld
 
     private void RemoveUnneededApeShanties(int village, int population)
     {
+        if(village==_commandVillage)return;
         var spareHousing = GetApeVillagePopulationCapacityByTile(village) - population;
         var shantyCapacity = GetApeShantyCapacity(village);
         if (spareHousing < shantyCapacity) return;

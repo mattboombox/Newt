@@ -107,6 +107,7 @@ public sealed partial class SimulationWorld
     }
 
     private bool IsVillageGrowthFeedingCandidate(int index, bool dogsCanGrow) =>
+        (!IsLivingApe(_species[index]) || !_apeVillageHomes.TryGetValue(_critterIds[index].Value,out var home) || SettlementBirthsEnabled(home)) &&
         (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.Dog && dogsCanGrow) &&
         !IsCritterHeld(_critterIds[index]) && CanSpeciesReproduce(_species[index]) && HasCritterBirthsRemaining(index) &&
         !_plagues.ContainsKey(_critterIds[index].Value) && !_apeSettlerTargets.ContainsKey(_critterIds[index].Value) &&

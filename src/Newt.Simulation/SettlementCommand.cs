@@ -5,6 +5,8 @@ public sealed partial class SimulationWorld
     private int _commandVillage=-1,_commandVillageIdentity;
     private bool _issuingSettlementWar;
     private readonly Dictionary<int,(int Destination,CritterId Target)> _settlementOrders=[];
+    private readonly Dictionary<int,long> _settlementIdleSince=[];
+    private const int SettlementCivilianIdleSeconds=10;
     public GridPosition? CommandedSettlement
     {
         get
@@ -21,15 +23,15 @@ public sealed partial class SimulationWorld
         if(!Contains(building) || GetApeStructureVillage(building) is not {} home)return false;
         var village=GetIndex(home);
         if(_barbarianVillageTiles.Contains(village) || !_apeVillageIds.TryGetValue(village,out var identity))return false;
-        EndSettlementCommand();_commandVillage=village;_commandVillageIdentity=identity;return true;
+        EndSettlementCommand();_commandVillage=village;_commandVillageIdentity=identity;_settlementAutoReproduction=true;return true;
     }
     public void EndSettlementCommand()
     {
         foreach(var id in _settlementOrders.Keys)ClearSettlementRoute(id);
-        _settlementOrders.Clear();_commandVillage=-1;
+        _settlementOrders.Clear();_settlementIdleSince.Clear();_commandVillage=-1;
     }
     private void ClearSettlementRoute(int id)
-    { _apeWorkerPaths.Remove(id);_apeWorkerSearches.Remove(id);_apeWorkerPathFailures.Remove(id);_surfacePaths.Remove(id); }
+    { _apeWorkerPaths.Remove(id);_apeWorkerSearches.Remove(id);_apeWorkerPathFailures.Remove(id);_surfacePaths.Remove(id);_settlementIdleSince.Remove(id); }
     private int SettlementUnitHome(CritterId id)
     {
         var home=GetApeHomeVillage(id);
@@ -50,10 +52,7 @@ public sealed partial class SimulationWorld
         return army.Length>0?army:units;
     }
     public void StopSettlementUnits(IEnumerable<CritterId> units)
-    {
-        foreach(var id in units.Where(CanCommandSettlementUnit))
-        { _settlementOrders[id.Value]=(-1,default);ClearSettlementRoute(id.Value); }
-    }
+        =>ReleaseSettlementOrders(units);
     public void ReleaseSettlementOrders(IEnumerable<CritterId> units)
     {
         foreach(var id in units.Where(CanCommandSettlementUnit))
@@ -111,7 +110,7 @@ public sealed partial class SimulationWorld
             }
             ClearSettlementRoute(id.Value);
             _settlementOrders[id.Value]=(goal,target);
-            _slowApeMovementScheduled[index]=false;_nextMovementTicks[index]=Math.Min(_nextMovementTicks[index],Tick+1);count++;
+            _slowApeMovementScheduled[index]=false;_nextMovementTicks[index]=Tick+1;count++;
         }
         return count;
     }
@@ -120,18 +119,15 @@ public sealed partial class SimulationWorld
         if(!CanCommandSettlementUnit(_critterIds[index]))
         { _settlementOrders.Remove(_critterIds[index].Value);return false; }
         var id=_critterIds[index].Value;
-        if(!_settlementOrders.TryGetValue(id,out var order))
+        if(!_settlementOrders.TryGetValue(id,out var order))return false;
+        var idle=order.Destination<0 || !order.Target.IsValid && GetIndex(_positions[index])==order.Destination;
+        if(idle && !IsSettlementMilitary(_species[index]))
         {
-            if(!IsSettlementMilitary(_species[index]))return false;
-            foreach(var direction in MovementDirections)
-            {
-                var tile=OffsetTile(_positions[index],direction);
-                if(!Contains(tile) || !IsMovementDiagonalClear(_positions[index],direction))continue;
-                var enemy=_occupancy[GetIndex(tile)];
-                if(enemy>=0 && AreWarEnemies(index,enemy)){SettlementCommandCombat(index,enemy);break;}
-            }
-            return true;
+            if(!_settlementIdleSince.TryGetValue(id,out var since))_settlementIdleSince[id]=since=Tick;
+            if(Tick-since>=SettlementCivilianIdleSeconds*TicksPerSecond)
+            { _settlementOrders.Remove(id);ClearSettlementRoute(id);return false; }
         }
+        else _settlementIdleSince.Remove(id);
         if(order.Destination<0)return true;
         var goal=order.Destination;
         if(order.Target.IsValid)
@@ -147,6 +143,9 @@ public sealed partial class SimulationWorld
                 .OrderBy(tile=>WrappedManhattanDistance(_positions[index],GetPosition(tile))).FirstOrDefault(-1);
             if(adjacent<0)return true;goal=adjacent;
         }
+        // Explicit orders must not catch up an old idle movement schedule or
+        // use long transport hops when the player asked a unit to walk.
+        _nextMovementTicks[index]=Tick+GetCritterMovementIntervalTicks(index);
         if(GetIndex(_positions[index])!=goal)TryMoveApeWorkerToward(index,goal,reserved);
         return true;
     }

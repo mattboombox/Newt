@@ -77,6 +77,7 @@ public sealed partial class SimulationWorld
 
     private void TryRecruitApeScholar(int villageTile, int libraryTile)
     {
+        if(!SettlementRecruitmentEnabled(villageTile,SettlementRecruitKind.Scholar))return;
         if (GetApeScholarCount(villageTile) >= 2 || _occupancy[libraryTile] >= 0)
             return;
         var civilians = _apeVillageHomes.Where(pair => pair.Value == villageTile &&

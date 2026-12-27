@@ -12,7 +12,8 @@ matched cached `origin/main` at inspection; no fresh network verification was ma
 Command Settlement is the newest large feature. See [rules](design-rules.md#command-settlement)
 and the Simulation/Game partials. It includes one-village free-camera control,
 military-priority selection, movement/attacks, Blood War for enemy civilian targets,
-resource-based construction, paused automatic development, travel locks, and End.
+resource-based construction, paused automatic development, and End. Travel now
+ends control automatically, as described in the latest update below.
 Individual critter possession is not included.
 
 Albino art is committed, including guards, rulers, scholars, traders, sailors,
@@ -22,7 +23,39 @@ added. The owner said to ignore other remaining optional variants; do not treat
 them as required unfinished work. `artifacts/albino-ape-sprites.png` is an untracked
 reference sheet at handoff, not required runtime content.
 
-## Verification baseline
+## Latest settlement control update
+
+Training follow-up: controlled villages resist automatic war surrender/abandonment
+while residents survive. Auto reproduction defaults On and can be toggled. Train
+provides manual ape births at owned village/housing buildings, spending reproduction
+food and resident fertility, plus shared recruitment limits for warriors, sailors,
+scholars, traders and trader guards. Existing residents change role in place.
+Paid/specialist automatic hiring and paid war levies are paused while controlled;
+other settlements retain their normal AI. Purchased shanties cost 2 food, and
+controlled housing is no longer automatically removed as surplus.
+
+Verified this follow-up: **4,427 tests passed**, clean Release build, and native
+click/render checks of the reproduction toggle, training panel, paid ape creation,
+housing training-site selection, capacity/cost display, and fertility HUD.
+
+Command movement now resets overdue movement schedules and restricts commanded
+worker routes to adjacent walking steps. Stop releases orders for all selected
+units; civilians idle at destinations return to normal AI after ten simulated
+seconds, while military units keep orders. HUD construction choices use icons
+with hover names/costs, resources use economy colors, destinations have flat tile
+markers, and attack targets have red boxes. Leaving the world ends command mode.
+The settlement population chart includes reversible Last controlled sorting.
+Selection also supports Shift-click to toggle individual units and Shift-drag to
+add a group while retaining the current selection.
+The selection follow-up passed a clean Release build and native input checks for
+2D/3D toggling, additive dragging, both Shift keys, empty modified clicks, and
+ordinary replacement selection. Shift is captured at mouse-down.
+
+Verified: **4,416 tests passed**, Release build zero warnings/errors, and native
+renderer/input smoke checks for selection, move input, icon/resource rendering,
+red target marker, flat 2D/3D destination markers, and ending command on travel.
+
+## Earlier verification baseline
 
 This documentation task reran the complete test project: **4,408 passed, zero
 failed/skipped**, and rebuilt the Release game with **zero warnings/errors**.

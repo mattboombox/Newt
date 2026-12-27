@@ -5,12 +5,16 @@ namespace Newt.Game;
 /// <summary>Population-panel totals, shared by live rows and history samples.</summary>
 internal static class PopulationCounts
 {
-    internal enum VillageSort { Age, Population }
+    internal enum VillageSort { Age, Population, LastControlled }
 
     internal static IReadOnlyList<VillagePopulationSnapshot> SortVillages(
-        IEnumerable<VillagePopulationSnapshot> villages, VillageSort sort, bool reverse)
+        IEnumerable<VillagePopulationSnapshot> villages, VillageSort sort, bool reverse,
+        IReadOnlyDictionary<int,long>? lastControlled = null)
     {
-        var ordered = sort == VillageSort.Population
+        var ordered = sort == VillageSort.LastControlled
+            ? reverse ? villages.OrderBy(village=>lastControlled?.GetValueOrDefault(village.Id)??0)
+                : villages.OrderByDescending(village=>lastControlled?.GetValueOrDefault(village.Id)??0)
+            : sort == VillageSort.Population
             ? reverse ? villages.OrderBy(village => village.ApeCount) : villages.OrderByDescending(village => village.ApeCount)
             : reverse ? villages.OrderByDescending(village => village.FoundedTick) : villages.OrderBy(village => village.FoundedTick);
         return ordered.ThenBy(village => village.IsNecropolis).ThenBy(village => Math.Abs(village.Id)).ToArray();

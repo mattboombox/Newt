@@ -360,6 +360,7 @@ public sealed partial class SimulationWorld
     {
         if (!LifeEnabled || _apeStructures.GetValueOrDefault(market) is not ApeStructureKind.Market ||
             !_apeAuxiliaryVillages.TryGetValue(market, out var village) || !IsRoadVillage(village) ||
+            !SettlementRecruitmentEnabled(village,SettlementRecruitKind.Trader) ||
             GetApeMarketTraderCount(GetPosition(market)) >= 1 ||
             !CanPayTraderRecruitment(village) ||
             _apeVillageFood.GetValueOrDefault(village) < ApeTraderRecruitmentFoodCost)

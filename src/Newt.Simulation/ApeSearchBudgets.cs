@@ -84,6 +84,7 @@ public sealed partial class SimulationWorld
                 // Settlers resolve traffic while moving. Even the first step's
                 // occupants must not make a terrain route appear unreachable.
                 if (!TryGetPathNeighbor(GetPosition(node.Tile), direction, out var next) ||
+                    _settlementOrders.ContainsKey(id) && OffsetTile(GetPosition(node.Tile),direction)!=GetPosition(next) ||
                     !(settler ? IsApeSettlerTransitTile(index, next) : CanCritterOccupyTile(index, next)) ||
                     reserved?.Contains(GetPosition(next)) is true ||
                     !settler && _occupancy[next] >= 0 && _occupancy[next] != index &&

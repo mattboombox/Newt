@@ -2037,6 +2037,7 @@ public sealed partial class SimulationWorld
             }
 
             if (!CanSpeciesReproduce(species) || !HasCritterBirthsRemaining(index) ||
+                IsLivingApe(species) && _apeVillageHomes.TryGetValue(_critterIds[index].Value,out var reproductionHome) && !SettlementBirthsEnabled(reproductionHome) ||
                 _energy[index] < nutrition.ReproductionThreshold)
             {
                 _apeReproductionStalls.Remove(_critterIds[index].Value);
@@ -2343,6 +2344,7 @@ public sealed partial class SimulationWorld
 
     internal bool CanApeReproduceAtCurrentPosition(CritterId apeId, int villageTile, bool ignorePopulationCapacity = false)
     {
+        if(!SettlementBirthsEnabled(villageTile))return false;
         if (!_critterIndicesById.TryGetValue(apeId.Value, out var index) ||
             !IsLivingApe(_species[index]) || !HasCritterBirthsRemaining(index) ||
             !_apeVillageHomes.TryGetValue(apeId.Value, out var home) || home != villageTile ||
@@ -2845,6 +2847,7 @@ public sealed partial class SimulationWorld
 
     private void RemoveAbandonedApeVillage(int villageTile)
     {
+        if(villageTile==_commandVillage && _apeWars.ContainsKey(villageTile))return;
         var abandonedTiles = _apeAuxiliaryVillages
             .Where(pair => pair.Value == villageTile)
             .Select(pair => pair.Key)
@@ -3215,7 +3218,7 @@ public sealed partial class SimulationWorld
         yield return ApeStructureKind.ResidentialDistrict;
     }
 
-    public static int GetApeStructureFoodCost(ApeStructureKind kind) => kind is ApeStructureKind.LumberCamp ? 2 : 0;
+    public static int GetApeStructureFoodCost(ApeStructureKind kind) => kind is ApeStructureKind.LumberCamp or ApeStructureKind.Shanty ? 2 : 0;
     public static int GetApeStructureWealthCost(ApeStructureKind kind) => kind is ApeStructureKind.Library ? 10 : 0;
 
     public static int GetApeStructureWoodCost(ApeStructureKind kind) => kind switch
@@ -3706,6 +3709,7 @@ public sealed partial class SimulationWorld
 
     private bool TryRecruitApeSailor(int villageTile, int harborTile)
     {
+        if(!SettlementRecruitmentEnabled(villageTile,SettlementRecruitKind.Sailor))return false;
         if (_occupancy[harborTile] >= 0)
         {
             return false;
@@ -3794,6 +3798,7 @@ public sealed partial class SimulationWorld
 
     private bool TryRecruitApeWarrior(int villageTile, int militaryDistrictTile)
     {
+        if(!SettlementRecruitmentEnabled(villageTile,SettlementRecruitKind.Warrior))return false;
         if (_occupancy[militaryDistrictTile] >= 0 || _apeVillageWealth.GetValueOrDefault(villageTile) < 1)
         {
             return false;
@@ -5155,6 +5160,7 @@ public sealed partial class SimulationWorld
         IReadOnlySet<GridPosition>? reservedPrey)
     {
         var apeId = _critterIds[apeIndex].Value;
+        var walkingOnly=_settlementOrders.ContainsKey(apeId);
         var currentTile = GetIndex(_positions[apeIndex]);
         if (_apeWorkerPathFailures.TryGetValue(apeId, out var failure) && failure.Origin == currentTile &&
             failure.Target == targetTile && failure.Species == _species[apeIndex] &&
@@ -5177,6 +5183,8 @@ public sealed partial class SimulationWorld
         }
 
         var nextTile = route.Tiles.Peek();
+        if(walkingOnly && !MovementDirections.Any(direction=>OffsetTile(_positions[apeIndex],direction)==GetPosition(nextTile)))
+        { _apeWorkerPaths.Remove(apeId);return null; }
         if (reservedPrey?.Contains(GetPosition(nextTile)) is true)
             return null;
         if (_occupancy[nextTile] >= 0 && !TryShoveMovementBlocker(apeIndex, nextTile, reservedPrey) &&
@@ -5472,7 +5480,7 @@ public sealed partial class SimulationWorld
         if (!CanSpeciesReproduce(_species[critterIndex]) || !HasCritterBirthsRemaining(critterIndex) ||
             _energy[critterIndex] < CritterNutritions.Get(_species[critterIndex]).ReproductionThreshold ||
             _apeSettlerTargets.ContainsKey(id) ||
-            !_apeVillageHomes.TryGetValue(id, out var villageTile))
+            !_apeVillageHomes.TryGetValue(id, out var villageTile) || !SettlementBirthsEnabled(villageTile))
         {
             return false;
         }

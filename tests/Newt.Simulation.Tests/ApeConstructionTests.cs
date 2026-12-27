@@ -73,7 +73,7 @@ public sealed class ApeConstructionTests
     public void BuildingCostsMatchMaterialAndWealthRules()
     {
         foreach (var kind in Enum.GetValues<ApeStructureKind>())
-            Assert.Equal(kind is ApeStructureKind.LumberCamp ? 2 : 0, SimulationWorld.GetApeStructureFoodCost(kind));
+            Assert.Equal(kind is ApeStructureKind.LumberCamp or ApeStructureKind.Shanty ? 2 : 0, SimulationWorld.GetApeStructureFoodCost(kind));
         Assert.Equal(5, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.Farm));
         Assert.Equal(5, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.Orchard));
         Assert.Equal(5, SimulationWorld.GetApeStructureWoodCost(ApeStructureKind.RicePaddy));
