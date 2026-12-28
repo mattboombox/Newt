@@ -66,25 +66,8 @@ public sealed partial class SettlementCommandTests
         Assert.True(world.TryGetCritter(id,out var critter));Assert.True(critter.Energy<critter.MaximumEnergy);
         Assert.False(world.TryBuildCommandCritterHome(out _));
     }
-    [Theory]
-    [InlineData(WaveKind.RaiseUndead)]
-    [InlineData(WaveKind.Banish)]
-    [InlineData(WaveKind.Rage)]
-    [InlineData(WaveKind.Resurrect)]
-    [InlineData(WaveKind.FlashFreeze)]
-    [InlineData(WaveKind.Cure)]
-    [InlineData(WaveKind.VanquishUndead)]
-    [InlineData(WaveKind.Fear)]
-    public void OnlyCommandedLichCanCastMagic(WaveKind spell)
-    {
-        var world=Create();var deer=world.AddCritter(CritterSpecies.Deer,new(20,20));
-        Assert.True(world.TryBeginCritterCommand(deer));Assert.False(world.TryCommandLichSpell(spell,new(30,20)));
-        var lich=world.AddCritter(CritterSpecies.Lich,new(30,20));
-        Assert.True(world.TryBeginCritterCommand(lich));Assert.True(world.TryCommandLichSpell(spell,new(40,20)));
-        Assert.False(world.TryCommandLichSpell(WaveKind.Nuke,new(40,20)));
-    }
     [Fact]
-    public void CommandedLichRetainsConversionAndItsSpellAffectsTheTarget()
+    public void CommandedLichRetainsConversion()
     {
         var world=Create();var lich=world.AddCritter(CritterSpecies.Lich,new(20,20));
         var ape=world.AddCritter(CritterSpecies.Ape,new(21,20));
@@ -95,7 +78,7 @@ public sealed partial class SettlementCommandTests
         for(var hit=0;hit<20 && world.TryGetCritter(ape,out var living) && living.Species is CritterSpecies.Ape;hit++)
             typeof(SimulationWorld).GetMethod("SettlementCommandCombat",Private)!.Invoke(world,[0,victim]);
         Assert.True(world.TryGetCritter(ape,out var undead));Assert.Equal(CritterSpecies.UndeadApe,undead.Species);
-        Assert.True(world.TryCommandLichSpell(WaveKind.FlashFreeze,undead.Position));Assert.True(world.IsCritterFrozen(ape));
+        Assert.True(world.CanCommandSettlementUnit(ape));
     }
     [Fact]
     public void IndividualCustodianMovesOnGasGiantWithoutAllocatingSurfaceTiles()

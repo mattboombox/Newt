@@ -6,14 +6,31 @@
 /.tmp/
 
 # Local Visual Studio caches
-/.vs/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
 
 # Packaged releases
 /dist/
 
-# Downloaded planetary source grids and conversion metadata
-/TestResults/PlanetaryRelief/
+# Generated test runs, previews, profiling captures, and scratch output
+TestResults/
+/artifacts/
+/outputs/
+/state/
+*.trx
+*.log
+*.nettrace
+*.dmp
+__pycache__/
+*.py[cod]
 
-# Local diagnostic tools and CPU captures
+# Operating-system metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local diagnostic tool installations
 /tools/.diagnostics/
-/TestResults/LagInvestigation/

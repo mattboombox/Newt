@@ -50,7 +50,6 @@ public sealed partial class NewtGame
         _commandTarget=default;
         _commandTrainingOpen=false;_commandTrainingSite=_world.CommandedSettlement;_commandTrainingTick=-1;
         _commandWorld=_world;_commandSelection.Clear();_commandBuilding=null;_commandBuildingsOpen=false;_commandDestination=null;
-        _commandSpell=null;
         if(_world.CommandedCritter is {} commanded)_commandSelection.Add(commanded);
         _commandDragging=false;_playerView=PlayerView.FreeCamera;_playerCursorFree=true;
         _firstPersonMouseReady=false;IsMouseVisible=true;_hudHidden=false;
@@ -63,7 +62,6 @@ public sealed partial class NewtGame
         _commandWorld?.EndSettlementCommand();_commandWorld=null;_commandSelection.Clear();
         _commandDragging=false;_commandBuildingsOpen=false;_commandBuilding=null;
         _commandDestination=null;_commandTarget=default;
-        _commandSpell=null;
         _commandTrainingOpen=false;_commandTrainingSite=null;_commandTrainingTick=-1;
     }
     private void ValidateSettlementCommandMode()
@@ -161,7 +159,6 @@ public sealed partial class NewtGame
     private void CloseCommandTabs()
     {
         _commandBuilding=null;_commandBuildingsOpen=false;_commandTrainingOpen=false;_commandDragging=false;
-        _commandSpell=null;
     }
     private void HandleSettlementCommandWorldInput(MouseState mouse,KeyboardState keyboard)
     {
@@ -169,7 +166,7 @@ public sealed partial class NewtGame
         if(mouse.RightButton is ButtonState.Pressed && _previousMouse.RightButton is ButtonState.Released)
         {
             _commandDragging=false;
-            if(_commandBuilding is not null || _commandSpell is not null || _commandSelection.Count==0){CloseCommandTabs();return;}
+            if(_commandBuilding is not null || _commandSelection.Count==0){CloseCommandTabs();return;}
             var tile=ScreenToWorld(mouse.X,mouse.Y);
             var target=CommandTargetAt(mouse.Position);
             if(target.IsValid && _world.TryGetCritter(target,out var targeted))tile=targeted.Position;
@@ -187,12 +184,6 @@ public sealed partial class NewtGame
         }
         if(mouse.LeftButton is ButtonState.Pressed && _previousMouse.LeftButton is ButtonState.Released)
         {
-            if(_commandSpell is {} spell)
-            {
-                if(ScreenToWorld(mouse.X,mouse.Y) is {} spellTarget)
-                    _commandStatus=_world.TryCommandLichSpell(spell,spellTarget)?"Spell cast":"Cannot cast here";
-                _commandSpell=null;return;
-            }
             if(_commandBuilding is {} building)
             {
                 if(ScreenToWorld(mouse.X,mouse.Y) is {} site)
@@ -238,6 +229,9 @@ public sealed partial class NewtGame
             _commandSelection.UnionWith(selected);
         }
         _commandStatus="Right-click to move; right-click a critter to attack";
+        if(_world.CommandedCritter is not null &&
+            (!TryIndividualCommandActionUnit(out var actionUnit) || actionUnit.Species is not CritterSpecies.Lich))
+            _commandBuildingsOpen=false;
     }
     private Rectangle CommandDragBounds=>new(Math.Min(_commandDragStart.X,_commandDragEnd.X),Math.Min(_commandDragStart.Y,_commandDragEnd.Y),
         Math.Abs(_commandDragEnd.X-_commandDragStart.X)+1,Math.Abs(_commandDragEnd.Y-_commandDragStart.Y)+1);

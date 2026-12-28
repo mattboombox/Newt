@@ -1798,7 +1798,7 @@ public sealed partial class SimulationWorld
     {
         _lethallyDisplacedCritterIds.Clear();
         _villageDefenseSquads = [];
-        List<(GridPosition Predator, GridPosition Prey)>? predations = null;
+        List<(GridPosition Predator, GridPosition Prey,bool CommandFeeding)>? predations = null;
         HashSet<GridPosition>? reservedPrey = null;
         for (var index = 0; index < _count; index++)
         {
@@ -1840,6 +1840,15 @@ public sealed partial class SimulationWorld
             _nextMovementTicks[index] += GetCritterMovementIntervalTicks(index) *
                 (isStranded && _species[index] is not CritterSpecies.ToothedWhale
                     ? StrandedMovementIntervalMultiplier : 1);
+            if(TryPerformCommandFeeding(index,reservedPrey,out var commandMeal))
+            {
+                if(commandMeal is {} meal)
+                {
+                    reservedPrey??=[];reservedPrey.Add(meal);
+                    (predations??=[]).Add((_positions[index],meal,true));
+                }
+                continue;
+            }
             if(TryMoveSettlementUnit(index,reservedPrey))continue;
             if (TryScatterApeRefugee(index, reservedPrey)) continue;
             if (TryFeedFromWhaleFall(index))
@@ -1920,7 +1929,7 @@ public sealed partial class SimulationWorld
             {
                 reservedPrey ??= [];
                 reservedPrey.Add(prey.Value);
-                (predations ??= []).Add((_positions[index], prey.Value));
+                (predations ??= []).Add((_positions[index], prey.Value,false));
             }
         }
 
@@ -1936,7 +1945,7 @@ public sealed partial class SimulationWorld
         if (predations is not null)
         {
             foreach (var predation in predations)
-                CommitEncounter(predation.Predator, predation.Prey);
+                CommitEncounter(predation.Predator, predation.Prey,predation.CommandFeeding);
         }
         _villageDefenseSquads = null;
         AdvanceSandworms();
@@ -6211,7 +6220,7 @@ public sealed partial class SimulationWorld
         return selected;
     }
 
-    internal void CommitEncounter(GridPosition predatorPosition, GridPosition preyPosition)
+    internal void CommitEncounter(GridPosition predatorPosition, GridPosition preyPosition,bool commandFeeding=false)
     {
         foreach (var direction in MovementDirections)
             if (OffsetTile(predatorPosition, direction) == preyPosition &&
@@ -6222,7 +6231,7 @@ public sealed partial class SimulationWorld
         {
             return;
         }
-        if (!CanPursuePrey(predatorIndex, preyIndex))
+        if (!CanPursuePreyCore(predatorIndex, preyIndex,commandFeeding))
         {
             return;
         }
@@ -6837,9 +6846,11 @@ public sealed partial class SimulationWorld
     }
 
     private bool CanPursuePrey(int predatorIndex, int preyIndex)
+        =>CanPursuePreyCore(predatorIndex,preyIndex,false);
+    private bool CanPursuePreyCore(int predatorIndex,int preyIndex,bool commandFeeding)
     {
         if (_species[predatorIndex] is CritterSpecies.Monkey && !CanMonkeyEatAdjacentPrey(predatorIndex, preyIndex)) return false;
-        if (UsesEnergyHuntingRule(_species[predatorIndex]) &&
+        if (!commandFeeding && UsesEnergyHuntingRule(_species[predatorIndex]) &&
             !CritterNutritions.Get(_species[predatorIndex]).WantsToHuntAt(_energy[predatorIndex]) &&
             !IsMegaSpiderWebCatch(predatorIndex, preyIndex))
             return false;

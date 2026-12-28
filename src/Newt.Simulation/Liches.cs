@@ -91,8 +91,10 @@ public sealed partial class SimulationWorld
     {
         if(IsGasGiant)return GetMovementIntervalTicks(_species[index]);
         var tile = GetIndex(_positions[index]);
-        var inWater = _terrain[tile] is Terrain.Shallows or Terrain.Ocean or Terrain.DeepOcean ||
-            (_terrain[tile] is not Terrain.Ice && _surfaceWater[tile] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake);
+        var surface=GetSurfaceTerrain(_positions[index]);
+        var inWater = surface is not (Terrain.Ice or Terrain.Glacier) &&
+            (surface is Terrain.Shallows or Terrain.Ocean or Terrain.DeepOcean ||
+                _surfaceWater[tile] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake);
         var interval = GetMovementIntervalTicks(_species[index]) *
             (_species[index] is CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast && inWater ? 3 : 1);
         if ((IsLivingApe(_species[index]) || _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&

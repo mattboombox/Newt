@@ -75,8 +75,8 @@ dotnet publish src/Newt.Game/Newt.Game.csproj -c Release -r win-x64 --self-conta
 ```
 
 The executable is `Newt.exe`. Do not mix an old publish directory's binaries with
-new output. The checked-in Visual Studio `FolderProfile.pubxml` contains an
-original-machine Desktop `NewtBuild1` output path; override it on a laptop. Older
+new output. The checked-in Visual Studio `FolderProfile.pubxml` publishes into
+the repository's ignored `dist/Newt` directory on every machine. Older
 README commands use a framework-dependent publish, which requires a compatible
 runtime on the player's machine. Do not confuse that with a self-contained build.
 
@@ -100,3 +100,13 @@ on the original machine are not part of the portable development environment.
 
 Do not require Steam credentials or a Steam upload to test ordinary local changes.
 Steam publishing and release work is a separate authorized task.
+
+## Repository hygiene
+
+Keep source, runtime artwork/data, build configuration, maintained tests, useful
+development tools and project documentation in Git. Generated builds, temporary
+scripts, test reports, previews, profiling captures and personal IDE settings are
+ignored. Runtime Python is not required; `tools/build_planetary_relief.py` is a
+maintained offline asset-rebuilding tool, not a game dependency. Generated output
+directories may be deleted when their builds/tests are not running. Do not remove
+source assets just because they are binary files.

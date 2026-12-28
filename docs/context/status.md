@@ -20,22 +20,36 @@ Albino art is committed, including guards, rulers, scholars, traders, sailors,
 colonists, priests, bombers, sick and undead forms. Missing art falls back without
 blocking jobs. The formerly missing ordinary albino trader-sailor-warrior has been
 added. The owner said to ignore other remaining optional variants; do not treat
-them as required unfinished work. `artifacts/albino-ape-sprites.png` is an untracked
-reference sheet at handoff, not required runtime content.
+them as required unfinished work. Generated sprite reference sheets are not runtime
+content and are excluded from the repository.
 
 ## Latest settlement control update
 
 Command now selects a village or an individual critter. Village auto breeding starts
 off; the birth gate covers terrain-fed apes and resident dogs. Individual commands
 support movement, attacks, a one-attempt Reproduce button using normal lifecycle
-rules, species-specific homes, and a Lich Magic panel exposing the existing spells.
+rules, species-specific homes, and a Lich Magic panel for escort summoning, ruin
+raising toggle, and healing on its own necropolis for the existing stored-kill cost.
+General player spells have been removed from Lich Command. Feed uses real nearby
+food/prey on a normal action turn and keeps existing orders.
 End and world travel release control. Lich combat retains undead conversion.
+Damage appears beside energy. The selected unit supplies its displayed stats and
+available actions; Lich magic/necropolis buttons require the Lich selected, and
+selecting only undead closes its magic panel. Feed targets the selected eligible
+undead rather than the controlling Lich. While commanding a Lich, its owned undead support
+click/drag/Shift selection and movement/attack/Stop orders. Mixed selections keep
+the leader, and foreign armies remain excluded. Ice-sheet movement timing now
+uses the exposed surface so underlying water does not apply a swimming slowdown.
 New source entry points are Simulation `CritterCommand.cs` and Game
-`NewtGame.CritterCommand.cs`. Verified headlessly: 4,454 tests passed, including
+`NewtGame.CritterCommand.cs`. Verified headlessly: 4,512 tests passed, including
 new breeding, identity, movement, building, atmospheric-world movement, and Lich
-spell/conversion regressions. Release game build has zero warnings/errors.
-Native graphics/input checks passed for individual entry/selection, the Lich Magic
-panel and all eight spell buttons, Reproduce input, and End cleanup.
+ability/conversion regressions, real-food feeding, feeding cadence, retained orders,
+ruin toggle, summoning cooldown, healing costs/location, undead group selection and
+ice-sheet speed across eligible species. Release game build has
+zero warnings/errors. Native graphics/input checks passed for Feed, the restricted
+Lich panel, ruin toggle, paid healing, undead click/Shift-click/Shift-drag selection,
+damage display, and End cleanup. Earlier checks covered
+individual entry/selection and Reproduce input.
 
 Command mode supports manual chief/specialist recruitment, auto-reproduction
 control, fertility/unemployment display, resource-based construction, Shift

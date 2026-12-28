@@ -133,6 +133,8 @@ Inspect source/tests before changing precise values.
   warm beaches lighter/tanner stone, cold-temperature beaches untanned stone.
 - Plankton can spawn under ice sheets. Mountain-tall glaciers follow mountain
   movement rules without food. Preserve full nutrition across seasonal biome changes.
+  Ice sheets do not slow critters; movement timing uses the exposed frozen surface
+  even when water lies below it. Existing undead open-water slowing still applies.
 - World editing preserves critters/buildings where possible, avoids the old slow
   animation, and need not regenerate for color-only changes. Stone previews live
   while cycling. A request for all climate fields to preview live was withdrawn.
@@ -300,9 +302,30 @@ normal lifecycle attempt, requiring normal energy, fertility, space and species
 rules. Stop releases movement/attack orders; End restores autonomous breeding.
 Wolves build dens and mega spiders webs at their current valid site for the normal
 energy cost. Wild apes/vampires retain village/lair founding rules; liches can found
-a necropolis after the existing kill milestone. The Lich Magic panel exposes all
-existing magic spells (Raise Undead, Banish, Rage, Resurrect, Flash Freeze, Cure,
-Vanquish Undead, Fear), targeted by clicking a tile, using a five-tile wave radius.
-Right-click cancels spell targeting. Commanded lich attacks retain undead conversion
+a necropolis after the existing kill milestone. Feed requests one normal action
+using local terrain food, available village/web stores, or adjacent edible prey.
+It retains existing orders, cannot accelerate through repeated clicks, and permits
+explicit feeding above the automatic hunting threshold without changing diet,
+habitat, combat or prey protections. No food is created by the button.
+Feed is hidden and unavailable for non-metabolic critters: liches, custodians,
+undead warriors/beasts, squid eggs, and sandworms (which have separate swallowing
+and growth rules). Ordinary undead apes/canines retain their existing feeding.
+The Lich Magic panel only exposes its own abilities: summon existing escorts with
+the normal recall cooldown, toggle raising undead from nearby ruins (On by default),
+and heal for ten stored kills while standing on its own necropolis. Healing and
+escort recall are manual while commanded; uncommanded liches retain automatic
+behavior. The HUD shows kill reserve instead of fertility for a lich.
+Damage is displayed beside energy.
+When exactly one owned unit is selected, the name, energy and damage describe
+that unit; empty or group selections show the commanded leader. Action buttons
+follow the selection: Lich magic/necropolis controls require the Lich selected,
+and selecting only undead closes its magic panel. A single undead shows only its
+own applicable actions; Feed (where supported) targets that undead. Groups without
+the Lich retain movement, attacks and Stop. Selection never changes army ownership.
+A commanded Lich's owned undead (including ruin-raised and converted undead)
+support click, drag, and Shift selection with
+the same move/attack/Stop orders. Other liches' undead are excluded, and selecting
+an undead group does not drop the Lich through military selection priority.
+General player-tool spells are not available through Lich Command. Commanded lich attacks retain undead conversion
 and kill credit. Ordinary uncommanded critters remain autonomous. Atmospheric-world
 custodians can also receive movement orders without creating a solid terrain grid.

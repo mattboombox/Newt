@@ -6,6 +6,7 @@ public sealed partial class SimulationWorld
 
     internal bool TryRaiseDeadFromRuin(int lich)
     {
+        if(_commandCritter==_critterIds[lich] && !_commandRaiseRuins)return false;
         if (_species[lich] is not CritterSpecies.Lich || IsCritterHeld(_critterIds[lich]) ||
             GetLichUndeadWarriorCount(_critterIds[lich]) >= LichUndeadWarriorLimit) return false;
         var origin = _positions[lich];

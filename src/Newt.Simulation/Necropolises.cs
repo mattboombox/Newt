@@ -211,6 +211,7 @@ public sealed partial class SimulationWorld
 
     private void UpdateNecropolisRetreat(int leader, LichCampaign state)
     {
+        if(_commandCritter==_critterIds[leader])return;
         var maximum = CritterNutritions.Get(CritterSpecies.Lich).MaximumEnergy;
         if (_energy[leader] * 3 < maximum) state.Retreating = true;
         if (!state.Retreating || !(GetIndex(_positions[leader]) == state.Tile ||

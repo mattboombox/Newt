@@ -30,6 +30,7 @@ public sealed partial class SimulationWorld
         foreach(var id in _settlementOrders.Keys)ClearSettlementRoute(id);
         _settlementOrders.Clear();_settlementIdleSince.Clear();_commandVillage=-1;
         _commandCritter=default;_commandReproductionRequested=false;
+        _commandFeedingRequested=false;_commandFeedingCritter=default;CommandFeedingStatus="";
     }
     private void ClearSettlementRoute(int id)
     { _apeWorkerPaths.Remove(id);_apeWorkerSearches.Remove(id);_apeWorkerPathFailures.Remove(id);_surfacePaths.Remove(id);_settlementIdleSince.Remove(id); }
@@ -40,7 +41,7 @@ public sealed partial class SimulationWorld
         return home is {} tile?GetIndex(tile):-1;
     }
     public bool CanCommandSettlementUnit(CritterId id)=>
-        (CommandedCritter is {} individual ? individual==id : CommandedSettlement is not null &&
+        (CommandedCritter is {} individual ? IsIndividualCommandUnit(individual,id) : CommandedSettlement is not null &&
         _critterIndicesById.TryGetValue(id.Value,out var index) &&
         SettlementUnitHome(id)==_commandVillage &&
         (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.Dog or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor)) &&
@@ -50,6 +51,7 @@ public sealed partial class SimulationWorld
     public CritterId[] PrioritizeSettlementSelection(IEnumerable<CritterId> ids)
     {
         var units=ids.Distinct().Where(CanCommandSettlementUnit).ToArray();
+        if(CommandedCritter is not null)return units;
         var army=units.Where(id=>IsSettlementMilitary(_species[_critterIndicesById[id.Value]])).ToArray();
         return army.Length>0?army:units;
     }

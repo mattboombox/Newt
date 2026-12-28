@@ -3,7 +3,88 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     private CritterId _commandCritter;
+    private bool IsIndividualCommandUnit(CritterId leader,CritterId unit)
+        =>_critterIndicesById.TryGetValue(unit.Value,out var index) &&
+            (leader==unit || _critterIndicesById.TryGetValue(leader.Value,out var owner) &&
+                _species[owner] is CritterSpecies.Lich && _lichArmy.GetValueOrDefault(unit.Value,-1)==leader.Value &&
+                IsLichUndead(_species[index]));
     private bool _commandReproductionRequested;
+    private bool _commandRaiseRuins=true;
+    public bool CommandRaiseRuins=>_commandRaiseRuins;
+    public void SetCommandRaiseRuins(bool enabled)=>_commandRaiseRuins=enabled;
+    public bool TryCommandSummonUndead(out string reason)
+    {
+        reason="No undead available or summon is cooling down";
+        if(CommandedCritter is not {} id || !_critterIndicesById.TryGetValue(id.Value,out var leader) ||
+            _species[leader] is not CritterSpecies.Lich || !TryRecallLichEscort(leader,requireDistant:false))return false;
+        reason="Undead summoned";return true;
+    }
+    public bool TryCommandHealLich(out string reason)
+    {
+        reason="Stand on your own necropolis to heal";
+        if(CommandedCritter is not {} id || !_critterIndicesById.TryGetValue(id.Value,out var leader) ||
+            _species[leader] is not CritterSpecies.Lich || !_lichCampaigns.TryGetValue(id.Value,out var state) ||
+            state.Tile!=GetIndex(_positions[leader]) || IsCritterHeld(id) || IsCritterFrozen(id))return false;
+        reason="Already at full energy";
+        var maximum=CritterNutritions.Get(CritterSpecies.Lich).MaximumEnergy;
+        if(_energy[leader]>=maximum)return false;
+        reason=$"Needs {NecropolisHealCost} stored kills";
+        if(state.Reserve<NecropolisHealCost)return false;
+        state.Reserve-=NecropolisHealCost;_energy[leader]=maximum;state.Retreating=false;
+        reason="Healed";return true;
+    }
+    private bool _commandFeedingRequested;
+    private CritterId _commandFeedingCritter;
+    public static bool SupportsCommandFeeding(CritterSpecies species)=>CritterNutritions.Get(species).HasMetabolism;
+    public string CommandFeedingStatus {get;private set;}="";
+    public bool TryCommandFeed(out string reason)
+    {
+        if(CommandedCritter is {} id)return TryFeedCommandUnit(id,out reason);
+        reason="Choose a critter first";return false;
+    }
+    public bool TryFeedCommandUnit(CritterId id,out string reason)
+    {
+        reason="Choose a critter first";
+        if(CommandedCritter is null || !CanCommandSettlementUnit(id) || !_critterIndicesById.TryGetValue(id.Value,out var index))return false;
+        reason="This critter does not use feeding";
+        if(!SupportsCommandFeeding(_species[index]))return false;
+        reason="This critter cannot feed right now";
+        if(IsGasGiant || IsCritterHeld(id) || IsCritterFrozen(id) || IsCritterAfraid(id) || IsApeFeedingBlocked(index))return false;
+        reason="Already at full energy";
+        if(_energy[index]>=CritterNutritions.Get(_species[index]).MaximumEnergy)return false;
+        _commandFeedingRequested=true;_commandFeedingCritter=id;
+        reason=CommandFeedingStatus="Feeding requested";return true;
+    }
+    // Run on the normal movement turn. Encounters are deferred by the caller so
+    // removing prey cannot invalidate the dense critter loop's current index.
+    private bool TryPerformCommandFeeding(int index,IReadOnlySet<GridPosition>? reserved,out GridPosition? prey)
+    {
+        prey=null;
+        if(_critterIds[index]!=_commandFeedingCritter || !_commandFeedingRequested)return false;
+        _commandFeedingRequested=false;CommandFeedingStatus="No suitable food nearby";
+        if(!CanCommandSettlementUnit(_critterIds[index]))return true;
+        var species=_species[index];var nutrition=CritterNutritions.Get(species);
+        if(!SupportsCommandFeeding(species)){CommandFeedingStatus="This critter does not use feeding";return true;}
+        if(IsApeFeedingBlocked(index) || !CanCritterRemainOnTile(index,GetIndex(_positions[index])) ||
+            _energy[index]>=nutrition.MaximumEnergy)return true;
+        if(TryFeedFromWhaleFall(index) || TryFeedFromTerrain(index) ||
+            species is CritterSpecies.MegaSpider && TryFeedMegaSpiderFromWeb(index,nutrition) ||
+            (IsLivingApe(species) || species is CritterSpecies.Dog or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
+                TryFeedApeFromVillage(index,nutrition))
+        {CommandFeedingStatus="Fed";return true;}
+        if(IsLivingApe(species) && IsApeFoliageTile(GetIndex(_positions[index])) &&
+            TryConsumeNaturalTileNutrition(GetIndex(_positions[index])))
+        {_energy[index]++;CommandFeedingStatus="Fed";return true;}
+        foreach(var direction in MovementDirections)
+        {
+            var tile=OffsetTile(_positions[index],direction);
+            if(!Contains(tile) || !IsMovementDiagonalClear(_positions[index],direction) || reserved?.Contains(tile) is true)continue;
+            var victim=_occupancy[GetIndex(tile)];
+            if(victim<0 || !CanEat(species,_species[victim]) || !CanPursuePreyCore(index,victim,true))continue;
+            prey=tile;CommandFeedingStatus="Feeding encounter";return true;
+        }
+        return true;
+    }
     public CritterId? CommandedCritter
     {
         get
@@ -17,7 +98,7 @@ public sealed partial class SimulationWorld
     public bool TryBeginCritterCommand(CritterId id)
     {
         if(!TryGetCritter(id,out _) || IsCritterHeld(id) || IsCritterFrozen(id))return false;
-        EndSettlementCommand();_commandCritter=id;return true;
+        EndSettlementCommand();_commandCritter=id;_commandRaiseRuins=true;return true;
     }
     public bool TryCommandReproduction(out string reason)
     {
@@ -71,8 +152,4 @@ public sealed partial class SimulationWorld
             _energy[index]-=nutrition.ReproductionCost;
         reason=built?"Home built":"Needs a valid site and no existing home";return built;
     }
-    public bool TryCommandLichSpell(WaveKind spell,GridPosition target)
-        =>CommandedCritter is {} id && TryGetCritter(id,out var critter) &&
-            critter.Species is CritterSpecies.Lich && !IsCritterFrozen(id) && !IsCritterHeld(id) &&
-            CastMagicSpell(target,spell,.2f);
 }
