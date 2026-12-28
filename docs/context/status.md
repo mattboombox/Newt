@@ -9,12 +9,12 @@ Latest gameplay is committed: Command Settlement, ecological/climate rules,
 galaxy/system generation, alternate artwork, and Critterpedia. Branch `main`
 matched cached `origin/main` at inspection; no fresh network verification was made.
 
-Command Settlement is the newest large feature. See [rules](design-rules.md#command-settlement)
+Command is the newest large feature. See [rules](design-rules.md#command)
 and the Simulation/Game partials. It includes one-village free-camera control,
 military-priority selection, movement/attacks, Blood War for enemy civilian targets,
 resource-based construction, paused automatic development, and End. Travel now
 ends control automatically, as described in the latest update below.
-Individual critter possession is not included.
+It now also supports individual critter orders in free camera; direct avatar possession is not included.
 
 Albino art is committed, including guards, rulers, scholars, traders, sailors,
 colonists, priests, bombers, sick and undead forms. Missing art falls back without
@@ -25,35 +25,45 @@ reference sheet at handoff, not required runtime content.
 
 ## Latest settlement control update
 
-Training follow-up: controlled villages resist automatic war surrender/abandonment
-while residents survive. Auto reproduction defaults On and can be toggled. Train
-provides manual ape births at owned village/housing buildings, spending reproduction
-food and resident fertility, plus shared recruitment limits for warriors, sailors,
-scholars, traders and trader guards. Existing residents change role in place.
-Paid/specialist automatic hiring and paid war levies are paused while controlled;
-other settlements retain their normal AI. Purchased shanties cost 2 food, and
-controlled housing is no longer automatically removed as surplus.
+Command now selects a village or an individual critter. Village auto breeding starts
+off; the birth gate covers terrain-fed apes and resident dogs. Individual commands
+support movement, attacks, a one-attempt Reproduce button using normal lifecycle
+rules, species-specific homes, and a Lich Magic panel exposing the existing spells.
+End and world travel release control. Lich combat retains undead conversion.
+New source entry points are Simulation `CritterCommand.cs` and Game
+`NewtGame.CritterCommand.cs`. Verified headlessly: 4,454 tests passed, including
+new breeding, identity, movement, building, atmospheric-world movement, and Lich
+spell/conversion regressions. Release game build has zero warnings/errors.
+Native graphics/input checks passed for individual entry/selection, the Lich Magic
+panel and all eight spell buttons, Reproduce input, and End cleanup.
 
-Verified this follow-up: **4,427 tests passed**, clean Release build, and native
-click/render checks of the reproduction toggle, training panel, paid ape creation,
-housing training-site selection, capacity/cost display, and fertility HUD.
+Command mode supports manual chief/specialist recruitment, auto-reproduction
+control, fertility/unemployment display, resource-based construction, Shift
+selection, in-place role changes, and shared settlement capacities. Controlled
+villages resist automatic war surrender/abandonment while residents survive.
+Leaving the world ends control; paid jobs can continue. Shanty construction costs
+2 food, and zero-cost resources are omitted from hover costs.
 
-Command movement now resets overdue movement schedules and restricts commanded
-worker routes to adjacent walking steps. Stop releases orders for all selected
-units; civilians idle at destinations return to normal AI after ten simulated
-seconds, while military units keep orders. HUD construction choices use icons
-with hover names/costs, resources use economy colors, destinations have flat tile
-markers, and attack targets have red boxes. Leaving the world ends command mode.
-The settlement population chart includes reversible Last controlled sorting.
-Selection also supports Shift-click to toggle individual units and Shift-drag to
-add a group while retaining the current selection.
-The selection follow-up passed a clean Release build and native input checks for
-2D/3D toggling, additive dragging, both Shift keys, empty modified clicks, and
-ordinary replacement selection. Shift is captured at mouse-down.
+Training now queues units at ten simulated seconds each, one at a time per
+settlement. Button backgrounds show active progress and corner counts show queued
+units. Payments, recruits, housing capacity, and fertility are reserved; right-click
+cancels/refunds a queued unit. Blocked completions wait, invalid recruits refund,
+and paid jobs survive ending or switching control. The public player-facing entry
+points are TryQueueSettlementTraining and TryCancelSettlementTraining; the internal
+TryTrainSettlementUnit is only a completion primitive, not an instant UI action.
 
-Verified: **4,416 tests passed**, Release build zero warnings/errors, and native
-renderer/input smoke checks for selection, move input, icon/resource rendering,
-red target marker, flat 2D/3D destination markers, and ending command on travel.
+New/repeated orders preserve movement/attack cadence instead of giving a click
+an immediate step or hit. No-op right-clicks close command tabs; queued-button
+refunds take priority. The command resource line shows compact signed projected
+nets, including expected food consumption, wealth upkeep and tribute, with no
+breakdown. The training header shows unemployed apes.
+
+Verified: **4,439 tests passed**, Release build zero warnings/errors, and native
+input/render checks for queue clicks, progress fill, corner counts, active/waiting
+refunds, tab closing, successful orders retaining the tab, movement cadence,
+unemployment and resource nets. Regression tests cover serial timing, reserved
+capacity/fertility/civilians, discounted costs, death refunds, blocked exits,
+queued traders/guards, and completion after switching control.
 
 ## Earlier verification baseline
 

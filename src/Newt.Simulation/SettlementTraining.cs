@@ -1,6 +1,6 @@
 namespace Newt.Simulation;
 
-public enum SettlementRecruitKind { Ape, Warrior, Sailor, Scholar, Trader, TraderGuard }
+public enum SettlementRecruitKind { Ape, Warrior, Sailor, Scholar, Trader, TraderGuard, Chief }
 
 public readonly record struct SettlementRecruitmentOption(SettlementRecruitKind Kind,int Count,int Capacity,
     int Food,int Wood,int Wealth,bool Available,string Reason);
@@ -19,10 +19,12 @@ public sealed partial class SimulationWorld
     private IEnumerable<int> SettlementFertileParents()=>_apeVillageHomes.Where(pair=>pair.Value==_commandVillage &&
         _critterIndicesById.TryGetValue(pair.Key,out var index) && IsLivingApe(_species[index]) &&
         CanRecruitApe(index) && !IsCritterFrozen(_critterIds[index]) && CanSpeciesReproduce(_species[index]) && HasCritterBirthsRemaining(index))
-        .Select(pair=>_critterIndicesById[pair.Key]).OrderBy(index=>_critterIds[index].Value);
+        .Select(pair=>_critterIndicesById[pair.Key])
+        .Where(index=>_settlementCompletingJob is not {Parent:>0} job || _critterIds[index].Value==job.Parent)
+        .OrderBy(index=>_critterIds[index].Value);
 
     public int GetSettlementAvailableFertility()=>CommandedSettlement is null?0:
-        SettlementFertileParents().Sum(index=>GetCritterBirthsRemaining(index)??0);
+        SettlementFertileParents().Sum(index=>Math.Max(0,(GetCritterBirthsRemaining(index)??0)-ReservedSettlementBirths(_critterIds[index].Value)));
 
     private bool IsSettlementTrainingSite(GridPosition site)=>CommandedSettlement is not null && Contains(site) &&
         (GetIndex(site)==_commandVillage || _apeAuxiliaryVillages.GetValueOrDefault(GetIndex(site),-1)==_commandVillage &&
@@ -60,21 +62,30 @@ public sealed partial class SimulationWorld
             !IsSettlementTrainingSite(trainingSite)?"Choose village or housing":fertility==0?"No fertility available":
                 SettlementBirthSite(trainingSite) is null?"No free tile near training site":null);
         Add(SettlementRecruitKind.Warrior,warriors,GetApeWarriorLimitForMilitaryDistricts(districts),0,
-            warriors<districts?0:ApeWarriorWoodCost,1,civilians<=1?"Need two available civilian apes":null);
+            warriors+QueuedSettlementTraining(_commandVillage,SettlementRecruitKind.Warrior)<districts?0:ApeWarriorWoodCost,1,civilians<=1?"Need two available civilian apes":null);
         Add(SettlementRecruitKind.Sailor,sailors,GetApeSailorLimitForPopulation(GetApeVillageResidentCountByTile(_commandVillage),harbors),0,
-            sailors==0?0:ApeSailorWoodCost,0,civilians<=1?"Need two available civilian apes":null);
+            sailors+QueuedSettlementTraining(_commandVillage,SettlementRecruitKind.Sailor)==0?0:ApeSailorWoodCost,0,civilians<=1?"Need two available civilian apes":null);
         Add(SettlementRecruitKind.Scholar,scholars,ApeCultureBlocksTechnology(_commandVillage)?0:2*libraries,0,0,0,
             civilians<=1?"Need two available civilian apes":null);
         Add(SettlementRecruitKind.Trader,traders.Length,markets,ApeTraderRecruitmentFoodCost,
             ApeTraderRecruitmentWoodCost,ApeTraderRecruitmentWealthCost,null);
         Add(SettlementRecruitKind.TraderGuard,traders.Count(id=>GetTraderWarrior(new(id)) is not null),traders.Length,0,
             ApeTraderRecruitmentWoodCost,ApeTraderRecruitmentWealthCost,null);
+        Add(SettlementRecruitKind.Chief,residents.Count(index=>_species[index] is CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen),1,0,0,0,
+            GetApeCultureDefinition(_commandVillage)?.ReplacesChieftain is true?"This culture uses a royal leader":
+            GetApeVillageResidentCountByTile(_commandVillage)<5?"Chief requires five residents":
+            civilians<=1?"Need two available civilian apes":null);
         return options;
 
         void Add(SettlementRecruitKind kind,int count,int capacity,int food,int wood,int wealth,string? restriction)
         {
+            if(_settlementCompletingJob is {} payment && payment.Kind==kind)
+            {
+                food=payment.Food;wood=payment.Wood;wealth=payment.Wealth;
+                if(payment.Recruit>0 && restriction=="Need two available civilian apes")restriction=null;
+            }
             var reason=!LifeEnabled?"Life is disabled":capacity<=0?"Required building or capacity unavailable":
-                count>=capacity?"Capacity reached":restriction;
+                count+QueuedSettlementTraining(_commandVillage,kind)>=capacity?"Capacity reached":restriction;
             if(reason is null && (_apeVillageFood.GetValueOrDefault(_commandVillage)<food ||
                 _apeVillageWood.GetValueOrDefault(_commandVillage)<wood || _apeVillageWealth.GetValueOrDefault(_commandVillage)<wealth))
                 reason="Not enough resources";
@@ -82,7 +93,8 @@ public sealed partial class SimulationWorld
         }
     }
 
-    public bool TryTrainSettlementUnit(SettlementRecruitKind kind,GridPosition trainingSite,out string reason)
+    // Completion primitive: player input queues training instead.
+    internal bool TryTrainSettlementUnit(SettlementRecruitKind kind,GridPosition trainingSite,out string reason)
     {
         reason="Command a settlement first";
         if(CommandedSettlement is null || !Enum.IsDefined(kind))return false;
@@ -122,10 +134,12 @@ public sealed partial class SimulationWorld
         else
         {
             var recruit=_apeVillageHomes.Where(pair=>pair.Value==_commandVillage && IsHealthyUnemployedBuildingRecruit(pair.Key,_commandVillage) &&
-                CanRecruitApe(_critterIndicesById[pair.Key])).OrderBy(pair=>pair.Key).First().Key;
+                CanRecruitApe(_critterIndicesById[pair.Key]) && (_settlementCompletingJob is not {Recruit:>0} job || pair.Key==job.Recruit))
+                .OrderBy(pair=>pair.Key).First().Key;
             ReleaseSettlementOrders([new(recruit)]);
             ChangeCritterSpecies(_critterIndicesById[recruit],kind switch
-            {SettlementRecruitKind.Warrior=>CritterSpecies.ApeWarrior,SettlementRecruitKind.Sailor=>CritterSpecies.ApeSailor,_=>CritterSpecies.ApeScholar},true,true);
+            {SettlementRecruitKind.Warrior=>CritterSpecies.ApeWarrior,SettlementRecruitKind.Sailor=>CritterSpecies.ApeSailor,
+                SettlementRecruitKind.Chief=>CritterSpecies.ApeChieftain,_=>CritterSpecies.ApeScholar},true,true);
             if(kind is SettlementRecruitKind.Warrior)_barracksWarriors.Add(recruit);
         }
         _apeVillageFood[_commandVillage]-=option.Food;_apeVillageWood[_commandVillage]-=option.Wood;

@@ -86,6 +86,7 @@ public sealed partial class SimulationWorld
         (!_settlementOrders.ContainsKey(_critterIds[index].Value) || _species[index]==role);
 
     private bool CanRecruitApe(int index) =>
+        !_settlementTrainingRecruits.Contains(_critterIds[index].Value) &&
         !IsCritterAfraid(_critterIds[index]) && !IsCritterHeld(_critterIds[index]) && !_apeBuildingStaffReservations.Contains(_critterIds[index].Value) &&
         IsLivingApe(_species[index]) && !_plagues.ContainsKey(_critterIds[index].Value) &&
         !_apeSettlerTargets.ContainsKey(_critterIds[index].Value);

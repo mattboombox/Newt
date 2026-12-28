@@ -28,7 +28,7 @@ helpers independent of a live graphics device.
 | Villages and work | `ApeFarming.cs`, `ApeConstruction.cs`, `ApeBuildingStaffing.cs`, `ApeResearch.cs`, `ApeCultureSystem.cs` |
 | War and trade | `ApeWars.cs`, `WarRecruitment.cs`, `NuclearWars.cs`, `ApeTraders.cs`, `TraderWarriors.cs` |
 | Movement cost | `SurfacePathfinding.cs`, `ApeSearchBudgets.cs`, worker/surface route caches and village management phases |
-| Player settlement control | Simulation `SettlementCommand.cs`, `SettlementTraining.cs`; Game `NewtGame.SettlementCommand.cs`, `NewtGame.SettlementTraining.cs`; `SettlementCommandTests.cs` |
+| Player settlement control | Simulation `CritterCommand.cs`, `SettlementCommand.cs`, `SettlementTraining.cs`, `SettlementTrainingQueue.cs`; Game `NewtGame.CritterCommand.cs`, `NewtGame.SettlementCommand.cs`, `NewtGame.SettlementTraining.cs`; `SettlementCommandTests.cs`, `SettlementCommandQueueTests.cs` |
 | Tools and settings | `NewtGame.ToolMenu.cs`, `NewtGame.ViewMenu.cs`, `NewtGame.WorldSettings.cs`, tool definitions/loaders in `NewtGame.cs` |
 | System generation | `NewtGame.StartingSystem.cs`, `NewtGame.SystemGeneration.cs`, `StartingWorldEnvironment.cs`, `SystemStarSettings.cs` |
 | System/sky travel | `NewtGame.SystemView.cs`, `NewtGame.SystemScene.cs`, `NewtGame.SystemStar.cs`, `NewtGame.SkyWorldTravel.cs` |

@@ -23,12 +23,13 @@ public sealed partial class SimulationWorld
         if(!Contains(building) || GetApeStructureVillage(building) is not {} home)return false;
         var village=GetIndex(home);
         if(_barbarianVillageTiles.Contains(village) || !_apeVillageIds.TryGetValue(village,out var identity))return false;
-        EndSettlementCommand();_commandVillage=village;_commandVillageIdentity=identity;_settlementAutoReproduction=true;return true;
+        EndSettlementCommand();_commandVillage=village;_commandVillageIdentity=identity;_settlementAutoReproduction=false;return true;
     }
     public void EndSettlementCommand()
     {
         foreach(var id in _settlementOrders.Keys)ClearSettlementRoute(id);
         _settlementOrders.Clear();_settlementIdleSince.Clear();_commandVillage=-1;
+        _commandCritter=default;_commandReproductionRequested=false;
     }
     private void ClearSettlementRoute(int id)
     { _apeWorkerPaths.Remove(id);_apeWorkerSearches.Remove(id);_apeWorkerPathFailures.Remove(id);_surfacePaths.Remove(id);_settlementIdleSince.Remove(id); }
@@ -38,10 +39,11 @@ public sealed partial class SimulationWorld
         if(home is null && GetWarriorTrader(id) is {} trader)home=GetApeHomeVillage(trader);
         return home is {} tile?GetIndex(tile):-1;
     }
-    public bool CanCommandSettlementUnit(CritterId id)=>CommandedSettlement is not null &&
+    public bool CanCommandSettlementUnit(CritterId id)=>
+        (CommandedCritter is {} individual ? individual==id : CommandedSettlement is not null &&
         _critterIndicesById.TryGetValue(id.Value,out var index) &&
         SettlementUnitHome(id)==_commandVillage &&
-        (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.Dog or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
+        (IsLivingApe(_species[index]) || _species[index] is CritterSpecies.Dog or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor)) &&
         !IsCritterHeld(id) && !IsCritterFrozen(id);
     public static bool IsSettlementMilitary(CritterSpecies species)=>IsApeMilitary(species) ||
         species is CritterSpecies.Dog or CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen;
@@ -60,15 +62,15 @@ public sealed partial class SimulationWorld
     }
     public int OrderSettlementUnits(IEnumerable<CritterId> units,GridPosition destination,CritterId target=default)
     {
-        if(CommandedSettlement is null || !Contains(destination))return 0;
+        if(CommandedSettlement is null && CommandedCritter is null || !Contains(destination))return 0;
         var selected=units.Distinct().Where(CanCommandSettlementUnit).ToArray();
         if(selected.Length==0)return 0;
         if(target.IsValid)
         {
             if(!_critterIndicesById.TryGetValue(target.Value,out var victim) ||
-                SettlementUnitHome(target)==_commandVillage || IsCritterHeld(target))return 0;
+                CanCommandSettlementUnit(target) || CommandedSettlement is not null && SettlementUnitHome(target)==_commandVillage || IsCritterHeld(target))return 0;
             var enemy=SettlementUnitHome(target);
-            if(enemy>=0 && enemy!=_commandVillage)
+            if(CommandedSettlement is not null && enemy>=0 && enemy!=_commandVillage)
             {
                 var blood=!IsSettlementMilitary(_species[victim]);
                 _issuingSettlementWar=true;
@@ -110,7 +112,12 @@ public sealed partial class SimulationWorld
             }
             ClearSettlementRoute(id.Value);
             _settlementOrders[id.Value]=(goal,target);
-            _slowApeMovementScheduled[index]=false;_nextMovementTicks[index]=Tick+1;count++;
+            var slowIdleSchedule=_slowApeMovementScheduled[index];
+            _slowApeMovementScheduled[index]=false;
+            var normalDue=Tick+GetCritterMovementIntervalTicks(index);
+            if(_nextMovementTicks[index]<=Tick || slowIdleSchedule && _nextMovementTicks[index]>normalDue)
+                _nextMovementTicks[index]=normalDue;
+            count++;
         }
         return count;
     }
@@ -121,7 +128,7 @@ public sealed partial class SimulationWorld
         var id=_critterIds[index].Value;
         if(!_settlementOrders.TryGetValue(id,out var order))return false;
         var idle=order.Destination<0 || !order.Target.IsValid && GetIndex(_positions[index])==order.Destination;
-        if(idle && !IsSettlementMilitary(_species[index]))
+        if(idle && CommandedCritter is null && !IsSettlementMilitary(_species[index]))
         {
             if(!_settlementIdleSince.TryGetValue(id,out var since))_settlementIdleSince[id]=since=Tick;
             if(Tick-since>=SettlementCivilianIdleSeconds*TicksPerSecond)
@@ -146,6 +153,15 @@ public sealed partial class SimulationWorld
         // Explicit orders must not catch up an old idle movement schedule or
         // use long transport hops when the player asked a unit to walk.
         _nextMovementTicks[index]=Tick+GetCritterMovementIntervalTicks(index);
+        if(IsGasGiant)
+        {
+            var next=MovementDirections.Select(direction=>OffsetTile(_positions[index],direction)).Where(Contains)
+                .Where(tile=>_occupancy[GetIndex(tile)]<0)
+                .OrderBy(tile=>WrappedManhattanDistance(tile,GetPosition(goal))).FirstOrDefault(_positions[index]);
+            if(WrappedManhattanDistance(next,GetPosition(goal))<WrappedManhattanDistance(_positions[index],GetPosition(goal)))
+                MoveCritter(index,GetIndex(next),next);
+            return true;
+        }
         if(GetIndex(_positions[index])!=goal)TryMoveApeWorkerToward(index,goal,reserved);
         return true;
     }
@@ -156,6 +172,8 @@ public sealed partial class SimulationWorld
         var striker=_critterIds[strike];var food=_species[victim];
         ApplyCombatDamage(strike,victim);SetDamageFlash(victim);BlockApeFeedingAfterDamage(victim);
         if(_energy[victim]>0)return;
+        if(TryLichConversion(strike,victim))return;
+        RecordLichKill(strike,victim);
         if(TryReanimateApe(victim))return;
         RecordWarriorCombatKill(strike);
         var consumed=CanEat(_species[strike],food) && PredatorConsumesVictim(_species[strike],food);

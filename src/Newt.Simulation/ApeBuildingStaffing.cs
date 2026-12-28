@@ -16,6 +16,7 @@ public sealed partial class SimulationWorld
     };
 
     private bool IsHealthyUnemployedBuildingRecruit(int id, int village) =>
+        !_settlementTrainingRecruits.Contains(id) &&
         _apeVillageHomes.GetValueOrDefault(id, -1) == village &&
         _critterIndicesById.TryGetValue(id, out var index) && _species[index] is CritterSpecies.Ape &&
         !IsCritterHeld(_critterIds[index]) && !_plagues.ContainsKey(id) &&

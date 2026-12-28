@@ -24,9 +24,9 @@ experience; extinction and ruins are history, not mandatory failure screens.
 
 Keep systems understandable and emergent. Optional settlement control uses real
 units, resources, construction, and combat, rather than a parallel strategy layer.
-The current first/third-person modes are camera modes, not implemented possession
-of an individual critter. Individual possession and shallow progression in the
-vision document are aspirations.
+The first/third-person modes remain camera modes. Free-camera Command supports
+individual critters as well as villages; direct avatar possession and shallow
+progression in the vision document remain aspirations.
 
 ## Source of truth
 

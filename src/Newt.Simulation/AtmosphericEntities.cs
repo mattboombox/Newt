@@ -47,6 +47,7 @@ public sealed partial class SimulationWorld
         {
             if(Tick<_nextMovementTicks[index] || IsCritterHeld(_critterIds[index]) || IsCritterFrozen(_critterIds[index]) || IsCritterRaging(_critterIds[index]) || IsCritterAfraid(_critterIds[index]))continue;
             _nextMovementTicks[index]=Tick+GetCritterMovementIntervalTicks(index);
+            if(TryMoveSettlementUnit(index,null))continue;
             var origin=_positions[index];
             var start=NextInt(MovementDirections.Length);
             for(var step=0;step<MovementDirections.Length;step++)

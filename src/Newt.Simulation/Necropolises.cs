@@ -178,7 +178,7 @@ public sealed partial class SimulationWorld
                 RemoveLichNecropolis(lich);
                 continue;
             }
-            if (!state.Founded && state.Kills >= NecropolisFoundingKills) FoundNecropolis(lich, state, leader);
+            if (!state.Founded && state.Kills >= NecropolisFoundingKills && _commandCritter.Value!=lich) FoundNecropolis(lich, state, leader);
             if (state.Tile < 0) continue;
             if (!IsRoadLandTerrain(state.Tile) || _surfaceWater[state.Tile] is not SurfaceWaterKind.None)
             {

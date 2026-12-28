@@ -198,16 +198,25 @@ Inspect source/tests before changing precise values.
 - Cursor light is free-cam only, covering nearby tiles/critters/buildings and carried
   critter; not a first/third-person lamp. Middle mouse toggles walking mouse capture.
 
-## Command Settlement
+## Command
 
-Implemented, not merely proposed. Other → Command Settlement selects one ordinary
-village. Left HUD becomes resources, selection, Army/Build/Stop/building choices,
-and End. Free cam only; regeneration, world editing, and walking modes are blocked
+Implemented, not merely proposed. Other → Command selects one ordinary village or
+an individual critter. For villages the left HUD becomes resources, selection,
+Army/Build/Stop/building choices, and End. Free cam only; regeneration, world
+editing, and walking modes are blocked
 while active. Leaving the world for system/galaxy travel automatically ends control.
-Resources use the economy-view colors. Construction choices are sprite buttons;
+Resources use the economy-view colors and show one signed projected net per minute
+beside each stock. Negative net rates are red; stock amounts retain their normal
+resource colors. Food subtracts expected consumption, wealth subtracts wages and
+building upkeep, and all include applicable tribute. Wood has no recurring upkeep;
+one-off purchases debit stocks immediately rather than becoming recurring costs.
+Construction choices are sprite buttons;
 building names and costs appear on hover, with food green, wood brown, and wealth
-gold matching resource colors. A flat tile square marks a move destination
-and a red square follows the current attack target. Settlement population sorting
+gold matching resource colors.
+Building costs stay visible while placing; the cost display is red when the
+settlement cannot afford the selection. Zero-cost resources remain omitted.
+A flat tile square marks a move destination, and a red square follows the current
+attack target. Settlement population sorting
 includes Last controlled (most recent first, reversible), tracked per world/session.
 
 Box selection prioritizes owned military over civilians when both are covered.
@@ -217,7 +226,13 @@ dragged group, leaving previously selected units intact. Ordinary click/drag
 still replaces the selection. Shift is captured when the selection gesture starts.
 Regular apes can still attack critters. Right-click issues formation/move or target
 orders with adjacent walking steps and normal movement timing, not catch-up bursts
-or long transport hops. Stop releases selected units to normal AI. Civilians waiting
+or long transport hops. New/repeated orders preserve the next scheduled movement
+or attack time; clicking cannot grant extra steps/hits. Right-click closes command
+tabs when it issues no order (including over the panels or with no selection),
+and cancels building placement. Successful world orders keep the tab open.
+On a training button, right-click first refunds one queued unit of that kind;
+only a click with nothing to refund falls back to closing the tab.
+Stop releases selected units to normal AI. Civilians waiting
 at their destination return to normal AI after ten simulated seconds (checked on
 their movement turns); military units keep their orders until stopped/reordered.
 Attacking another village starts war; an **enemy civilian target** makes
@@ -232,16 +247,30 @@ Player units still hunger. A controlled village does not automatically surrender
 abandon itself during war, or lose through army-ratio checks while it still has
 residents. Combat damage, deaths, and actual building destruction still apply.
 
-Auto reproduction is a command-HUD toggle, On by default. Off stops automatic ape
+Auto reproduction is a command-HUD toggle, Off each time control starts. Off stops automatic resident ape/dog
 births and surplus growth feeding for this village; ordinary feeding remains.
 Ending command restores normal autonomous reproduction. Train opens a shared
 recruitment panel; clicking an empty village/residential building chooses that
-ape-training location. Remaining available fertility is shown in the HUD/panel.
+ape-training location. Remaining available fertility is shown in the HUD/panel,
+and the training header includes the settlement's unemployed ape count.
 Training buttons show sprites and current count/capacity; names and colored
 resource costs appear only on hover, with a reason if recruitment is unavailable.
-Training an ape pays the normal reproduction food cost (currently 6), consumes one
-birth from an eligible resident, inherits albino appearance, and requires housing
-capacity plus a free tile at/adjacent to the chosen owned birth building.
+Zero-cost resources are omitted from construction/training tooltips; free choices
+show only their name. Chiefs are player-recruited through Train while controlled,
+with the existing five-resident requirement, one-chief limit, and no resource cost.
+Uncontrolled villages keep automatic chief recruitment.
+Training uses a shared settlement queue: one unit at a time, ten simulated seconds
+per unit. The active button's background fills with progress; each button's corner
+shows how many of that kind are queued, including the active item. Queueing pays
+the cost immediately and reserves capacity, recruits, and fertility. Right-click
+cancels the most recent queued item of that kind and refunds its exact payment;
+the active item can also be cancelled. Paid queues survive ending/switching command.
+Invalid recruits refund automatically; blocked completion waits and retries at a
+bounded rate. Stable village identities prevent a replacement village inheriting
+an old queue. NPC recruitment and births respect pending reservations.
+An ape costs the normal reproduction food amount (currently 6) and uses one birth
+from a reserved eligible resident on completion, inherits albino appearance, and
+requires housing plus a free tile at/adjacent to the chosen owned birth building.
 
 Warriors, sailors, and scholars recruit existing available civilians in place,
 retaining one civilian. Capacity and prices are settlement-wide: four warriors
@@ -262,3 +291,18 @@ light control rather than a global empire system.
 Purchased shanty construction costs 2 food. Controlled villages do not automatically
 create or remove shanties; NPC emergency overflow housing retains its existing
 behavior and is distinct from purchased construction.
+
+Individual Command uses the same free-camera entry, End/travel cleanup, destination
+and attack markers, normal movement cadence and combat. Clicking an occupied tile
+chooses its critter; clicking a settlement building without a critter chooses the
+village. Individual control suppresses automatic breeding; Reproduce requests one
+normal lifecycle attempt, requiring normal energy, fertility, space and species
+rules. Stop releases movement/attack orders; End restores autonomous breeding.
+Wolves build dens and mega spiders webs at their current valid site for the normal
+energy cost. Wild apes/vampires retain village/lair founding rules; liches can found
+a necropolis after the existing kill milestone. The Lich Magic panel exposes all
+existing magic spells (Raise Undead, Banish, Rage, Resurrect, Flash Freeze, Cure,
+Vanquish Undead, Fear), targeted by clicking a tile, using a five-tile wave radius.
+Right-click cancels spell targeting. Commanded lich attacks retain undead conversion
+and kill credit. Ordinary uncommanded critters remain autonomous. Atmospheric-world
+custodians can also receive movement orders without creating a solid terrain grid.

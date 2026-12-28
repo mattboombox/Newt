@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace Newt.Simulation.Tests;
 
-public sealed class SettlementCommandTests
+public sealed partial class SettlementCommandTests
 {
     private const BindingFlags Private=BindingFlags.Instance|BindingFlags.NonPublic;
     private static readonly GridPosition Home=new(8,8), Enemy=new(40,8);
@@ -24,10 +24,37 @@ public sealed class SettlementCommandTests
         var id=world.AddCritter(species,tile);Assert.True(world.TryAssignApeToVillage(id,home??Home));return id;
     }
     [Fact]
+    public void ControlledChiefIsOnlyRecruitedManuallyWithOneChiefLimitAndNoCost()
+    {
+        var world=Create();for(var i=0;i<5;i++)Resident(world,CritterSpecies.Ape,new(10+i,9));
+        Assert.True(world.TryBeginSettlementCommand(Home));world.SetSettlementAutoReproduction(false);
+        var recruit=typeof(SimulationWorld).GetMethod("TryRecruitApeChieftain",Private)!;
+        for(var tick=0;tick<35*SimulationWorld.TicksPerSecond;tick++)world.AdvanceOneTick();
+        Assert.False((bool)recruit.Invoke(world,[Tile(world,Home)])!);
+        Assert.DoesNotContain(Enumerable.Range(0,world.CritterCount).Select(world.GetCritter),c=>c.Species is CritterSpecies.ApeChieftain);
+        var food=world.GetApeVillageFood(Home);var wood=world.GetApeVillageWood(Home);var wealth=world.GetApeVillageWealth(Home);
+        Assert.True(world.TryTrainSettlementUnit(SettlementRecruitKind.Chief,Home,out var reason),reason);
+        Assert.Single(Enumerable.Range(0,world.CritterCount).Select(world.GetCritter),c=>c.Species is CritterSpecies.ApeChieftain);
+        Assert.False(world.TryTrainSettlementUnit(SettlementRecruitKind.Chief,Home,out _));
+        Assert.Equal(food,world.GetApeVillageFood(Home));Assert.Equal(wood,world.GetApeVillageWood(Home));Assert.Equal(wealth,world.GetApeVillageWealth(Home));
+    }
+    [Fact]
+    public void ChiefTrainingRequiresFiveResidentsAndAutomaticRecruitmentResumesAfterCommand()
+    {
+        var world=Create();for(var i=0;i<4;i++)Resident(world,CritterSpecies.Ape,new(10+i,9));
+        Assert.True(world.TryBeginSettlementCommand(Home));
+        Assert.False(world.TryTrainSettlementUnit(SettlementRecruitKind.Chief,Home,out _));
+        Resident(world,CritterSpecies.Ape,new(14,9));
+        world.EndSettlementCommand();
+        var schedule=(Dictionary<int,long>)typeof(SimulationWorld).GetField("_apeStructureNextActionTicks",Private)!.GetValue(world)!;
+        schedule[Tile(world,Home)]=world.Tick;
+        Assert.True((bool)typeof(SimulationWorld).GetMethod("TryRecruitApeChieftain",Private)!.Invoke(world,[Tile(world,Home)])!);
+    }
+    [Fact]
     public void AutoReproductionCanBeDisabledWithoutDisablingManualTraining()
     {
         var world=Create();var parent=Resident(world,CritterSpecies.Ape,new(8,9));
-        Assert.True(world.TryBeginSettlementCommand(Home));Assert.True(world.SettlementAutoReproduction);
+        Assert.True(world.TryBeginSettlementCommand(Home));Assert.False(world.SettlementAutoReproduction);
         world.SetSettlementAutoReproduction(false);
         var energy=(int[])typeof(SimulationWorld).GetField("_energy",Private)!.GetValue(world)!;energy[0]=12;
         world.AdvanceOneTick();Assert.Equal(1,world.CritterCount);
@@ -224,6 +251,51 @@ public sealed class SettlementCommandTests
         Assert.True(world.TryGetCritter(id,out var waiting));Assert.Equal(first.Position,waiting.Position);
     }
     [Fact]
+    public void RepeatedMoveOrdersCannotAccelerateOrPostponeTheNextWalkingStep()
+    {
+        var world=Create();var start=new GridPosition(10,9);var id=Resident(world,CritterSpecies.Ape,start);
+        Assert.True(world.TryBeginSettlementCommand(Home));world.SetSettlementAutoReproduction(false);
+        var schedule=(long[])typeof(SimulationWorld).GetField("_nextMovementTicks",Private)!.GetValue(world)!;
+        var due=world.Tick+3*SimulationWorld.TicksPerSecond;schedule[0]=due;
+        while(world.Tick<due)
+        {
+            Assert.Equal(1,world.OrderSettlementUnits([id],new(18,9)));
+            Assert.Equal(due,schedule[0]);
+            Assert.True(world.TryGetCritter(id,out var before));Assert.Equal(start,before.Position);
+            world.AdvanceOneTick();
+        }
+        Assert.True(world.TryGetCritter(id,out var stepped));Assert.NotEqual(start,stepped.Position);
+        Assert.InRange(Math.Abs(stepped.Position.X-start.X),0,1);Assert.InRange(Math.Abs(stepped.Position.Y-start.Y),0,1);
+        var nextDue=schedule[0];
+        for(var i=0;i<SimulationWorld.TicksPerSecond;i++)
+        {
+            Assert.Equal(1,world.OrderSettlementUnits([id],new(18,9)));Assert.Equal(nextDue,schedule[0]);
+            world.AdvanceOneTick();Assert.True(world.TryGetCritter(id,out var waiting));Assert.Equal(stepped.Position,waiting.Position);
+        }
+    }
+    [Fact]
+    public void RepeatedAttackOrdersCannotBypassTheNormalActionTimer()
+    {
+        var world=Create();var ape=Resident(world,CritterSpecies.Ape,new(10,9));
+        var target=world.AddCritter(CritterSpecies.Snail,new(11,9));
+        Assert.True(world.TryBeginSettlementCommand(Home));world.SetSettlementAutoReproduction(false);
+        var schedule=(long[])typeof(SimulationWorld).GetField("_nextMovementTicks",Private)!.GetValue(world)!;
+        var energy=(int[])typeof(SimulationWorld).GetField("_energy",Private)!.GetValue(world)!;
+        world.SetBiome(new(11,9),Biome.None);
+        var initialEnergy=CritterNutritions.Get(CritterSpecies.Snail).MaximumEnergy-1;
+        var due=3*SimulationWorld.TicksPerSecond;schedule[0]=due;schedule[1]=long.MaxValue;energy[1]=initialEnergy;
+        for(var tick=0;tick<due;tick++)
+        {
+            Assert.Equal(1,world.OrderSettlementUnits([ape],new(11,9),target));Assert.Equal(initialEnergy,energy[1]);world.AdvanceOneTick();
+        }
+        Assert.True(world.TryGetCritter(target,out var hit));Assert.True(hit.Energy<initialEnergy);
+        for(var tick=0;tick<SimulationWorld.TicksPerSecond;tick++)
+        {
+            Assert.Equal(1,world.OrderSettlementUnits([ape],new(11,9),target));world.AdvanceOneTick();
+            Assert.True(world.TryGetCritter(target,out var waiting));Assert.Equal(hit.Energy,waiting.Energy);
+        }
+    }
+    [Fact]
     public void WellFedCivilianCanBeOrderedToAttackACritter()
     {
         var world=Create();var ape=Resident(world,CritterSpecies.Ape,new(10,9));
@@ -232,7 +304,9 @@ public sealed class SettlementCommandTests
         var energy=(int[])typeof(SimulationWorld).GetField("_energy",Private)!.GetValue(world)!;energy[0]=12;
         Assert.True(world.TryBeginSettlementCommand(Home));
         Assert.Equal(1,world.OrderSettlementUnits(new[]{ape},new(11,9),target));
-        world.AdvanceOneTick();
+        var schedule=(long[])typeof(SimulationWorld).GetField("_nextMovementTicks",Private)!.GetValue(world)!;
+        var due=schedule[0];schedule[1]=long.MaxValue;
+        while(world.Tick<due)world.AdvanceOneTick();
         Assert.False(world.TryGetCritter(target,out _));Assert.True(world.TryGetCritter(ape,out _));
     }
     [Theory]

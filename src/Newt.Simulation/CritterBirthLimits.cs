@@ -15,7 +15,8 @@ public sealed partial class SimulationWorld
     }
 
     private bool HasCritterBirthsRemaining(int index) =>
-        _critterBirthCounts.GetValueOrDefault(_critterIds[index].Value) <
+        _critterBirthCounts.GetValueOrDefault(_critterIds[index].Value)+
+            (IsLivingApe(_species[index])?ReservedSettlementBirths(_critterIds[index].Value):0) <
             GetCritterBirthLimit(_critterIds[index], _species[index]);
 
     private int? GetCritterBirthsRemaining(int index)

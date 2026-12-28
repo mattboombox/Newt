@@ -2036,8 +2036,11 @@ public sealed partial class SimulationWorld
                 TryFeedFromTerrain(index);
             }
 
+            var manualBirth=_commandCritter==_critterIds[index] && _commandReproductionRequested;
+            if(manualBirth)_commandReproductionRequested=false;
             if (!CanSpeciesReproduce(species) || !HasCritterBirthsRemaining(index) ||
-                IsLivingApe(species) && _apeVillageHomes.TryGetValue(_critterIds[index].Value,out var reproductionHome) && !SettlementBirthsEnabled(reproductionHome) ||
+                _commandCritter==_critterIds[index] && !manualBirth ||
+                _apeVillageHomes.TryGetValue(_critterIds[index].Value,out var reproductionHome) && !SettlementBirthsEnabled(reproductionHome) ||
                 _energy[index] < nutrition.ReproductionThreshold)
             {
                 _apeReproductionStalls.Remove(_critterIds[index].Value);
@@ -2345,6 +2348,8 @@ public sealed partial class SimulationWorld
     internal bool CanApeReproduceAtCurrentPosition(CritterId apeId, int villageTile, bool ignorePopulationCapacity = false)
     {
         if(!SettlementBirthsEnabled(villageTile))return false;
+        var queuedBirths=QueuedSettlementTraining(villageTile,SettlementRecruitKind.Ape);
+        if(queuedBirths>0 && GetApeVillageResidentCountByTile(villageTile)+queuedBirths>=GetApeVillagePopulationCapacityByTile(villageTile))return false;
         if (!_critterIndicesById.TryGetValue(apeId.Value, out var index) ||
             !IsLivingApe(_species[index]) || !HasCritterBirthsRemaining(index) ||
             !_apeVillageHomes.TryGetValue(apeId.Value, out var home) || home != villageTile ||
@@ -2742,6 +2747,7 @@ public sealed partial class SimulationWorld
     {
         MergeAdjacentApeVillages();
         AdvanceApeConstructionJobs();
+        AdvanceSettlementTraining();
         foreach (var villageTile in _apeStructures
             .Where(pair => pair.Value is ApeStructureKind.Village)
             .Select(pair => pair.Key)
@@ -3725,13 +3731,14 @@ public sealed partial class SimulationWorld
             _species[residentIndex] is CritterSpecies.ApeSailor);
         var population = GetApeVillageResidentCountByTile(villageTile);
         var sailorLimit = GetApeSailorLimitForPopulation(population, harborCount);
-        if (sailorCount >= sailorLimit)
+        var plannedSailors=sailorCount+QueuedSettlementTraining(villageTile,SettlementRecruitKind.Sailor);
+        if (plannedSailors >= sailorLimit)
         {
             return false;
         }
 
         _apeVillageWood.TryGetValue(villageTile, out var wood);
-        var woodCost = sailorCount == 0 ? 0 : ApeSailorWoodCost;
+        var woodCost = plannedSailors == 0 ? 0 : ApeSailorWoodCost;
         if (wood < woodCost)
         {
             return false;
@@ -3811,13 +3818,14 @@ public sealed partial class SimulationWorld
             pair.Value == villageTile &&
             _critterIndicesById.TryGetValue(pair.Key, out var residentIndex) &&
             IsApeMilitary(_species[residentIndex]) && _species[residentIndex] is not CritterSpecies.ApeRoyalGuard);
-        if (warriorCount >= GetApeWarriorLimitForMilitaryDistricts(militaryDistrictCount))
+        var plannedWarriors=warriorCount+QueuedSettlementTraining(villageTile,SettlementRecruitKind.Warrior);
+        if (plannedWarriors >= GetApeWarriorLimitForMilitaryDistricts(militaryDistrictCount))
         {
             return false;
         }
 
         _apeVillageWood.TryGetValue(villageTile, out var wood);
-        var woodCost = warriorCount < militaryDistrictCount ? 0 : ApeWarriorWoodCost;
+        var woodCost = plannedWarriors < militaryDistrictCount ? 0 : ApeWarriorWoodCost;
         if (wood < woodCost)
         {
             return false;
@@ -3857,6 +3865,8 @@ public sealed partial class SimulationWorld
 
     private bool TryRecruitApeChieftain(int villageTile)
     {
+        if(!SettlementRecruitmentEnabled(villageTile,SettlementRecruitKind.Chief))return false;
+        if(QueuedSettlementTraining(villageTile,SettlementRecruitKind.Chief)>0)return false;
         if (!_barbarianVillageTiles.Contains(villageTile) && GetApeVillageResidentCountByTile(villageTile) <= 4)
         {
             _apeStructureNextActionTicks.Remove(villageTile);

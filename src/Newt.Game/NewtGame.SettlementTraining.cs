@@ -10,11 +10,13 @@ public sealed partial class NewtGame
     private GridPosition? _commandTrainingSite;
     private long _commandTrainingTick=-1;
     private int _commandFertility;
+    private int _commandUnemployed;
+    private double _commandNetFood,_commandNetWood,_commandNetWealth;
     private IReadOnlyList<SettlementRecruitmentOption> _commandTrainingOptions=[];
     private Rectangle CommandAutoBirthBounds=>new(10,MapViewportHeight+98,CommandHudBounds.Width-20,22);
-    private Rectangle CommandTrainingPanel=>new(8,Math.Max(52,MapViewportHeight-176),Math.Min(500,GraphicsDevice.Viewport.Width-16),168);
-    private Rectangle CommandTrainingChoice(int index)=>new(CommandTrainingPanel.X+8+index%3*(CommandTrainingPanel.Width-16)/3,
-        CommandTrainingPanel.Y+40+index/3*60,(CommandTrainingPanel.Width-16)/3-4,56);
+    private Rectangle CommandTrainingPanel=>new(8,Math.Max(52,MapViewportHeight-160),Math.Min(500,GraphicsDevice.Viewport.Width-16),152);
+    private Rectangle CommandTrainingChoice(int index)=>new(CommandTrainingPanel.X+8+index%4*(CommandTrainingPanel.Width-16)/4,
+        CommandTrainingPanel.Y+24+index/4*60,(CommandTrainingPanel.Width-16)/4-4,56);
 
     private void RefreshCommandTraining()
     {
@@ -24,7 +26,13 @@ public sealed partial class NewtGame
             _world.GetApeStructure(site) is not (ApeStructureKind.Village or ApeStructureKind.ResidentialDistrict))
             _commandTrainingSite=village;
         _commandTrainingOptions=_world.GetSettlementRecruitmentOptions(_commandTrainingSite.Value);
-        _commandFertility=_world.GetSettlementAvailableFertility();_commandTrainingTick=_world.Tick;
+        _commandFertility=_world.GetSettlementAvailableFertility();
+        _commandUnemployed=_world.GetApeVillageUnemployedCount(village);
+        var tribute=_world.GetApeVillageTributePerMinute(village);
+        _commandNetFood=_world.GetApeVillageFoodPerMinute(village)+tribute.Food-_world.GetApeVillageExpectedFoodConsumptionPerMinute(village);
+        _commandNetWood=_world.GetApeVillageWoodPerMinute(village)+tribute.Wood;
+        _commandNetWealth=_world.GetApeVillageWealthIncome(village)+tribute.Wealth-_world.GetApeVillageWealthUpkeep(village);
+        _commandTrainingTick=_world.Tick;
     }
     private void OpenCommandTraining(GridPosition site)
     {
@@ -38,6 +46,7 @@ public sealed partial class NewtGame
         SettlementRecruitKind.Sailor=>("Sailor",CritterSpecies.ApeSailor),
         SettlementRecruitKind.Scholar=>("Scholar",CritterSpecies.ApeScholar),
         SettlementRecruitKind.Trader=>("Trader",CritterSpecies.ApeTrader),
+        SettlementRecruitKind.Chief=>("Chief",CritterSpecies.ApeChieftain),
         _=>("Trader guard",CritterSpecies.ApeWarrior),
     };
     private bool HandleCommandTrainingClick(Point point)
@@ -52,23 +61,42 @@ public sealed partial class NewtGame
         RefreshCommandTraining();
         for(var i=0;i<_commandTrainingOptions.Count;i++)if(CommandTrainingChoice(i).Contains(point))
         {
-            _world.TryTrainSettlementUnit(_commandTrainingOptions[i].Kind,_commandTrainingSite!.Value,out _commandStatus);
+            _world.TryQueueSettlementTraining(_commandTrainingOptions[i].Kind,_commandTrainingSite!.Value,out _commandStatus);
             _commandTrainingTick=-1;break;
         }
         return true;
+    }
+    private bool RefundCommandTraining(Point point)
+    {
+        if(!_commandTrainingOpen)return false;
+        RefreshCommandTraining();
+        for(var i=0;i<_commandTrainingOptions.Count;i++)
+            if(CommandTrainingChoice(i).Contains(point) && _world.TryCancelSettlementTraining(_commandTrainingOptions[i].Kind,out _commandStatus))
+            {_commandTrainingTick=-1;return true;}
+        return false;
     }
     private void DrawCommandTraining()
     {
         if(!_commandTrainingOpen)return;
         RefreshCommandTraining();DrawUiPanel(CommandTrainingPanel);
         var siteName=_world.GetApeStructure(_commandTrainingSite!.Value) is ApeStructureKind.ResidentialDistrict?"HOUSING":"VILLAGE";
-        DrawCommandText($"TRAIN / {siteName} | Fertility {_commandFertility}",CommandTrainingPanel.X+10,CommandTrainingPanel.Y+8,UiAccent);
-        DrawCommandText("Recruitment capacity is shared across the settlement",CommandTrainingPanel.X+10,CommandTrainingPanel.Y+23,UiMuted);
+        DrawCommandText($"TRAIN / {siteName} | Fertility {_commandFertility} | Unemployed {_commandUnemployed}",CommandTrainingPanel.X+10,CommandTrainingPanel.Y+8,UiAccent);
         for(var i=0;i<_commandTrainingOptions.Count;i++)
         {
             var option=_commandTrainingOptions[i];var rect=CommandTrainingChoice(i);
             var (name,species)=CommandRecruitAppearance(option.Kind);
-            DrawSystemButton(rect,"");DrawCritterIcon(species,new(rect.Center.X-16,rect.Y+4,32,32));
+            DrawSystemButton(rect,"");
+            var training=_world.GetSettlementTrainingProgress(option.Kind);
+            if(training.Progress>0)_spriteBatch!.Draw(_pixel!,new Rectangle(rect.X+1,rect.Y+1,
+                (int)((rect.Width-2)*training.Progress),rect.Height-2),UiAccent*.3f);
+            DrawCritterIcon(species,new(rect.Center.X-16,rect.Y+4,32,32));
+            if(training.Count>0)
+            {
+                var queued=training.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var size=_hudFont!.MeasureString(queued);
+                _spriteBatch!.Draw(_pixel!,new Rectangle(rect.Right-(int)size.X-8,rect.Y+2,(int)size.X+6,16),MenuBackgroundColor);
+                _spriteBatch.DrawString(_hudFont,queued,new(rect.Right-size.X-5,rect.Y+4),UiText);
+            }
             var count=$"{option.Count}/{option.Capacity}";
             _spriteBatch!.DrawString(_hudFont!,count,new(rect.Center.X-_hudFont!.MeasureString(count).X/2,rect.Y+38),UiMuted);
             if(rect.Contains(Mouse.GetState().Position))
@@ -77,11 +105,7 @@ public sealed partial class NewtGame
     }
     private void DrawCommandTrainingTooltip(SettlementRecruitmentOption option,string name)
     {
-        var parts=new (string Text,Color Tint)[]
-        {
-            ($"{name}: ",UiText),($"{option.Food} food",EconomyFoodColor),(" | ",UiMuted),
-            ($"{option.Wood} wood",EconomyWoodColor),(" | ",UiMuted),($"{option.Wealth} wealth",Color.Gold),
-        };
+        var parts=CommandCostParts(name,option.Food,option.Wood,option.Wealth);
         var width=(int)MathF.Ceiling(Math.Max(parts.Sum(part=>_hudFont!.MeasureString(part.Text).X),
             option.Available?0:_hudFont!.MeasureString(option.Reason).X))+16;
         var height=option.Available?25:43;

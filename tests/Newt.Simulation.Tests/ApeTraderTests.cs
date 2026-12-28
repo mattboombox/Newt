@@ -6,6 +6,25 @@ namespace Newt.Simulation.Tests;
 public sealed class ApeTraderTests
 {
     [Fact]
+    public void QueuedTraderAndGuardCompleteAfterTrainingWithoutPayingTwice()
+    {
+        var world=CreateWorld();Assert.True(world.TryPlaceVillageRoad(First));var market=AddMarket(world,First);
+        TraderTestSetup.Fund(world,First,units:2);
+        Assert.True(world.TryBeginSettlementCommand(First));world.SetSettlementAutoReproduction(false);
+        var wood=world.GetApeVillageWood(First);var wealth=world.GetApeVillageWealth(First);
+        Assert.True(world.TryQueueSettlementTraining(SettlementRecruitKind.Trader,First,out var reason),reason);
+        Assert.Equal(0,world.GetApeMarketTraderCount(market));
+        for(var tick=0;tick<SimulationWorld.SettlementTrainingDurationTicks;tick++)world.AdvanceOneTick();
+        Assert.Equal(1,world.GetApeMarketTraderCount(market));
+        var trader=Enumerable.Range(0,world.CritterCount).Select(world.GetCritter).Single(c=>c.Species is CritterSpecies.ApeTrader);
+        Assert.Null(world.GetTraderWarrior(trader.Id));
+        Assert.Equal(wood-2,world.GetApeVillageWood(First));Assert.Equal(wealth-1,world.GetApeVillageWealth(First));
+        Assert.True(world.TryQueueSettlementTraining(SettlementRecruitKind.TraderGuard,First,out reason),reason);
+        for(var tick=0;tick<SimulationWorld.SettlementTrainingDurationTicks;tick++)world.AdvanceOneTick();
+        Assert.NotNull(world.GetTraderWarrior(trader.Id));
+        Assert.Equal(wood-4,world.GetApeVillageWood(First));Assert.Equal(wealth-2,world.GetApeVillageWealth(First));
+    }
+    [Fact]
     public void ControlledMarketAndEscortRecruitmentAreSeparatePaidChoicesWithSharedLimits()
     {
         var world=CreateWorld();Assert.True(world.TryPlaceVillageRoad(First));
