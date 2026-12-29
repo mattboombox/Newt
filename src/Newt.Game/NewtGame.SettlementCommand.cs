@@ -59,6 +59,12 @@ public sealed partial class NewtGame
     }
     private void EndSettlementCommandMode()
     {
+        if(IsWalkingCamera && _commandWorld is not null)
+        {
+            _playerView=PlayerView.FreeCamera;_playerCursorFree=true;
+            _firstPersonMouseReady=false;IsMouseVisible=true;
+            _distance3D=Math.Clamp(28,6,MaximumDistance3D);_pitch3D=.85f;
+        }
         _commandWorld?.EndSettlementCommand();_commandWorld=null;_commandSelection.Clear();
         _commandDragging=false;_commandBuildingsOpen=false;_commandBuilding=null;
         _commandDestination=null;_commandTarget=default;
@@ -69,7 +75,9 @@ public sealed partial class NewtGame
         if(_commandWorld is null)return;
         if(!SettlementCommandActive){EndSettlementCommandMode();return;}
         _commandSelection.RemoveWhere(id=>!_world.CanCommandSettlementUnit(id));
-        _playerView=PlayerView.FreeCamera;_playerCursorFree=true;_hudHidden=false;
+        if(_world.CommandedCritter is null)
+        {_playerView=PlayerView.FreeCamera;_playerCursorFree=true;}
+        _hudHidden=false;
     }
     private bool HandleSettlementCommandPanel(MouseState mouse)
     {
@@ -117,7 +125,7 @@ public sealed partial class NewtGame
     {
         if(!TryProjectCommandUnit(critter,out point,out var distance))return false;
         if(!_view3D)return true;
-        PickTile3D((int)point.X,(int)point.Y,out var depth);
+        PickTile3D((int)point.X,(int)point.Y,out var depth,ignoreIceCover:true);
         return !float.IsFinite(depth) || distance<=depth+1;
     }
     private bool TryProjectCommandUnit(CritterSnapshot critter,out Vector2 point,out float distance)
@@ -129,17 +137,7 @@ public sealed partial class NewtGame
             point=new(MapOffsetX+(WrappedScreenX(location.X)+.5f)*TileSize,MapOffsetY+(location.Y-_cameraY+.5f)*TileSize);
             return point.Y>=0 && point.Y<MapViewportHeight && point.X>=0 && point.X<GraphicsDevice.Viewport.Width;
         }
-        var (view,projection)=Matrices3D();
-        var tile=critter.Position;var x=_world.Body is WorldBody.Nexus?tile.X:
-            tile.X+MathF.Round((_focus3D.X-tile.X)/_world.Width)*_world.Width;
-        var height=TileHeight3D(tile);
-        if(WaterElevation3D(tile) is {} water)height=Math.Max(height,ThreeDGeometry.ColumnHeight(water));
-        var position=WorldPoint3D(new Vector3(x+.5f,height+.5f,tile.Y+.5f),tile);
-        var viewport=Viewport3D();var projected=viewport.Project(position,projection,view,Matrix.Identity);
-        if(projected.Z<0 || projected.Z>1 || projected.X<0 || projected.X>=viewport.Width || projected.Y<0 || projected.Y>=viewport.Height)return false;
-        point=new(projected.X,projected.Y);
-        distance=-Vector3.Transform(position,view).Z;
-        return true;
+        return TryCommandCritterProjection(critter,out point,out distance,out _);
     }
     private CritterId CommandTargetAt(Point pointer)
     {
@@ -163,6 +161,15 @@ public sealed partial class NewtGame
     private void HandleSettlementCommandWorldInput(MouseState mouse,KeyboardState keyboard)
     {
         if(WasPressed(keyboard,Keys.Escape)){CloseCommandTabs();return;}
+        if(CommandCritterWalkingCamera && mouse.LeftButton is ButtonState.Pressed)
+        {
+            _commandDragging=false;
+            var pointer=PlayerMouseCaptured?new Point(GraphicsDevice.Viewport.Width/2,MapViewportHeight/2):mouse.Position;
+            var aimed=CommandCritterAtAim(pointer);
+            if(aimed.IsValid && _world.RequestCommandCritterAttack(aimed))
+            {_commandTarget=aimed;_commandDestination=null;_commandStatus="Attack queued; normal speed and melee range";}
+            return;
+        }
         if(mouse.RightButton is ButtonState.Pressed && _previousMouse.RightButton is ButtonState.Released)
         {
             _commandDragging=false;
@@ -250,7 +257,12 @@ public sealed partial class NewtGame
         {
             if(_world.TryGetCritter(_commandTarget,out var target))
             {
-                if(TryCommandUnitScreenPosition(target,out var screen))
+                if(_view3D)
+                {
+                    if(TryCommandUnitScreenPosition(target,out _) && TryCommandCritterProjection(target,out _,out _,out var bounds))
+                    {bounds.Inflate(2,2);DrawCommandBox(bounds,Color.Red);}
+                }
+                else if(TryCommandUnitScreenPosition(target,out var screen))
                     DrawCommandBox(new((int)screen.X-12,(int)screen.Y-12,24,24),Color.Red);
             }
             else {_commandTarget=default;_commandDestination=null;}
@@ -362,8 +374,9 @@ public sealed partial class NewtGame
         RefreshCommandTraining();
         var y=MapViewportHeight;
         var title=CommandHudBounds.Width<360?"COMMAND":$"COMMAND / {_world.GetApeSettlementName(village,false)}";
-        while(title.Length>0 && _hudFont!.MeasureString(title).X>CommandEndBounds.X-20)title=title[..^1];
-        DrawCommandText(title,10,y+8,UiAccent);DrawSystemButton(CommandEndBounds,CommandHudBounds.Width<300?"End":"End Command");
+        while(title.Length>0 && _hudFont!.MeasureString(title).X>CommandEndBounds.X-44)title=title[..^1];
+        DrawBuildingInspectionIcon(village,new Rectangle(10,y+5,18,18));
+        DrawCommandText(title,34,y+8,UiAccent);DrawSystemButton(CommandEndBounds,CommandHudBounds.Width<300?"End":"End Command");
         var resources=new (string Text,Color Color)[]
             {($"F {_world.GetApeVillageFood(village)} ",EconomyFoodColor),
              ($"{_commandNetFood:+0.#;-0.#;0}",_commandNetFood<0?Color.Red:EconomyFoodColor),(" | ",UiMuted),

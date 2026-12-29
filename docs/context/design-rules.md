@@ -12,6 +12,13 @@ Inspect source/tests before changing precise values.
 - Galaxies default to 1,000 systems, also the cap. Shapes include Web, Ring,
   Irregular, and spirals with 2/3/4/6 arms. Spirals share the improved six-arm
   treatment, including a populated center.
+- Non-ring shapes gently concentrate systems toward the center while preserving
+  minimum spacing and the outer shape. Ring distributions keep their central gap.
+  Every galaxy shape adds a faint blue-violet glow based on local system density,
+  including along rings. Density is cached at generation and the glow follows
+  the 3D camera projection; no shape or distance-to-center filter applies.
+  Galaxy star markers shrink continuously with distance, without a minimum-size
+  floor; their click targets retain padding for selection when zoomed out.
 - Every galaxy has exactly one reserved supermassive black hole at the center.
   Ordinary black holes can occur elsewhere. The central object is larger, has no
   heat/radiation, consumes its inner two orbit positions, and is excluded from
@@ -158,6 +165,12 @@ Inspect source/tests before changing precise values.
   displayed name is Sea Worm.
 - Staffed dry/yellow Savannah farms produce three food per simulated minute;
   normal farms four. Do not restore old lower dry-farm production.
+  Farmers can consume natural nutrition on their own active work tile without
+  leaving it, respecting energy caps and feeding blocks. Automatic food buildings
+  prefer the highest food output among legal types/sites (orchard wood does not
+  count as food). Villages establish two completed food districts before automatic
+  lumber camps, retaining staffing, costs and expansion cooldowns. Player placement
+  remains unrestricted by this construction order.
 - Terrestrial death on freezing tiles can leave a frozen body; aquatic critters
   below ice sheets do not. No floating ice cubes on ordinary water. Death deposits
   tile nutrition; consumption removes remains. Predation feeds the hunter without
@@ -204,9 +217,10 @@ Inspect source/tests before changing precise values.
 
 Implemented, not merely proposed. Other → Command selects one ordinary village or
 an individual critter. For villages the left HUD becomes resources, selection,
-Army/Build/Stop/building choices, and End. Free cam only; regeneration, world
-editing, and walking modes are blocked
-while active. Leaving the world for system/galaxy travel automatically ends control.
+Army/Build/Stop/building choices, and End. Village control stays in free camera;
+individuals can also use first/third person as described below. Regeneration and
+world editing are blocked while active. Leaving the world for system/galaxy travel
+automatically ends control.
 Resources use the economy-view colors and show one signed projected net per minute
 beside each stock. Negative net rates are red; stock amounts retain their normal
 resource colors. Food subtracts expected consumption, wealth subtracts wages and
@@ -300,6 +314,28 @@ chooses its critter; clicking a settlement building without a critter chooses th
 village. Individual control suppresses automatic breeding; Reproduce requests one
 normal lifecycle attempt, requiring normal energy, fertility, space and species
 rules. Stop releases movement/attack orders; End restores autonomous breeding.
+While commanding an individual, V enters/leaves first person and C toggles
+first/third person. WASD chooses adjacent tile steps relative to the camera;
+only the camera interpolates between positions. Input uses the normal simulation
+movement deadline, terrain/occupancy/topology rules, game speed and pause state.
+Shift/Space do not grant a commanded critter extra speed or free flight. Releasing
+movement holds position (existing explicit attack orders may continue); leaving
+walking view restores free-camera orders. Village Command remains free-camera.
+Left click (or hold) in a walking view buffers an attack on the aimed critter for
+the next normal action turn. Mouse capture uses the crosshair; a free cursor uses
+the pointer. Ordinary attacks require melee range and do not automatically chase.
+Repeated clicks cannot bypass the existing timer or damage rules. Stop cancels a
+buffered attack. Sandworms retain their normal adjacent swallowing behavior.
+Walking uses normal strength, species, terrain and occupancy rules for shoving
+and swaps, rather than stopping at every occupied tile.
+Sandworms retain cardinal contiguous-body movement. Ending command or losing its
+critter returns to free camera. The real critter is shown in third person rather
+than a duplicate ghost, and its own sprite is hidden in first person.
+Individual commanded killers, including owned Lich undead, gain the victim's food
+energy regardless of diet, capped at their maximum. Ordinary lethal encounters
+and command attacks use this reward once, including defensive kills; consumed
+victims do not also deposit nutrition/frozen remains. Lich conversion and zombie
+reanimation still retain their bodies. Uncommanded diet/feeding rules are unchanged.
 Wolves build dens and mega spiders webs at their current valid site for the normal
 energy cost. Wild apes/vampires retain village/lair founding rules; liches can found
 a necropolis after the existing kill milestone. Feed requests one normal action
@@ -315,7 +351,13 @@ the normal recall cooldown, toggle raising undead from nearby ruins (On by defau
 and heal for ten stored kills while standing on its own necropolis. Healing and
 escort recall are manual while commanded; uncommanded liches retain automatic
 behavior. The HUD shows kill reserve instead of fertility for a lich.
-Damage is displayed beside energy.
+Damage is displayed beside current / maximum energy.
+The displayed critter's actual sprite (including its appearance/job) sits beside
+its name; settlement headers show their building sprite. Aimed target boxes use
+the rendered critter's height and footprint, including swimmers and flattened
+under-ice sprites. Command picking looks through transparent ice to the seabed;
+other tools retain their existing ice picking. Swimming command cameras stay
+below the water/ice rather than being lifted to the surface.
 When exactly one owned unit is selected, the name, energy and damage describe
 that unit; empty or group selections show the commanded leader. Action buttons
 follow the selection: Lich magic/necropolis controls require the Lich selected,

@@ -57,6 +57,13 @@ internal static class GalaxyGeometry
                         random.Next(arms)*MathF.Tau/arms + r/radius*7 + Signed()*.12f;
                     point = new(MathF.Cos(angle)*r, Signed()*Math.Max(10,radius*.045f), MathF.Sin(angle)*r);
                 }
+                // Gently pull the inner population inward without shrinking the outskirts
+                // or filling the deliberate hole in ring galaxies.
+                if (shape is not GalaxyShape.Ring)
+                {
+                    var distance = MathF.Sqrt(point.X*point.X+point.Z*point.Z)/radius;
+                    point *= 1-.22f*MathF.Pow(Math.Clamp(1-distance,0,1),2);
+                }
                 // Loosen crowded patches gradually, preserving the overall form.
                 if (++attempts > 100) point += new Vector3(Signed(),Signed(),Signed()) * (attempts/100f);
             }
@@ -64,6 +71,23 @@ internal static class GalaxyGeometry
             positions[i] = point;
         }
         return positions;
+    }
+
+    // Cached once per galaxy; isolated systems contribute no background glow.
+    internal static float[] DensityGlow(IReadOnlyList<Vector3> positions, float radius)
+    {
+        var weights = new float[positions.Count];
+        var radiusSquared = radius*radius;
+        for(var a=0;a<positions.Count;a++)
+        for(var b=a+1;b<positions.Count;b++)
+        {
+            var falloff=1-Vector3.DistanceSquared(positions[a],positions[b])/radiusSquared;
+            if(falloff<=0)continue;
+            var contribution=falloff*falloff;
+            weights[a]+=contribution; weights[b]+=contribution;
+        }
+        for(var i=0;i<weights.Length;i++)weights[i]=Math.Clamp(weights[i]/6,0,1);
+        return weights;
     }
 
     internal static (int A, int B)[] Links(IReadOnlyList<Vector3> positions, Random? random = null)

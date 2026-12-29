@@ -85,7 +85,7 @@ public sealed partial class NewtGame
 
     private void EnterFirstPerson()
     {
-        if(SettlementCommandActive)return;
+        if(SettlementCommandActive && _world.CommandedCritter is null)return;
         _playerCursorFree = false;
         RandomizePlayerGhostSprite();
         _playerView = PlayerView.FirstPerson;
@@ -96,7 +96,8 @@ public sealed partial class NewtGame
         _distance3D = 6;
         _pitch3D = 0;
         _inspectedCritterId = default;
-        PlacePlayerOnMap3D();
+        if(CommandCritterWalkingCamera)InitializeCommandCritterCamera();
+        else PlacePlayerOnMap3D();
         IsMouseVisible = false;
         ResetToolRepeat();
     }
@@ -105,6 +106,7 @@ public sealed partial class NewtGame
     {
         if (_setupMenuOpen || _controlsWindowOpen)
         {
+            if(CommandCritterWalkingCamera)_world.SetCommandCritterMovement(default(GridPosition));
             IsMouseVisible = true;
             _firstPersonMouseReady = false;
             return;
@@ -133,6 +135,11 @@ public sealed partial class NewtGame
         _pitch3D = Math.Clamp(_pitch3D, -MathHelper.PiOver2 + 0.02f, MathHelper.PiOver2 - 0.02f);
         if (allowMouseInput) Mouse.SetPosition(centerX, centerY);
         _firstPersonMouseReady = allowMouseInput;
+        if(CommandCritterWalkingCamera)
+        {
+            HandleCommandCritterWalking(keyboard,seconds);
+            return;
+        }
         if (AdvancePlayerTunnelTravel(seconds)) return;
         var forward = (keyboard.IsKeyDown(Keys.W) ? 1 : 0) - (keyboard.IsKeyDown(Keys.S) ? 1 : 0);
         var right = (keyboard.IsKeyDown(Keys.D) ? 1 : 0) - (keyboard.IsKeyDown(Keys.A) ? 1 : 0);

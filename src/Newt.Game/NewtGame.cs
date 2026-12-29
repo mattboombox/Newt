@@ -470,6 +470,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             return;
         }
 
+        if((!acceptInput || handlingSetupMenu) && CommandCritterWalkingCamera)
+            _world.SetCommandCritterMovement(default(GridPosition));
         if (acceptInput && !handlingSetupMenu)
         {
             ValidateSettlementCommandMode();
@@ -4469,13 +4471,27 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         if (TryDrawApeBuildingSprite(structure,
             new(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize),
-            _world.IsBarbarianVillage(position), _world.GetBiome(position) is Biome.Savannah, position)) return;
+            _world.IsBarbarianVillage(position), _world.GetBiome(position) is Biome.Savannah, position))
+        {
+            DrawRoadOverFarm(screenX,screenY,position,structure);
+            return;
+        }
         var size = Math.Max(2, TileSize * 3 / 4);
         var inset = (TileSize - size) / 2;
         var x = MapOffsetX + screenX * TileSize + inset;
         var y = MapOffsetY + screenY * TileSize + inset;
         DrawApeStructureSprite(structure, x, y, size, _world.IsBarbarianVillage(position),
             _world.GetBiome(position) is Biome.Savannah);
+        DrawRoadOverFarm(screenX,screenY,position,structure);
+    }
+
+    private void DrawRoadOverFarm(int screenX,int screenY,GridPosition tile,ApeStructureKind structure)
+    {
+        if(structure is not (ApeStructureKind.Farm or ApeStructureKind.BlightedFarm or
+            ApeStructureKind.RicePaddy or ApeStructureKind.Aquaculture))return;
+        // Also baked into the flat farm's 3D atlas artwork, above the crop pixels.
+        if(EconomyMapView)DrawInfrastructureConnections2D(screenX,screenY,tile);
+        else if(!RadiationMapView)DrawVillageRoad(screenX,screenY,tile);
     }
 
     private void DrawApeStructureSprite(ApeStructureKind structure, int x, int y, int size,

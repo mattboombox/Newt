@@ -7,6 +7,26 @@ public sealed partial class SimulationWorld
     private readonly Dictionary<int, long> _apeFarmerRecruitmentTicks = [];
     private readonly Dictionary<int, long> _apeFoodExpansionTicks = [];
     private readonly HashSet<int> _apeVillagesWithMultipleResidents = [];
+    private const int StarterFoodDistrictCount=2;
+
+    private bool TryFeedFarmerAtWork(int index)
+    {
+        var tile=GetIndex(_positions[index]);
+        if(_species[index] is not CritterSpecies.ApeFarmer ||
+            _apeFarmers.GetValueOrDefault(tile,-1)!=_critterIds[index].Value ||
+            !_apeStructures.TryGetValue(tile,out var kind) || !IsApeFoodDistrictActive(tile,kind) ||
+            IsApeFeedingBlocked(index) || _energy[index]>=CritterNutritions.Get(_species[index]).MaximumEnergy ||
+            !TryConsumeNaturalTileNutrition(tile))return false;
+        _energy[index]++;return true;
+    }
+
+    private double FoodDistrictOutputPerMinute(int tile,ApeStructureKind kind)=>
+        60d*TicksPerSecond/GetApeFoodProductionIntervalTicks(tile,kind)*(kind is ApeStructureKind.Orchard ? 0.75 : 1);
+
+    private IEnumerable<ApeStructureKind> PreferredFoodDistricts(int village)=>FoodDistricts()
+        .Select(kind=>(Kind:kind,Output:GetApeConstructionCandidates(village,kind)
+            .Select(tile=>FoodDistrictOutputPerMinute(tile,kind)).DefaultIfEmpty(0).Max()))
+        .OrderByDescending(choice=>choice.Output).Select(choice=>choice.Kind);
 
     private void TryBuildEmergencyApeFarm(int village)
     {
@@ -23,7 +43,8 @@ public sealed partial class SimulationWorld
         var position = GetPosition(village);
         var foodIncome = GetApeVillageFoodPerMinute(position) + GetApeVillageTributePerMinute(position).Food;
         var productionTooLow = foodIncome <= GetApeVillageExpectedFoodConsumptionPerMinute(position) + 1e-9;
-        if (!storageTooSmall && !productionTooLow && shortage <= VillageProductionTradeBudget(village, wood: false) ||
+        if (GetApeFoodDistrictCount(village)>=StarterFoodDistrictCount &&
+            !storageTooSmall && !productionTooLow && shortage <= VillageProductionTradeBudget(village, wood: false) ||
             Tick < _apeFoodExpansionTicks.GetValueOrDefault(village))
             return false;
         var available = GetVillageResidents(village).Count(pair =>

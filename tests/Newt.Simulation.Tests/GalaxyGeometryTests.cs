@@ -6,6 +6,27 @@ namespace Newt.Simulation.Tests;
 public sealed class GalaxyGeometryTests
 {
     [Fact]
+    public void GlowFollowsLocalClustersRatherThanDistanceFromTheCenter()
+    {
+        Vector3[] points=[Vector3.Zero,new(500,0,0),new(520,0,0),new(500,20,0),new(1500,0,0)];
+        var glow=GalaxyGeometry.DensityGlow(points,80);
+        Assert.Equal(0,glow[0]);
+        Assert.Equal(0,glow[4]);
+        Assert.All(glow.Skip(1).Take(3),strength=>Assert.InRange(strength,.2f,1));
+        Assert.Equal(glow,GalaxyGeometry.DensityGlow(points.Select(p=>p+new Vector3(100)).ToArray(),80));
+    }
+
+    [Fact]
+    public void WebHasMoreSystemsInItsInnerRegionThanAUniformWeb()
+    {
+        var points=Enumerable.Range(0,10).SelectMany(seed=>GalaxyGeometry.Positions(new Random(seed),1000,GalaxyShape.Web)).ToArray();
+        var radius=24*GalaxyGeometry.Extent(1000,GalaxyShape.Web);
+        // A uniform rectangular web puts about 8.5% inside this cylindrical region.
+        var inner=points.Count(p=>p.X*p.X+p.Z*p.Z<radius*radius*.3f*.3f);
+        Assert.True(inner>900,$"Inner systems: {inner}");
+    }
+
+    [Fact]
     public void AllSpiralsAreAvailableAlongsideWebRingAndIrregular()
     {
         Assert.Equal(Enum.GetValues<GalaxyShape>(),GalaxyGeometry.AvailableShapes);

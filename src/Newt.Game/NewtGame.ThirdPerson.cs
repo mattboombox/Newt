@@ -87,6 +87,7 @@ public sealed partial class NewtGame
 
     private void DrawPlayerGhost3D(Matrix view, Matrix projection)
     {
+        if(CommandCritterWalkingCamera)return;
         if (_playerView is not PlayerView.ThirdPerson || _playerGhostSprite is not { } sprite) return;
         // This is visual camera state only: it never occupies a simulation tile
         // or participates in collision, hunger, combat, or critter movement.

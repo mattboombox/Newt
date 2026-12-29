@@ -23,8 +23,7 @@ public sealed partial class SimulationWorld
             Biome.Forest => ApeStructureKind.Orchard,
             _ => ApeStructureKind.Farm,
         };
-        return 60d * TicksPerSecond / GetApeFoodProductionIntervalTicks(tile, farm) *
-            (farm is ApeStructureKind.Orchard ? 0.75 : 1);
+        return FoodDistrictOutputPerMinute(tile,farm);
     }
 
     public double GetPlayerBuildingBaseWoodOutputPerMinute(ApeStructureKind kind, GridPosition? position) =>

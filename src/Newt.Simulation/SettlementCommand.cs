@@ -30,6 +30,8 @@ public sealed partial class SimulationWorld
         foreach(var id in _settlementOrders.Keys)ClearSettlementRoute(id);
         _settlementOrders.Clear();_settlementIdleSince.Clear();_commandVillage=-1;
         _commandCritter=default;_commandReproductionRequested=false;
+        _commandMovement=null;
+        _commandAttack=default;
         _commandFeedingRequested=false;_commandFeedingCritter=default;CommandFeedingStatus="";
     }
     private void ClearSettlementRoute(int id)
@@ -60,7 +62,10 @@ public sealed partial class SimulationWorld
     public void ReleaseSettlementOrders(IEnumerable<CritterId> units)
     {
         foreach(var id in units.Where(CanCommandSettlementUnit))
-        { _settlementOrders.Remove(id.Value);ClearSettlementRoute(id.Value); }
+        {
+            _settlementOrders.Remove(id.Value);ClearSettlementRoute(id.Value);
+            if(id==_commandCritter)_commandAttack=default;
+        }
     }
     public int OrderSettlementUnits(IEnumerable<CritterId> units,GridPosition destination,CritterId target=default)
     {
@@ -127,6 +132,7 @@ public sealed partial class SimulationWorld
     {
         if(!CanCommandSettlementUnit(_critterIds[index]))
         { _settlementOrders.Remove(_critterIds[index].Value);return false; }
+        if(TryMoveDirectCommandCritter(index,reserved))return true;
         var id=_critterIds[index].Value;
         if(!_settlementOrders.TryGetValue(id,out var order))return false;
         var idle=order.Destination<0 || !order.Target.IsValid && GetIndex(_positions[index])==order.Destination;
@@ -174,14 +180,15 @@ public sealed partial class SimulationWorld
         var striker=_critterIds[strike];var food=_species[victim];
         ApplyCombatDamage(strike,victim);SetDamageFlash(victim);BlockApeFeedingAfterDamage(victim);
         if(_energy[victim]>0)return;
+        var commandMeal=RewardIndividualCommandKill(strike,victim);
         if(TryLichConversion(strike,victim))return;
         RecordLichKill(strike,victim);
         if(TryReanimateApe(victim))return;
         RecordWarriorCombatKill(strike);
-        var consumed=CanEat(_species[strike],food) && PredatorConsumesVictim(_species[strike],food);
+        var consumed=commandMeal || CanEat(_species[strike],food) && PredatorConsumesVictim(_species[strike],food);
         if(!consumed)DepositCritterDeathNutrition(victim);
         RemovePredationVictimAt(_positions[victim],consumed);
-        if(consumed && _critterIndicesById.TryGetValue(striker.Value,out var survivor))FeedPredatorAt(_positions[survivor],food);
+        if(consumed && !commandMeal && _critterIndicesById.TryGetValue(striker.Value,out var survivor))FeedPredatorAt(_positions[survivor],food);
     }
 
     public bool CanPlaceSettlementConstruction(GridPosition site,ApeStructureKind requested,out string reason)

@@ -14,7 +14,8 @@ and the Simulation/Game partials. It includes one-village free-camera control,
 military-priority selection, movement/attacks, Blood War for enemy civilian targets,
 resource-based construction, paused automatic development, and End. Travel now
 ends control automatically, as described in the latest update below.
-It now also supports individual critter orders in free camera; direct avatar possession is not included.
+It also supports individual critter orders and first/third-person direct movement,
+as described below.
 
 Albino art is committed, including guards, rulers, scholars, traders, sailors,
 colonists, priests, bombers, sick and undead forms. Missing art falls back without
@@ -24,6 +25,38 @@ them as required unfinished work. Generated sprite reference sheets are not runt
 content and are excluded from the repository.
 
 ## Latest settlement control update
+
+Walking Command now supports left-click/hold attacks on the aimed critter, buffered
+until a normal action turn, with ordinary damage and melee range and no automatic
+chase. WASD uses existing shove/swap rules. Critter names and settlement headers
+show their sprites. Red attack boxes and target picking now share the actual
+render height/quad, including aquatic and under-ice targets; command cameras for
+swimmers stay below water/ice. Native checks passed for first/third-person aiming,
+buffered clicks/damage, walking shoves in both perspectives, visible under-ice red
+boxes/picking, and critter/building HUD rendering.
+Verified: 4,539 tests passed and the Release build succeeded. Regression coverage
+includes attack timing/damage, invalid/stale targets, Stop cancellation, land and
+aquatic shoves, and normal sandworm swallowing.
+
+Individual Command now supports V for first person/free camera and C for
+first/third-person switching. WASD requests whole-tile steps on normal movement
+turns; only the camera follows smoothly. Input release holds, game speed/pause and
+normal movement restrictions apply, and End/death returns to free camera. The
+real critter replaces the exploration ghost. Commanded killers gain food energy
+regardless of diet, capped at maximum, without duplicating death nutrition.
+Lich conversions remain intact. Native checks covered entry, W cadence, camera
+smoothing, perspective switching/validation, return to free camera, End and a
+third-person render, plus planetoid and shell seam following. Verified: 4,532 tests
+passed and the Release build succeeded. Whole-world-shape camera feel has not
+been manually tested.
+
+Farmers now feed from natural nutrition on their own active work tile while
+remaining at work. Automatic farm construction ranks legal types/sites by food
+output and establishes two completed food districts before automatic lumber camps.
+Staffing, prices, cooldowns, and player construction rules remain in effect.
+Verified: 4,521 tests passed, including all farm types, productive site/type choice,
+second-farm planning, and simulated farm-before-lumber progression. A separate
+Release output built successfully because the running game locked the normal one.
 
 Command now selects a village or an individual critter. Village auto breeding starts
 off; the birth gate covers terrain-fed apes and resident dogs. Individual commands

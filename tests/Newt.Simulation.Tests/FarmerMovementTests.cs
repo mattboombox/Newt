@@ -30,10 +30,13 @@ public sealed class FarmerMovementTests
         var move = typeof(SimulationWorld).GetMethod("TryMoveApe", Private)!;
         move.Invoke(world, [0, null]);
         Assert.Equal(farm, world.GetCritter(0).Position);
+        var foodOnFarm=world.GetTileNutrition(farm);
         world.AddCritter(CritterSpecies.Monkey, new(12, 10));
         for (var turn = 0; turn < 30; turn++) move.Invoke(world, [0, null]);
         Assert.Equal(farm, world.GetCritter(0).Position);
-        Assert.Equal(fullEnergy ? 12 : 2, world.GetCritter(0).Energy);
+        var eaten=Math.Min(foodOnFarm,fullEnergy?0:10);
+        Assert.Equal(fullEnergy ? 12 : 2+eaten, world.GetCritter(0).Energy);
+        Assert.Equal(foodOnFarm-eaten,world.GetTileNutrition(farm));
         Assert.Equal(1, world.GetCritterCount(CritterSpecies.Monkey));
         var paths = (Dictionary<int, (int TargetTile, Queue<int> Tiles)>)typeof(SimulationWorld)
             .GetField("_apeWorkerPaths", Private)!.GetValue(world)!;

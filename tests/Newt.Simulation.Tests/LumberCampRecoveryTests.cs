@@ -79,7 +79,7 @@ public sealed class LumberCampRecoveryTests
         .Select(tile => new GridPosition(tile % world.Width, tile / world.Width));
     private static GridPosition[] Camps(SimulationWorld world) => Positions(world)
         .Where(tile => world.GetApeStructure(tile) is ApeStructureKind.LumberCamp && world.GetApeStructureVillage(tile) == Home).ToArray();
-    private static SimulationWorld Create(int population)
+    private static SimulationWorld Create(int population,bool starterFarms=true)
     {
         var world = new SimulationWorld(100, 60, Terrain.Plains, seed: 17)
             { SeasonsEnabled = false, ApeVillageMergingEnabled = false };
@@ -89,6 +89,7 @@ public sealed class LumberCampRecoveryTests
         for (var i = 2; i < population; i++)
             Assert.True(world.TryAssignApeToVillage(world.AddCritter(CritterSpecies.Ape, new(30 + i % 50, 30 + i / 50)), Home));
         Stores(world, "_apeVillageFood")[Home.Y * world.Width + Home.X] = 2;
+        if(starterFarms)FarmPriorityTests.AddStarterFarms(world,Home);
         return world;
     }
     private static void Recover(SimulationWorld world) => typeof(SimulationWorld).GetMethod("TryRecoverMissingApeLumberCamp", Private)!
@@ -147,7 +148,7 @@ public sealed class LumberCampRecoveryTests
     [InlineData(2)]
     public void NewCampCannotTakeEmployedFarmersWhenThereAreNoUnemployedApes(int farmers)
     {
-        var world = Create(2);
+        var world = Create(2,starterFarms:false);
         var home = Home.Y * world.Width + Home.X;
         var residents = Enumerable.Range(0, world.CritterCount).Select(world.GetCritter).ToArray();
         for (var i = 0; i < farmers; i++)
@@ -210,6 +211,7 @@ public sealed class LumberCampRecoveryTests
         var homes = (Dictionary<int, int>)typeof(SimulationWorld).GetField("_apeVillageHomes", flags)!.GetValue(world)!;
         for (var i = 2; i < population; i++)
             homes[world.AddCritter(CritterSpecies.Ape, new(20 + i, 20)).Value] = home;
+        FarmPriorityTests.AddStarterFarms(world,village);
         Assert.True(world.TryBuildApeStructure(home, ApeStructureKind.LumberCamp));
         IEnumerable<GridPosition> Camps() => Enumerable.Range(0, world.Width * world.Height)
             .Select(tile => new GridPosition(tile % world.Width, tile / world.Width))

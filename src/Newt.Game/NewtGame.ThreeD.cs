@@ -390,7 +390,7 @@ public sealed partial class NewtGame
 
     private void ToggleWalkingCamera()
     {
-        if(SettlementCommandActive)return;
+        if(SettlementCommandActive && _world.CommandedCritter is null)return;
         CancelChartCameraPan();
         if (!_view3D) return;
         if (!IsWalkingCamera)
@@ -400,6 +400,7 @@ public sealed partial class NewtGame
         }
 
         _playerView = PlayerView.FreeCamera;
+        if(_world.SetCommandCritterMovement(null))_commandStatus="Right-click: move / attack";
         _firstPersonMouseReady = false;
         _distance3D = Math.Clamp(28, 6, MaximumDistance3D);
         _pitch3D = 0.85f;
@@ -449,7 +450,7 @@ public sealed partial class NewtGame
 
     private void TogglePlayerPerspective()
     {
-        if(SettlementCommandActive)return;
+        if(SettlementCommandActive && _world.CommandedCritter is null)return;
         if (!IsWalkingCamera) return;
         // Perspective changes keep the same walker. Never re-enter or reset its
         // position, height, ice state, heading, or future character attributes.
@@ -684,7 +685,7 @@ public sealed partial class NewtGame
     private GridPosition? PickTile3D(int x, int y)
         => PickTile3D(x, y, out _);
 
-    private GridPosition? PickTile3D(int x, int y, out float hitDepth)
+    private GridPosition? PickTile3D(int x, int y, out float hitDepth, bool ignoreIceCover = false)
     {
         hitDepth = float.PositiveInfinity;
         var viewport = Viewport3D();
@@ -727,7 +728,7 @@ public sealed partial class NewtGame
                 {
                     if (!ContainsTile3D(tx, ty)) continue;
                     var tile = MapTile3D(tx, ty);
-                    var height = IsIce3D(tile) && WaterElevation3D(tile) is { } surface
+                    var height = !ignoreIceCover && IsIce3D(tile) && WaterElevation3D(tile) is { } surface
                         ? ThreeDGeometry.ColumnHeight(surface) + 0.035f : TileHeight3D(tile);
                     var distance = HasCurvedSurface3D ? CurvedColumnHit3D(ray, tx, ty, height)
                         : ThreeDGeometry.IntersectColumn(ray.Position.X, ray.Position.Y, ray.Position.Z,
@@ -841,34 +842,7 @@ public sealed partial class NewtGame
                 : ThreeDGeometry.FirstVisibleCopy(tile.X, bounds.Left, _world.Width);
             if (firstX >= bounds.Right) continue;
             var critter = _world.GetCritter(i);
-            var height = TileHeight3D(tile);
-            if (_world.HasRoadBridge(tile) &&
-                ThreeDGeometry.StandsOnIce(CritterHabitats.GetHabitat(critter.Species)))
-                height = ThreeDGeometry.RoadHeight(height, WaterElevation3D(tile), shallowsBridge: true);
-            if (IsIce3D(tile) && WaterElevation3D(tile) is { } surface &&
-                ThreeDGeometry.StandsOnIce(CritterHabitats.GetHabitat(critter.Species)))
-                height = Math.Max(height, ThreeDGeometry.ColumnHeight(surface) + 0.035f);
-            if (WaterElevation3D(tile) is { } waterSurface &&
-                IsSurfaceSailor3D(critter))
-                height = Math.Max(height, ThreeDGeometry.ColumnHeight(waterSurface) + 0.035f);
-            var spriteHeight = height + 0.025f;
-            if (!IsIce3D(tile) && !_world.HasRoadBridge(tile) && IsSurfaceSailor3D(critter) &&
-                CritterHabitats.GetHabitat(critter.Species) is not CritterHabitat.Flier &&
-                WaterElevation3D(tile) is { } waterline)
-            {
-                // Sink the bottom of surface vessels into open water to give them a waterline.
-                spriteHeight = Math.Max(TileHeight3D(tile) + 0.025f,
-                    ThreeDGeometry.ColumnHeight(waterline) - 0.12f);
-            }
-            if (critter.Species is CritterSpecies.Plankton && WaterElevation3D(tile) is { } planktonSurface)
-            {
-                // Open water sits at +0.005; ice spans +0.005 to +0.035.
-                // Float above open water, or immediately below the ice's underside.
-                spriteHeight = Math.Max(TileHeight3D(tile) + 0.001f,
-                    ThreeDGeometry.ColumnHeight(planktonSurface) + (IsIce3D(tile) ? 0f : 0.015f));
-            }
-            if (_mapView is not MapView.Nutrient && ShouldFlattenUnderWaterCover3D(critter))
-                spriteHeight = ThreeDGeometry.ColumnHeight(WaterElevation3D(tile)!.Value);
+            var spriteHeight = CritterSpriteHeight3D(critter);
             for (var x = firstX; x < bounds.Right; x += _world.Width)
             {
                 if (x < bounds.Left) continue;
@@ -1086,6 +1060,8 @@ public sealed partial class NewtGame
                 var step = 1f / AtlasColumns3D;
                 var p = _cutouts3D[i].Position;
                 var critter = item.Critter >= 0 ? _visibleCritters3D[item.Critter] : (CritterSnapshot?)null;
+                if(CommandCritterWalkingCamera && _playerView is PlayerView.FirstPerson &&
+                    critter is {} controlled && controlled.Id==_world.CommandedCritter)continue;
                 var besideCube = critter is { } living && StandsBesideFrozenCube(living);
                 if (SettlementObjectsMapView &&
                     (item.Critter is not (SandwormCutout3D or ImpactWaveCutout3D) &&
@@ -1662,6 +1638,7 @@ public sealed partial class NewtGame
 
     protected override void UnloadContent()
     {
+        _galaxyGlowTexture?.Dispose();
         foreach(var sprite in _terraformSprites.Values)sprite.Dispose();
         _geothermalGlowSprite?.Dispose();
         _radiationClickSound?.Dispose();

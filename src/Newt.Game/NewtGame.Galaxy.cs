@@ -20,6 +20,9 @@ public sealed partial class NewtGame
         int NextWorldNumber, int WorldCount, int MoonCount, double Seconds);
     private GalaxySystem[]? _galaxySystems;
     private (int A, int B)[] _galaxyLinks = [];
+    private float[] _galaxyDensityGlow = [];
+    private float _galaxyGlowRadius;
+    private Texture2D? _galaxyGlowTexture;
     private int _currentGalaxySystem;
     private bool _galaxyViewOpen, _galaxyGeneratingSystem;
     private bool _galaxyConnectionsVisible;
@@ -42,6 +45,8 @@ public sealed partial class NewtGame
         if (_galaxySystems is not null) return;
         _galaxySystemCount=Math.Max(GalaxyGeometry.MinimumSystems,_galaxySystemCount);
         var positions = GalaxyGeometry.Positions(Random.Shared, _galaxySystemCount, _galaxyShape);
+        _galaxyGlowRadius=12*MathF.Sqrt(GalaxyGeometry.Extent(_galaxySystemCount,_galaxyShape));
+        _galaxyDensityGlow=GalaxyGeometry.DensityGlow(positions,_galaxyGlowRadius);
         _galaxySystems = positions.Select(position =>
         {
             var (star,binary,companion) = SystemStarSettings.RandomConfiguration(Random.Shared);
@@ -248,6 +253,7 @@ public sealed partial class NewtGame
         var previousHover=_galaxyTargets.Where(target=>target.Bounds.Contains(pointer)).Select(target=>target.Id).FirstOrDefault(-1);
         _galaxyTargets.Clear();
         _spriteBatch!.Begin(samplerState:SamplerState.PointClamp);
+        DrawGalaxyDensityGlow(view,projection);
         var focusedSystem=_galaxySelectedSystem>=0?_galaxySelectedSystem:_currentGalaxySystem;
         foreach (var (a,b) in _galaxyLinks)
         {
@@ -263,8 +269,8 @@ public sealed partial class NewtGame
         {
             var system=_galaxySystems[id];
             if(!ProjectCelestial(system.Position,view,projection,out var screen,out var depth))continue;
-            var pixelSize=Math.Clamp(100*MathF.Sqrt(GalaxyExtent)/depth,0.8f,2.4f);
-            var bounds=DrawGalaxySystemMarker(id,screen,Math.Max(1,(int)MathF.Round(pixelSize*1.5f)),1,nebulaScale:1.5f,scaleStars:true);
+            var pixelSize=Math.Min(150*MathF.Sqrt(GalaxyExtent)/depth,3.6f);
+            var bounds=DrawGalaxySystemMarker(id,screen,pixelSize,1,nebulaScale:1.5f,scaleStars:true);
             if(id==_galaxyHomeSystem)DrawGalaxyHomeDiamond(bounds);
             bounds.Inflate(5,5);
             _galaxyTargets.Insert(0,(id,bounds));

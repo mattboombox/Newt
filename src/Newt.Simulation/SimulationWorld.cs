@@ -1835,7 +1835,8 @@ public sealed partial class SimulationWorld
                 continue;
 
             var isStranded = !CanCritterRemainOnTile(index, GetIndex(_positions[index]));
-            _slowApeMovementScheduled[index] = !_settlementOrders.ContainsKey(_critterIds[index].Value) && UsesSlowUnemployedApeMovement(index);
+            _slowApeMovementScheduled[index] = !(_commandMovement is not null && _critterIds[index]==_commandCritter) &&
+                !_settlementOrders.ContainsKey(_critterIds[index].Value) && UsesSlowUnemployedApeMovement(index);
             if (_species[index] is CritterSpecies.Lich) TryRaiseDeadFromRuin(index);
             _nextMovementTicks[index] += GetCritterMovementIntervalTicks(index) *
                 (isStranded && _species[index] is not CritterSpecies.ToothedWhale
@@ -3270,10 +3271,7 @@ public sealed partial class SimulationWorld
         GetApeFoodDistrictCount(villageTile) > 0;
 
     private bool TryBuildApeFoodDistrict(int villageTile) =>
-        TryPurchaseApeStructure(villageTile, ApeStructureKind.Farm) ||
-        TryPurchaseApeStructure(villageTile, ApeStructureKind.RicePaddy) ||
-        TryPurchaseApeStructure(villageTile, ApeStructureKind.Orchard) ||
-        TryPurchaseApeStructure(villageTile, ApeStructureKind.Aquaculture);
+        PreferredFoodDistricts(villageTile).Any(kind=>TryPurchaseApeStructure(villageTile,kind));
 
     private static bool IsApeFoodDistrict(ApeStructureKind kind) =>
         kind is ApeStructureKind.Farm or ApeStructureKind.RicePaddy or ApeStructureKind.Orchard or
@@ -3403,6 +3401,11 @@ public sealed partial class SimulationWorld
         {
             var fastestInterval = candidates.Min(tile => GetApeLumberProductionIntervalTicks(_biomes[tile]));
             candidates.RemoveWhere(tile => GetApeLumberProductionIntervalTicks(_biomes[tile]) != fastestInterval);
+        }
+        if(IsApeFoodDistrict(kind))
+        {
+            var best=candidates.Max(tile=>FoodDistrictOutputPerMinute(tile,kind));
+            candidates.RemoveWhere(tile=>FoodDistrictOutputPerMinute(tile,kind)<best);
         }
         var villagePosition = GetPosition(villageTile);
         var nearbyCandidates = candidates
@@ -4931,6 +4934,7 @@ public sealed partial class SimulationWorld
             if (GetIndex(_positions[critterIndex]) != workplace)
                 return TryMoveApeWorkerToward(critterIndex, workplace, reservedPrey);
             _apeWorkerPaths.Remove(workerId);
+            if(_species[critterIndex] is CritterSpecies.ApeFarmer)TryFeedFarmerAtWork(critterIndex);
             if (_apeCarriedFood.TryGetValue(workerId, out var food) && food > 0 &&
                 _apeVillageHomes.TryGetValue(workerId, out var home))
                 DepositApeCarriedFood(workerId, home, food);
@@ -6322,6 +6326,7 @@ public sealed partial class SimulationWorld
                 BlockApeFeedingAfterDamage(attackerIndex);
                 if (_energy[attackerIndex] == 0)
                 {
+                    var commandMeal=RewardIndividualCommandKill(defenderIndex,attackerIndex);
                     if (TryLichConversion(defenderIndex, attackerIndex))
                         return;
                     RecordLichKill(defenderIndex, attackerIndex);
@@ -6332,10 +6337,10 @@ public sealed partial class SimulationWorld
                         return;
                     }
                     RecordWarriorCombatKill(defenderIndex);
-                    var apeCombatDeath = IsLivingApe(defenderSpecies) && IsLivingApe(attackerSpecies);
+                    var apeCombatDeath = !commandMeal && IsLivingApe(defenderSpecies) && IsLivingApe(attackerSpecies);
                     if (apeCombatDeath) DepositCritterDeathNutrition(attackerIndex);
-                    RemovePredationVictimAt(attackerPosition, PredatorConsumesVictim(defenderSpecies, attackerSpecies));
-                    if (!apeCombatDeath && defenderSpecies is not CritterSpecies.Jellyfish)
+                    RemovePredationVictimAt(attackerPosition, commandMeal || PredatorConsumesVictim(defenderSpecies, attackerSpecies));
+                    if (!commandMeal && !apeCombatDeath && defenderSpecies is not CritterSpecies.Jellyfish)
                         FeedPredatorAt(defenderPosition, attackerSpecies);
                 }
                 return;
@@ -6380,6 +6385,7 @@ public sealed partial class SimulationWorld
         }
         if (_species[predatorIndex] is CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast && IsLichPrey(preySpecies))
             RestoreUndeadKillEnergy(predatorIndex);
+        var commandedMeal=RewardIndividualCommandKill(predatorIndex,preyIndex);
         if (TryLichConversion(predatorIndex, preyIndex))
             return;
         RecordLichKill(predatorIndex, preyIndex);
@@ -6391,17 +6397,17 @@ public sealed partial class SimulationWorld
         }
         if (combatKill || IsPredator(preySpecies))
             RecordWarriorCombatKill(predatorIndex);
-        var apeCombatDeath = IsLivingApe(predatorSpecies) && IsLivingApe(preySpecies);
+        var apeCombatDeath = !commandedMeal && IsLivingApe(predatorSpecies) && IsLivingApe(preySpecies);
         if (apeCombatDeath) DepositCritterDeathNutrition(preyIndex);
         var predatorId = _critterIds[predatorIndex];
-        RemovePredationVictimAt(preyPosition, PredatorConsumesVictim(predatorSpecies, preySpecies));
+        RemovePredationVictimAt(preyPosition, commandedMeal || PredatorConsumesVictim(predatorSpecies, preySpecies));
         // Death cleanup can remove other critters (for example a lich's army),
         // as well as compact their indices. Only continue for the same survivor.
         if (!_critterIndicesById.TryGetValue(predatorId.Value, out predatorIndex)) return;
         var destinationIndex = GetIndex(preyPosition);
         MoveCritter(predatorIndex, destinationIndex, preyPosition);
         _preyTargets[predatorIndex] = -1;
-        if (!apeCombatDeath) FeedPredatorAt(_positions[predatorIndex], preySpecies);
+        if (!commandedMeal && !apeCombatDeath) FeedPredatorAt(_positions[predatorIndex], preySpecies);
     }
 
     private void BlockApeFeedingAfterDamage(int index)

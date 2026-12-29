@@ -9,6 +9,7 @@ public sealed class VillageStaffingTests
     public void StarterCampSpendsFoodOnceAndImmediatelyEmploysAnUnemployedApe()
     {
         var world = Create(2);
+        FarmPriorityTests.AddStarterFarms(world,Home);
         var food = world.GetApeVillageFood(Home);
         var recover = typeof(SimulationWorld).GetMethod("TryRecoverMissingApeLumberCamp", Private)!;
         recover.Invoke(world, [Tile(world), 2]);

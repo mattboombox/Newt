@@ -1208,6 +1208,8 @@ public sealed class ApeTests
         AddAssignedResidents(world, village, 4);
         Assert.True((bool)typeof(SimulationWorld).GetMethod("TryBuildApeFoodDistrict", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .Invoke(world, [village.Y * world.Width + village.X])!);
+        Assert.True((bool)typeof(SimulationWorld).GetMethod("TryBuildApeFoodDistrict", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(world, [village.Y * world.Width + village.X])!);
         world.StoreApeVillageFood(village, world.GetVillageFoodReserve(village) + 3);
 
         for (var tick = 0;
@@ -1219,7 +1221,7 @@ public sealed class ApeTests
         }
 
         Assert.Equal(1, CountStructures(world, ApeStructureKind.LumberCamp));
-        Assert.Equal(15, world.GetApeVillageWood(village)); // First food district costs five wood.
+        Assert.Equal(10, world.GetApeVillageWood(village)); // Two starter food districts cost five wood each.
         var camp = FindStructure(world, ApeStructureKind.LumberCamp);
         Assert.True(world.IsApeStructureOperational(camp));
         // Keep this production check independent of wetland foraging and village expansion.
@@ -1381,7 +1383,7 @@ public sealed class ApeTests
     }
 
     [Fact]
-    public void HousingExpansionDoesNotForceAnAdditionalFarm()
+    public void HousingExpansionDoesNotForceAnAdditionalFarmBeyondTwoStarterFarms()
     {
         var world = CreateFedApeWorld(hasGrassland: true);
         AdvanceUntilVillage(world);
@@ -1396,13 +1398,13 @@ public sealed class ApeTests
             world.AdvanceOneTick();
         }
 
-        Assert.Equal(1, CountStructures(world, ApeStructureKind.Farm));
+        Assert.Equal(2, CountStructures(world, ApeStructureKind.Farm));
         Assert.Equal(1, CountStructures(world, ApeStructureKind.ResidentialDistrict));
         AddAssignedResidents(world, village, 3);
 
         world.AdvanceOneTick();
 
-        Assert.Equal(1, CountStructures(world, ApeStructureKind.Farm));
+        Assert.Equal(2, CountStructures(world, ApeStructureKind.Farm));
         Assert.Equal(1, CountStructures(world, ApeStructureKind.ResidentialDistrict));
         Assert.Equal(8, world.GetApeVillagePopulationCapacity(village));
     }

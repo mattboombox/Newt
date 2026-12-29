@@ -52,6 +52,7 @@ public sealed partial class SimulationWorld
         var population = GetApeVillageResidentCountByTile(village);
         foreach (var kind in Candidates())
         {
+            if(kind is ApeStructureKind.LumberCamp && GetApeFoodDistrictCount(village)<StarterFoodDistrictCount)continue;
             if (kind is ApeStructureKind.Market or ApeStructureKind.Library or ApeStructureKind.NavalDistrict &&
                 HasPendingApeConstruction(village, kind)) continue;
             if (!CanStaffNewApeBuilding(village, kind)) continue;
@@ -66,7 +67,7 @@ public sealed partial class SimulationWorld
         IEnumerable<ApeStructureKind> Candidates()
         {
             if (includeProduction && NeedsEmergencyApeFarm(village))
-                foreach (var kind in FoodDistricts()) yield return kind;
+                foreach (var kind in PreferredFoodDistricts(village)) yield return kind;
             if (includeProduction && NeedsAdditionalApeLumberCamp(village))
                 yield return ApeStructureKind.LumberCamp;
             foreach (var kind in RecoverableApeBuildings)

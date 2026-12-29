@@ -29,6 +29,8 @@ helpers independent of a live graphics device.
 | War and trade | `ApeWars.cs`, `WarRecruitment.cs`, `NuclearWars.cs`, `ApeTraders.cs`, `TraderWarriors.cs` |
 | Movement cost | `SurfacePathfinding.cs`, `ApeSearchBudgets.cs`, worker/surface route caches and village management phases |
 | Player settlement control | Simulation `CritterCommand.cs`, `SettlementCommand.cs`, `SettlementTraining.cs`, `SettlementTrainingQueue.cs`; Game `NewtGame.CritterCommand.cs`, `NewtGame.SettlementCommand.cs`, `NewtGame.SettlementTraining.cs`; `SettlementCommandTests.cs`, `SettlementCommandQueueTests.cs` |
+| Individual first/third-person command | `NewtGame.CommandCamera.cs`, `NewtGame.FirstPerson.cs`; Simulation `SetCommandCritterMovement` consumes normal movement turns without changing simulation positions between tiles. Camera smoothing transports heading across planetoid/shell seams. |
+| Command aim/markers | `NewtGame.CommandTargets.cs` shares `CritterSpriteHeight3D` with world rendering, projects upright/flat sprite quads, and picks current stable identities from visible snapshots. `RequestCommandCritterAttack` buffers one normal-turn melee attack; command picking optionally ignores ice cover, without changing other tools. |
 | Tools and settings | `NewtGame.ToolMenu.cs`, `NewtGame.ViewMenu.cs`, `NewtGame.WorldSettings.cs`, tool definitions/loaders in `NewtGame.cs` |
 | System generation | `NewtGame.StartingSystem.cs`, `NewtGame.SystemGeneration.cs`, `StartingWorldEnvironment.cs`, `SystemStarSettings.cs` |
 | System/sky travel | `NewtGame.SystemView.cs`, `NewtGame.SystemScene.cs`, `NewtGame.SystemStar.cs`, `NewtGame.SkyWorldTravel.cs` |
@@ -81,6 +83,8 @@ generated. Inactive worlds are generally paused. There is no disk persistence ye
 - Preserve alpha when applying darkness. Frozen critters must remain opaque;
   emissive eyes/windows are separately full bright. Atlas UVs and underwater
   overlays must align with the base sprite.
+  Flat farm artwork draws roads after crops in both 2D and the 3D atlas; economy
+  overlays retain their infrastructure colors.
 - Restore render targets, viewport, depth/blend/sampler state, and matching
   sprite-batch boundaries after special rendering. Actual graphics checks matter.
 - System regeneration changes slot arrays and moon relationships. Validate both

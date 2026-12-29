@@ -62,9 +62,10 @@ public sealed partial class NewtGame
             ? $"Kills {_world.GetLichNecropolis(displayed.Id)?.StoredKills??_world.GetLichKills(displayed.Id)}"
             : $"Fertility {displayed.BirthsRemaining?.ToString()??"Unlimited"}";
         var name=$"{GetCritterDisplayName(displayed)} | {details}";
-        var scale=Math.Min(1f,(CommandHudBounds.Width-20)/Math.Max(1,_hudFont!.MeasureString(name).X));
-        _spriteBatch!.DrawString(_hudFont!,name,new Vector2(10,y+30),UiText,0,Vector2.Zero,scale,SpriteEffects.None,0);
-        DrawCommandText($"Energy {displayed.Energy} | Damage {_world.GetCritterCombatDamage(displayed.Id)}",10,y+49,UiText);
+        DrawCritterIcon(displayed.Species,new Rectangle(10,y+27,18,18),GetCritterDrawSprites(displayed).Sprite);
+        var scale=Math.Min(1f,(CommandHudBounds.Width-44)/Math.Max(1,_hudFont!.MeasureString(name).X));
+        _spriteBatch!.DrawString(_hudFont!,name,new Vector2(34,y+30),UiText,0,Vector2.Zero,scale,SpriteEffects.None,0);
+        DrawCommandText($"Energy {displayed.Energy} / {displayed.MaximumEnergy} | Damage {_world.GetCritterCombatDamage(displayed.Id)}",10,y+49,UiText);
         if(TryIndividualCommandActionUnit(out var unit))
         {
             if(unit.Id==id && CritterNutritions.Get(unit.Species).CanReproduce)DrawSystemButton(IndividualCommandAction(0),"Reproduce");

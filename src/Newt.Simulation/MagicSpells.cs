@@ -220,7 +220,15 @@ public sealed partial class SimulationWorld
                 var attacker = _critterIds[index];
                 ApplyCombatDamage(index, nearest);
                 SetDamageFlash(nearest);
-                if (_energy[nearest] <= 0 && !TryReanimateApe(nearest)) RemoveCritterAtIndex(nearest);
+                if (_energy[nearest] <= 0)
+                {
+                    var commandMeal=RewardIndividualCommandKill(index,nearest);
+                    if(!TryReanimateApe(nearest))
+                    {
+                        if(commandMeal)RemovePredationVictimAt(target,consumed:true);
+                        else RemoveCritterAtIndex(nearest);
+                    }
+                }
                 RemoveSpentBomber(attacker);
                 return;
             }

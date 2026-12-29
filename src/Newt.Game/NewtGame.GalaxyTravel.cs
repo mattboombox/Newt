@@ -113,7 +113,7 @@ public sealed partial class NewtGame
         }
     }
 
-    private Rectangle DrawGalaxySystemMarker(int id, Vector2 center, int pixels, float opacity, float nebulaScale = 1, bool scaleStars = false)
+    private Rectangle DrawGalaxySystemMarker(int id, Vector2 center, float pixels, float opacity, float nebulaScale = 1, bool scaleStars = false)
     {
         var node=_galaxySystems![id];
         var x=(int)MathF.Round(center.X);var y=(int)MathF.Round(center.Y);
@@ -127,19 +127,20 @@ public sealed partial class NewtGame
         }
         return bounds;
 
-        Rectangle DrawStar(int sx,int sy,SystemStarType type)
+        Rectangle DrawStar(float sx,float sy,SystemStarType type)
         {
             if(type is SystemStarType.Nebula)
             {
                 DrawNebulaSprite(new Vector2(sx,sy),8*pixels*nebulaScale,opacity,node.NebulaColor);
-                return new Rectangle(sx-8*pixels,sy-6*pixels,16*pixels,12*pixels);
+                return new Rectangle((int)MathF.Floor(sx-8*pixels),(int)MathF.Floor(sy-6*pixels),
+                    (int)MathF.Ceiling(16*pixels),(int)MathF.Ceiling(12*pixels));
             }
             var size=pixels*(scaleStars || type is SystemStarType.SupermassiveBlackHole?SystemStarSettings.GalaxySize(type):1);
             void Draw(int dx,int dy,int width,int height,Color tint)=>
                 _spriteBatch!.Draw(_pixel!,new Vector2(sx+dx*size,sy+dy*size),null,tint,0,Vector2.Zero,
                     new Vector2(width*size,height*size),SpriteEffects.None,0);
             var half=(int)MathF.Ceiling(5*size);
-            var marker=new Rectangle(sx-half,sy-half,2*half+(int)MathF.Ceiling(size),2*half+(int)MathF.Ceiling(size));
+            var marker=new Rectangle((int)MathF.Floor(sx)-half,(int)MathF.Floor(sy)-half,2*half+(int)MathF.Ceiling(size),2*half+(int)MathF.Ceiling(size));
             var color=StarTint(type)*opacity;
             if(type is SystemStarType.BlackHole or SystemStarType.SupermassiveBlackHole)
             {

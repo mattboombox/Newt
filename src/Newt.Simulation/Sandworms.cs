@@ -152,9 +152,26 @@ public sealed partial class SimulationWorld
             }
             if (Tick < _nextMovementTicks[index]) continue;
             _nextMovementTicks[index] = Tick + GetMovementIntervalTicks(CritterSpecies.Sandworm);
-            var step = FindSandwormStep(worm);
+            var direct=_commandCritter.Value==id && _commandMovement is not null;
+            var aimedStep=-1;
+            if(direct && _commandAttack.IsValid)
+            {
+                var target=_commandAttack;_commandAttack=default;
+                if(_critterIndicesById.TryGetValue(target.Value,out var victim) && !IsCritterHeld(target))
+                    foreach(var aim in CardinalDirections)
+                    {
+                        var candidate=SandwormPathTile(worm,GetPosition(worm.Tiles[0]),aim,worm.Tiles[^1]);
+                        if(candidate>=0 && candidate==GetIndex(_positions[victim])){aimedStep=candidate;break;}
+                    }
+            }
+            if(direct && _commandMovement==default(GridPosition) && aimedStep<0)continue;
+            var direction=_commandMovement.GetValueOrDefault();
+            // Segmented worms retain cardinal, contiguous body movement.
+            if(direction.X!=0)direction=new(direction.X,0);
+            var step = aimedStep>=0?aimedStep:direct?SandwormPathTile(worm,GetPosition(worm.Tiles[0]),direction,worm.Tiles[^1]):FindSandwormStep(worm);
             if (step < 0)
             {
+                if(direct)continue;
                 var tail = GetPosition(worm.Tiles[^1]);
                 if (IsSandwormHabitat(tail) &&
                     CardinalDirections.Any(direction => SandwormPathTile(worm, tail, direction, worm.Tiles[0]) >= 0))

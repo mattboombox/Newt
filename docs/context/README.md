@@ -24,9 +24,11 @@ experience; extinction and ruins are history, not mandatory failure screens.
 
 Keep systems understandable and emergent. Optional settlement control uses real
 units, resources, construction, and combat, rather than a parallel strategy layer.
-The first/third-person modes remain camera modes. Free-camera Command supports
-individual critters as well as villages; direct avatar possession and shallow
-progression in the vision document remain aspirations.
+Free-camera Command supports individual critters as well as villages. Commanded
+individuals also support first/third-person WASD control on the normal simulation
+movement schedule, with tile-based positions and a smoothly following camera.
+Uncommanded first/third-person exploration remains a separate camera avatar;
+shallow progression in the vision document remains an aspiration.
 
 ## Source of truth
 

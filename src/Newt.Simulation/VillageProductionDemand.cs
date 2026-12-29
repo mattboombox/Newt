@@ -18,7 +18,8 @@ public sealed partial class SimulationWorld
 
     private bool NeedsAdditionalApeLumberCamp(int village)
     {
-        if (GetApeVillageResidentCountByTile(village) < 2) return false;
+        if (GetApeVillageResidentCountByTile(village) < 2 ||
+            GetApeFoodDistrictCount(village)<StarterFoodDistrictCount) return false;
         var camps = _apeAuxiliaryVillages.Where(pair => pair.Value == village &&
             _apeStructures.GetValueOrDefault(pair.Key) is ApeStructureKind.LumberCamp).Select(pair => pair.Key).ToArray();
         // Keep one starter supply so losing access to trade cannot strand a village.

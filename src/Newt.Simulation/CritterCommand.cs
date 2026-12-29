@@ -3,6 +3,70 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     private CritterId _commandCritter;
+    private GridPosition? _commandMovement;
+    private CritterId _commandAttack;
+    /// <summary>Buffers one aimed attack for the next normal action turn; never moves toward the target.</summary>
+    public bool RequestCommandCritterAttack(CritterId target)
+    {
+        if(_commandMovement is null || CommandedCritter is not {} leader ||
+            !CanCommandSettlementUnit(leader) || !_critterIndicesById.ContainsKey(target.Value) ||
+            CanCommandSettlementUnit(target) || IsCritterHeld(target))return false;
+        _commandAttack=target;return true;
+    }
+    /// <summary>Null restores free-camera orders; zero holds position. Steps use normal movement turns.</summary>
+    public bool SetCommandCritterMovement(GridPosition? direction)
+    {
+        if(CommandedCritter is not {} id || !_critterIndicesById.TryGetValue(id.Value,out var index))return false;
+        if(direction is {} step && (Math.Abs(step.X)>1 || Math.Abs(step.Y)>1))return false;
+        var changed=_commandMovement is null && direction is not null ||
+            direction is {} moving && moving!=default && moving!=_commandMovement;
+        _commandMovement=direction;
+        if(direction is null)_commandAttack=default;
+        if(changed)
+        {
+            _settlementOrders.Remove(id.Value);ClearSettlementRoute(id.Value);
+            WakeCommandMovement(index);
+        }
+        return true;
+    }
+    private void WakeCommandMovement(int index)
+    {
+        var slow=_slowApeMovementScheduled[index];
+        _slowApeMovementScheduled[index]=false;
+        var due=Tick+GetCritterMovementIntervalTicks(index);
+        if(_nextMovementTicks[index]<=Tick || slow && _nextMovementTicks[index]>due)_nextMovementTicks[index]=due;
+    }
+    private bool TryMoveDirectCommandCritter(int index,IReadOnlySet<GridPosition>? reserved)
+    {
+        if(_critterIds[index]!=_commandCritter || _commandMovement is not {} direction)return false;
+        if(_commandAttack.IsValid)
+        {
+            var target=_commandAttack;_commandAttack=default;
+            if(_critterIndicesById.TryGetValue(target.Value,out var victim) && !IsCritterHeld(target) &&
+                !CanCommandSettlementUnit(target) && ArePathNeighbors(GetIndex(_positions[index]),GetIndex(_positions[victim])))
+            {
+                _nextMovementTicks[index]=Tick+GetCritterMovementIntervalTicks(index);
+                SettlementCommandCombat(index,victim);return true;
+            }
+        }
+        if(direction==default)return !_settlementOrders.ContainsKey(_commandCritter.Value);
+        _nextMovementTicks[index]=Tick+GetCritterMovementIntervalTicks(index);
+        var from=_positions[index];
+        if(!TryGetPathNeighbor(from,direction,out var tile))return true;
+        var next=GetPosition(tile);
+        if(reserved?.Contains(next) is true || !CanCritterLiveOn(index,tile))return true;
+        if(_occupancy[tile]>=0 && !TryShoveMovementBlocker(index,tile,reserved) &&
+            !TrySwapPastMovementBlocker(index,tile,reserved) && !TryShoveWorm(index,tile,reserved))return true;
+        if(_positions[index]!=next)MoveCritter(index,tile,next);
+        return true;
+    }
+    private bool RewardIndividualCommandKill(int killer,int victim)
+    {
+        if(_energy[killer]<=0 || !_commandCritter.IsValid || !IsIndividualCommandUnit(_commandCritter,_critterIds[killer]))return false;
+        var maximum=CritterNutritions.Get(_species[killer]).MaximumEnergy;
+        _energy[killer]=(int)Math.Min(maximum,(long)_energy[killer]+CritterNutritions.Get(_species[victim]).FoodEnergy);
+        return true;
+    }
     private bool IsIndividualCommandUnit(CritterId leader,CritterId unit)
         =>_critterIndicesById.TryGetValue(unit.Value,out var index) &&
             (leader==unit || _critterIndicesById.TryGetValue(leader.Value,out var owner) &&
