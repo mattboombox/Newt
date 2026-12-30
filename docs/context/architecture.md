@@ -23,10 +23,13 @@ helpers independent of a live graphics device.
 | --- | --- |
 | Tick, dense critter data, lifecycle | `SimulationWorld.cs` and focused Simulation partials; `CritterSnapshot.cs`, `CritterSpecies.cs` |
 | Diet, habitat, evolution | `CritterNutrition.cs`, `CritterHabitat.cs`, `CritterEvolution.cs`, `CritterKinds.cs` |
+| Worm branches | `EarthWorms.cs` provides bounded soil-hop/one-way water-escape search and diet; `Sandworms.cs` handles the Earth-Worm-only Desert/Arid transformation. Water is transit only for worms already in it; emergence remains dry soil. Legacy `Worm` remains aquatic Sea Worm. |
+| Worm burrow visuals | `EarthWormBurrowed` reports stable ID/from/to after an actual hop. `NewtGame.EarthWorms.cs` animates visible burrows without a count rejection cap; only dirt particles are budgeted. Emergence follows the live position at fast speeds. Active worms bypass shared artwork caching without changing simulation positions. |
 | Generation, climate, water | `WorldGenerator*`, `WorldGenerationOptions.cs`, `TerrainClassifier.cs`, `Hydrology*`, `ClimateSystem.cs`, `ClimateTransitions.cs`, `WorldMoisture.cs` |
 | Atmosphere, life, radiation | `Atmosphere*`, `LifeSystem.cs`, `Radiation.cs`, `RadiationSpectrum.cs` |
 | Villages and work | `ApeFarming.cs`, `ApeConstruction.cs`, `ApeBuildingStaffing.cs`, `ApeResearch.cs`, `ApeCultureSystem.cs` |
 | War and trade | `ApeWars.cs`, `WarRecruitment.cs`, `NuclearWars.cs`, `ApeTraders.cs`, `TraderWarriors.cs` |
+| Predator culls | `WolfDenWars.cs` also handles web-associated spiders and roaming toothed-whale culls; the legacy `WolfDen` campaign flag identifies all Predator Culls. `VillageRetaliationWars.cs` shares the existing retaliation roll. |
 | Movement cost | `SurfacePathfinding.cs`, `ApeSearchBudgets.cs`, worker/surface route caches and village management phases |
 | Player settlement control | Simulation `CritterCommand.cs`, `SettlementCommand.cs`, `SettlementTraining.cs`, `SettlementTrainingQueue.cs`; Game `NewtGame.CritterCommand.cs`, `NewtGame.SettlementCommand.cs`, `NewtGame.SettlementTraining.cs`; `SettlementCommandTests.cs`, `SettlementCommandQueueTests.cs` |
 | Individual first/third-person command | `NewtGame.CommandCamera.cs`, `NewtGame.FirstPerson.cs`; Simulation `SetCommandCritterMovement` consumes normal movement turns without changing simulation positions between tiles. Camera smoothing transports heading across planetoid/shell seams. |

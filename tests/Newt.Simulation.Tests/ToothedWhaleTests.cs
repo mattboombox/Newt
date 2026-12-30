@@ -216,6 +216,7 @@ public sealed class ToothedWhaleTests
     {
         var expectedPrey = new HashSet<CritterSpecies>
         {
+            CritterSpecies.EarthWorm,
             CritterSpecies.Fish,
             CritterSpecies.SeaScorpion,
             CritterSpecies.Squid,

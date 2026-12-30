@@ -104,6 +104,7 @@ public static class CritterNutritions
         CritterSpecies.Plankton => Plankton,
         CritterSpecies.Jellyfish => Jellyfish,
         CritterSpecies.Worm or CritterSpecies.Trilobite => Trilobite,
+        CritterSpecies.EarthWorm => new(CritterBodySize.Tiny,CritterFeedingStrategy.TerrainOnly,Trilobite.MaximumEnergy),
         CritterSpecies.SeaScorpion => SeaScorpion,
         CritterSpecies.MegaSpider => MegaSpider,
         CritterSpecies.Nautilus => Nautilus,

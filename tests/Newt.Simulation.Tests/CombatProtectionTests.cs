@@ -383,6 +383,7 @@ public sealed class CombatProtectionTests
 
     private static CritterId AddCombatant(SimulationWorld world, CritterSpecies species, GridPosition position)
     {
+        if(species is CritterSpecies.EarthWorm)world.SetTerrain(position,Terrain.Plains);
         if (species is CritterSpecies.Sandworm)
         {
             var tail = new GridPosition(position.X, 1);

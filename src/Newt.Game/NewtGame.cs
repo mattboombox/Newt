@@ -60,7 +60,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static readonly WorldTool[] PlagueToolOrder =
         [WorldTool.Plague, WorldTool.ZombiePlague, WorldTool.VampirePlague, WorldTool.Blight, WorldTool.MegaPlague];
     private static readonly WorldTool[] CritterToolOrder =
-        [WorldTool.Plankton, WorldTool.Jellyfish, WorldTool.Worm, WorldTool.Trilobite,
+        [WorldTool.Plankton, WorldTool.Jellyfish, WorldTool.Worm, WorldTool.EarthWorm, WorldTool.Trilobite,
             WorldTool.SeaScorpion, WorldTool.Nautilus, WorldTool.Squid,
             WorldTool.Fish, WorldTool.Newt, WorldTool.Snail, WorldTool.MegaSlug, WorldTool.MegaToad, WorldTool.MegaSpider,
             WorldTool.Sandworm, WorldTool.Therapsid, WorldTool.Monkey, WorldTool.Ape, WorldTool.Deer, WorldTool.Goat, WorldTool.Elk,
@@ -104,6 +104,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             "- / +  Zoom or adjust active tool",
             "F  Cycle special views",
             "Middle mouse / arrows  Rotate camera",
+            "Right drag  Pan camera when tool allows",
             "L  Change 3D render distance"]),
         ("MOVEMENT", [
             "WASD  Move; Left Shift  Faster",
@@ -267,7 +268,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _hudFont.DefaultCharacter = '?';
         LoadCritterSprite(CritterSpecies.Plankton, "plankton.png");
         LoadCritterSprite(CritterSpecies.Jellyfish, "jellyfish.png");
-        LoadCritterSprite(CritterSpecies.Worm, "worm.png");
+        LoadCritterSprite(CritterSpecies.Worm, "sea-worm.png");
+        LoadCritterSprite(CritterSpecies.EarthWorm, "earth-worm.png");
         LoadSandwormSprites();
         LoadCritterSprite(CritterSpecies.Trilobite, "trilobite.png");
         LoadCritterSprite(CritterSpecies.SeaScorpion, "sea-scorpion.png");
@@ -518,6 +520,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             }
             CancelChartCameraPanForInput(keyboard, mouse, pointerBlockedByUi);
             if (zoomStep != 0) CancelChartCameraPan();
+            HandleWorldCameraDrag(mouse,pointerBlockedByUi);
             if (_view3D)
                 HandleCamera3D(keyboard, mouse, (float)gameTime.ElapsedGameTime.TotalSeconds, !pointerBlockedByUi, zoomStep);
             else
@@ -599,6 +602,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
         UpdateWarCharts();
         UpdateTeleportArrivalEffects((float)gameTime.ElapsedGameTime.TotalSeconds);
+        UpdateEarthWormBurrows((float)gameTime.ElapsedGameTime.TotalSeconds);
         UpdateLightning();
         if (!_paused) UpdateItemDrops((float)gameTime.ElapsedGameTime.TotalSeconds);
         UpdateInspectedCritterFollow();
@@ -814,6 +818,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         if (_capturingScreenShot) return;
         DrawEconomyLabels();
         DrawMagicEffects2D();
+        DrawEarthWormBurrows();
         DrawFirstPersonCrosshair();
         DrawSettlementCommandOverlay();
         if (!_hudHidden)
@@ -1342,7 +1347,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         else if (critter.Species is CritterSpecies.ApeWarrior &&
             !isBarbarian &&
-            _world.TryGetApeWarSide(critter.Id, out var attacking) &&
+            _world.TryGetApeConscriptSide(critter.Id, out var attacking) &&
             (_apeWarTeamSprites.TryGetValue((attacking, inWater, critter.IsVeteranWarrior), out var teamSprites) ||
              _apeWarTeamSprites.TryGetValue((attacking, inWater, false), out teamSprites)))
         {
@@ -1412,6 +1417,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private void DrawCritter(CritterSnapshot critter, int screenX, int screenY, float brightness = 1f, bool drawHeld = false)
     {
         if (critter.IsHeld && !drawHeld) return;
+        if(IsEarthWormBurrowing(critter))return;
         var originX = MapOffsetX + screenX * TileSize;
         var originY = MapOffsetY + screenY * TileSize;
         if (!_view3D && !_drawing3DAtlas && StandsBesideFrozenCube(critter))
@@ -1423,8 +1429,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var (sprite, flashSprite) = GetCritterDrawSprites(critter);
         if (sprite is not null)
         {
-            if (_commandSelection.Contains(critter.Id) || _hoveredWarMembers.Contains(critter.Id) ||
-                IsHoveredSettlementMember(critter))
+            if (!_drawing3DAtlas && (IsCommandSelectionHighlighted(critter.Id) || _hoveredWarMembers.Contains(critter.Id) ||
+                IsHoveredSettlementMember(critter)))
             {
                 var outline = _hoveringWarType && _hoveredWarMembers.Contains(critter.Id)
                     ? _warTypeHoverTints.GetValueOrDefault(critter.Id, SettlementCritterColor(critter)) : Color.White;
@@ -1911,7 +1917,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             case WorldTool.River:
                 Hydrology.RemoveFreshwaterAt(_world, position.Value);
                 break;
-            case WorldTool.Plankton or WorldTool.Jellyfish or WorldTool.Worm or WorldTool.Sandworm or
+            case WorldTool.Plankton or WorldTool.Jellyfish or WorldTool.Worm or WorldTool.EarthWorm or WorldTool.Sandworm or
                 WorldTool.Trilobite or WorldTool.SeaScorpion or WorldTool.Nautilus or
                 WorldTool.Squid or WorldTool.SquidEgg or
          
@@ -1995,7 +2001,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                         _warAttacker = warVillage;
                         _warAttackerLich = _world.TryGetCritterAt(warVillage, out var selected) &&
                             selected.Species is CritterSpecies.Lich ? selected.Id : null;
-                        _warToolStatus = "L select village, camp, lich or nearby wolf den / at war: stop / R cancel";
+                        _warToolStatus = "L select settlement or nearby predator/den/web / at war: stop / R cancel";
                     }
                     else if (StartSelectedWar(
                         _warAttackerLich is { } selectedLich
@@ -2083,6 +2089,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.Plankton => CritterSpecies.Plankton,
         WorldTool.Jellyfish => CritterSpecies.Jellyfish,
         WorldTool.Worm => CritterSpecies.Worm,
+        WorldTool.EarthWorm => CritterSpecies.EarthWorm,
         WorldTool.Sandworm => CritterSpecies.Sandworm,
         WorldTool.Trilobite => CritterSpecies.Trilobite,
         WorldTool.SeaScorpion => CritterSpecies.SeaScorpion,
@@ -2613,6 +2620,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static string GetCritterDisplayName(CritterSpecies species) => species switch
     {
         CritterSpecies.Worm => "Sea Worm",
+        CritterSpecies.EarthWorm => "Earth Worm",
         CritterSpecies.SeaScorpion => "Sea Scorpion",
         CritterSpecies.Sandworm => "Sandworm",
         CritterSpecies.MegaSpider => "Mega Spider",
@@ -2792,8 +2800,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         var lines = GetCritterInspectionLines(inspected, _inspectedCritterId == inspected.Id);
         DrawCritterIcon(inspected.Species, new Rectangle(x, y + 17, 16, 16),
-            TraderWarriorSprites(inspected)?.Sprite ??
-                (inspected.Species is CritterSpecies.Dog && _world.IsBarbarianApe(inspected.Id) ? _barbarianDogSprite : null));
+            GetCritterDrawSprites(inspected).Sprite);
         DrawHudLines(x, y, lines[0]);
         var row = 1;
         var availableWidth = Math.Max(1, GraphicsDevice.Viewport.Width * 4 / 5 - HudPadding - x);
@@ -3075,26 +3082,27 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf => "living apes, dogs, and wolves, including traders and barbarians",
         CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast => "living apes, dogs, and wolves; gains energy on kills",
         CritterSpecies.Plankton => "ambient nutrients",
-        CritterSpecies.Worm => "deep-ocean, shallow, and beach detritus",
+        CritterSpecies.Worm => "ocean and shallow-water detritus",
+        CritterSpecies.EarthWorm => "swamp, bog, jungle, and deposited remains",
         CritterSpecies.Sandworm => "swallows critters on contact, grows after five meals",
         CritterSpecies.Trilobite => "deep-sea detritus",
         CritterSpecies.SeaScorpion => "broad aquatic and shoreline prey; adjacent worms, trilobites, and nautiluses",
         CritterSpecies.MegaSpider => "all other critters; web-caught prey is stored for later",
-        CritterSpecies.Nautilus => "plankton plus ocean and deep-ocean forage",
+        CritterSpecies.Nautilus => "plankton, adjacent earth worms, and ocean forage",
         CritterSpecies.Squid => "aquatic prey and grazers entering shallows; adjacent worms and nautiluses",
         CritterSpecies.SquidEgg => "hatches when squid prey approaches",
-        CritterSpecies.Jellyfish => "plankton only",
-        CritterSpecies.Fish => "shallow/freshwater forage and plankton",
+        CritterSpecies.Jellyfish => "plankton and adjacent earth worms",
+        CritterSpecies.Fish => "shallow/freshwater forage, plankton, and adjacent earth worms",
         CritterSpecies.Newt => "freshwater food, swamp and jungle forage",
         CritterSpecies.Snail => "swamp / jungle foliage",
         CritterSpecies.MegaSlug => "swamp, jungle, bog, and forest foliage",
         CritterSpecies.MegaToad => "broad prey; adjacent worms/cannibalism; fights sea scorpions and squid",
-        CritterSpecies.Therapsid => "adjacent crabs; swamp, jungle, and bog forage",
+        CritterSpecies.Therapsid => "adjacent crabs and earth worms; swamp, jungle, and bog forage",
         CritterSpecies.Monkey => "wetland and forest foliage; adjacent harmless prey, except plankton and jellyfish",
-        CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => "prey except plankton, worms, whales, and its civilization; plus wetland foliage",
+        CritterSpecies.Ape or CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack => "prey except plankton, sea worms, whales, and its civilization; plus wetland foliage",
         CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor => "stocks up on food at each village visited",
-        CritterSpecies.ApeSailor => "sea life except plankton, worms, and whales",
-        CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.Dog => "predators that hunt apes, except whales",
+        CritterSpecies.ApeSailor => "sea life and adjacent earth worms; no plankton or sea worms",
+        CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or CritterSpecies.Dog => "predators that hunt apes, except whales; adjacent earth worms",
         CritterSpecies.ApeScholar or CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop => "village food stores",
         CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeChieftain => "ape prey when village food is low; predators of apes",
         CritterSpecies.Deer => "grassland, forest, and savannah foliage",
@@ -3143,6 +3151,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             {
                 CritterSpecies.Plankton => "Absorbing nutrients",
                 CritterSpecies.Worm => "Seeking detritus or fleeing predators",
+                CritterSpecies.EarthWorm => "Burrowing toward remains or damp soil",
                 CritterSpecies.Trilobite => "Seeking detritus or fleeing predators",
                 CritterSpecies.SeaScorpion => "Hunting aquatic prey",
                 CritterSpecies.MegaSpider => "Hunting or checking its web",
@@ -3176,6 +3185,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             CritterSpecies.Plankton => "Drifting and feeding",
             CritterSpecies.Worm => "Scavenging while watching for predators",
+            CritterSpecies.EarthWorm => "Burrowing between soil tiles; rare desert transformation",
             CritterSpecies.Sandworm => "Hunting across connected desert tiles",
             CritterSpecies.Trilobite => "Scavenging while watching for predators",
             CritterSpecies.SeaScorpion => "Patrolling coastal waters",
@@ -3278,6 +3288,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _world.NuclearWarMissileLaunched += ShowNuclearWarMissile;
         _world.NuclearWarDetonated += ShowNuclearWarDetonation;
         _world.CritterTeleported += ShowTeleportArrival;
+        _world.EarthWormBurrowed-=ShowEarthWormBurrow;
+        _world.EarthWormBurrowed+=ShowEarthWormBurrow;
+        _earthWormBurrows.Clear();
         _world.UndeadRaisedFromRuin += ShowNecromancyArrival;
         _marketNotices.Clear();
         _world.MarketTradeCompleted += ShowMarketTrade;
@@ -5004,6 +5017,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.Plankton => new Color(160, 255, 180),
         CritterSpecies.Jellyfish => new Color(180, 160, 240),
         CritterSpecies.Worm => new Color(210, 105, 145),
+        CritterSpecies.EarthWorm => new Color(160, 105, 88),
         CritterSpecies.Sandworm => new Color(182, 137, 88),
         CritterSpecies.Trilobite => new Color(135, 92, 55),
         CritterSpecies.SeaScorpion => new Color(190, 145, 105),
@@ -5104,6 +5118,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         WorldTool.Jellyfish => "L spawn: water",
         WorldTool.Fish => "L spawn: water",
         WorldTool.Worm => "L spawn: ocean / shallows",
+        WorldTool.EarthWorm => "L spawn: soil; feeds in swamp / bog / jungle",
         WorldTool.Sandworm => "L spawn: two adjacent empty desert tiles",
         WorldTool.Trilobite => "L spawn: ocean / shallows",
         WorldTool.SeaScorpion => "L spawn: water / beach",
@@ -5178,6 +5193,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static string GetToolName(WorldTool tool) => tool switch
     {
         WorldTool.Worm => "Sea Worm",
+        WorldTool.EarthWorm => "Earth Worm",
         WorldTool.ScreenShot => "Screen Shot",
         WorldTool.WorldSettings => "World Tools",
         WorldTool.SeaLevel => "Sea Level",
@@ -5379,6 +5395,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         AltSprite,
         Comet,
         CommandSettlement,
+        EarthWorm,
     }
 }
 

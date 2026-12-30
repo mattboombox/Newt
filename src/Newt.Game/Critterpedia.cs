@@ -19,6 +19,7 @@ internal static class Critterpedia
         return species switch
         {
             CritterSpecies.Dog => CritterSpecies.Wolf,
+            CritterSpecies.Sandworm => CritterSpecies.EarthWorm,
             _ => null,
         };
     }
@@ -33,6 +34,7 @@ internal static class Critterpedia
         if (name.StartsWith("undead-ape") || name.StartsWith("undead-warrior")) return CritterSpecies.UndeadApe;
         if (name.StartsWith("wolf-dog")) return CritterSpecies.Dog;
         if (name == "ancient-custodian") return CritterSpecies.Custodian;
+        if (name == "sea-worm") return CritterSpecies.Worm;
         if (name == "sand-worm-head") return CritterSpecies.Sandworm;
         if (name.StartsWith("sand-worm-")) return null; // Body pieces are not appearances.
         var compact = name.Replace("-", "").Replace("_", "");
@@ -80,12 +82,13 @@ internal static class Critterpedia
     {
         CritterSpecies.Plankton => "Photosynthetic; foundation of the aquatic food web.",
         CritterSpecies.Jellyfish => "Drifting aquatic hunter; feeds mainly on plankton.",
-        CritterSpecies.Worm => "Sea worm; forages detritus in deep water, shallows and beaches.",
+        CritterSpecies.Worm => "Aquatic detritus feeder; can produce fish, nautiluses or terrestrial earth worms.",
+        CritterSpecies.EarthWorm => "Burrows through soil, then crawls between digs; feeds in swamp, bog, jungle and forest. Rarely becomes a sandworm in desert or arid.",
         CritterSpecies.Trilobite => "Deep-water detritus feeder; flees nearby predators.",
         CritterSpecies.Nautilus => "Combines aquatic foraging with plankton hunting.",
         CritterSpecies.Fish => "Lives in shallows and freshwater; forages and hunts plankton.",
         CritterSpecies.Newt => "Uses freshwater and wetland habitats; an ancestor of terrestrial life.",
-        CritterSpecies.Snail => "Slow wetland grazer; can evolve into a mega slug.",
+        CritterSpecies.Snail => "Slow wetland and forest grazer; can evolve into a mega slug.",
         CritterSpecies.MegaSlug => "Large foliage feeder in wetlands and forests.",
         CritterSpecies.Crab => "Forages beaches and shallows; vulnerable to adjacent predators.",
         CritterSpecies.SeaScorpion => "Aquatic and shoreline hunter; can strike small adjacent prey.",
@@ -100,7 +103,7 @@ internal static class Critterpedia
         CritterSpecies.Elk => "Feeds strictly in grassland, tundra and taiga.",
         CritterSpecies.Gazelle => "Grazes grassland, savannah and arid terrain.",
         CritterSpecies.Wolf => "Uses dens; hunts terrestrial prey and avoids mega toads.",
-        CritterSpecies.Sandworm => "Grows after five meals; no energy upkeep.",
+        CritterSpecies.Sandworm => "Moves through desert and arid, at half speed in arid. Grows after five meals; no energy upkeep.",
         CritterSpecies.Custodian => "Requires no food; hunts undead and sick apes; can travel on gas giants.",
         CritterSpecies.Vampire => "Gains energy by damaging living apes; can establish a lair.",
         CritterSpecies.Lich => "Commands undead and maintains a necropolis.",

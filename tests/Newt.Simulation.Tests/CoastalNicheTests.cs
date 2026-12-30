@@ -6,7 +6,7 @@ namespace Newt.Simulation.Tests;
 public sealed class CoastalNicheTests
 {
     [Fact]
-    public void OnlyCrabsCanConsumeBeachNutritionRegardlessOfBiome()
+    public void OnlyCrabsEatNaturalBeachFoodWhileEarthWormsCanConsumeDepositedRemains()
     {
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var consume = typeof(SimulationWorld).GetMethod("TryConsumeEnvironmentalNutrition", flags)!;
@@ -20,7 +20,7 @@ public sealed class CoastalNicheTests
             world.SetBiome(position, biome);
             Assert.Equal(species is CritterSpecies.Crab, consume.Invoke(world, [species, 0]));
             deposit.Invoke(world, [0]);
-            Assert.Equal(species is CritterSpecies.Crab, consume.Invoke(world, [species, 0]));
+            Assert.Equal(species is CritterSpecies.Crab or CritterSpecies.EarthWorm, consume.Invoke(world, [species, 0]));
         }
     }
 

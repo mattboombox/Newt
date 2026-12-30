@@ -4,9 +4,21 @@ public sealed partial class SimulationWorld
 {
     private int _commandVillage=-1,_commandVillageIdentity;
     private bool _issuingSettlementWar;
+    private bool _settlementAutoBuild;
+    public bool SettlementAutoBuild=>CommandedSettlement is null || _settlementAutoBuild;
+    public void SetSettlementAutoBuild(bool enabled)
+    {if(CommandedSettlement is not null)_settlementAutoBuild=enabled;}
+    private bool SettlementAutomaticBuildingEnabled(int village)=>village!=_commandVillage || _settlementAutoBuild;
     private readonly Dictionary<int,(int Destination,CritterId Target)> _settlementOrders=[];
     private readonly Dictionary<int,long> _settlementIdleSince=[];
     private const int SettlementCivilianIdleSeconds=10;
+    public bool TryBeginCommandAt(GridPosition position)
+    {
+        if(!TryGetCritterAt(position,out var critter))return TryBeginSettlementCommand(position);
+        if((IsLivingApe(critter.Species) || critter.Species is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
+            GetApeHomeVillage(critter.Id) is {} home)return TryBeginSettlementCommand(home);
+        return TryBeginCritterCommand(critter.Id);
+    }
     public GridPosition? CommandedSettlement
     {
         get
@@ -23,7 +35,7 @@ public sealed partial class SimulationWorld
         if(!Contains(building) || GetApeStructureVillage(building) is not {} home)return false;
         var village=GetIndex(home);
         if(_barbarianVillageTiles.Contains(village) || !_apeVillageIds.TryGetValue(village,out var identity))return false;
-        EndSettlementCommand();_commandVillage=village;_commandVillageIdentity=identity;_settlementAutoReproduction=false;return true;
+        EndSettlementCommand();_commandVillage=village;_commandVillageIdentity=identity;_settlementAutoReproduction=false;_settlementAutoBuild=false;return true;
     }
     public void EndSettlementCommand()
     {
@@ -59,6 +71,30 @@ public sealed partial class SimulationWorld
     }
     public void StopSettlementUnits(IEnumerable<CritterId> units)
         =>ReleaseSettlementOrders(units);
+    public int DismissSettlementConscripts(IEnumerable<CritterId> units)
+    {
+        if(CommandedSettlement is null || CommandedCritter is not null)return 0;
+        var count=0;
+        foreach(var id in units.Distinct().Where(CanCommandSettlementUnit).ToArray())
+        {
+            if(!IsApeConscript(id))continue;
+            ReleaseSettlementOrders([id]);
+            foreach(var war in _apeWars.Values.Distinct())
+            {
+                war.AttackingWarriors.Remove(id.Value);war.DefendingWarriors.Remove(id.Value);
+                war.CommandedCombatants.Remove(id.Value);war.Levies.Remove(id.Value);
+                war.OriginalRoles.Remove(id.Value);war.AttackingParticipants?.Remove(id.Value);
+                war.RecruitedAttackers.Remove(id.Value);war.PaidRecruits.Remove(id.Value);
+                war.PlannedBombers.Remove(id.Value);war.Bombers.Remove(id.Value);
+            }
+            _settlementConscripts.Remove(id.Value);
+            _returningWarSailors.Remove(id.Value);_postwarReturningApes.Remove(id.Value);
+            _warArmyDetours.Remove(id.Value);_warriorPatrolTargets.Remove(id.Value);
+            ChangeWarCritterSpecies(_critterIndicesById[id.Value],CritterSpecies.Ape,true,true);
+            count++;
+        }
+        return count;
+    }
     public void ReleaseSettlementOrders(IEnumerable<CritterId> units)
     {
         foreach(var id in units.Where(CanCommandSettlementUnit))
@@ -72,6 +108,36 @@ public sealed partial class SimulationWorld
         if(CommandedSettlement is null && CommandedCritter is null || !Contains(destination))return 0;
         var selected=units.Distinct().Where(CanCommandSettlementUnit).ToArray();
         if(selected.Length==0)return 0;
+        if(CommandedSettlement is {} commandedVillage)
+        {
+            var destinationTile=GetIndex(destination);
+            var predator=target.IsValid && _critterIndicesById.TryGetValue(target.Value,out var predatorIndex) &&
+                _species[predatorIndex] is CritterSpecies.Wolf or CritterSpecies.MegaSpider or CritterSpecies.ToothedWhale;
+            var cullSite=_wolfDenCharges.ContainsKey(destinationTile)||_megaSpiderWebFood.ContainsKey(destinationTile);
+            var otherVillage=GetApeStructureVillage(destination);
+            if(predator||cullSite||!target.IsValid && otherVillage is {} enemyVillage && enemyVillage!=commandedVillage)
+            {
+                if(!_apeWars.TryGetValue(_commandVillage,out var conflict))
+                {
+                    _issuingSettlementWar=true;
+                    try
+                    {
+                        var started=predator||cullSite?TryStartPredatorCull(commandedVillage,destination):TryStartApeWar(commandedVillage,destination);
+                        // A distant predator need not qualify for a local cull
+                        // for the player's explicit attack order to be valid.
+                        if(!started && !predator)return 0;
+                    }
+                    finally{_issuingSettlementWar=false;}
+                    _apeWars.TryGetValue(_commandVillage,out conflict);
+                }
+                if(conflict is not null)
+                {
+                    conflict.CommandedCombatants.UnionWith(selected.Select(id=>id.Value));
+                    if(WarAttackingVillage(conflict,_commandVillage))conflict.AttackingParticipants?.UnionWith(selected.Select(id=>id.Value));
+                    (WarAttackingVillage(conflict,_commandVillage)?conflict.AttackingWarriors:conflict.DefendingWarriors).UnionWith(selected.Select(id=>id.Value));
+                }
+            }
+        }
         if(target.IsValid)
         {
             if(!_critterIndicesById.TryGetValue(target.Value,out var victim) ||
@@ -148,7 +214,11 @@ public sealed partial class SimulationWorld
         if(order.Target.IsValid)
         {
             if(!_critterIndicesById.TryGetValue(order.Target.Value,out var victim) || IsCritterHeld(order.Target))
-            { _settlementOrders[id]=(-1,default);return true; }
+            {
+                if(IsApeMilitary(_species[index]) && _apeWars.TryGetValue(_commandVillage,out var campaign) && campaign.WolfDen)
+                {_settlementOrders.Remove(id);ClearSettlementRoute(id);return false;}
+                _settlementOrders[id]=(-1,default);return true;
+            }
             goal=GetIndex(_positions[victim]);
             if(ArePathNeighbors(GetIndex(_positions[index]),goal))
             { SettlementCommandCombat(index,victim);return true; }
@@ -161,6 +231,8 @@ public sealed partial class SimulationWorld
         // Explicit orders must not catch up an old idle movement schedule or
         // use long transport hops when the player asked a unit to walk.
         _nextMovementTicks[index]=Tick+GetCritterMovementIntervalTicks(index);
+        if(_species[index] is CritterSpecies.EarthWorm && IsEarthWormWaterTile(GetIndex(_positions[index])))
+        {TryBurrowEarthWorm(index,reserved,goal);return true;}
         if(IsGasGiant)
         {
             var next=MovementDirections.Select(direction=>OffsetTile(_positions[index],direction)).Where(Contains)

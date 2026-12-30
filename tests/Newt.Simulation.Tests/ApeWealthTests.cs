@@ -99,7 +99,8 @@ public sealed class ApeWealthTests
             homes[world.AddCritter(CritterSpecies.Ape, new(2 + i, 2)).Value] = home;
         Assert.False((bool)typeof(SimulationWorld).GetMethod("TryRecruitApeWarrior", Private)!
             .Invoke(world, [home, district])!);
-        world.AddApeVillageWealth(home, 1);
+        world.AddApeVillageWealth(home, 2);
+        Field<Dictionary<int,int>>(world, "_apeVillageWood")[home]=2;
         Assert.True((bool)typeof(SimulationWorld).GetMethod("TryRecruitApeWarrior", Private)!
             .Invoke(world, [home, district])!);
         Assert.Equal(0, world.GetApeVillageWealth(Home));

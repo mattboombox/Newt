@@ -59,7 +59,7 @@ public sealed partial class SimulationWorld
     private const int ApeHarborWoodCost = 10;
     private const int ApeMilitaryDistrictWoodCost = 10;
     private const int ApeSailorWoodCost = 2;
-    private const int ApeWarriorWoodCost = 2;
+
     private const int ApeFarmFoodIntervalTicks = 15 * TicksPerSecond;
     private const int ApeSailorRecruitmentIntervalTicks = 30 * TicksPerSecond;
     private const int ApeWarriorRecruitmentIntervalTicks = 30 * TicksPerSecond;
@@ -1776,6 +1776,7 @@ public sealed partial class SimulationWorld
         if (Tick % TicksPerSecond == 1)
             AdvanceApeTraders();
             AdvanceApeWars();
+        AdvanceConscriptExpeditions();
         AdvanceNuclearWars();
         AdvanceApeRuins();
         AdvanceShipwrecks();
@@ -1831,7 +1832,7 @@ public sealed partial class SimulationWorld
                 _nextMovementTicks[index] = Tick + GetCritterMovementIntervalTicks(index);
                 continue;
             }
-            if (_species[index] is CritterSpecies.Worm && TryConvertDesertWorm(index))
+            if (_species[index] is CritterSpecies.EarthWorm && TryConvertDesertWorm(index))
                 continue;
 
             var isStranded = !CanCritterRemainOnTile(index, GetIndex(_positions[index]));
@@ -1839,7 +1840,8 @@ public sealed partial class SimulationWorld
                 !_settlementOrders.ContainsKey(_critterIds[index].Value) && UsesSlowUnemployedApeMovement(index);
             if (_species[index] is CritterSpecies.Lich) TryRaiseDeadFromRuin(index);
             _nextMovementTicks[index] += GetCritterMovementIntervalTicks(index) *
-                (isStranded && _species[index] is not CritterSpecies.ToothedWhale
+                (isStranded && _species[index] is not CritterSpecies.ToothedWhale &&
+                    !(_species[index] is CritterSpecies.EarthWorm && IsEarthWormWaterTile(GetIndex(_positions[index])))
                     ? StrandedMovementIntervalMultiplier : 1);
             if(TryPerformCommandFeeding(index,reservedPrey,out var commandMeal))
             {
@@ -1857,6 +1859,8 @@ public sealed partial class SimulationWorld
 
             var prey = _nuclearBombers.ContainsKey(_critterIds[index].Value) ? TryMoveNuclearBomber(index)
                 : IsTraderWarrior(_critterIds[index]) ? TryMoveTraderWarrior(index, reservedPrey)
+                : _species[index] is CritterSpecies.EarthWorm && IsEarthWormWaterTile(GetIndex(_positions[index]))
+                    ? TryMoveEarthWorm(index,reservedPrey)
                 : isStranded
                 ? TryMoveStranded(index)
                 : _apeConstructionWorkers.ContainsKey(_critterIds[index].Value) && TryMoveApeConstructionWorker(index, reservedPrey)
@@ -1922,6 +1926,7 @@ public sealed partial class SimulationWorld
                     TryMoveGrazer(index),
                 CritterSpecies.Newt or CritterSpecies.Snail => TryMoveNewt(index, reservedPrey),
                 CritterSpecies.Worm or CritterSpecies.Trilobite => TryMoveTrilobiteLike(index),
+                CritterSpecies.EarthWorm => TryMoveEarthWorm(index,reservedPrey),
                 CritterSpecies.Crab => TryMoveCrab(index),
                 CritterSpecies.SquidEgg => TryMoveSquidEgg(index),
                 _ => TryMove(index, reservedPrey),
@@ -3309,7 +3314,7 @@ public sealed partial class SimulationWorld
     private bool TryBuildApeStructure(int villageTile, ApeStructureKind kind, bool useBuilder, out int site)
     {
         site = -1;
-        if(villageTile==_commandVillage)return false;
+        if(!SettlementAutomaticBuildingEnabled(villageTile))return false;
         if (useBuilder && !CanStaffNewApeBuilding(villageTile, kind)) return false;
         if (kind is ApeStructureKind.NavalDistrict && HasApeStructure(villageTile, kind)) return false;
         var replacing = _apeBuildingRebuilds.TryGetValue((villageTile, kind), out var pending);
@@ -3381,7 +3386,7 @@ public sealed partial class SimulationWorld
 
     private int FindApeConstructionSite(int villageTile, ApeStructureKind kind)
     {
-        if(villageTile==_commandVillage)return -1;
+        if(!SettlementAutomaticBuildingEnabled(villageTile))return -1;
         if (kind is ApeStructureKind.ResidentialDistrict)
         {
             var shanty = _apeAuxiliaryVillages.Where(pair => pair.Value == villageTile &&
@@ -3829,7 +3834,7 @@ public sealed partial class SimulationWorld
         var warriorCount = _apeVillageHomes.Count(pair =>
             pair.Value == villageTile &&
             _critterIndicesById.TryGetValue(pair.Key, out var residentIndex) &&
-            IsApeMilitary(_species[residentIndex]) && _species[residentIndex] is not CritterSpecies.ApeRoyalGuard);
+            IsApeMilitary(_species[residentIndex]) && _species[residentIndex] is not CritterSpecies.ApeRoyalGuard && !IsApeConscript(_critterIds[residentIndex]));
         var plannedWarriors=warriorCount+QueuedSettlementTraining(villageTile,SettlementRecruitKind.Warrior);
         if (plannedWarriors >= GetApeWarriorLimitForMilitaryDistricts(militaryDistrictCount))
         {
@@ -3837,8 +3842,8 @@ public sealed partial class SimulationWorld
         }
 
         _apeVillageWood.TryGetValue(villageTile, out var wood);
-        var woodCost = plannedWarriors < militaryDistrictCount ? 0 : ApeWarriorWoodCost;
-        if (wood < woodCost)
+        var woodCost = ProfessionalRecruitmentWoodCost;
+        if (wood < woodCost || _apeVillageWealth.GetValueOrDefault(villageTile) < ProfessionalRecruitmentWealthCost)
         {
             return false;
         }
@@ -3871,7 +3876,7 @@ public sealed partial class SimulationWorld
         MoveCritter(recruitIndex, militaryDistrictTile, district);
         _apeVillageWood[villageTile] = wood - woodCost;
         _barracksWarriors.Add(recruitId);
-        AddApeVillageWealth(villageTile, -1);
+        AddApeVillageWealth(villageTile, -ProfessionalRecruitmentWealthCost);
         return true;
     }
 
@@ -4191,8 +4196,10 @@ public sealed partial class SimulationWorld
         CritterSpecies offspringSpecies,
         IReadOnlySet<GridPosition> reservedBirthTiles)
     {
-        var prefersWater = offspringSpecies is CritterSpecies.Fish;
-        var birthDirections = prefersWater
+        // A mutation is placed without checking whether the new species can
+        // live or feed there. Ordinary fish breeding retains its water preference.
+        var prefersWater = offspringSpecies is CritterSpecies.Fish && _species[parentIndex] is CritterSpecies.Fish;
+        var birthDirections = offspringSpecies is CritterSpecies.Fish
             ? MovementDirections
             : CardinalDirections;
         var startDirection = NextInt(birthDirections.Length);
@@ -4202,7 +4209,7 @@ public sealed partial class SimulationWorld
         {
             var direction = birthDirections[(startDirection + offset) % birthDirections.Length];
             var candidate = OffsetTile(parentPosition, direction);
-            if (candidate.Y < 0 || candidate.Y >= Height || reservedBirthTiles.Contains(candidate))
+            if (!Contains(candidate) || reservedBirthTiles.Contains(candidate))
             {
                 continue;
             }
@@ -4596,7 +4603,7 @@ public sealed partial class SimulationWorld
                     (CanCritterLiveOn(critterIndex, destinationIndex) ||
                         CanWolfStrikeAdjacentFish(critterIndex, preyIndex) ||
                         CanMonkeyEatAdjacentPrey(critterIndex, preyIndex) ||
-                        CanStrikeAdjacentFeederCrab(critterIndex, preyIndex)) &&
+                        CanStrikeAdjacentSmallPrey(critterIndex, preyIndex)) &&
                     reservedPrey?.Contains(candidate) is not true)
                 {
                     return candidate;
@@ -4677,8 +4684,8 @@ public sealed partial class SimulationWorld
         int critterIndex,
         IReadOnlySet<GridPosition>? reservedPrey)
     {
-        if (FindAdjacentFeederCrab(critterIndex, reservedPrey) is { } crab)
-            return crab;
+        if (FindAdjacentSmallPrey(critterIndex, reservedPrey) is { } prey)
+            return prey;
         if (TryFeedFromTerrain(critterIndex))
         {
             return null;
@@ -5190,7 +5197,7 @@ public sealed partial class SimulationWorld
             failure.Revision == _transportRevision && Tick < failure.Retry) return null;
         if (!_apeWorkerPaths.TryGetValue(apeId, out var route) || route.TargetTile != targetTile ||
             route.Tiles.Count == 0 || !ArePathNeighbors(currentTile, route.Tiles.Peek()) ||
-            !CanLiveOn(_species[apeIndex], route.Tiles.Peek()))
+            !CanCritterOccupyTile(apeIndex, route.Tiles.Peek()))
         {
             var path = FindBudgetedApeWorkerPath(apeIndex, currentTile, targetTile, reservedPrey, out var searchPending);
             if (searchPending) return null;
@@ -6191,7 +6198,7 @@ public sealed partial class SimulationWorld
                     (!CanCritterLiveOn(critterIndex, candidateIndex) &&
                         !CanWolfStrikeAdjacentFish(critterIndex, occupant) &&
                         !CanMonkeyEatAdjacentPrey(critterIndex, occupant) &&
-                        !CanStrikeAdjacentFeederCrab(critterIndex, occupant)))
+                        !CanStrikeAdjacentSmallPrey(critterIndex, occupant)))
                 {
                     continue;
                 }
@@ -6275,11 +6282,12 @@ public sealed partial class SimulationWorld
             return;
         }
 
-        if (CanStrikeAdjacentFeederCrab(predatorIndex, preyIndex) &&
+        if (CanStrikeAdjacentSmallPrey(predatorIndex, preyIndex) &&
             !CanCritterLiveOn(predatorIndex, GetIndex(preyPosition)))
         {
+            var food=_species[preyIndex];
             RemovePredationVictimAt(preyPosition);
-            FeedPredatorAt(predatorPosition, CritterSpecies.Crab);
+            FeedPredatorAt(predatorPosition, food);
             return;
         }
 
@@ -6474,6 +6482,7 @@ public sealed partial class SimulationWorld
     }
 
     internal static bool CanEat(CritterSpecies predator, CritterSpecies prey) =>
+        prey is CritterSpecies.EarthWorm ? IsEarthWormPredator(predator) :
         predator is CritterSpecies.Monkey ? IsMonkeyPrey(prey) :
         predator is CritterSpecies.Therapsid ? prey is CritterSpecies.Crab :
         prey is CritterSpecies.Custodian ? false :
@@ -6562,7 +6571,7 @@ public sealed partial class SimulationWorld
         if (IsLichUndead(_species[predatorIndex]) && IsLichUndead(_species[preyIndex]))
             return false;
         if (_species[predatorIndex] is CritterSpecies.Therapsid)
-            return _species[preyIndex] is CritterSpecies.Crab;
+            return _species[preyIndex] is CritterSpecies.Crab or CritterSpecies.EarthWorm;
         if (_species[predatorIndex] is CritterSpecies.Wolf && _species[preyIndex] is CritterSpecies.Fish &&
             GetPreyPursuitDistance(predatorIndex, preyIndex) > 1)
             return false;
@@ -6675,6 +6684,8 @@ public sealed partial class SimulationWorld
     internal static int GetCombatDamage(CritterSpecies species) =>
         species switch
         {
+            CritterSpecies.Ape => 3,
+            CritterSpecies.EarthWorm => 0,
             CritterSpecies.Custodian => 10,
             CritterSpecies.Elk => 2,
             CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Gazelle or CritterSpecies.MegaSlug => 1,
@@ -6711,6 +6722,7 @@ public sealed partial class SimulationWorld
                     (species is CritterSpecies.ApeChieftain ? 1 : 0)
                 : GetCombatDamage(species)) + (IsVeteranWarrior(critterIndex) ? 2 : 0);
 
+        if(IsApeConscript(_critterIds[critterIndex]))damage--;
         return IsCaughtInMegaSpiderWeb(critterIndex) ? Math.Max(1, damage - 2) : damage;
     }
 
@@ -6763,7 +6775,7 @@ public sealed partial class SimulationWorld
 
     private static bool IsSmallAdjacentOnlyPrey(CritterSpecies prey) =>
         prey is CritterSpecies.Nautilus or CritterSpecies.Newt or CritterSpecies.Snail or CritterSpecies.Crab or
-            CritterSpecies.Monkey or CritterSpecies.Trilobite or CritterSpecies.Worm;
+            CritterSpecies.Monkey or CritterSpecies.Trilobite or CritterSpecies.Worm or CritterSpecies.EarthWorm;
     private static bool IsPreyPursuitAllowedAtDistance(
         CritterSpecies predator,
         CritterSpecies prey,
@@ -6927,9 +6939,9 @@ public sealed partial class SimulationWorld
         return Math.Max(horizontal, Math.Abs(predator.Y - prey.Y)) == 1;
     }
 
-    private bool CanStrikeAdjacentFeederCrab(int predatorIndex, int preyIndex) =>
-        _species[preyIndex] is CritterSpecies.Crab &&
-        IsCrabFeederPredator(_species[predatorIndex]) &&
+    private bool CanStrikeAdjacentSmallPrey(int predatorIndex, int preyIndex) =>
+        (_species[preyIndex] is CritterSpecies.Crab && IsCrabFeederPredator(_species[predatorIndex]) ||
+            _species[preyIndex] is CritterSpecies.EarthWorm && IsEarthWormPredator(_species[predatorIndex])) &&
         WrappedManhattanDistance(_positions[predatorIndex], _positions[preyIndex]) == 1;
 
     private bool CanMonkeyEatAdjacentPrey(int monkey, int prey)
@@ -6941,7 +6953,7 @@ public sealed partial class SimulationWorld
         return false;
     }
 
-    private GridPosition? FindAdjacentFeederCrab(int critterIndex, IReadOnlySet<GridPosition>? reservedPrey)
+    private GridPosition? FindAdjacentSmallPrey(int critterIndex, IReadOnlySet<GridPosition>? reservedPrey)
     {
         if (_energy[critterIndex] >= CritterNutritions.Get(_species[critterIndex]).MaximumEnergy)
             return null;
@@ -6953,7 +6965,7 @@ public sealed partial class SimulationWorld
             if (candidate.Y < 0 || candidate.Y >= Height || reservedPrey?.Contains(candidate) is true)
                 continue;
             var occupant = _occupancy[GetIndex(candidate)];
-            if (occupant >= 0 && CanStrikeAdjacentFeederCrab(critterIndex, occupant) &&
+            if (occupant >= 0 && CanStrikeAdjacentSmallPrey(critterIndex, occupant) &&
                 CanPursuePrey(critterIndex, occupant))
                 return candidate;
         }
@@ -7054,7 +7066,8 @@ public sealed partial class SimulationWorld
             return -1;
         if (species is CritterSpecies.Crab && !IsCrabFeedingTile(tileIndex))
             return -1;
-        if (IsFreshwaterTile(tileIndex) && !CanFeedInFreshwater(species))
+        if (IsFreshwaterTile(tileIndex) && !CanFeedInFreshwater(species) &&
+            !(species is CritterSpecies.EarthWorm && HasDepositedTileNutrition(species,tileIndex)))
         {
             return -1;
         }
@@ -7123,6 +7136,7 @@ public sealed partial class SimulationWorld
         species switch
     {
         CritterSpecies.Worm => IsWormFeedingTile(tileIndex),
+        CritterSpecies.EarthWorm => IsEarthWormFeedingTile(tileIndex),
         CritterSpecies.Trilobite => IsTrilobiteFeedingTile(tileIndex),
         CritterSpecies.Nautilus => IsNautilusFeedingTile(tileIndex),
         CritterSpecies.Crab => IsCrabFeedingTile(tileIndex),
@@ -7130,7 +7144,7 @@ public sealed partial class SimulationWorld
         CritterSpecies.Therapsid => IsTherapsidFoliageTile(tileIndex),
         CritterSpecies.Snail =>
             IsNewtFeedingTile(tileIndex) || IsNewtFoliageTile(tileIndex) ||
-            (IsNewtOrdinaryTile(tileIndex) && _biomes[tileIndex] is Biome.Bog),
+            (IsNewtOrdinaryTile(tileIndex) && _biomes[tileIndex] is Biome.Bog or Biome.Forest),
         CritterSpecies.Newt =>
             IsNewtFeedingTile(tileIndex) || IsNewtFoliageTile(tileIndex),
         CritterSpecies.Monkey => IsMonkeyFoliageTile(tileIndex),
@@ -7147,6 +7161,7 @@ public sealed partial class SimulationWorld
 
     private bool BeachBlocksEnvironmentalFeeding(CritterSpecies species, int tileIndex) =>
         _terrain[tileIndex] is Terrain.Beach && species is not CritterSpecies.Crab &&
+        !(species is CritterSpecies.EarthWorm && HasDepositedTileNutrition(species,tileIndex)) &&
         !(IsFreshwaterTile(tileIndex) && CanFeedInFreshwater(species));
 
     private static bool CanFeedInFreshwater(CritterSpecies species) => species is
@@ -8114,6 +8129,9 @@ public sealed partial class SimulationWorld
         RemoveLichArmyOwner(removedId.Value);
         _traderJourneys.Remove(removedId.Value);
         _barracksWarriors.Remove(removedId.Value);
+        _settlementConscripts.Remove(removedId.Value);
+        _demobilizingConscripts.Remove(removedId.Value);
+        _earthWormNextBurrowTicks.Remove(removedId.Value);
         DetachVampireFromLair(removedId.Value);
         _chieftainAttackTargets.Remove(removedId.Value);
         _returningWarSailors.Remove(removedId.Value);
@@ -8262,6 +8280,8 @@ public sealed partial class SimulationWorld
                 ? IsApeSailorTile(tileIndex)
             : species is CritterSpecies.ApeFarmer or CritterSpecies.ApeLumberjack
                 ? CanLiveOn(CritterSpecies.Ape, tileIndex) || CanLiveOn(CritterSpecies.ApeSailor, tileIndex)
+            : species is CritterSpecies.EarthWorm
+                ? IsEarthWormTile(tileIndex)
             : species is CritterSpecies.Worm
                 ? IsTrilobiteTile(tileIndex)
             : species is CritterSpecies.Newt or CritterSpecies.Snail
@@ -8400,6 +8420,7 @@ public sealed partial class SimulationWorld
         CritterSpecies.Plankton => PlanktonMovementIntervalTicks,
         CritterSpecies.Jellyfish => 5 * TicksPerSecond,
         CritterSpecies.Worm => 7 * TicksPerSecond,
+        CritterSpecies.EarthWorm => 7 * TicksPerSecond,
         CritterSpecies.Sandworm => TicksPerSecond / 2,
         CritterSpecies.Trilobite => 6 * TicksPerSecond,
         CritterSpecies.SeaScorpion => 4 * TicksPerSecond,

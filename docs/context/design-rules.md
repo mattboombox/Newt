@@ -5,6 +5,10 @@ Inspect source/tests before changing precise values.
 
 ## Galaxies, stars, and travel
 
+- In world free camera, right-drag pans in 2D and 3D when the selected tool has
+  no right-click action. Existing secondary tool actions and Command take priority;
+  menus and walking cameras do not start a drag. Middle-drag still rotates.
+
 - Press or hold minus to zoom out or equals/plus to zoom in, including numpad minus
   and plus. World tools with magnitude or screenshot size controls take priority.
   First person steps through 1x, 2x and 4x. Other cameras use wheel zoom steps.
@@ -153,6 +157,17 @@ Inspect source/tests before changing precise values.
 
 ## Critters and conflict
 
+- Mutation births and evolve/devolve changes do not check or prefer suitable
+  habitat, movement terrain or food biomes for the new species. Offspring can be
+  stranded and succeed or die through the normal simulation. Births still need
+  free space within the map and respect solid mega walls; ordinary non-mutant
+  fish breeding retains its water preference. Earth Worm → Sandworm retains the
+  explicit Desert/Arid biome trigger, but neither its head terrain nor its new tail's
+  habitat can veto that mutation. Unsuitable Sandworm segments die normally.
+  Sea Worm's three mutation branches include Earth Worm. At the default total
+  evolution chance of 0.5%, this branch averages about one Earth Worm per 600
+  successful Sea Worm births. Open-ocean births are allowed, but Earth Worms there
+  can subsequently starve; birth permission does not grant habitat immunity.
 - Ordinary predator hunt trigger: below four-fifths maximum energy, distinct from
   general hunger and species exceptions. Sea scorpions detect five tiles like
   squid; squid stay faster. Toothed whales: damage 6, movement interval 3.5 seconds.
@@ -163,6 +178,53 @@ Inspect source/tests before changing precise values.
 - Monkeys adjacent-eat most harmless critters except plankton/jellyfish, respecting
   other explicit exclusions; this does not imply distant pursuit. Internal Worm's
   displayed name is Sea Worm.
+- Sea Worm keeps the legacy internal `Worm` identity and uses `sea-worm.png`.
+  Earth Worm is a separate tiny, harmless soil detritivore using `earth-worm.png`,
+  with its own tool and Critterpedia entry. Sea Worm offspring can become Earth
+  Worms regardless of the offspring's terrain. Earth Worms feed naturally in
+  swamp, bog, jungle and forest. Snails also forage in forests alongside their
+  existing wetland diet; freshwater and beach restrictions remain. Ordinary
+  animal-eaters and all Sea Worm predators can
+  consume them as small adjacent prey, while specialist supernatural/filter diets
+  remain unchanged. Their maximum/starting energy and reproduction threshold/cost
+  match Sea Worms (maximum energy 7, reproduction cost 4); their tiny food value
+  and detritivore diet remain their own. Feeding does not consume their whole turn.
+  Burrowing prefers deposited death/carcass nutrition over natural biome food,
+  including when full; an explicit player destination still has highest priority.
+  Deposits can be eaten on any reachable soil, including beaches, without giving
+  Earth Worms ordinary beach forage. Occupancy, range and water restrictions still
+  apply to these food targets.
+  On a tile with edible deposited remains, an autonomous worm stays and feeds at its
+  normal rate until the deposits are exhausted, then resumes movement on the
+  last-bite turn. Full worms wait for normal hunger/reproduction; they do not waste deposits.
+  Worms already in water can consume its deposits before escaping to shore; this
+  does not permit land-origin water travel or ordinary freshwater forage. Player
+  orders override this autonomous feeding stop.
+  Successful burrows have a 35-simulated-second cooldown. Between burrows, worms
+  crawl to adjacent safe soil tiles on their normal movement turns, respecting
+  occupancy, reservations, seams and diagonal clearance. First burrows and failed
+  shore searches are not delayed by a cooldown; it starts only on a successful dig.
+  Earth Worms can dig up to 12 connected soil tiles, passing beneath occupants but requiring
+  a free emergence tile. Worms starting in open water can tunnel through the bed
+  to dry soil within the same 12-tile range, at normal movement speed. This also
+  works for rivers/lakes and commanded move orders. Water is transit only: they
+  cannot emerge in it, or enter it once a route has reached soil. Worms starting
+  ashore cannot tunnel across water. Mega walls, mountains and frozen ground
+  remain barriers. Exposed stone, glaciers, ice sheets and Arctic biomes cannot
+  be dig origins, transit or emergence tiles. Bare unbiomed land is stone;
+  unbiomed beaches remain sand and open water remains eligible for one-way escape.
+  These digging restrictions do not prohibit ordinary crawling or mutation births.
+  Sandworms can spawn and move in Desert and Arid, with half-speed movement while
+  their head is in Arid. Both biomes also permit Earth Worm mutation into Sandworms.
+  Digging does not create magical teleport effects. Earth Worms
+  alone have a 1-in-20 chance per eligible Desert/Arid movement turn to transform into
+  a two-segment Sandworm, preserving identity
+  and requiring space for its tail. Sea Worms cannot make that transformation.
+  Each visible burrow gets a sink/emerge effect; the old 128-effect rejection cap
+  is removed. Off-screen events are culled and dirt particles have a per-frame
+  budget. Brown dirt and gray stones use the spring-spray motion. At fast speeds,
+  emergence follows the live worm instead of an old hop endpoint. Effects do not delay movement,
+  change collision/hunting rules or invoke magical teleport effects.
 - Staffed dry/yellow Savannah farms produce three food per simulated minute;
   normal farms four. Do not restore old lower dry-farm production.
   Farmers can consume natural nutrition on their own active work tile without
@@ -255,8 +317,34 @@ Attacking another village starts war; an **enemy civilian target** makes
 it Blood War. Sending one's own civilians does not by itself. Existing alliance
 and war restrictions apply.
 
-Controlled-village automatic building, expansion, settler launch, autonomous war
-declarations, and related development pause. Farming/research/reproduction/staffing
+Command targeting an ape with a village opens control of that village; homeless
+apes remain individual commands. Dragging draws only the selection rectangle; unit scanning and military priority
+are applied once on release, including Shift add/remove behavior. Construction shows colored food
+and wood stocks alongside the existing colored costs. Ordinary Apes deal 3 damage;
+other ape roles retain their own damage values.
+Attack orders mark wolf dens, spider webs and enemy buildings with red sprite
+boxes in 2D and 3D, like critter targets. Ordinary movement retains its white tile
+marker; destroyed or no-longer-hostile structures clear their target marker.
+Commanded routes plan past temporary traffic and resolve collisions on each step.
+Friendly commanded units can exchange places in narrow passages; terrain, held/
+frozen units, reservations and hostile units remain blockers. Military water routes
+use the same sailing eligibility when building and reusing cached paths.
+
+Orders against wolf dens and spider webs start Predator Culls. Targeting an enemy
+settlement building starts its normal war. Targeting a wolf, web-owning spider or
+nearby toothed whale can also start a cull. Explicit predator attack orders remain
+valid even when local cull setup fails (including beyond its radius); 3D clicks
+use the full visible sprite bounds rather than a small center-point target. Whale culls track toothed whales within
+16 tiles of the village; web culls track the web's spiders and remove the web on
+victory. Both reuse wolf-cull recruitment/combat/history. Whale/spider attacks can
+trigger retaliation at the existing wolf-retaliation odds. Commanded villages
+never automatically conscript civilians; trained military units without explicit
+player orders can join/follow the campaign. Stop releases orders back to this AI.
+
+Controlled villages have an Auto build toggle beside Auto reproduction, Off each
+time command starts. On restores automatic construction, housing/shanty management
+and culture development; Off prevents new automatic building decisions without
+canceling existing jobs. Settler launch and autonomous war declarations stay paused. Farming/research/reproduction/staffing
 and survival continue subject to the reproduction/recruitment controls below;
 other villages remain autonomous. Explicit orders use real pathfinding/combat.
 Player units still hunger. A controlled village does not automatically surrender,
@@ -289,12 +377,29 @@ from a reserved eligible resident on completion, inherits albino appearance, and
 requires housing plus a free tile at/adjacent to the chosen owned birth building.
 
 Warriors, sailors, and scholars recruit existing available civilians in place,
-retaining one civilian. Capacity and prices are settlement-wide: four warriors
-per military district; sailors use the existing harbor/population limit; two
-scholars per library. Existing first-recruit discounts remain. Markets recruit
+retaining one civilian. Conscript recruitment is instant, available outside war without
+a military district, and costs 1 wood + 1 wealth.
+Shift-click recruits up to five, stopping when resources or available unemployed
+residents run out; each recruit pays the normal price and one civilian remains.
+Conscripts deal 3 base damage and
+wear war/culture headbands (blue outside war). The recruitment button matches the
+war-side or culture headband instead of always showing blue. Optional albino headband art still
+falls back to the existing albino role. Professionals deal 4 base damage, have no
+headbands, cost 2 wood + 2 wealth without first-recruit discounts, and retain
+timed training. Capacity is four professionals per military district; conscripts use
+available unemployed residents instead of professional slots. Both choices are
+offered when districts exist. NPC district recruitment uses the same professional
+prices. Paid manual conscripts are not charged again for war and remain recruited
+after peace. Existing veteran bonuses and professional wages remain unchanged.
+The Train panel can dismiss selected conscripts back into unemployed apes while
+their village is commanded. This clears their orders and active war membership,
+preserves identity/home/position, and gives no resource refund. Professionals and
+other villages' units cannot be dismissed through this action.
+Sailors use the existing harbor/population limit and first-recruit discount; two
+scholars per library. Markets recruit
 traders, and trader guards are separately purchased, with existing routes, costs,
 and capacity requirements. Automatic specialist/paid hiring is suspended for the
-controlled village, including paid civilian war levies; already-trained soldiers
+controlled village, including paid civilian war conscripts; already-trained soldiers
 can fight. Farming, lumber staffing, existing scholars' research, and other
 villages' recruitment continue. Recruitment does not teleport existing residents.
 
@@ -304,7 +409,7 @@ lumber, housing, military, library, market, harbor, shanty, and qualifying
 castle/temple development. No free-build bypass. End restores AI; paid jobs can
 finish. Village identity checks end control if it disappears. This remains local
 light control rather than a global empire system.
-Purchased shanty construction costs 2 food. Controlled villages do not automatically
+Purchased shanty construction costs 2 food. Controlled villages with Auto build Off do not automatically
 create or remove shanties; NPC emergency overflow housing retains its existing
 behavior and is distinct from purchased construction.
 

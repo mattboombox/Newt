@@ -31,7 +31,7 @@ public sealed partial class SimulationWorld
                     IsPreyPursuitAllowedAtDistance(CritterSpecies.MegaSpider, _species[prey],
                         GetPreyPursuitDistance(spiderIndex, prey)) &&
                     (CanLiveOn(CritterSpecies.MegaSpider, tile) ||
-                        CanStrikeAdjacentFeederCrab(spiderIndex, prey)))
+                        CanStrikeAdjacentSmallPrey(spiderIndex, prey)))
                     return false;
             }
         }

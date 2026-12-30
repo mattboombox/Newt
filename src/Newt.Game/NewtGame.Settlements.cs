@@ -54,6 +54,7 @@ public sealed partial class NewtGame
         DrawTerraformBuilding(screenX,screenY,tile);
         DrawApeStructure(screenX, screenY, tile);
         if (_world.IsWolfDenAtWar(tile)) DrawWolfDen(screenX, screenY, tile);
+        if(_world.GetMegaSpiderWebFood(tile) is not null)DrawMegaSpiderWeb(screenX,screenY,tile);
         DrawNecropolis(screenX, screenY, tile);
         DrawTeleporter(screenX, screenY, tile);
         if (!RadiationMapView && IsHighlightedSettlementCenter(tile)) DrawSettlementHighlight(screenX, screenY);
@@ -63,7 +64,7 @@ public sealed partial class NewtGame
     {
         var color = highlightColor ?? Color.White;
         var bounds = new Rectangle(MapOffsetX + screenX * TileSize, MapOffsetY + screenY * TileSize, TileSize, TileSize);
-        var edge = Math.Max(1, TileSize / 12);
+        const int edge = 1;
         _spriteBatch!.Draw(_pixel!, new Rectangle(bounds.X, bounds.Y, bounds.Width, edge), color);
         _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X, bounds.Bottom - edge, bounds.Width, edge), color);
         _spriteBatch.Draw(_pixel!, new Rectangle(bounds.X, bounds.Y, edge, bounds.Height), color);
@@ -123,7 +124,7 @@ public sealed partial class NewtGame
     {
         if (!EconomyMapView || _settlementHoverFromPopulationChart || _hoveredSettlement is not { } owner ||
             _spriteBatch is null || _pixel is null || _hudFont is null) return;
-        var label = _world.IsWolfDenAtWar(owner) ? "Wolf den" :
+        var label = _world.GetPredatorCullName(owner) is {} predatorCull ? predatorCull :
             _world.GetVampireLairId(owner) is { } lair ? $"Vampire lair #{lair}" :
             _world.GetNecropolis(owner) is { } necropolis
             ? $"Necropolis (Lich #{necropolis.Lich.Value})" : _world.GetApeSettlementName(owner);

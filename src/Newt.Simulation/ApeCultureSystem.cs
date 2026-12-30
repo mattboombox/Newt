@@ -94,7 +94,7 @@ public sealed partial class SimulationWorld
 
     internal bool TryDevelopApeCulture(int village)
     {
-        if(village==_commandVillage)return false;
+        if(!SettlementAutomaticBuildingEnabled(village))return false;
         if (_apeVillageCultures.ContainsKey(village) || _apeOverlords.ContainsKey(village)) return false;
         if (GetApeVillageResidentCountByTile(village) < ApeCulturePopulationThreshold)
         {
@@ -264,6 +264,6 @@ public sealed partial class SimulationWorld
     private bool UsesApeCultureWarriorAppearance(CritterId id, ApeCulture culture) =>
         _critterIndicesById.TryGetValue(id.Value, out var index) && CanRecruitApe(index) && _species[index] is CritterSpecies.ApeWarrior &&
         _apeVillageHomes.TryGetValue(id.Value, out var village) &&
-        EffectiveApeCulture(village) == culture &&
+        IsApeConscript(id) && EffectiveApeCulture(village) == culture &&
         TryGetApeWar(index, out var war) && (!war.CivilWar || CivilWarCulturalArmy(war).Contains(id.Value));
 }

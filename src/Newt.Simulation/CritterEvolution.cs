@@ -27,7 +27,7 @@ public static class CritterEvolution
     public static int GetEvolvedSpeciesCount(CritterSpecies species) => species switch
     {
         CritterSpecies.Plankton => 3,
-        CritterSpecies.Worm => 2,
+        CritterSpecies.Worm => 3,
         CritterSpecies.Trilobite => 2,
         CritterSpecies.SeaScorpion => 1,
         CritterSpecies.Nautilus => 2,
@@ -54,6 +54,7 @@ public static class CritterEvolution
             (CritterSpecies.Plankton, 2) => CritterSpecies.Trilobite,
             (CritterSpecies.Worm, 0) => CritterSpecies.Fish,
             (CritterSpecies.Worm, 1) => CritterSpecies.Nautilus,
+            (CritterSpecies.Worm, 2) => CritterSpecies.EarthWorm,
             (CritterSpecies.Trilobite, 0) => CritterSpecies.Crab,
             (CritterSpecies.Trilobite, 1) => CritterSpecies.SeaScorpion,
             (CritterSpecies.SeaScorpion, 0) => CritterSpecies.MegaSpider,
@@ -86,6 +87,7 @@ public static class CritterEvolution
         {
             CritterSpecies.Jellyfish => CritterSpecies.Plankton,
             CritterSpecies.Worm => CritterSpecies.Plankton,
+            CritterSpecies.EarthWorm => CritterSpecies.Worm,
             CritterSpecies.Trilobite => CritterSpecies.Plankton,
             CritterSpecies.Fish => CritterSpecies.Worm,
             CritterSpecies.Nautilus => CritterSpecies.Worm,

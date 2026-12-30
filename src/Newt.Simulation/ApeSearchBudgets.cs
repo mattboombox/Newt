@@ -88,6 +88,7 @@ public sealed partial class SimulationWorld
                     !(settler ? IsApeSettlerTransitTile(index, next) : CanCritterOccupyTile(index, next)) ||
                     reserved?.Contains(GetPosition(next)) is true ||
                     !settler && _occupancy[next] >= 0 && _occupancy[next] != index &&
+                        !(_settlementOrders.ContainsKey(id) && (HasCommandTrafficPriority(index,_occupancy[next]) || AreFriendlyMilitary(index,_occupancy[next]))) &&
                         !CanShoveMovementBlocker(index, next, reserved) && !CanSwapPastMovementBlocker(index, next, reserved, node.Tile)) continue;
                 var steps = node.Steps + 1;
                 if (search.Steps.TryGetValue(next, out var known) && known <= steps) continue;

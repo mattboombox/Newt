@@ -56,11 +56,13 @@ public sealed class SnailTests
     [InlineData(Biome.Bog, SurfaceWaterKind.None, true)]
     [InlineData(Biome.Bog, SurfaceWaterKind.River, false)]
     [InlineData(Biome.Bog, SurfaceWaterKind.FreshwaterLake, false)]
-    [InlineData(Biome.Forest, SurfaceWaterKind.None, false)]
+    [InlineData(Biome.Forest, SurfaceWaterKind.None, true)]
+    [InlineData(Biome.Forest, SurfaceWaterKind.River, false)]
+    [InlineData(Biome.Forest, SurfaceWaterKind.FreshwaterLake, false)]
     [InlineData(Biome.Grassland, SurfaceWaterKind.River, false)]
     [InlineData(Biome.Grassland, SurfaceWaterKind.FreshwaterLake, false)]
     [InlineData(Biome.Grassland, SurfaceWaterKind.None, false)]
-    public void SnailFeedsInWetlandsButNotForestOrFreshwater(Biome biome, SurfaceWaterKind water, bool feeds)
+    public void SnailFeedsInWetlandsAndForestButNotFreshwater(Biome biome, SurfaceWaterKind water, bool feeds)
     {
         var world = new SimulationWorld(1, 1, Terrain.Plains) { SeasonsEnabled = false };
         NaturalEvents.SetEnabled(world, false);

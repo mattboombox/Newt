@@ -12,6 +12,8 @@ public sealed partial class SimulationWorld
             Tick < _villageWarCooldowns.GetValueOrDefault(village)) return false;
 
         int target;
+        if(_species[attacker] is CritterSpecies.ToothedWhale or CritterSpecies.MegaSpider)
+            return NextInt(100)<VillageRetaliationChancePercent && TryStartPredatorCull(GetPosition(village),_positions[attacker]);
         if (_species[attacker] is CritterSpecies.Wolf)
         {
             var id = _critterIds[attacker].Value;

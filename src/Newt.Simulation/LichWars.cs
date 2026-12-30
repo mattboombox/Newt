@@ -42,9 +42,18 @@ public sealed partial class SimulationWorld
             _occupancy[GetIndex(position)] is var index && index >= 0 && _species[index] is CritterSpecies.Lich
                 ? _critterIds[index].Value : -1;
 
-    public GridPosition? GetWarToolParticipant(GridPosition position) =>
-        GetLichAt(position) >= 0 || Contains(position) && _wolfDenCharges.ContainsKey(GetIndex(position))
-            ? position : GetApeStructureVillage(position);
+    public GridPosition? GetWarToolParticipant(GridPosition position)
+    {
+        if(!Contains(position))return null;
+        if(TryGetCritterAt(position,out var critter))
+        {
+            if(GetWolfDenWarHome(critter.Id) is {} cullHome)return cullHome;
+            if(critter.Species is CritterSpecies.Wolf or CritterSpecies.MegaSpider or CritterSpecies.ToothedWhale)return position;
+        }
+        return GetLichAt(position)>=0 || _wolfDenCharges.ContainsKey(GetIndex(position)) ||
+            _megaSpiderWebFood.ContainsKey(GetIndex(position)) || GetPredatorCullName(position) is not null
+            ?position:GetApeStructureVillage(position);
+    }
 
     private bool IsLichArmyMember(int index, int lich) =>
         (_critterIds[index].Value == lich && _species[index] is CritterSpecies.Lich) ||

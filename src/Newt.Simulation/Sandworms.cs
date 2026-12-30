@@ -11,7 +11,7 @@ public sealed partial class SimulationWorld
 {
     private const int MealUnitsPerCritter = 2;
     private const int SandwormMealUnitsPerGrowth = 5 * MealUnitsPerCritter;
-    private const int SandwormConversionOdds = 200;
+    private const int SandwormConversionOdds = 20;
     private const int SandwormHuntingLengthAdvantage = 5;
     private const int SandwormSplitLength = 10;
     private const int SandwormDaughterLength = 3;
@@ -64,22 +64,27 @@ public sealed partial class SimulationWorld
 
     private bool TryConvertDesertWorm(int index)
     {
+        if(_species[index] is not CritterSpecies.EarthWorm)return false;
         var position = _positions[index];
         var head = GetIndex(position);
-        if (!IsSandwormHabitat(position) || _sandwormTiles.ContainsKey(head)) return false;
-        var tail = FindSandwormSpawnTail(position);
+        if ((!IsSandwormDesertBiome(head) && !IsSandwormAridBiome(head)) || _sandwormTiles.ContainsKey(head)) return false;
+        var tail = FindSandwormSpawnTail(position,requireHabitat:false);
         if (tail < 0 || NextInt(SandwormConversionOdds) != 0) return false;
         ChangeCritterSpecies(index, CritterSpecies.Sandworm, preserveEnergy: true);
         RegisterSandworm(_critterIds[index], [head, tail], mealUnits: 0);
+        ScheduleSandwormMovement(_critterIds[index].Value);
         return true;
     }
 
-    private int FindSandwormSpawnTail(GridPosition position)
+    private int FindSandwormSpawnTail(GridPosition position,bool requireHabitat=true)
     {
         foreach (var direction in CardinalDirections)
         {
             var neighbor = OffsetSandwormTile(position, direction);
-            if (neighbor == position || !IsSandwormHabitat(neighbor)) continue;
+            if (neighbor == position || !Contains(neighbor) ||
+                Body is WorldBody.Nexus && !NexusLayout.Contains(this,neighbor) ||
+                _terrain[GetIndex(neighbor)] is Terrain.MegaWall ||
+                requireHabitat && !IsSandwormHabitat(neighbor)) continue;
             var tail = GetIndex(neighbor);
             if (_occupancy[tail] >= 0 || _sandwormTiles.ContainsKey(tail)) continue;
             return tail;
@@ -92,6 +97,7 @@ public sealed partial class SimulationWorld
         var head = tiles[0];
         var id = AddCritterUnchecked(CritterSpecies.Sandworm, GetPosition(head), head);
         RegisterSandworm(id, tiles, mealUnits);
+        ScheduleSandwormMovement(id.Value);
         return id;
     }
 
@@ -128,11 +134,22 @@ public sealed partial class SimulationWorld
         if (!Contains(position) || Body is WorldBody.Nexus && !NexusLayout.Contains(this, position))
             return false;
         var tile = GetIndex(position);
-        return (_biomes[tile] is Biome.Desert || LifeLevel is LifeLevel.Simple &&
-            ClimateSystem.ClassifyBiome(_temperature[tile],_moisture[tile]) is Biome.Desert) &&
+        return (IsSandwormDesertBiome(tile) || IsSandwormAridBiome(tile)) &&
             _terrain[tile] is not (Terrain.Shallows or Terrain.Ocean or Terrain.DeepOcean or Terrain.Ice or
                 Terrain.Mountain or Terrain.MegaWall) &&
             _surfaceWater[tile] is not SurfaceWaterKind.FreshwaterLake && _surfaceCovers[tile] is not SurfaceCover.Lava;
+    }
+
+    private bool IsSandwormDesertBiome(int tile)=>_biomes[tile] is Biome.Desert || LifeLevel is LifeLevel.Simple &&
+        ClimateSystem.ClassifyBiome(_temperature[tile],_moisture[tile]) is Biome.Desert;
+
+    private bool IsSandwormAridBiome(int tile)=>_biomes[tile] is Biome.Arid || LifeLevel is LifeLevel.Simple &&
+        ClimateSystem.ClassifyBiome(_temperature[tile],_moisture[tile]) is Biome.Arid;
+
+    private void ScheduleSandwormMovement(int id)
+    {
+        if(_critterIndicesById.TryGetValue(id,out var index))
+            _nextMovementTicks[index]=Tick+GetCritterMovementIntervalTicks(index);
     }
 
     private void AdvanceSandworms()
@@ -151,7 +168,7 @@ public sealed partial class SimulationWorld
                 continue;
             }
             if (Tick < _nextMovementTicks[index]) continue;
-            _nextMovementTicks[index] = Tick + GetMovementIntervalTicks(CritterSpecies.Sandworm);
+            ScheduleSandwormMovement(id);
             var direct=_commandCritter.Value==id && _commandMovement is not null;
             var aimedStep=-1;
             if(direct && _commandAttack.IsValid)
@@ -178,11 +195,13 @@ public sealed partial class SimulationWorld
                 {
                     worm.Tiles.Reverse();
                     MoveSandwormHead(id, worm, worm.Tiles[0]);
+                    ScheduleSandwormMovement(id);
                 }
                 continue;
             }
 
             MoveSandwormHead(id, worm, step);
+            ScheduleSandwormMovement(id);
             if (worm.MealUnits >= SandwormMealUnitsPerGrowth && step != worm.Tiles[^1])
             {
                 worm.MealUnits -= SandwormMealUnitsPerGrowth;

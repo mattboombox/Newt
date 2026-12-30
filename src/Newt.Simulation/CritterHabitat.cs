@@ -17,7 +17,7 @@ public static class CritterHabitats
     public static CritterHabitat GetHabitat(CritterSpecies species) => species switch
     {
         CritterSpecies.Custodian => CritterHabitat.Flier,
-        CritterSpecies.Sandworm => CritterHabitat.LandDweller,
+        CritterSpecies.Sandworm or CritterSpecies.EarthWorm => CritterHabitat.LandDweller,
         CritterSpecies.ApeLudditePriest or CritterSpecies.ApeBishop or CritterSpecies.ApeBomber => CritterHabitat.LandDweller,
         CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast => CritterHabitat.LandAndWaterDweller,
         CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf => CritterHabitat.LandDweller,

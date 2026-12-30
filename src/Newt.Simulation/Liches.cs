@@ -97,6 +97,7 @@ public sealed partial class SimulationWorld
                 _surfaceWater[tile] is SurfaceWaterKind.River or SurfaceWaterKind.FreshwaterLake);
         var interval = GetMovementIntervalTicks(_species[index]) *
             (_species[index] is CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast && inWater ? 3 : 1);
+        if(_species[index] is CritterSpecies.Sandworm && IsSandwormAridBiome(tile))interval*=2;
         if ((IsLivingApe(_species[index]) || _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
             _roadConnections.ContainsKey(tile))
             interval = Math.Max(1, interval / 2);

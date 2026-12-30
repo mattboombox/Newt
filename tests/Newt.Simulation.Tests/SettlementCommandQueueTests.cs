@@ -64,19 +64,19 @@ public sealed partial class SettlementCommandTests
         Assert.True(world.TryCancelSettlementTraining(SettlementRecruitKind.Ape,out _));Assert.Equal(50,world.GetApeVillageFood(Home));
     }
     [Fact]
-    public void WarriorQueueReservesCiviliansCapacityAndExactDiscountedPrices()
+    public void WarriorQueueReservesCiviliansCapacityAndExactProfessionalPrices()
     {
         var world=Create();for(var i=0;i<5;i++)Resident(world,CritterSpecies.Ape,new(10+i,9));
         typeof(SimulationWorld).GetMethod("BuildApeStructureAt",Private)!.Invoke(world,[Tile(world,Home),Tile(world,new(9,8)),ApeStructureKind.MilitaryDistrict]);
         Assert.True(world.TryBeginSettlementCommand(Home));world.SetSettlementAutoReproduction(false);
         for(var i=0;i<4;i++)Assert.True(world.TryQueueSettlementTraining(SettlementRecruitKind.Warrior,Home,out var reason),reason);
         Assert.False(world.TryQueueSettlementTraining(SettlementRecruitKind.Warrior,Home,out _));
-        Assert.Equal(44,world.GetApeVillageWood(Home));Assert.Equal(46,world.GetApeVillageWealth(Home));
+        Assert.Equal(42,world.GetApeVillageWood(Home));Assert.Equal(42,world.GetApeVillageWealth(Home));
         Assert.DoesNotContain(Enumerable.Range(0,world.CritterCount).Select(world.GetCritter),c=>c.Species is CritterSpecies.ApeWarrior);
         AdvanceTrainingTicks(world,SimulationWorld.SettlementTrainingDurationTicks);
         Assert.Single(Enumerable.Range(0,world.CritterCount).Select(world.GetCritter),c=>c.Species is CritterSpecies.ApeWarrior);
         for(var i=0;i<3;i++)Assert.True(world.TryCancelSettlementTraining(SettlementRecruitKind.Warrior,out _));
-        Assert.Equal(50,world.GetApeVillageWood(Home));Assert.Equal(49,world.GetApeVillageWealth(Home));
+        Assert.Equal(48,world.GetApeVillageWood(Home));Assert.Equal(48,world.GetApeVillageWealth(Home));
     }
     [Fact]
     public void ReservedRecruitDeathCancelsAndRefundsTraining()
@@ -86,7 +86,7 @@ public sealed partial class SettlementCommandTests
         typeof(SimulationWorld).GetMethod("BuildApeStructureAt",Private)!.Invoke(world,[Tile(world,Home),Tile(world,new(9,8)),ApeStructureKind.MilitaryDistrict]);
         Assert.True(world.TryBeginSettlementCommand(Home));world.SetSettlementAutoReproduction(false);
         Assert.True(world.TryQueueSettlementTraining(SettlementRecruitKind.Warrior,Home,out _));
-        Assert.Equal(49,world.GetApeVillageWealth(Home));
+        Assert.Equal(48,world.GetApeVillageWealth(Home));
         Assert.True(world.TryGetCritter(first,out var recruit));Assert.True(world.RemoveCritterAt(recruit.Position));world.AdvanceOneTick();
         Assert.Equal(50,world.GetApeVillageWealth(Home));Assert.Equal(0,world.GetSettlementTrainingProgress(SettlementRecruitKind.Warrior).Count);
     }

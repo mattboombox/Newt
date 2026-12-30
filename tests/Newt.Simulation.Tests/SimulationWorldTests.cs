@@ -1575,12 +1575,12 @@ public sealed class SimulationWorldTests
     }
 
     [Fact]
-    public void FishDietContainsOnlyPlankton()
+    public void FishDietContainsPlanktonAndEarthWorms()
     {
         foreach (var prey in Enum.GetValues<CritterSpecies>())
         {
             Assert.Equal(
-                prey is CritterSpecies.Plankton,
+                prey is CritterSpecies.Plankton or CritterSpecies.EarthWorm,
                 SimulationWorld.CanEat(CritterSpecies.Fish, prey));
         }
     }
@@ -2742,11 +2742,11 @@ public sealed class SimulationWorldTests
     }
 
     [Fact]
-    public void TherapsidOnlyEatsCrabs()
+    public void TherapsidEatsCrabsAndEarthWorms()
     {
         foreach (var prey in Enum.GetValues<CritterSpecies>())
         {
-            Assert.Equal(prey is CritterSpecies.Crab, SimulationWorld.CanEat(CritterSpecies.Therapsid, prey));
+            Assert.Equal(prey is CritterSpecies.Crab or CritterSpecies.EarthWorm, SimulationWorld.CanEat(CritterSpecies.Therapsid, prey));
         }
     }
 
@@ -2893,7 +2893,7 @@ public sealed class SimulationWorldTests
             CritterSpecies.Therapsid,
             CritterSpecies.Fish));
         Assert.Equal(1, SimulationWorld.GetCombatDamage(CritterSpecies.Therapsid));
-        Assert.Equal(1, SimulationWorld.GetCombatDamage(CritterSpecies.Ape));
+        Assert.Equal(3, SimulationWorld.GetCombatDamage(CritterSpecies.Ape));
     }
 
     [Theory]
@@ -2987,7 +2987,7 @@ public sealed class SimulationWorldTests
     [Fact]
     public void MonkeyDietIncludesNoncombatantsButNotItsOwnKindPlanktonOrJellyfish()
     {
-        var edible = new HashSet<CritterSpecies> { CritterSpecies.Worm, CritterSpecies.Trilobite, CritterSpecies.Nautilus,
+        var edible = new HashSet<CritterSpecies> { CritterSpecies.Worm, CritterSpecies.EarthWorm, CritterSpecies.Trilobite, CritterSpecies.Nautilus,
             CritterSpecies.Fish, CritterSpecies.Newt, CritterSpecies.Crab, CritterSpecies.SquidEgg, CritterSpecies.Snail };
         foreach (var prey in Enum.GetValues<CritterSpecies>())
         {

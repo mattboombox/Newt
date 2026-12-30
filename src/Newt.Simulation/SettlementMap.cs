@@ -1,6 +1,6 @@
 namespace Newt.Simulation;
 
-public enum SettlementFaction { None, Village, Monarchy, Luddite, Barbarian, Necropolis, Vampire, Wolf }
+public enum SettlementFaction { None, Village, Monarchy, Luddite, Barbarian, Necropolis, Vampire, Wolf, Predator }
 
 public sealed partial class SimulationWorld
 {
@@ -28,6 +28,7 @@ public sealed partial class SimulationWorld
         if (!Contains(position)) return SettlementFaction.None;
         var tile = GetIndex(position);
         if (IsWolfDenAtWar(position)) return SettlementFaction.Wolf;
+        if(GetPredatorCullName(position) is not null)return SettlementFaction.Predator;
         if (_vampireLairs.Contains(tile)) return SettlementFaction.Vampire;
         if (_necropolisOwners.ContainsKey(tile)) return SettlementFaction.Necropolis;
         if (GetApeStructureVillage(position) is { } village) return VillageFaction(GetIndex(village));
@@ -37,7 +38,7 @@ public sealed partial class SimulationWorld
     public SettlementFaction GetSettlementMemberFaction(CritterId id)
     {
         if (!_critterIndicesById.TryGetValue(id.Value, out var index)) return SettlementFaction.None;
-        if (GetWolfDenWarHome(id) is not null) return SettlementFaction.Wolf;
+        if (GetWolfDenWarHome(id) is not null) return _species[index] is CritterSpecies.Wolf?SettlementFaction.Wolf:SettlementFaction.Predator;
         if (GetVampireLairHome(id) is not null) return SettlementFaction.Vampire;
         if (_species[index] is CritterSpecies.Vampire) return SettlementFaction.None;
         if (IsLichUndead(_species[index]))
@@ -80,7 +81,7 @@ public sealed partial class SimulationWorld
     public GridPosition? GetSettlementHoverOwner(GridPosition position)
     {
         if (!Contains(position)) return null;
-        if (IsWolfDenAtWar(position)) return position;
+        if (GetPredatorCullName(position) is not null) return position;
         if (HasVampireLair(position)) return position;
         if (TryGetCritterAt(position, out var member) && GetSettlementMemberHome(member.Id) is { } home) return home;
         return GetSettlementTerritoryOwner(position);

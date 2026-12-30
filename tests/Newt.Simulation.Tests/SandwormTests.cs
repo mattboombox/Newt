@@ -179,17 +179,17 @@ public sealed class SandwormTests
     }
 
     [Fact]
-    public void ADesertWormCanConvertWithoutChangingIdentity()
+    public void ADesertEarthWormCanConvertWithoutChangingIdentity()
     {
         var world = CreateWorld(8, 3, seed: 137);
         var head = new GridPosition(4, 1);
         var tail = new GridPosition(5, 1);
         world.SetBiome(head, Biome.Desert);
         world.SetBiome(tail, Biome.Desert);
-        Assert.True(world.TrySpawnCritter(CritterSpecies.Worm, head));
+        Assert.True(world.TrySpawnCritter(CritterSpecies.EarthWorm, head));
         var id = world.GetCritter(0).Id;
 
-        for (var tick = 0; tick < SimulationWorld.GetMovementIntervalTicks(CritterSpecies.Worm); tick++)
+        for (var tick = 0; tick < SimulationWorld.GetMovementIntervalTicks(CritterSpecies.EarthWorm); tick++)
             world.AdvanceOneTick();
 
         Assert.True(world.TryGetCritter(id, out var converted));

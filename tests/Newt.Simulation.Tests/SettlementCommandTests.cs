@@ -109,7 +109,7 @@ public sealed partial class SettlementCommandTests
         Assert.False(world.TryTrainSettlementUnit(SettlementRecruitKind.Warrior,Home,out _));
         var option=world.GetSettlementRecruitmentOptions(Home).Single(o=>o.Kind==SettlementRecruitKind.Warrior);
         Assert.Equal(8,option.Count);Assert.Equal(8,option.Capacity);
-        Assert.Equal(42,world.GetApeVillageWealth(Home));Assert.Equal(38,world.GetApeVillageWood(Home));
+        Assert.Equal(34,world.GetApeVillageWealth(Home));Assert.Equal(34,world.GetApeVillageWood(Home));
         foreach(var (id,position) in before){Assert.True(world.TryGetCritter(id,out var c));Assert.Equal(position,c.Position);}
     }
     [Fact]
@@ -122,7 +122,7 @@ public sealed partial class SettlementCommandTests
         Assert.False((bool)typeof(SimulationWorld).GetMethod("TryRecruitApeWarrior",Private)!.Invoke(world,[Tile(world,Home),Tile(world,site)])!);
         Assert.Equal(50,world.GetApeVillageWealth(Home));
         Assert.True(world.TryTrainSettlementUnit(SettlementRecruitKind.Warrior,Home,out _));
-        Assert.Equal(49,world.GetApeVillageWealth(Home));
+        Assert.Equal(48,world.GetApeVillageWealth(Home));
     }
     [Fact]
     public void CommandedDefendersDoNotSurrenderOrAbandonWhileAtWar()

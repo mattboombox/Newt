@@ -75,11 +75,11 @@ public sealed partial class NewtGame
                 break;
             case CritterSpecies.ApeWarrior:
                 Weapon();
-                if (!_world.IsBarbarianApe(critter.Id))
+                if (_world.IsApeConscript(critter.Id))
                 {
                     var color = _world.UsesMonarchyWarriorAppearance(critter.Id) ? "purple"
                         : _world.UsesLudditeWarriorAppearance(critter.Id) ? "green"
-                        : _world.TryGetApeWarSide(critter.Id, out var attacking) ? attacking ? "red" : "blue" : null;
+                        : _world.TryGetApeWarSide(critter.Id, out var attacking) && attacking ? "red" : "blue";
                     if (color is not null) Drop("headband-" + color);
                 }
                 break;

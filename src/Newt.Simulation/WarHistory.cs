@@ -84,7 +84,7 @@ public sealed partial class SimulationWorld
         if (!war.HistoryVillages.TryGetValue((key, attacking), out member))
         {
             var position = undead ? _positions[index] : GetPosition(key);
-            var name = undead ? $"Lich #{war.LichId}" : village >= 0 ? WarSettlementName(village) : "Wolf Den";
+            var name = undead ? $"Lich #{war.LichId}" : village >= 0 ? WarSettlementName(village) : PredatorCullName(war);
             member = new(name, position, village >= 0 && !undead ? GetPopulationSettlementId(position) : null, attacking);
             war.HistoryVillages[(key, attacking)] = member;
         }

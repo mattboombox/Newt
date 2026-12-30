@@ -28,6 +28,8 @@ public sealed partial class SimulationWorld
         public HashSet<int> AttackingVassals = [], DefendingVassals = [];
         public CultureSuccession? Succession;
         public bool WolfDen;
+        public CritterSpecies CullSpecies=CritterSpecies.Wolf;
+        public bool RoamingCull;
         public int? LichId;
         public bool LichAttacking;
         public long NextLevyTick;
@@ -152,7 +154,7 @@ public sealed partial class SimulationWorld
             !TryGetApeWar(index, out var war) || !TryGetApeWarSide(id, out var attacking))
             return null;
         var kind = war.CivilWar ? "C" : war.BloodWar ? "B" : "W";
-        if (war.WolfDen) return $"W Attacking wolf den at {GetPosition(war.Defender)}";
+        if (war.WolfDen) return $"W Attacking {PredatorCullName(war)} at {GetPosition(war.Defender)}";
         var village = war.Defender;
         if (war.LichId is { } lich)
         {
@@ -201,7 +203,7 @@ public sealed partial class SimulationWorld
         .OrderBy(war => war.Id).Select(war =>
         {
             var attacker = WarSettlementName(war.Attacker);
-            var defender = war.WolfDen ? "Wolf Den" : war.LichId is { } lich ? $"Lich #{lich}" :
+            var defender = war.WolfDen ? PredatorCullName(war) : war.LichId is { } lich ? $"Lich #{lich}" :
                 WarSettlementName(war.Defender);
             GridPosition? attackerPosition = GetPosition(war.Attacker);
             GridPosition? defenderPosition = war.LichId is { } leader
@@ -331,6 +333,11 @@ public sealed partial class SimulationWorld
             return false;
         if (_wolfDenCharges.ContainsKey(GetIndex(defenderBuilding)))
             return TryStartWolfDenWar(attackerBuilding, defenderBuilding);
+        if(_megaSpiderWebFood.ContainsKey(GetIndex(defenderBuilding)))
+            return TryStartPredatorCullWar(attackerBuilding,defenderBuilding,CritterSpecies.MegaSpider,false);
+        if(TryGetCritterAt(defenderBuilding,out var predatorTarget) &&
+            predatorTarget.Species is CritterSpecies.Wolf or CritterSpecies.MegaSpider or CritterSpecies.ToothedWhale)
+            return TryStartPredatorCull(attackerBuilding,defenderBuilding);
         var attackingLich = GetLichAt(attackerBuilding);
         var defendingLich = GetLichAt(defenderBuilding);
         if (attackingLich >= 0 || defendingLich >= 0)
@@ -543,7 +550,7 @@ public sealed partial class SimulationWorld
             if (war.WolfDen)
             {
                 if (!IsRoadVillage(war.Attacker) ||
-                    war.AttackingWarriors.Count(IsSurvivingWarrior) * 10 <= war.AttackingWarriors.Count)
+                    war.Attacker!=_commandVillage && war.AttackingWarriors.Count(IsSurvivingWarrior) * 10 <= war.AttackingWarriors.Count)
                 {
                     EndApeWar(war, result: "Defenders won");
                     continue;
@@ -652,6 +659,13 @@ public sealed partial class SimulationWorld
         foreach (var (id, home) in _apeVillageHomes.Where(pair =>
             WarIncludesVillage(war, pair.Value)).ToArray())
         {
+            if(_critterIndicesById.TryGetValue(id,out var soldier) && IsApeMilitary(_species[soldier]) &&
+                home==_commandVillage && !_settlementOrders.ContainsKey(id))
+            {
+                var existingArmy=WarAttackingVillage(war,home)?war.AttackingWarriors:war.DefendingWarriors;
+                if(!WarAttackingVillage(war,home) || TryAdmitWarAttacker(war,id,false))existingArmy.Add(id);
+                continue;
+            }
             if (!_critterIndicesById.TryGetValue(id, out var index) ||
                 _species[index] is not CritterSpecies.Ape || !CanRecruitWarApe(index) ||
                 _apeWorkplaces.ContainsKey(id) || _apeSettlerTargets.ContainsKey(id)) continue;
@@ -694,6 +708,12 @@ public sealed partial class SimulationWorld
     private void EndApeWar(ApeWar war, bool defendersWon = false, int mergeWinner = -1, string result = "Ended")
     {
         RecordWarEnded(war, result);
+        foreach(var id in war.AttackingWarriors.Where(_demobilizingConscripts.Contains).ToArray())
+        {
+            if(!_critterIndicesById.TryGetValue(id,out var conscript))continue;
+            if(CanLiveOn(CritterSpecies.Ape,GetIndex(_positions[conscript])))DemobilizeExpeditionConscript(conscript);
+            else _returningWarSailors[id]=CritterSpecies.Ape;
+        }
         foreach (var id in _warArmyDetours.Where(pair => pair.Value.War == war.Id).Select(pair => pair.Key).ToArray())
             _warArmyDetours.Remove(id);
         foreach (var id in _failedArmyDetours.Where(pair => pair.Value.War == war.Id).Select(pair => pair.Key).ToArray())
@@ -709,7 +729,7 @@ public sealed partial class SimulationWorld
             if (WarIncludesVillage(war, pair.Value) &&
                 _critterIndicesById.TryGetValue(pair.Key, out var sailor) && CanWarApeSail(sailor) &&
                 !CanLiveOn(_species[sailor], GetIndex(_positions[sailor])))
-                _returningWarSailors[pair.Key] = IsVeteranWarrior(sailor) ? null : war.OriginalRoles.TryGetValue(pair.Key, out var role)
+                _returningWarSailors[pair.Key] = _demobilizingConscripts.Contains(pair.Key)?CritterSpecies.Ape:IsVeteranWarrior(sailor) ? null : war.OriginalRoles.TryGetValue(pair.Key, out var role)
                     ? role : war.Levies.Contains(pair.Key) ? CritterSpecies.Ape : null;
         foreach (var village in _apeWars.Where(pair => pair.Value == war).Select(pair => pair.Key).ToArray())
         {
@@ -785,7 +805,8 @@ public sealed partial class SimulationWorld
         var current = GetIndex(_positions[index]);
         if (CanLiveOn(_species[index], current))
         {
-            if (_returningWarSailors.Remove(id, out var role) && role is { } originalRole && !IsVeteranWarrior(index))
+            if(_demobilizingConscripts.Contains(id)){_returningWarSailors.Remove(id);DemobilizeExpeditionConscript(index);}
+            else if (_returningWarSailors.Remove(id, out var role) && role is { } originalRole && !IsVeteranWarrior(index))
                 ChangeWarCritterSpecies(index, originalRole, preserveEnergy: true, preserveApeVillage: true);
             return null;
         }
@@ -804,7 +825,8 @@ public sealed partial class SimulationWorld
                     MoveCritter(index, step, GetPosition(step), activateTeleporter: false);
                     if (CanLiveOn(_species[index], step))
                     {
-                        if (_returningWarSailors.Remove(id, out var role) && role is { } originalRole && !IsVeteranWarrior(index))
+                        if(_demobilizingConscripts.Contains(id)){_returningWarSailors.Remove(id);DemobilizeExpeditionConscript(index);}
+                        else if (_returningWarSailors.Remove(id, out var role) && role is { } originalRole && !IsVeteranWarrior(index))
                             ChangeWarCritterSpecies(index, originalRole, preserveEnergy: true, preserveApeVillage: true);
                     }
                     return null;

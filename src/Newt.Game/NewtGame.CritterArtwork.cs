@@ -31,8 +31,9 @@ public sealed partial class NewtGame
         if (_critterArtworkSlots3D.Count >= AtlasCapacity3D) _critterArtworkSlots3D.Clear();
         foreach (var (index, critter) in _visibleCritters3D)
         {
-            // Hover outlines depend on transient UI state; draw those normally.
-            if (_commandSelection.Contains(critter.Id) || _hoveredWarMembers.Contains(critter.Id) || IsHoveredSettlementMember(critter)) continue;
+            if(IsEarthWormBurrowing(critter))continue;
+            // Selection/war outlines are drawn in screen space, so sprites can
+            // keep sharing cached artwork while highlighted.
             var brightness = UsePlanetoidDaylight3D
                 ? PlanetoidTileBrightness3D(critter.Position, sunDirection) : terrainBrightness;
             brightness = CursorLitBrightness(critter.Position, brightness);

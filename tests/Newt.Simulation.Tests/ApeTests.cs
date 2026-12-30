@@ -301,11 +301,11 @@ public sealed class ApeTests
     }
 
     [Fact]
-    public void FarmerUsesRegularApeRulesWithOneExtraDamage()
+    public void FarmerKeepsItsOwnDamageAndRegularApeEcology()
     {
         Assert.Equal(CritterNutritions.Get(CritterSpecies.Ape), CritterNutritions.Get(CritterSpecies.ApeFarmer));
-        Assert.Equal(SimulationWorld.GetCombatDamage(CritterSpecies.Ape) + 1,
-            SimulationWorld.GetCombatDamage(CritterSpecies.ApeFarmer));
+        Assert.Equal(2,SimulationWorld.GetCombatDamage(CritterSpecies.ApeFarmer));
+        Assert.Equal(3,SimulationWorld.GetCombatDamage(CritterSpecies.Ape));
         Assert.Equal(SimulationWorld.GetMovementIntervalTicks(CritterSpecies.Ape),
             SimulationWorld.GetMovementIntervalTicks(CritterSpecies.ApeFarmer));
         foreach (var prey in Enum.GetValues<CritterSpecies>())
@@ -1728,6 +1728,7 @@ public sealed class ApeTests
     {
         var expectedPrey = new HashSet<CritterSpecies>
         {
+            CritterSpecies.EarthWorm,
             CritterSpecies.SeaScorpion,
             CritterSpecies.MegaSpider,
             CritterSpecies.MegaToad,
@@ -1998,7 +1999,7 @@ public sealed class ApeTests
             var isSeaPrey = species is CritterSpecies.Jellyfish or CritterSpecies.Trilobite or
                 CritterSpecies.SeaScorpion or CritterSpecies.Nautilus or
                 CritterSpecies.Fish or CritterSpecies.Crab or CritterSpecies.Squid or
-                CritterSpecies.SquidEgg or CritterSpecies.BaleenWhale or CritterSpecies.ToothedWhale;
+                CritterSpecies.SquidEgg or CritterSpecies.BaleenWhale or CritterSpecies.ToothedWhale or CritterSpecies.EarthWorm;
             Assert.Equal(isSeaPrey, SimulationWorld.CanEat(CritterSpecies.ApeSailor, species));
         }
         Assert.False(SimulationWorld.CanEat(CritterSpecies.ApeSailor, CritterSpecies.Plankton));

@@ -5,6 +5,35 @@ Baseline inspected: **2026-12-25**, gameplay commit **`af1f237`**,
 
 ## Ready in the repository
 
+Live drag-selection scans/highlights are removed; selection is computed once on
+release. Explicit predator attacks work even beyond the local cull radius, and
+3D target picking uses sprite bounds. Auto build beside Auto reproduction defaults
+Off on command entry and restores automatic building/housing/culture when enabled.
+Checked with 4,733 passing simulation tests, a Release build, and a native HUD
+render/click check at 1280×800.
+
+Command now routes village-owned apes to village control, previews drag selection
+with military priority, and shows colored food/wood stocks in Construction.
+Friendly commanded units can pass each other in narrow spaces; commanded route
+searches tolerate friendly traffic and retain military water paths. Ordinary Ape
+damage is 3, with other roles unchanged. Predator Culls now cover spider webs and
+nearby toothed whales, reuse wolf recruitment/combat, and keep commanded-village
+conscription manual. Existing/newly trained military units without explicit orders
+can follow culls; commands register their campaign participants correctly.
+Attack orders now show red sprite boxes around dens, webs and hostile buildings,
+with white tile markers reserved for movement. Both 2D and 3D marker pixels and
+friendly/destroyed target exclusions were checked in a native graphics session.
+
+Command training now offers instant paid conscripts alongside timed professionals.
+Conscripts use available unemployed residents, retain one civilian, and do not fill
+professional district slots. Damage, costs, appearance and persistence are in
+the Command rules. AI war recruitment remains automatic; trained manual conscripts
+can participate without a second recruitment payment.
+They are named Conscripts in the Train panel, which also provides dismissal of
+selected conscripts into unemployed apes, including during war, without a refund. Shift-click recruits up to five within resource/resident limits, and the button matches the current war-side/culture headband.
+Verified with 4,718 passing simulation tests, a Release game build, and native
+renders of Train and Construction, dismissal and Shift-click recruitment, blue/red/green/purple button sprites, village-owned ape targeting, and military-priority drag release.
+
 Latest gameplay is committed: Command Settlement, ecological/climate rules,
 galaxy/system generation, alternate artwork, and Critterpedia. Branch `main`
 matched cached `origin/main` at inspection; no fresh network verification was made.
@@ -23,6 +52,83 @@ blocking jobs. The formerly missing ordinary albino trader-sailor-warrior has be
 added. The owner said to ignore other remaining optional variants; do not treat
 them as required unfinished work. Generated sprite reference sheets are not runtime
 content and are excluded from the repository.
+
+## Latest ecology update
+
+World free cameras support right-drag panning when the active tool does not use
+right-click. Command, secondary tool actions, UI capture and walking cameras take
+priority. Verified by a Release build and native graphics checks for 2D/3D panning
+and UI blocking; controls help includes the gesture.
+
+Earth Worm energy now matches Sea Worms, including the higher reproduction cost.
+Successful digs have a cooldown; worms crawl normally between digs and still stay
+to finish deposited meals. Timing and precise values are in the rules/source.
+Visible burrows no longer compete for 128 animation slots: off-screen events are
+culled, dirt detail is budgeted separately, and emergence follows the live worm
+when fast simulation has already moved it onward.
+
+Sandworms now accept Arid habitat at half their Desert movement speed. Earth Worm
+digging rejects stone, glaciers, ice sheets and Arctic at the origin and throughout
+the route; ordinary crawling and terrain-independent births remain unchanged.
+Verified with 4,728 passing simulation tests and a Release game build. The burrow
+rendering was also checked in a native graphics session with 300 visible worms in
+both 2D and 3D, including sinking, emergence and effect expiry.
+
+Earth Worm burrows now prioritize deposited remains above natural biome food,
+including when full. They remain on edible deposits until the last bite, then
+resume burrowing; full worms wait for normal hunger/reproduction. Worms already
+in water can finish its deposits before escaping; explicit player orders override
+the feeding stop. Beach deposits
+are edible without adding normal beach forage; range, occupancy, frozen/solid
+barriers and one-way water escape remain unchanged. Regression checks use actual
+critter deaths and cover feeding, shore escape, water barriers and command orders.
+
+Earth Worms born/displaced into open water can now burrow to reachable dry soil,
+including across planetoid seams. Water is a one-way transit route, with the usual
+12-tile limit, free emergence and solid/frozen barriers. Shore-origin burrows
+cannot cross water. Water escape uses normal movement timing and supports
+individual command orders. Desert-to-Sandworm conversion is ten times as likely;
+the precise odds are in the rules/source.
+A natural-mutation audit confirmed every branch can be born on ocean or mountain
+terrain with desert, arctic or jungle biomes. At default evolution settings,
+10,000 actual Sea Worm births produced 17 Earth Worms, including open-ocean
+births. No gameplay filter or branch fix was needed. New regression tests cover
+that default path and show an offshore mutant can later starve while its world
+historical count remains recorded. The explicit Sandworm Desert/Arid trigger remains.
+
+Earth Worms can burrow after feeding instead of staying on productive tiles every
+movement turn. Their connected-soil range is now 12 tiles. A simulation event
+drives a bounded 1.2-second sink/emerge visual with spring-style brown dirt and
+gray stone particles, without delaying gameplay movement. Native 2D/3D renders
+checked both phases; tests cover feeding plus movement, endpoints, long range,
+barriers and Sea-Worm-predator compatibility. Fast simulation updates emergence
+positions without continually restarting the sink phase.
+
+Sea Worm now loads the renamed `sea-worm.png`. Earth Worm is a separate tiny
+soil-feeding species with `earth-worm.png`, spawn tool, names/diet text and
+Critterpedia support. It branches naturally from Sea Worm offspring without habitat filtering,
+feeds in swamp/bog/jungle, and burrows up to 12 connected soil tiles on its
+normal movement turn. Search is bounded and reuses scratch collections; occupied
+tiles may be passed underground but emergence must be free. Ordinary predators
+can eat Earth Worms, including adjacent shoreline feeding, without changing
+specialist supernatural/filter diets. Desert conversion to Sandworm now applies
+only to Earth Worm, with the increased roll and retained stable identity and tail-space
+checks. Native graphics checks confirmed both textures match supplied pixels,
+single-variant galleries and the Earth Worm command HUD.
+Verified: 4,578 tests passed and the Release game built successfully. New coverage
+includes feeding, burrow barriers/occupancy/seams, reserved emergence tiles,
+natural offspring, Sea Worm non-conversion, Earth Worm conversion identity, and
+actual land/shoreline predator meals.
+
+Mutations no longer use habitat preferences: mutant fish can be born on land even
+when water is available. Ordinary fish breeding keeps its water preference.
+Birth occupancy, reservations, map bounds and solid-wall placement rules remain.
+Earth Worm → Sandworm retains the requested Desert/Arid biome trigger but does not
+validate the new body's terrain; unsuitable heads/tails can cause immediate
+natural failure. Player-spawned Sandworms retain their existing placement rules.
+Verified: 4,587 tests passed and the Release game built successfully, including
+mutant placement without habitat preference, unsuitable mutation births and
+Sandworm body placement, plus retained desert/occupancy/reservation rules.
 
 ## Latest settlement control update
 

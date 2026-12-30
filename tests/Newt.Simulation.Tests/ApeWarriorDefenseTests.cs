@@ -36,7 +36,7 @@ public sealed class ApeWarriorDefenseTests
             Assert.True(world.TryGetCritter(id, out var warrior));
             var earnedVeterancy = existingVeterans > 0 && id == fighters[^1];
             Assert.Equal(earnedVeterancy, warrior.IsVeteranWarrior);
-            Assert.Equal(earnedVeterancy ? 6 : 4, world.GetCritterCombatDamage(id));
+            Assert.Equal(earnedVeterancy ? 5 : 3, world.GetCritterCombatDamage(id));
             Assert.Equal(existingVeterans > 0 && id == fighters[^1] ? 5 : 0, warrior.CombatKills);
         }
         var follower = fighters.First(id => !leaders.Contains(id.Value));
@@ -50,7 +50,7 @@ public sealed class ApeWarriorDefenseTests
         Assert.True(world.TryGetCritter(follower, out var promoted));
         Assert.True(promoted.IsVeteranWarrior);
         Assert.Equal(5, promoted.CombatKills);
-        Assert.Equal(6, world.GetCritterCombatDamage(follower));
+        Assert.Equal(5, world.GetCritterCombatDamage(follower));
     }
 
     [Theory]
@@ -92,7 +92,7 @@ public sealed class ApeWarriorDefenseTests
         typeof(SimulationWorld).GetMethod("AdvanceCritterMovements", flags)!.Invoke(world, null);
         Assert.True(world.TryGetCritter(leader, out var movedLeader));
         Assert.True(movedLeader.IsVeteranWarrior); // The renderer selects the veteran sprite from this flag.
-        Assert.Equal(6, world.GetCritterCombatDamage(leader));
+        Assert.Equal(5, world.GetCritterCombatDamage(leader));
         Assert.Equal(new GridPosition(21, 20), movedLeader.Position);
         Assert.True(world.TryGetCritter(follower, out var movedFollower));
         Assert.NotEqual(movedLeader.Position, movedFollower.Position);

@@ -30,6 +30,7 @@ public sealed partial class SimulationWorld
         if(CommandedSettlement is null || !Enum.IsDefined(kind))return false;
         var option=GetSettlementRecruitmentOptions(site).Single(item=>item.Kind==kind);
         reason=option.Reason;if(!option.Available)return false;
+        if(kind is SettlementRecruitKind.Conscript)return TryTrainSettlementUnit(kind,site,out reason);
         var job=new SettlementTrainingJob{Village=_commandVillage,Identity=_commandVillageIdentity,Kind=kind,Site=site,
             Food=option.Food,Wood=option.Wood,Wealth=option.Wealth,Started=Tick};
         if(kind is SettlementRecruitKind.Ape)

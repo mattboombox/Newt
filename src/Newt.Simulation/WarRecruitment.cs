@@ -2,8 +2,24 @@ namespace Newt.Simulation;
 
 public sealed partial class SimulationWorld
 {
+    public const int ProfessionalRecruitmentWoodCost = 2;
+    public const int ProfessionalRecruitmentWealthCost = 2;
+    private readonly HashSet<int> _settlementConscripts = [];
+    public bool IsApeConscript(CritterId id) => _critterIndicesById.TryGetValue(id.Value,out var index) &&
+        _species[index] is CritterSpecies.ApeWarrior && _apeVillageHomes.ContainsKey(id.Value) && !_barracksWarriors.Contains(id.Value) &&
+        !IsTraderWarrior(id) && !IsBarbarianApe(index);
+    public bool TryGetApeConscriptSide(CritterId id,out bool attacking)
+    {
+        attacking=false;
+        if(!IsApeConscript(id))return false;
+        TryGetApeWarSide(id,out attacking);
+        return true;
+    }
     public const int WarRecruitmentWealthCost = 1;
     public const int WarRecruitmentWoodCost = 1;
+    public bool IsApeVillageAttacking(GridPosition building) => Contains(building) &&
+        GetApeStructureVillage(building) is {} home && _apeWars.TryGetValue(GetIndex(home),out var war) &&
+        WarAttackingVillage(war,GetIndex(home));
 
     // Border conquests, unification, and player tools call TryStartApeWar
     // directly. Only discretionary automatic declarations use this gate.
@@ -52,7 +68,7 @@ public sealed partial class SimulationWorld
                 }
                 if (!CanRecruitWarApe(index) || !(IsApeMilitary(_species[index]) ||
                     _species[index] is CritterSpecies.Ape && !_apeWorkplaces.ContainsKey(id))) continue;
-                if (_barracksWarriors.Contains(id)) free++;
+                if (_barracksWarriors.Contains(id) || _settlementConscripts.Contains(id)) free++;
                 else if (_species[index] is CritterSpecies.ApeBomber || plan.PlannedBombers.Contains(id)) bombers++;
                 else ordinary++;
             }
@@ -86,8 +102,11 @@ public sealed partial class SimulationWorld
         if (IsCritterAfraid(new(id))) return false;
         if (war.PaidRecruits.Contains(id)) return true;
         if (!_apeVillageHomes.TryGetValue(id, out var home)) return false;
+        if(home==_conscriptExpeditionVillage && _critterIndicesById.TryGetValue(id,out var recruitIndex) &&
+            _species[recruitIndex] is CritterSpecies.Ape)return false;
+        if(home==_conscriptExpeditionVillage && IsApeConscript(new(id)))return true;
         if(home==_commandVillage)return _critterIndicesById.TryGetValue(id,out var commandedIndex) && IsApeMilitary(_species[commandedIndex]);
-        if (war.CivilWar || _barbarianVillageTiles.Contains(home) || _barracksWarriors.Contains(id)) return true;
+        if (war.CivilWar || _barbarianVillageTiles.Contains(home) || _barracksWarriors.Contains(id) || _settlementConscripts.Contains(id)) return true;
         PlanWarBombers(war, home);
         var wealth = war.PlannedBombers.Contains(id) ||
             _species[_critterIndicesById[id]] is CritterSpecies.ApeBomber ? 0 : WarRecruitmentWealthCost;

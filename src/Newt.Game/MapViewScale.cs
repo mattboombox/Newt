@@ -84,6 +84,7 @@ internal static class MapViewScale
         SettlementFaction.Necropolis => (195, 215, 125),
         SettlementFaction.Village => VillageColor(settlementId),
         SettlementFaction.Wolf => (155, 155, 155),
+        SettlementFaction.Predator => (165, 125, 150),
         _ => (48, 52, 48),
     };
 

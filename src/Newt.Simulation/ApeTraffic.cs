@@ -18,12 +18,20 @@ public sealed partial class SimulationWorld
         !AreWarEnemies(mover, blocker) && !AreRivalApeFactions(mover, blocker);
 
     private bool CanMoverDisplace(int mover, int blocker) =>
+        HasCommandTrafficPriority(mover,blocker) ||
         HasConstructionSiteTrafficPriority(mover, blocker) ||
         HasWorkerWarriorTrafficPriority(mover, blocker) ||
         HasLumberjackTrafficPriority(mover, blocker) ||
         (_species[mover] is (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) && IsTraderWarrior(_critterIds[blocker])) ||
         (IsTravelingSettler(mover) && _species[blocker] is not CritterSpecies.Sandworm) ||
         CanDisplace(_species[mover], _species[blocker]) || AreFriendlyMilitary(mover, blocker);
+
+    private bool HasCommandTrafficPriority(int mover,int blocker)=>
+        blocker>=0 &&
+        _settlementOrders.ContainsKey(_critterIds[mover].Value) &&
+        CanCommandSettlementUnit(_critterIds[mover]) && CanCommandSettlementUnit(_critterIds[blocker]) &&
+        _species[blocker] is not (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
+        !AreWarEnemies(mover,blocker) && !AreRivalApeFactions(mover,blocker);
 
     private bool HasWorkerWarriorTrafficPriority(int mover, int blocker) =>
         _species[mover] is (CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or CritterSpecies.ApeLumberjack) &&
@@ -92,7 +100,7 @@ public sealed partial class SimulationWorld
     {
         var blocker = _occupancy[destination];
         var origin = fromTile ?? GetIndex(_positions[mover]);
-        if ((!IsTravelingSettler(mover) &&
+        if ((!IsTravelingSettler(mover) && !HasCommandTrafficPriority(mover,blocker) &&
                 _species[mover] is not (CritterSpecies.ApeWarrior or CritterSpecies.ApeRoyalGuard or CritterSpecies.ApeBomber or
                     CritterSpecies.ApeChieftain or CritterSpecies.ApeKing or CritterSpecies.ApeQueen or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor or CritterSpecies.ApeLumberjack)) ||
             blocker < 0 || blocker == mover ||
