@@ -5,6 +5,69 @@ Inspect source/tests before changing precise values.
 
 ## Galaxies, stars, and travel
 
+- Flying/falling off a world in first/third person enters System Flight rather
+  than the overview. Departure retains heading, places the avatar just beyond its
+  world image (with chase-camera clearance), and reduces launch velocity to gentle
+  drift capped at one fiftieth of that image's radius per second. WASD thrusts,
+  Space/Left Ctrl move up/down, Q/E roll, Left Shift boosts, X brakes; otherwise
+  momentum persists. Mouse/arrows steer, middle click
+  frees/captures the mouse, C retains perspective switching. M/Esc opens the normal
+  system map. V also enters first-person flight directly from either system or
+  galaxy free camera, preserving the overview eye/heading with zero momentum;
+  C then switches to third person, and V returns to the map. Galaxy-map C keeps
+  its connection-toggle shortcut. Overview entry beyond the system boundary
+  requires outward movement before transitioning to the galaxy.
+  Thruster exhaust points opposite active movement thrust, including strafing,
+  reverse and vertical/diagonal movement in space and worlds. Third-person space
+  braking (X) fires from side nozzles along the velocity being cancelled; plumes
+  fade as speed falls and require active braking input.
+  First-person flight into an unvisited system holds the departing galaxy sky
+  during generation instead of showing a loading panel; the fade into the live
+  system starts after generation completes. Other generation screens remain.
+  In spaceship mode (system/galactic flight), the wheel adjusts the
+  third-person chase distance; Z cycles first-person 1x/2x/4x field of view, without
+  changing player position or momentum. Manual M from a world still opens that map directly.
+  In world and spaceship modes, fully wheeling into the minimum third-person
+  distance enters first person; wheeling outward in first person returns directly
+  to close third person, while wheeling inward in first person does nothing. Z remains
+  available in world, system and galactic flight.
+  Perspective changes preserve avatar position/heading.
+  Flying through a populated world image loads it directly in the same perspective,
+  approaching the contacted hemisphere on ordinary planetoids. Arrival places the
+  avatar outside every world, 20% closer than the previous near-exit arrival height
+  to reduce the apparent size jump. Ordinary worlds account for Nexus lift.
+  Shell/ring/cylinder arrivals use the exterior side of their hull and hover without
+  passive gravity until moving inward. The exterior chase camera must not treat
+  outside hull space as buried terrain. World arrival uses the
+  existing local flying/walking controls. Swept collision catches fast passes;
+  the departure world cannot recapture the player until they leave its entry area.
+  Worlds pause during system/galactic flight as in map views. Crossing beyond the
+  outermost system orbit plus a margin enters Galactic Flight with heading, roll,
+  perspective and momentum retained. A 0.7-second crossfade fades the departing
+  system scene out as the live galaxy scene fades in; flight controls stay active.
+  Entering a system uses the reverse crossfade: captured galaxy fades out while
+  the live solar system fades in. First-visit loading completes before this fade
+  starts, and M/Esc or entering a world cancels any remaining scene transition.
+  Flying into a system marker resumes system
+  flight near its outer boundary; unvisited systems generate before resuming.
+  M/Esc opens the corresponding normal map, and N regenerates the viewed scale.
+  Galactic flight has a Connections button and L shortcut. Off hides every link,
+  including links from the system just left; normal galaxy-map focus-link behavior
+  remains separate. Middle click frees the cursor to use the flight button.
+  Cosmetic twin flames trail the third-person avatar, stronger under thrust/boost
+  and visible only during player-controlled thrust, never during passive coasting
+  or falling. In worlds they appear only while actively flying with
+  the avatar's feet more than two tiles above ground or water; walking, swimming
+  and short hops have no thrusters. World flames respect terrain depth and restore
+  graphics state. They do not affect simulation fire or heat.
+  Sustained in-world airborne movement or controlled vertical flight ramps from 1x to 10x over five
+  seconds, resetting on release or landing. Shift remains an additional boost.
+  Space ascends; Left Ctrl controls descent with the same acceleration and landing
+  limits. Releasing vertical controls restores ordinary gravity without boosting it.
+  Walking, swimming, commanded-critter movement and gravity retain normal timing;
+  surface traversal still subdivides movement for seams/tunnels. Accelerated
+  world departure still applies the gentle system-flight velocity cap.
+
 - In world free camera, right-drag pans in 2D and 3D when the selected tool has
   no right-click action. Existing secondary tool actions and Command take priority;
   menus and walking cameras do not start a drag. Middle-drag still rotates.
@@ -13,9 +76,11 @@ Inspect source/tests before changing precise values.
   and plus. World tools with magnitude or screenshot size controls take priority.
   First person steps through 1x, 2x and 4x. Other cameras use wheel zoom steps.
 
-- Galaxies default to 1,000 systems, also the cap. Shapes include Web, Ring,
+- Galaxies default to 1,000 systems, also the cap. Shapes include Ring,
   Irregular, and spirals with 2/3/4/6 arms. Spirals share the improved six-arm
   treatment, including a populated center.
+  Web is retired from selection/random generation; its old numeric value maps to
+  Irregular without shifting the remaining shape identities.
 - Non-ring shapes gently concentrate systems toward the center while preserving
   minimum spacing and the outer shape. Ring distributions keep their central gap.
   Every galaxy shape adds a faint blue-violet glow based on local system density,
@@ -108,9 +173,10 @@ Inspect source/tests before changing precise values.
   1-in-20 random chance. Dark starter systems may roll a planetoid instead of
   forcing a megastructure; that planetoid always receives an artificial star.
   It keeps the orbit temperature plus the normal heating, with no habitable
-  temperature override. The star
-  contributes one temperature level in addition to atmosphere heating, retaining
-  outer-orbit cold levels and the Infernal cap. Its heat is constant, reversible,
+  temperature override. Star choices are Red (+1), Orange (+2), Yellow (+3), Blue
+  (+4), growing in visual size with heat. Random stars choose among all four;
+  guaranteed dark starters initially receive Red. Heating adds to atmosphere
+  warming and caps at Infernal. Its heat is constant, reversible,
   and separate from configured temperature. It produces no radiation.
   It orbits with the existing small artificial-sun appearance and provides local
   daylight for dark hosts. Its sprite stays bright for dark hosts; with a luminous
@@ -146,9 +212,10 @@ Inspect source/tests before changing precise values.
 - Infernal always has None moisture; Scorching permits None/Very Low/Low.
   Tiers are Subzero, Freezing, Cold, Temperate, Hot, Scorching, Infernal. Subzero
   is entirely cold. Lava is a level with high stone protruding above it.
-- Thick air warms one step with orbital-distance constraints: remote Subzero
-  orbits need not become Freezing; Hot cannot jump to Infernal just by adding
-  Thick air. Preserve the orbital model rather than only clamping displayed tiers.
+- Subzero is one temperature category at every orbit, with no extra hidden cold.
+  Thick air warms one step: all Subzero baselines become Freezing, and Hot becomes
+  Scorching. Artificial-star warming stacks with this. Atmosphere chemistry/freezing
+  is not simulated; gas giants retain their Thick atmosphere.
 - None/Trace air forces Sterile, including when reduced again. Adding atmosphere
   alone does not seed life/biomes. Thick permits Sterile or Simple, not forced life.
   None world moisture forbids Complex. Random fields/air/moisture/life are equally
@@ -275,12 +342,13 @@ Inspect source/tests before changing precise values.
   All nutrition-producing bodies share the visible **Carcass** marker and HUD
   name, showing remaining body nutrition until it is eaten. Ordinary corpse
   tracking is a portion of deposited food, not an additional food source. Frozen
-  bodies keep their ice-cube appearance
-  until disturbed/thawed, without a duplicate bones sprite underneath.
+  bodies keep their ice-cube appearance until disturbed/thawed, without a duplicate
+  bones sprite underneath in normal view. Nutrient view shows carcass markers in
+  2D and 3D, including frozen deposits and deposits beneath water/ice.
 - `CarcassFeeding.cs` defines one diet for ordinary, large and frozen carcasses.
   Scavengers are Sea/Earth Worms, Crabs, Trilobites, Nautiluses, Fish, Squid, Newts,
   Snails, Mega Slugs, Sea Scorpions, Therapsids, Wolves, Dogs, Mega Spiders,
-  Mega Toads, Monkeys, and living apes/traders without a village. Jellyfish, Deer,
+  Mega Toads, Monkeys, and all living apes/traders regardless of village. Jellyfish, Deer,
   Elk, Goats, Gazelles, both whales, Plankton, Squid Eggs, Custodians, Liches,
   Vampires and all undead do not eat carcasses. Sandworms retain their separate
   live-prey/growth behavior. A bite transfers one nutrition on a movement turn,
@@ -406,8 +474,9 @@ player orders can join/follow the campaign. Stop releases orders back to this AI
 Autonomous villages with conscripts idle through three simulated minutes of peace
 send all their conscripts on a reachable nearby barbarian raid or predator cull.
 Predators/dens/webs use a 16-tile radius; camps use 32 (ordinary villages are spaced
-at least 28 tiles apart). Searches are local and retried every 30 seconds if no
-target works. No additional civilians are conscripted for these expeditions.
+at least 28 tiles apart). Searches are local. If no campaign can start, conscripts
+demobilize instead of waiting indefinitely; offshore units land before reverting.
+No additional civilians are conscripted for these expeditions.
 Survivors, including conscript veterans, return to unemployed apes afterward;
 offshore survivors land before changing role. Professionals keep their roles.
 Commanded villages never initiate these expeditions automatically.

@@ -39,7 +39,7 @@ public sealed partial class NewtGame
         _shellSunSprite=new RenderTarget2D(GraphicsDevice,32,32);
         GraphicsDevice.SetRenderTarget(_shellSunSprite);GraphicsDevice.Clear(Color.Transparent);
         _spriteBatch!.Begin(blendState:BlendState.AlphaBlend,samplerState:SamplerState.PointClamp);
-        DrawSunSprite(new Vector2(16),1,new Color(255,238,173));_spriteBatch.End();
+        DrawSunSprite(new Vector2(16),1,Color.White);_spriteBatch.End();
         GraphicsDevice.SetRenderTargets(targets);GraphicsDevice.Viewport=viewport;
     }
     private void DrawShellSun3D(Matrix view,Matrix projection)
@@ -47,7 +47,7 @@ public sealed partial class NewtGame
         if(_world.HasArtificialStar && !_capturingSystemPreview)
         {
             DrawArtificialSunBillboard3D(view,projection,OrbitingArtificialStarPosition3D,
-                Math.Max(1.2f,SystemWorldSphere().Radius*.05f),OrbitingArtificialStarBrightness(Matrix.Invert(view).Translation));
+                ArtificialStarRadius(SystemWorldSphere().Radius,_world.ArtificialStarHeat),OrbitingArtificialStarBrightness(Matrix.Invert(view).Translation),ArtificialStarColor(_world.ArtificialStarHeat));
             return;
         }
         if((!_world.IsShellWorld && !HasDarkHostCentralSun3D) ||
@@ -57,12 +57,12 @@ public sealed partial class NewtGame
             _dayNightCycleEnabled?SkyVisuals.CylinderRodBrightness(SkyPhase3D()):1;
         DrawArtificialSunBillboard3D(view,projection,CentralSunPosition3D,radius,brightness);
     }
-    private void DrawArtificialSunBillboard3D(Matrix view,Matrix projection,Vector3 center,float radius,float brightness)
+    private void DrawArtificialSunBillboard3D(Matrix view,Matrix projection,Vector3 center,float radius,float brightness,Color? tint=null)
     {
         if(brightness<=0 || _shellSunSprite is null)return;
         var camera=Matrix.Invert(view);
         var right=camera.Right*radius;var up=camera.Up*radius;
-        var color=new Color(new Vector3(brightness));
+        var color=(tint??new Color(255,238,173))*brightness;
         var a=new VertexPositionColorTexture(center-right+up,color,new Vector2(0,0));
         var b=new VertexPositionColorTexture(center+right+up,color,new Vector2(1,0));
         var c=new VertexPositionColorTexture(center+right-up,color,new Vector2(1,1));

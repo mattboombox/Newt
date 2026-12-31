@@ -9,8 +9,7 @@ public static class AtmosphereSettings
     {
         var levels=WorldTemperatureSettings.Levels;
         var level=Array.IndexOf(levels,baseline);
-        // Multiple outer orbits share the Subzero label, but retain their extra cold.
-        if(baseline is TemperatureBand.Subzero)level-=Math.Max(0,orbitalColdLevels);
+        // Subzero is one category everywhere; outer orbits have no hidden cold.
         if(atmosphere is AtmosphereKind.Thick)level++;
         level+=artificialHeating;
         return levels[Math.Clamp(level,0,levels.Length-1)];

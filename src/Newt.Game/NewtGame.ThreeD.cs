@@ -506,9 +506,10 @@ public sealed partial class NewtGame
         if (IsWalkingCamera)
         {
             _systemZoomOutWheelUnits = 0;
-            if (_playerView is PlayerView.FirstPerson && zoomStep != 0)
+            if(zoomStep==0)HandleWalkingWheelZoom(zoomDelta);
+            else if (_playerView is PlayerView.FirstPerson)
                 SetViewZoom3D(Math.Clamp(_viewZoomStep3D + zoomStep, 0, 2));
-            if (zoomDelta != 0 && _playerView is PlayerView.ThirdPerson)
+            else if (zoomDelta != 0 && _playerView is PlayerView.ThirdPerson)
                 _thirdPersonDistance = Math.Clamp(_thirdPersonDistance * MathF.Pow(0.85f, zoomDelta / 120f),
                     MinimumThirdPersonDistance, MaximumThirdPersonDistance);
             HandleFirstPerson(keyboard, mouse, seconds, allowMouseInput);
@@ -1347,6 +1348,8 @@ public sealed partial class NewtGame
 
                 if (MapViewActive)
                 {
+                    if(_mapView is MapView.Nutrient && carcass)
+                        _cutouts3D.Add((new Vector3(x+.5f,top+.02f,y+.5f),tile,CarcassCutout3D,true));
                     if (SettlementObjectsMapView)
                     {
                         if(EconomyMapView)AddInfrastructure3D(tile, x, y, top);
@@ -1674,6 +1677,7 @@ public sealed partial class NewtGame
         _rifleDepthOnlyBlend3D?.Dispose();
         ReleaseTerrainChunks3D();
         _carcassSprite?.Dispose();
+        CancelSpaceshipCrossfade();
         _apeSailorFarmerSprite?.Dispose();
         _apeSailorFarmerFlashSprite?.Dispose();
         _apeSailorLumberjackSprite?.Dispose();
@@ -1688,6 +1692,7 @@ public sealed partial class NewtGame
         _terrainEffect3D?.Dispose();
         _cutoutEffect3D?.Dispose();
         _ghostEffect3D?.Dispose();
+        _worldFlightFlameEffect?.Dispose();
         ReleaseCloudPatches3D();
         _cloudDepthStencil3D?.Dispose();
         _cloudDepthOnlyBlend3D?.Dispose();

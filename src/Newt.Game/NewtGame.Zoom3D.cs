@@ -6,17 +6,35 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private int _viewZoomStep3D;
+    private void HandleWalkingWheelZoom(int wheel)
+    {
+        if(wheel==0 || !IsWalkingCamera)return;
+        if(_playerView is PlayerView.FirstPerson && wheel<0)
+        {
+            _thirdPersonDistance=Math.Clamp(MinimumThirdPersonDistance*MathF.Pow(.85f,Math.Clamp(wheel/120f,-20,20)),
+                MinimumThirdPersonDistance,MaximumThirdPersonDistance);
+            SetViewZoom3D(0);TogglePlayerPerspective();return;
+        }
+        if(_playerView is PlayerView.ThirdPerson)
+        {
+            _thirdPersonDistance=Math.Clamp(_thirdPersonDistance*MathF.Pow(.85f,Math.Clamp(wheel/120f,-20,20)),
+                MinimumThirdPersonDistance,MaximumThirdPersonDistance);
+            if(wheel>0 && _thirdPersonDistance<=MinimumThirdPersonDistance+.00001f)
+            {SetViewZoom3D(0);TogglePlayerPerspective();}
+            return;
+        }
+    }
     private float ViewMouseSensitivityScale3D => 1f / (1 << _viewZoomStep3D);
     private SoundEffect? _zoomInSound;
     private SoundEffect? _zoomOutSound;
 
-    private float ViewFieldOfView3D => !_view3D
+    private float ViewFieldOfView3D => !_view3D && !_systemFlightActive && !_galaxyFlightActive
         ? MathHelper.PiOver4
         : 2 * MathF.Atan(MathF.Tan(MathHelper.PiOver4 / 2) / (1 << _viewZoomStep3D));
 
     private void CycleViewZoom3D()
     {
-        if (!_view3D) return;
+        if (!_view3D && !_systemFlightActive && !_galaxyFlightActive) return;
         SetViewZoom3D((_viewZoomStep3D + 1) % 3);
     }
 

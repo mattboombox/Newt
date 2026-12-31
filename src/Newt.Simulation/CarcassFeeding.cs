@@ -10,9 +10,7 @@ public sealed partial class SimulationWorld
         CritterSpecies.Crab or CritterSpecies.Therapsid or CritterSpecies.Wolf or CritterSpecies.Dog or
         CritterSpecies.MegaSpider or CritterSpecies.MegaToad or CritterSpecies.Monkey;
 
-    private bool CanCritterEatCarcasses(int index)=>CanEatCarcasses(_species[index]) &&
-        (!(IsLivingApe(_species[index]) || _species[index] is CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) ||
-            !_apeVillageHomes.ContainsKey(_critterIds[index].Value));
+    private bool CanCritterEatCarcasses(int index)=>CanEatCarcasses(_species[index]);
 
     private bool HasOrdinaryCarcassNutrition(CritterSpecies species,int tile)=>CanEatCarcasses(species) &&
         _ordinaryCarcassNutrition[tile]>0 && _depositedTileNutrition[tile]>0;

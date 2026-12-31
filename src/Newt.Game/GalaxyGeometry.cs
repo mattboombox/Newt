@@ -2,27 +2,30 @@ using System.Numerics;
 
 namespace Newt.Game;
 
+// Web's numeric identity is retired; old values normalize to Irregular.
 internal enum GalaxyShape { Web, Spiral2, Spiral3, Spiral4, Spiral6, Ring, Irregular }
 
 internal static class GalaxyGeometry
 {
-    internal static readonly GalaxyShape[] AvailableShapes = [GalaxyShape.Web, GalaxyShape.Spiral2, GalaxyShape.Spiral3, GalaxyShape.Spiral4, GalaxyShape.Spiral6, GalaxyShape.Ring, GalaxyShape.Irregular];
+    internal static readonly GalaxyShape[] AvailableShapes = [GalaxyShape.Spiral2, GalaxyShape.Spiral3, GalaxyShape.Spiral4, GalaxyShape.Spiral6, GalaxyShape.Ring, GalaxyShape.Irregular];
+    internal static GalaxyShape NormalizeShape(GalaxyShape shape)=>shape is GalaxyShape.Web?GalaxyShape.Irregular:shape;
     internal static GalaxyShape RandomShape(Random random) => AvailableShapes[random.Next(AvailableShapes.Length)];
     internal const int DefaultSystems = 1000;
     internal const int MinimumSystems = 2;
     internal const int MaximumSystems = 1000;
     internal static float Extent(int count, GalaxyShape shape) => 2 *
-        (shape is GalaxyShape.Web or GalaxyShape.Irregular ? MathF.Cbrt(Math.Max(1, count / 5f)) : MathF.Sqrt(Math.Max(1, count / 5f)));
-    internal static string ShapeName(GalaxyShape shape) => shape switch
+        (NormalizeShape(shape) is GalaxyShape.Irregular ? MathF.Cbrt(Math.Max(1, count / 5f)) : MathF.Sqrt(Math.Max(1, count / 5f)));
+    internal static string ShapeName(GalaxyShape shape) => NormalizeShape(shape) switch
     {
         GalaxyShape.Spiral2 => "Spiral / 2 arms", GalaxyShape.Spiral3 => "Spiral / 3 arms",
         GalaxyShape.Spiral4 => "Spiral / 4 arms", GalaxyShape.Spiral6 => "Spiral / 6 arms",
-        GalaxyShape.Ring => "Ring", GalaxyShape.Irregular => "Irregular", _ => "Web"
+        GalaxyShape.Ring => "Ring", _ => "Irregular"
     };
-    internal static Vector3[] Positions(Random random, int count = 5, GalaxyShape shape = GalaxyShape.Web)
+    internal static Vector3[] Positions(Random random, int count = 5, GalaxyShape shape = GalaxyShape.Irregular)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, MaximumSystems);
+        shape=NormalizeShape(shape);
         var extent = Extent(count, shape);
         var radius = 24 * extent;
         var positions = new Vector3[count];
@@ -35,8 +38,7 @@ internal static class GalaxyGeometry
             var attempts = 0;
             do
             {
-                if (shape is GalaxyShape.Web) point = new(Signed()*24*extent, Signed()*9*extent, Signed()*20*extent);
-                else if (shape is GalaxyShape.Irregular)
+                if (shape is GalaxyShape.Irregular)
                 {
                     // Overlapping, uneven lobes make a mass rather than a flat disc.
                     var lobe = random.Next(3);

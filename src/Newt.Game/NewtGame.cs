@@ -98,8 +98,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             "G  Auto speed"]),
         ("CAMERA & VIEWS", [
             "Tab  Switch 2D / 3D",
-            "V  Free camera / first person",
+            "V  Free camera / first person (also in space)",
             "C  First / third person",
+            "Wheel  Zoom between first / third person",
             "Z  Zoom 1x / 2x / 4x",
             "- / +  Zoom or adjust active tool",
             "F  Cycle special views",
@@ -109,9 +110,15 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         ("MOVEMENT", [
             "WASD  Move; Left Shift  Faster",
             "Space  Fly / swim",
+            "Ctrl  Descend in flight",
             "Middle click  Free mouse"]),
         ("SYSTEM & WORLDS", [
             "M  Open system view",
+            "Fly off a world  System flight",
+            "Fly beyond a system  Galactic flight",
+            "Spaceship: Wheel  Zoom in / out",
+            "Galactic flight: L  Toggle connections",
+            "In space: Space/Ctrl up/down; Q/E roll; X brake",
             "Double click a world  Visit"]),
     ];
     private static readonly WorldTool[] TerrainToolOrder =
@@ -409,6 +416,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         UpdateIdleAutoSpeed(gameTime.ElapsedGameTime.TotalSeconds,keyboard,mouse);
         if (!acceptInput)
         {
+            _flightThrustPower=0;
             ResetToolMenuKeyRepeat();
             _firstPersonMouseReady = false;
             ResetToolRepeat();
@@ -438,6 +446,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         var handlingSetupMenu = _setupMenuOpen;
         if (handlingSetupMenu)
         {
+            _flightThrustPower=0;
             ResetToolMenuKeyRepeat();
             ResetToolRepeat();
             if (acceptInput)
@@ -695,6 +704,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 {
                     if (!IsIce3D(position)) DrawMapViewWaterSheet2D(position, tileRectangle);
                     DrawMapViewWaterMarks2D(position, tileRectangle);
+                    if(_mapView is MapView.Nutrient && !IsIce3D(position))DrawCarcass(screenX,screenY,position);
                     if (SettlementObjectsMapView && !IsIce3D(position)) DrawSettlementBuildings2D(screenX, screenY, position);
                     if (DataViewShowsObjects) DrawSandwormSegment(screenX, screenY, position);
                     continue;
@@ -736,6 +746,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             {
                 DrawMapViewWaterSheet2D(position, iceBounds);
                 DrawMapViewWaterMarks2D(position, iceBounds);
+                if(_mapView is MapView.Nutrient)DrawCarcass(screenX,screenY,position);
                 if (SettlementObjectsMapView) DrawSettlementBuildings2D(screenX, screenY, position);
                 continue;
             }
@@ -765,7 +776,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private void DrawCarcass(int screenX, int screenY, GridPosition position)
     {
         if (_spriteBatch is null || _carcassSprite is null || _world.GetCarcassNutrition(position) <= 0 ||
-            _world.HasFrozenCritterRemains(position))
+            _mapView is not MapView.Nutrient && _world.HasFrozenCritterRemains(position))
             return;
         DrawRemainsSprite(_carcassSprite, screenX, screenY, position, shipwreck: false);
     }
@@ -3417,11 +3428,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private int SetupOrbitalColdLevels=>MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.ShellWorld?0:SystemStarSettings.ColdLevels(_systemStarType,RootOrbit(SetupOrbitSlot),_systemBinary,_systemCompanionType);
     private WorldMoisture SetupMoistureLevel=>SetupEffectiveTemperature is TemperatureBand.Infernal?WorldMoisture.None:SetupEffectiveTemperature is TemperatureBand.Scorching && _menuMoisture is WorldMoisture.Normal or WorldMoisture.High?WorldMoisture.Low:_menuMoisture;
     private int SetupLifeLevelCount=>!AtmosphereSettings.HasLiquidWater(_menuAtmosphere)?1:_menuAtmosphere is AtmosphereKind.Thick || SetupMoistureLevel is WorldMoisture.None?2:3;
-    private TemperatureBand SetupEffectiveTemperature=>AtmosphereSettings.WarmedTemperature(_menuTemperature,_menuAtmosphere,SetupOrbitalColdLevels,SetupArtificialStar?1:0);
+    private TemperatureBand SetupEffectiveTemperature=>AtmosphereSettings.WarmedTemperature(_menuTemperature,_menuAtmosphere,SetupOrbitalColdLevels,SetupArtificialStar?_menuArtificialStarHeat:0);
     private WorldGenerationOptions SetupGenerationOptions() => new(_preset, _seed, MapType: _mapType, Shape: _mapShape,
         SeasonsEnabled: _generationSeasonsEnabled, Temperature: _generationTemperature, UniformClimate: _generationUniformClimate, Atmosphere: _generationAtmosphere,
         OrbitalColdLevels:SetupOrbitalColdLevels, Moisture:_generationMoisture, MixedStoneSeed:_generationMixedStoneSeed, StoneColor: _generationStoneColor, AtmosphereColor:_generationAtmosphereColor, LifeLevel: _generationLifeLevel, Shielding: _generationShielding, StellarExposure: SystemStellarSpectrum(SetupOrbitSlot).Total,
-        StellarSpectrum: SystemStellarSpectrum(SetupOrbitSlot), ArtificialStar:_generationArtificialStar,
+        StellarSpectrum: SystemStellarSpectrum(SetupOrbitSlot), ArtificialStar:_generationArtificialStar,ArtificialStarHeat:_generationArtificialStarHeat,
         ExternalShielding:MoonParent(SetupOrbitSlot) is var parent && parent>=0?_systemWorlds[parent]!.World.Shielding:MagneticShielding.None);
     private const int SetupRowHeight = 34;
     private const int SetupRowsTop = 62;
@@ -3435,6 +3446,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         EndStoneColorPreview(false);
         _menuPlanetRings=SetupOrbitSlot<_systemWorlds.Length && _systemWorlds[SetupOrbitSlot]?.HasRings is true;
         _menuArtificialStar=SetupOrbitSlot<_systemWorlds.Length && _systemWorlds[SetupOrbitSlot]?.World.HasArtificialStar is true;
+        _menuArtificialStarHeat=_world.ArtificialStarHeat;
         _setupStonePreviewWorld=_systemEditingSlot>=0?_world:null;
         _setupStoneOriginal=_world.StoneColor;
         _setupAtmosphereOriginal=_menuAtmosphereColor=_world.AtmosphereColor;
@@ -3657,6 +3669,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             _generationUniformClimate = !SetupHasSeasons && _menuUniformClimate;
             _generationTemperature = _menuTemperature;
             _generationArtificialStar=SetupArtificialStar;
+            _generationArtificialStarHeat=_menuArtificialStarHeat;
             _generationMoisture=_menuMoisture;
             _generationAtmosphere = _menuAtmosphere;
             _generationShielding=_menuShielding;
@@ -3724,6 +3737,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _menuAtmosphere=StartingWorldEnvironment.Atmosphere(Random.Shared,false);
         _menuShielding=StartingWorldEnvironment.Shielding(Random.Shared,false);
         _menuArtificialStar=StartingWorldEnvironment.ArtificialStar(Random.Shared,shape,_menuPlanetRings,!SetupAllowsArtificialStar);
+        _menuArtificialStarHeat=Random.Shared.Next(1,5);
         _menuMoisture=StartingWorldEnvironment.Moisture(Random.Shared,false,SetupEffectiveTemperature);
         _menuLifeLevel=StartingWorldEnvironment.Life(Random.Shared,false,_menuAtmosphere,_menuMoisture);
         _menuAtmosphereColor=StonePalettes.Pick(Random.Shared);
@@ -3817,7 +3831,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             StoneColors.Name(_menuStoneColor),
             SetupIsGasGiant?"Not applicable":WorldMoistureSettings.Name(SetupEffectiveTemperature is TemperatureBand.Infernal?WorldMoisture.None:SetupEffectiveTemperature is TemperatureBand.Scorching && _menuMoisture is WorldMoisture.Normal or WorldMoisture.High?WorldMoisture.Low:_menuMoisture),
             StoneColors.Name(_menuAtmosphereColor),
-            SetupArtificialStar?"Artificial Star":SetupAllowsPlanetRings || SetupAllowsArtificialStar?(_menuPlanetRings?"Rings":"None"):"Unavailable",
+            SetupArtificialStar?$"{ArtificialStarName(_menuArtificialStarHeat)} Star (+{_menuArtificialStarHeat})":SetupAllowsPlanetRings || SetupAllowsArtificialStar?(_menuPlanetRings?"Rings":"None"):"Unavailable",
         ];
         var mouse = Mouse.GetState();
         for (var row = 0; row < labels.Length; row++)

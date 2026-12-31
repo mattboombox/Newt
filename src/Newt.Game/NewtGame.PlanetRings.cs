@@ -9,6 +9,7 @@ public sealed partial class NewtGame
     private bool _menuPlanetRings;
     private bool _menuArtificialStar;
     private bool _generationArtificialStar;
+    private int _menuArtificialStarHeat=1,_generationArtificialStarHeat=1;
     private bool SetupAllowsArtificialStar=>!SetupIsMoon && MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.Planetoid or WorldMapShape.Board;
     private bool SetupArtificialStar=>SetupAllowsArtificialStar && _menuArtificialStar;
     private bool SetupAllowsPlanetRings=>!SetupIsMoon && MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.Planetoid &&
@@ -17,10 +18,11 @@ public sealed partial class NewtGame
     {
         var choices=new List<int>{0};
         if(SetupAllowsPlanetRings)choices.Add(1);
-        if(SetupAllowsArtificialStar)choices.Add(2);
-        var current=SetupArtificialStar?2:_menuPlanetRings && SetupAllowsPlanetRings?1:0;
+        if(SetupAllowsArtificialStar)choices.AddRange([2,3,4,5]);
+        var current=SetupArtificialStar?1+_menuArtificialStarHeat:_menuPlanetRings && SetupAllowsPlanetRings?1:0;
         var next=choices[(choices.IndexOf(current)+direction+choices.Count)%choices.Count];
-        _menuPlanetRings=next==1;_menuArtificialStar=next==2;
+        _menuPlanetRings=next==1;_menuArtificialStar=next>=2;
+        if(_menuArtificialStar)_menuArtificialStarHeat=next-1;
     }
     private Vector3? _systemTransferCenter;
     private float _systemTransferSavedZoom;

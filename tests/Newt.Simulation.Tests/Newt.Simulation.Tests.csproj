@@ -51,6 +51,7 @@
     <Compile Include="..\..\src\Newt.Game\StartingWorldEnvironment.cs" Link="StartingWorldEnvironment.cs" />
     <Compile Include="..\..\src\Newt.Game\MoonOrbitGeometry.cs" Link="MoonOrbitGeometry.cs" />
     <Compile Include="..\..\src\Newt.Game\SystemOrbitGeometry.cs" Link="SystemOrbitGeometry.cs" />
+    <Compile Include="..\..\src\Newt.Game\SystemFlightGeometry.cs" Link="SystemFlightGeometry.cs" />
     <Compile Include="..\..\src\Newt.Game\SkyVisuals.cs" Link="SkyVisuals.cs" />
     <Compile Include="..\..\src\Newt.Game\SystemSceneGeometry.cs" Link="SystemSceneGeometry.cs" />
     <Compile Include="..\..\src\Newt.Game\OrbitalViewGeometry.cs" Link="OrbitalViewGeometry.cs" />

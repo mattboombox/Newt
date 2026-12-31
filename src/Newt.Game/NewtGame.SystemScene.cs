@@ -103,6 +103,7 @@ public sealed partial class NewtGame
 
     private (Matrix View, Matrix Projection) SharedSystemMatrices()
     {
+        if(_systemFlightActive)return SystemFlightMatrices();
         var overview = SystemSceneGeometry.OverviewCamera(_systemCameraYaw, _systemCameraPitch, GraphicsDevice.Viewport.AspectRatio);
         var sun = SystemScenePoint(Vector3.Zero);
         var focus=SystemScenePoint(_systemTransferCenter??_systemFocusCenter);

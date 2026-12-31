@@ -121,6 +121,7 @@ public sealed partial class NewtGame
 
     private void RandomizeStartingClimate(bool starter = true)
     {
+        _generationArtificialStarHeat=1;
         _generationArtificialStar=starter && SystemHasStarter && _mapShape is WorldMapShape.Planetoid &&
             SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType);
         starter &= SystemHasStarter;
@@ -270,6 +271,8 @@ public sealed partial class NewtGame
         if(darkStarterStar)ringWorlds[primaryIndex]=false;
         var artificialStars=Enumerable.Range(0,choices.Length).Select(index=>index==primaryIndex && darkStarterStar ||
             StartingWorldEnvironment.ArtificialStar(random,choices[index].Shape,ringWorlds[index])).ToArray();
+        var artificialStarHeat=artificialStars.Select(star=>star?random.Next(1,5):1).ToArray();
+        if(darkStarterStar)artificialStarHeat[primaryIndex]=1;
         var moonParents=Enumerable.Range(0,choices.Length).SelectMany(index=>
         {
             var capacity=MoonOrbitGeometry.Capacity(choices[index].Shape,presets[index]);
@@ -295,7 +298,8 @@ public sealed partial class NewtGame
         {
             _systemWorlds[_systemActiveSlot]!.HasRings=ringWorlds[primaryIndex];
             _generationArtificialStar=artificialStars[primaryIndex];
-            if(_generationArtificialStar!=_world.HasArtificialStar)_world.ApplyEnvironmentSettings(SetupGenerationOptions());
+            _generationArtificialStarHeat=artificialStarHeat[primaryIndex];
+            if(_generationArtificialStar!=_world.HasArtificialStar || _generationArtificialStarHeat!=_world.ArtificialStarHeat)_world.ApplyEnvironmentSettings(SetupGenerationOptions());
         }
         yield return $"Capturing world 1 / {GenerationWorldCount}";
         CaptureSystemDeparture(new GameTime());
@@ -310,6 +314,7 @@ public sealed partial class NewtGame
             _generationTemperature = SystemOrbitTemperature(slot);
             RandomizeStartingClimate(starter: false);
             _generationArtificialStar=artificialStars[choice];
+            _generationArtificialStarHeat=artificialStarHeat[choice];
             if(WorldGenerator.IsGiantType(_mapType))
             {
                 _generationAtmosphere=AtmosphereKind.Thick;_generationShielding=MagneticShielding.Strong;

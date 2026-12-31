@@ -297,7 +297,7 @@ internal static class ThreeDGeometry
 
     internal static (float Height, bool Flying) FirstPersonFlightHeight(float current, float ground,
         float? waterSurface, bool flying, bool rising, bool fastSink, float seconds, float maximumHeight,
-        float eyeOffset = 1.2f, float? iceCeiling = null, bool boosted = false, float? fallingDistance = null)
+        float eyeOffset = 1.2f, float? iceCeiling = null, bool boosted = false, float? fallingDistance = null,float flightSpeedScale=1,bool controlledDescent=false)
     {
         var standing = ground + eyeOffset;
         var landingHeight = waterSurface is { } water
@@ -311,9 +311,10 @@ internal static class ThreeDGeometry
                 eyeOffset, iceCeiling, fastSink, boosted), false);
         }
 
-        var speed = rising ? (boosted ? GroundRunSpeed : 6f) : fastSink ? -6f : -2f;
-        if (boosted && fastSink && !rising) speed *= VerticalSpeedBoost;
-        var change = !rising && fallingDistance is { } fall ? -fall : speed * seconds;
+        var speed = rising ? WorldFlightThrustSpeed(boosted,flightSpeedScale) : controlledDescent
+            ? -WorldFlightThrustSpeed(boosted,flightSpeedScale) : fastSink ? -6f : -2f;
+        if (boosted && fastSink && !rising && !controlledDescent) speed *= VerticalSpeedBoost;
+        var change = !rising && !controlledDescent && fallingDistance is { } fall ? -fall : speed * seconds;
         var height = Math.Clamp(current + change,
             landingHeight, Math.Max(landingHeight, maximumHeight));
         return (height, height > landingHeight);
@@ -510,9 +511,31 @@ internal static class ThreeDGeometry
 
     internal const float PlayerSystemFallHeight = -64;
     internal const float PlayerSystemFlightHeight = 512;
+    internal const float WorldThrusterJumpClearance=2;
+    internal static bool WorldThrustersVisible(bool flying,bool submerged,float eyeHeight,float ground,
+        float? waterSurface,float eyeOffset,bool accelerating,bool falling)=>flying && !submerged && accelerating && !falling &&
+        eyeHeight-eyeOffset-Math.Max(ground,waterSurface??ground)>WorldThrusterJumpClearance;
+    internal static float FarthestWorldArrivalHeight(SimulationWorld world,float nexusLift=0)
+    {
+        // Approach a little closer than the exit boundary to reduce the apparent
+        // size jump from the system image. Negative height is outside inward hulls.
+        const float arrivalDistanceScale=.8f;
+        if(world.IsShellWorld || world.IsRingHabitat)return (PlayerSystemFallHeight+3)*arrivalDistanceScale;
+        var height=(PlayerSystemFlightHeight-3)*arrivalDistanceScale;
+        return Math.Max(0,height-(world.Body is WorldBody.Nexus?nexusLift:0));
+    }
+    internal static float AdvanceExteriorArrivalHeight(float height,bool rising,bool descending,float seconds,bool boosted,float scale)=>
+        height+(rising?1:descending?-1:0)*WorldFlightThrustSpeed(boosted,scale)*Math.Clamp(seconds,0,.1f);
 
-    internal static float PlayerOpenAirHeight(float current, bool rising, float seconds, float maximumHeight, bool boosted) =>
-        rising ? Math.Min(Math.Max(current, maximumHeight), current + (boosted ? GroundRunSpeed : 6f) * seconds) : current;
+    internal const float WorldFlightAccelerationSeconds=5;
+    internal const float MaximumWorldFlightSpeedScale=10;
+    internal static float AdvanceWorldFlightAcceleration(float elapsed,bool airborne,bool moving,float seconds)=>
+        airborne && moving?Math.Min(WorldFlightAccelerationSeconds,elapsed+Math.Clamp(seconds,0,.1f)):0;
+    internal static float WorldFlightSpeedScale(float elapsed)=>1+
+        Math.Clamp(elapsed/WorldFlightAccelerationSeconds,0,1)*(MaximumWorldFlightSpeedScale-1);
+    internal static float WorldFlightThrustSpeed(bool boosted,float scale)=>(boosted?GroundRunSpeed:6f)*scale;
+    internal static float PlayerOpenAirHeight(float current, bool rising, float seconds, float maximumHeight, bool boosted,float flightSpeedScale=1) =>
+        rising ? Math.Min(Math.Max(current, maximumHeight), current + WorldFlightThrustSpeed(boosted,flightSpeedScale)*seconds) : current;
     internal static System.Numerics.Vector2 PlayerSpawnPosition(SimulationWorld world,
         System.Numerics.Vector2 position)
     {

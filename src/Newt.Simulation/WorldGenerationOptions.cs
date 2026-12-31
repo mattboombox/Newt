@@ -21,4 +21,5 @@ public readonly record struct WorldGenerationOptions(
     StonePalette? AtmosphereColor = null,
     RadiationSpectrum? StellarSpectrum = null,
     MagneticShielding ExternalShielding = MagneticShielding.None,
-    bool ArtificialStar = false);
+    bool ArtificialStar = false,
+    int ArtificialStarHeat = 1);

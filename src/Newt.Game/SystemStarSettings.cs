@@ -52,7 +52,7 @@ internal static class SystemStarSettings
         static float Single(SystemStarType star)=>star switch {SystemStarType.BlackHole or SystemStarType.SupermassiveBlackHole or SystemStarType.Nebula=>0,SystemStarType.BrownDwarf=>0.15f,_=>1};
         return Math.Min(1,Single(type)+(binary && AllowsBinary(type) && AllowsBinary(companion)?Single(companion):0));
     }
-    internal static int ColdLevels(SystemStarType type,int slot,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)=>Math.Max(0,-TemperatureLevel(type,slot,binary,companion));
+    internal static int ColdLevels(SystemStarType type,int slot,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)=>0;
     internal static TemperatureBand Temperature(SystemStarType type,int slot,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf)=>
         WorldTemperatureSettings.Levels[Math.Clamp(TemperatureLevel(type,slot,binary,companion),0,WorldTemperatureSettings.Levels.Length-1)];
     internal static int TemperateSlot(SystemStarType type,bool binary=false,SystemStarType companion=SystemStarType.RedDwarf) => Enumerable.Range(EngulfedOrbits(type),OrbitCount-EngulfedOrbits(type))

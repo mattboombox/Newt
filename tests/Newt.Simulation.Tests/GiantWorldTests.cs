@@ -38,10 +38,10 @@ public sealed class GiantWorldTests
 
     [Theory]
     [InlineData(0,TemperatureBand.Freezing)]
-    [InlineData(1,TemperatureBand.Subzero)]
-    [InlineData(2,TemperatureBand.Subzero)]
-    [InlineData(3,TemperatureBand.Subzero)]
-    public void DistantSubzeroWorldRetainsItsExtraCold(int coldLevels,TemperatureBand expected)
+    [InlineData(1,TemperatureBand.Freezing)]
+    [InlineData(2,TemperatureBand.Freezing)]
+    [InlineData(3,TemperatureBand.Freezing)]
+    public void DistantSubzeroWorldHasTheSameTemperatureCategory(int coldLevels,TemperatureBand expected)
     {
         var options=new WorldGenerationOptions(new WorldPreset("Test",96,64),42,MapType:WorldMapType.Marble,
             Temperature:TemperatureBand.Subzero,Atmosphere:AtmosphereKind.Thick,LifeLevel:LifeLevel.Sterile,OrbitalColdLevels:coldLevels);
@@ -49,11 +49,6 @@ public sealed class GiantWorldTests
         Assert.Equal(expected,world.EffectiveTemperature);
         world.SetAtmosphere(AtmosphereKind.Normal);world.SetAtmosphere(AtmosphereKind.Thick);
         Assert.Equal(expected,world.EffectiveTemperature);
-        if(coldLevels>0)
-        {
-            for(var y=0;y<world.Height;y++)for(var x=0;x<world.Width;x++)
-                Assert.True(world.GetTemperature(new(x,y))<ClimateSystem.FreezingThreshold);
-        }
         world.ApplyEnvironmentSettings(options with{StoneColor=StonePalette.Cream});
         Assert.Equal(coldLevels,world.OrbitalColdLevels);Assert.Equal(expected,world.EffectiveTemperature);
         world.SetOrbitalColdLevels(0);

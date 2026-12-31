@@ -5,6 +5,10 @@ namespace Newt.Game;
 
 public sealed partial class NewtGame
 {
+    private static string ArtificialStarName(int heat)=>heat switch{1=>"Red",2=>"Orange",3=>"Yellow",_=>"Blue"};
+    private static Color ArtificialStarColor(int heat)=>heat switch
+    {1=>new(255,85,55),2=>new(255,170,75),3=>new(255,238,173),_=>new(150,205,255)};
+    private static float ArtificialStarRadius(float worldRadius,int heat)=>Math.Max(.8f,worldRadius*(.025f+.01f*heat));
     private bool ArtificialStarLightsWorld=>_world.HasArtificialStar &&
         SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType);
 
@@ -51,11 +55,11 @@ public sealed partial class NewtGame
         var eye=Matrix.Invert(view).Translation;
         if((Vector3.Dot(offset,eye-center)>0)!=nearHalf)return;
         if(!ProjectCelestial(position,view,projection,out var screen,out var depth))return;
-        var radius=Math.Max(1.2f,SystemSceneGeometry.PhysicalWorldRadius(saved.Shape,saved.Preset)*.05f);
+        var radius=ArtificialStarRadius(SystemSceneGeometry.PhysicalWorldRadius(saved.Shape,saved.Preset),saved.World.ArtificialStarHeat);
         // Match the live 32-pixel billboard, including its glow, rather than
         // shrinking it again to the cropped terrain thumbnail's radius.
         var size=CelestialImagePixels(radius,depth,projection)/32;
         var brightness=slot==_systemActiveSlot?OrbitingArtificialStarBrightness(eye):1;
-        DrawSunSprite(screen,Math.Max(.2f,size),new Color(255,238,173)*(opacity*brightness));
+        DrawSunSprite(screen,Math.Max(.2f,size),ArtificialStarColor(saved.World.ArtificialStarHeat)*(opacity*brightness));
     }
 }

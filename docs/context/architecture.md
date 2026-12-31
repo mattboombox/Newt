@@ -37,20 +37,24 @@ helpers independent of a live graphics device.
 | Tools and settings | `NewtGame.ToolMenu.cs`, `NewtGame.ViewMenu.cs`, `NewtGame.WorldSettings.cs`, tool definitions/loaders in `NewtGame.cs` |
 | System generation | `NewtGame.StartingSystem.cs`, `NewtGame.SystemGeneration.cs`, `StartingWorldEnvironment.cs`, `SystemStarSettings.cs` |
 | System/sky travel | `NewtGame.SystemView.cs`, `NewtGame.SystemScene.cs`, `NewtGame.SystemStar.cs`, `NewtGame.SkyWorldTravel.cs` |
+| First/third-person system flight | `NewtGame.SystemFlight.cs` carries canonical position, velocity, forward/up independently of the surface camera. `SystemFlightGeometry.cs` provides headless inertial integration and swept image entry. The flight state routes through system update/draw and shared camera matrices; M/Esc restores the ordinary overview. |
+| Galactic flight and thrusters | `NewtGame.GalaxyFlight.cs` switches the shared flight position to galaxy coordinates, with swept system entry. `FinishGalaxyArrival` handles cached/newly generated flight arrivals; staged completion must not require held keys to be released. `NewtGame.FlightFlames.cs` draws bounded cosmetic plumes, using depth-tested quads in worlds and shared particle placement in space. `ThreeDGeometry` owns arrival-height and jump-clearance policy. |
+| Spaceship zoom and crossfade | `HandleWalkingWheelZoom` is shared by world/spaceship cameras and switches perspectives at close zoom without moving the avatar. `NewtGame.SpaceshipTransition.cs` captures the departing system or galaxy once and composites the live destination over it for 0.7 seconds. Galaxy-source capture preserves its camera and source system ID across destination loading. Restore render targets/viewport/camera/context after capture; release targets on completion, cancellation and unload. |
 | Galaxy | `NewtGame.Galaxy*.cs`, `GalaxyGeometry.cs` |
 | Moons and rings | `NewtGame.Moons.cs`, `NewtGame.NearbyMoons.cs`, `NewtGame.PlanetRings.cs`, `MoonOrbitGeometry.cs` |
 | Orbiting artificial stars | `NewtGame.ArtificialStar.cs` shares the `NewtGame.ShellWorld.cs` sun billboard. `WorldGenerationOptions.ArtificialStar` / `SimulationWorld.HasArtificialStar` feed effective climate independently of the configured base; environment edits and map transitions preserve it. |
 
-Artificial-star system images composite the moving satellite around the terrain
-thumbnail rather than baking a second star into it. Use physical world radius
-for satellite position/size, not the cropped thumbnail span. The active satellite
-shares its exact live 3D position; the transition crossfades it with the world.
 | Surface geometry | `PlanetoidGeometry.cs`, `RingGeometry.cs`, `ShellGeometry.cs`, Simulation layout helpers, `NewtGame.ShellWorld.cs`, `NewtGame.Ring3D.cs` |
 | Pixel art and glow | sprite loading/draw dispatch in `NewtGame.cs`; `BuildingGlow.cs`; role-specific Game partials |
 | Stone and atmosphere colors | Game `StoneColors.cs`; Simulation `StonePalette.cs`; atmosphere uses a separate palette property |
 | Critterpedia | `Critterpedia.cs`, `NewtGame.Critterpedia*.cs`, Simulation `CritterKnowledge.cs` |
 | Population/camera helpers | `PopulationCounts.cs`, `ChartCameraPan.cs`, `SystemSceneGeometry.cs`, `SystemOrbitGeometry.cs`, `OrbitalViewGeometry.cs` |
 | Darkness/clouds/screenshots | `NewtGame.CursorLight.cs`, cloud rendering partials, `ScreenshotStorage.cs`, content effects |
+
+Artificial-star system images composite the moving satellite around the terrain
+thumbnail rather than baking a second star into it. Use physical world radius
+for satellite position/size, not the cropped thumbnail span. The active satellite
+shares its exact live 3D position; the transition crossfades it with the world.
 
 Some topics span several partials; search callers and tests before changing a
 single entry point. The table is a navigation aid, not an exhaustive dependency list.
@@ -130,7 +134,7 @@ array tracks a subset of deposited food; it must never be added to total tile
 nutrition again. Consumption decrements that marker and map transitions clear it.
 Legacy whale-fall storage/API remains for specialized scavenger feeding and art
 compatibility; player-facing names and rendering use Carcass.
-`CarcassFeeding.cs` is the shared species eligibility source, with a per-individual
-village-membership check for apes. Environmental food searches/consumption must
+`CarcassFeeding.cs` is the shared species eligibility source; living apes can
+scavenge regardless of village membership. Environmental food searches/consumption must
 distinguish ordinary carcass nutrition from non-carcass deposits so excluded
 grazers cannot bypass that policy while eating plants on the same tile.

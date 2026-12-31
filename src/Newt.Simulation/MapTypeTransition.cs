@@ -35,7 +35,7 @@ public sealed partial class SimulationWorld
         _mapTypeTransitionTarget = target;
         _mapTypeTransitionAtmosphereChanged=target.Atmosphere!=Atmosphere;
         _mapTypeTransitionPreserveGlaciers=_mapTypeTransitionAtmosphereChanged || target.GlobalTemperatureOffset!=GlobalTemperatureOffset ||
-            target.UniformClimateTemperature!=UniformClimateTemperature || target.HasArtificialStar!=HasArtificialStar;
+            target.UniformClimateTemperature!=UniformClimateTemperature || target.HasArtificialStar!=HasArtificialStar || target.ArtificialStarHeat!=ArtificialStarHeat;
         _glacierMeltTicks.Clear();_glacierMeltQueue.Clear();
         _mapTypeTransitionStep = 0;
         // Old geological activities must not continue carving the replacement map.
@@ -102,6 +102,7 @@ public sealed partial class SimulationWorld
             Atmosphere = target.Atmosphere;
             OrbitalColdLevels=target.OrbitalColdLevels;
             HasArtificialStar=target.HasArtificialStar;
+            ArtificialStarHeat=target.ArtificialStarHeat;
             MoistureLevel = target.MoistureLevel;
             NaturalSpringUpliftEnabled = target.NaturalSpringUpliftEnabled;
             Shielding = target.Shielding;

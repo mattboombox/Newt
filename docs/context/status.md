@@ -5,12 +5,80 @@ Baseline inspected: **2026-12-25**, gameplay commit **`af1f237`**,
 
 ## Ready in the repository
 
+V enters first-person spaceship flight from system/galaxy overviews at the
+current camera eye and heading, with zero velocity. C switches perspective;
+V returns to the map. Galaxy-map C retains its connection shortcut. Outward
+motion is required to leave a system when starting beyond its flight boundary.
+Release compilation and flight/arrival geometry tests passed; native graphical
+input verification remains outstanding.
+
+Mouse-wheel camera transitions now work in worlds and both spaceship scales:
+fully zooming third person in enters first person, and any outward first-person
+wheel movement returns to close third person without moving the avatar. Inward
+world spaceship arrivals now start outside shell/ring/cylinder hulls, hover until
+approaching, and retain an unobstructed chase camera. Release build, 4,879 tests,
+and headless exterior-camera/perspective/movement-preservation checks passed.
+
+Controlled in-world vertical flight now accelerates both upward (Space) and
+downward (Left Ctrl), sharing the five-second flight ramp and safe landing limits.
+Passive gravity remains unmodified. Thrusters require active player thrust and
+are hidden during passive falling/coasting, loss of input focus and menus;
+world jump/swim clearance rules still apply. Release build and 4,878 tests passed,
+including descent parity/landing and thrust-versus-falling eligibility.
+
+Spaceship world entry places the avatar outside the world at the safe exterior
+flight limit, respecting Nexus lift and the contacted ordinary-planetoid hemisphere.
+Thrusters also render in world
+third person only during flight more than two tiles above ground/water, excluding
+walking, swimming and short hops. Release build and all 4,874 tests passed,
+including world-shape arrival limits and thruster clearance rules. New world-flame
+appearance remains a graphics-session check under the existing device limitation.
+
+Spaceship mode now supports wheel zoom in system/galactic flight: first person
+uses 1x/2x/4x FOV, third person adjusts chase distance. System departure and entry
+crossfade the old scene into the live destination over 0.7 seconds while movement
+continues. Reverse fade survives cached entry and the first-visit completion hook;
+the source galaxy camera is captured at marker contact rather than overshooting it.
+Release build and headless zoom/partial-wheel/bounds/unchanged-motion/capture-state/
+entry-hook/cancellation checks passed. Visual crossfade verification remains outstanding
+under the graphics-device limitation noted below.
+
+Flight now has cosmetic third-person thruster flames and continues into Galactic
+Flight beyond the system's outer boundary. Flying into system markers resumes
+system flight, retaining orientation/perspective/momentum and using the existing
+cache or staged first-visit generation. M/Esc opens the appropriate map. Checked
+with 4,862 passing tests, a Release build, and headless first/third-person galaxy
+departure, momentum, cached entry, completion-hook and map-exit checks. New flame/
+galactic-flight appearance remains unverified: native probes stalled creating a
+graphics device before drawing and were stopped. Full staged first-visit rendering
+also remains a graphics-session check.
+
+First/third-person automatic world departure now enters System Flight with
+heading retained, gentle launch momentum and placement just beyond the world
+image. Q/E roll is available. Sustained in-world flight accelerates up to 10x
+over five seconds, while walking/swimming/gravity retain their normal timing.
+The system flight mode provides thrust/coast/brake controls, world images and
+orbital context. Swept image entry loads the contacted world without a map voyage,
+retaining perspective; ordinary planetoids use the contacted hemisphere. M/Esc
+switches to the normal system map. Release build and all 4,861 tests passed.
+Native checks cover first/third-person departure/coast/render/entry/M-map, gentle
+close departure and E/R roll; sustained ascent from height 32 entered space in
+10.3 seconds in each perspective without bypassing the low-drift launch cap.
+
+Nutrient view now shows ordinary/frozen carcass nutrition markers in 2D/3D.
+Village apes can scavenge alongside villageless apes. Subzero has no hidden outer-
+orbit cold; one warming step always reaches Freezing. Artificial stars have four
+editable/random heat levels with corresponding size/color: Red +1, Orange +2,
+Yellow +3, Blue +4. Idle autonomous conscripts without valid campaign targets
+demobilize after the existing peace timeout. Checked with 4,847 passing tests,
+a Release build, native four-color/size sun renders and 2D/3D nutrient markers.
+
 Orbiting Artificial Stars are available in Edit World's Rings row on parent
 planetoids/boards, mutually exclusive with physical rings. Ringless eligible
 parents roll a 1-in-20 chance; dark starter systems can roll a planetoid and
 guarantee its artificial star. Those starters keep orbital temperature rather
-than receiving a habitable override. Heating adds one level alongside atmosphere,
-respecting deep orbital cold and the Infernal cap, and reverses on removal.
+than receiving a habitable override. Heating adds its selected level alongside atmosphere,
+respecting the Infernal cap, and reverses on removal.
 The existing small sun sprite orbits in world/system views, supplies dark-host
 lighting without dimming, and dims at local night with luminous hosts/companions.
 Verified with 4,842 passing tests, a Release build, and native sprite opacity,
@@ -21,7 +89,7 @@ and native planetoid/board image/live/departure position-size checks passed.
 
 Carcass diets now share one whitelist across ordinary, frozen and large remains.
 The approved scavengers are allowed; grazers/whales/Jellyfish and specialized
-non-scavengers are excluded. Only villageless living apes scavenge. Excluded
+non-scavengers are excluded. Living apes scavenge regardless of village. Excluded
 grazers still eat normal plants without touching colocated carcasses. Critterpedia
 diet details reflect eligibility, including the ape village condition. Checked
 with 4,826 passing simulation tests, a Release build and native diet-panel renders.

@@ -521,6 +521,7 @@ public sealed partial class NewtGame
 
     private void UpdateSystemView(GameTime time, KeyboardState keyboard, MouseState mouse, bool acceptInput)
     {
+        if(_systemFlightActive){UpdateSystemFlight(time,keyboard,mouse,acceptInput);return;}
         _systemInputSeconds += time.ElapsedGameTime.TotalSeconds;
         UpdateSystemFocus((float)time.ElapsedGameTime.TotalSeconds);
         if (_systemVisitingSlot >= 0)
@@ -566,6 +567,8 @@ public sealed partial class NewtGame
             return;
         }
         if(HandleSystemOverviewInput(keyboard,mouse))return;
+        if(WasPressed(keyboard,Keys.V) && _systemTransition>=1)
+        {BeginFlightFromOverview(false);return;}
         if (WasPressed(keyboard, Keys.N))
         {
             RegenerateSystem();
@@ -792,6 +795,7 @@ public sealed partial class NewtGame
 
     private void DrawSystemView(GameTime time)
     {
+        if(_systemFlightActive){DrawSystemFlight(time);return;}
         if (_systemCapturePending) CaptureSystemDeparture(time);
         if (SystemCameraTraveling && _systemActiveSlot >= 0) DrawSystemDepartureScene();
         var daylight = SystemTravelDaylight;

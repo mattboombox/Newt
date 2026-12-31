@@ -17,19 +17,18 @@ public sealed class GalaxyGeometryTests
     }
 
     [Fact]
-    public void WebHasMoreSystemsInItsInnerRegionThanAUniformWeb()
+    public void RetiredWebValuesUseIrregularGenerationAndLabel()
     {
-        var points=Enumerable.Range(0,10).SelectMany(seed=>GalaxyGeometry.Positions(new Random(seed),1000,GalaxyShape.Web)).ToArray();
-        var radius=24*GalaxyGeometry.Extent(1000,GalaxyShape.Web);
-        // A uniform rectangular web puts about 8.5% inside this cylindrical region.
-        var inner=points.Count(p=>p.X*p.X+p.Z*p.Z<radius*radius*.3f*.3f);
-        Assert.True(inner>900,$"Inner systems: {inner}");
+        Assert.Equal(GalaxyGeometry.Positions(new Random(42),100,GalaxyShape.Irregular),
+            GalaxyGeometry.Positions(new Random(42),100,GalaxyShape.Web));
+        Assert.Equal(GalaxyGeometry.Extent(1000,GalaxyShape.Irregular),GalaxyGeometry.Extent(1000,GalaxyShape.Web));
+        Assert.Equal("Irregular",GalaxyGeometry.ShapeName(GalaxyShape.Web));
     }
 
     [Fact]
-    public void AllSpiralsAreAvailableAlongsideWebRingAndIrregular()
+    public void OnlySpiralsRingAndIrregularAreSelectableAndRandomlyGenerated()
     {
-        Assert.Equal(Enum.GetValues<GalaxyShape>(),GalaxyGeometry.AvailableShapes);
+        Assert.Equal(Enum.GetValues<GalaxyShape>().Where(shape=>shape is not GalaxyShape.Web),GalaxyGeometry.AvailableShapes);
         var random=new Random(42);
         for(var i=0;i<1000;i++)Assert.Contains(GalaxyGeometry.RandomShape(random),GalaxyGeometry.AvailableShapes);
     }

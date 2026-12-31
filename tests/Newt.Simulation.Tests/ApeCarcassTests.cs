@@ -7,7 +7,7 @@ public sealed partial class SettlementCommandTests
     [InlineData(CritterSpecies.ApeWarrior)]
     [InlineData(CritterSpecies.ApeFarmer)]
     [InlineData(CritterSpecies.ApeSailor)]
-    public void OnlyVillagelessApesGainOrdinaryCarcassScavenging(CritterSpecies species)
+    public void ApesScavengeRegardlessOfVillageMembership(CritterSpecies species)
     {
         foreach(var housed in new[]{false,true})
         {
@@ -18,8 +18,8 @@ public sealed partial class SettlementCommandTests
             if(housed)Assert.True(world.TryAssignApeToVillage(id,Home));
             var food=world.GetCarcassNutrition(tile);var energy=world.GetCritter(0).Energy;
             var fed=(bool)typeof(SimulationWorld).GetMethod("TryFeedFromCarcass",Private)!.Invoke(world,[0])!;
-            Assert.Equal(!housed,fed);Assert.True(world.TryGetCritter(id,out var ape));
-            Assert.Equal(energy+(housed?0:1),ape.Energy);Assert.Equal(food-(housed?0:1),world.GetCarcassNutrition(tile));
+            Assert.True(fed);Assert.True(world.TryGetCritter(id,out var ape));
+            Assert.Equal(energy+1,ape.Energy);Assert.Equal(food-1,world.GetCarcassNutrition(tile));
         }
     }
 

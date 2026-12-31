@@ -7,7 +7,7 @@ public sealed partial class NewtGame
 {
     private int _galaxySystemCount = GalaxyGeometry.DefaultSystems, _galaxyEditorCount = GalaxyGeometry.DefaultSystems;
     private bool _galaxyEditorOpen;
-    private GalaxyShape _galaxyShape = GalaxyGeometry.RandomShape(Random.Shared), _galaxyEditorShape;
+    private GalaxyShape _galaxyShape = GalaxyGeometry.RandomShape(Random.Shared), _galaxyEditorShape=GalaxyShape.Irregular;
     private float GalaxyExtent => GalaxyGeometry.Extent(_galaxySystems?.Length ?? _galaxySystemCount, _galaxyShape);
     private Rectangle GalaxyCountButton(int index) => new(24 + index * 55, 104, 48, 26);
     private Rectangle GalaxyShapeBounds => new(24, 138, 324, 28);

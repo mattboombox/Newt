@@ -13,6 +13,7 @@ public sealed partial class SimulationWorld
     /// <summary>Apply environmental edits without replacing terrain, residents or buildings.</summary>
     public void ApplyEnvironmentSettings(WorldGenerationOptions options)
     {
+        if(options.ArtificialStarHeat is <1 or >4)throw new ArgumentOutOfRangeException(nameof(options));
         if(!Enum.IsDefined(options.Temperature)||!Enum.IsDefined(options.Atmosphere)||
             !Enum.IsDefined(options.Shielding)||!Enum.IsDefined(options.LifeLevel))throw new ArgumentOutOfRangeException(nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegative(options.OrbitalColdLevels);
@@ -23,6 +24,7 @@ public sealed partial class SimulationWorld
         if(IsGasGiant)
         {
             HasArtificialStar=options.ArtificialStar;
+            ArtificialStarHeat=options.ArtificialStarHeat;
             if(options.StoneColor is {} gasPalette)SetStoneColor(gasPalette);
             GlobalTemperatureOffset=WorldTemperatureSettings.Offset(options.Temperature);
             OrbitalColdLevels=options.OrbitalColdLevels;SeasonsEnabled=options.SeasonsEnabled;
@@ -38,8 +40,9 @@ public sealed partial class SimulationWorld
         OrbitalColdLevels=options.OrbitalColdLevels;
         var uniform=options.UniformClimate && (IsRingHabitat || IsShellWorld || Body is WorldBody.Nexus);
         var artificialStar=options.ArtificialStar && !IsShellWorld && options.Shape is WorldMapShape.Planetoid or WorldMapShape.Board;
-        var climateChanged=coldChanged || artificialStar!=HasArtificialStar || uniform!=(UniformClimateTemperature is not null) || ConfiguredTemperature!=options.Temperature;
+        var climateChanged=coldChanged || artificialStar!=HasArtificialStar || artificialStar && ArtificialStarHeat!=options.ArtificialStarHeat || uniform!=(UniformClimateTemperature is not null) || ConfiguredTemperature!=options.Temperature;
         HasArtificialStar=artificialStar;
+        ArtificialStarHeat=options.ArtificialStarHeat;
         if(climateChanged)
         {
             var previous=ConfiguredTemperature;
@@ -49,7 +52,7 @@ public sealed partial class SimulationWorld
         }
         var seasons=options.SeasonsEnabled && !IsRingHabitat && !IsShellWorld && Body is not WorldBody.Nexus;
         climateChanged|=seasons!=SeasonsEnabled;SeasonsEnabled=seasons;
-        SetMoistureLevel(AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels,HasArtificialStar?1:0)));
+        SetMoistureLevel(AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels,HasArtificialStar?ArtificialStarHeat:0)));
         if(Atmosphere!=options.Atmosphere)SetAtmosphere(options.Atmosphere);
         if(Shielding!=options.Shielding)
         {

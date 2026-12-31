@@ -72,6 +72,19 @@ public sealed partial class SimulationWorld
                 }
             }
             finally{_conscriptExpeditionVillage=-1;}
+            if(!_apeWars.ContainsKey(village))
+            {
+                // No valid campaign: return the levy to useful civilian life
+                // instead of leaving an idle permanent army outside command.
+                foreach(var id in units)
+                    if(_critterIndicesById.TryGetValue(id,out var index))
+                    {
+                        if(CanLiveOn(CritterSpecies.Ape,GetIndex(_positions[index])))DemobilizeExpeditionConscript(index);
+                        else{_demobilizingConscripts.Add(id);_returningWarSailors[id]=CritterSpecies.Ape;}
+                    }
+                _conscriptPeaceSince.Remove(village);
+                continue;
+            }
             // Avoid repeated searches every tick if there is no reachable target.
             _conscriptPeaceSince[village]=(identity,Tick-ConscriptPeaceTimeoutTicks+30*TicksPerSecond);
         }

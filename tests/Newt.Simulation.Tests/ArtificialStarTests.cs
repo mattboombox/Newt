@@ -39,11 +39,28 @@ public sealed class ArtificialStarTests
     }
 
     [Fact]
-    public void HeatingHonorsOuterOrbitColdAndCapsAtInfernal()
+    public void SubzeroHeatingIsOneStepEvenInOuterOrbitsAndCapsAtInfernal()
     {
-        Assert.Equal(TemperatureBand.Subzero,AtmosphereSettings.WarmedTemperature(TemperatureBand.Subzero,AtmosphereKind.Normal,2,1));
+        Assert.Equal(TemperatureBand.Freezing,AtmosphereSettings.WarmedTemperature(TemperatureBand.Subzero,AtmosphereKind.Normal,2,1));
         Assert.Equal(TemperatureBand.Freezing,AtmosphereSettings.WarmedTemperature(TemperatureBand.Subzero,AtmosphereKind.Normal,0,1));
         Assert.Equal(TemperatureBand.Infernal,AtmosphereSettings.WarmedTemperature(TemperatureBand.Infernal,AtmosphereKind.Thick,0,1));
+    }
+
+    [Theory]
+    [InlineData(1,TemperatureBand.Freezing)]
+    [InlineData(2,TemperatureBand.Cold)]
+    [InlineData(3,TemperatureBand.Temperate)]
+    [InlineData(4,TemperatureBand.Hot)]
+    public void StarHeatLevelsWarmAndCanBeEditedWithoutChangingTheBase(int heat,TemperatureBand expected)
+    {
+        var options=new WorldGenerationOptions(WorldPreset.Micro,42,Shape:WorldMapShape.Board,
+            Temperature:TemperatureBand.Subzero,OrbitalColdLevels:100,ArtificialStar:true,ArtificialStarHeat:heat);
+        var world=WorldGenerator.Generate(options);
+        Assert.Equal(expected,world.EffectiveTemperature);
+        Assert.Equal(heat,world.ArtificialStarHeat);
+        world.ApplyEnvironmentSettings(options with{ArtificialStarHeat=1});
+        Assert.Equal(TemperatureBand.Freezing,world.EffectiveTemperature);
+        Assert.Equal(TemperatureBand.Subzero,world.ConfiguredTemperature);
     }
 
     [Fact]

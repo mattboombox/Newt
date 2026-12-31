@@ -4,7 +4,7 @@ namespace Newt.Simulation.Tests;
 public sealed class SystemStarSettingsTests
 {
     [Fact]
-    public void ThickAirOnlyWarmsTheSubzeroOrbitAdjacentToFreezing()
+    public void ThickAirWarmsEverySubzeroOrbitToFreezing()
     {
         foreach(var star in Enum.GetValues<SystemStarType>())
         for(var slot=SystemStarSettings.EngulfedOrbits(star);slot<SystemStarSettings.OrbitCount;slot++)
@@ -12,7 +12,7 @@ public sealed class SystemStarSettingsTests
             var baseline=SystemStarSettings.Temperature(star,slot);
             if(baseline is not TemperatureBand.Subzero)continue;
             var warmed=AtmosphereSettings.WarmedTemperature(baseline,AtmosphereKind.Thick,SystemStarSettings.ColdLevels(star,slot));
-            Assert.Equal(SystemStarSettings.TemperatureLevel(star,slot)==0?TemperatureBand.Freezing:TemperatureBand.Subzero,warmed);
+            Assert.Equal(TemperatureBand.Freezing,warmed);
         }
     }
 
@@ -127,7 +127,7 @@ public sealed class SystemStarSettingsTests
             {
                 var level=SystemStarSettings.TemperatureLevel(primary,orbit,true,companion);
                 Assert.Equal(level,SystemStarSettings.TemperatureLevel(companion,orbit,true,primary));
-                Assert.Equal(Math.Max(0,-level),SystemStarSettings.ColdLevels(primary,orbit,true,companion));
+                Assert.Equal(0,SystemStarSettings.ColdLevels(primary,orbit,true,companion));
                 if(primary==companion && SystemStarSettings.HeatPower(primary)>0)Assert.Equal(SystemStarSettings.TemperatureLevel(primary,orbit)+1,level);
             }
         }
@@ -165,7 +165,7 @@ public sealed class SystemStarSettingsTests
             Assert.Equal(0,SystemStarSettings.HeatPower(type));
             Assert.Equal(0,SystemStarSettings.VisibleLight(type));
             for(var orbit=0;orbit<SystemStarSettings.OrbitCount;orbit++)
-                Assert.Equal(TemperatureBand.Subzero,AtmosphereSettings.WarmedTemperature(SystemStarSettings.Temperature(type,orbit),AtmosphereKind.Thick,SystemStarSettings.ColdLevels(type,orbit)));
+                Assert.Equal(TemperatureBand.Freezing,AtmosphereSettings.WarmedTemperature(SystemStarSettings.Temperature(type,orbit),AtmosphereKind.Thick,SystemStarSettings.ColdLevels(type,orbit)));
         }
         else Assert.InRange(SystemStarSettings.HeatPower(type),double.Epsilon,SystemStarSettings.HeatPower(SystemStarType.NeutronStar)-double.Epsilon);
     }

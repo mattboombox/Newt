@@ -277,7 +277,7 @@ public sealed partial class NewtGame
         var lines = new List<(string Text, Color Color)>();
         var nutrition = CritterNutritions.Get(Critterpedia.BaseSpecies(species));
         Add("DIET",GetCritterDiet(species)+(SimulationWorld.CanEatCarcasses(Critterpedia.BaseSpecies(species))?
-            species is CritterSpecies.Ape?"\nCarcasses when without a village.":"\nCarcasses.":"\nDoes not eat carcasses."));
+            "\nCarcasses.":"\nDoes not eat carcasses."));
         Add("STATS", $"Size: {nutrition.BodySize}   Energy: {nutrition.MaximumEnergy}\n" +
             (species == CritterSpecies.SquidEgg ? "Speed: stationary" : $"Base speed: 1 tile / {SimulationWorld.GetSpeciesMovementSeconds(Critterpedia.BaseSpecies(species)):0.##}s") +
             "\n" +

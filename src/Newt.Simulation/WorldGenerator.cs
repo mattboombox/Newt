@@ -13,6 +13,7 @@ public static partial class WorldGenerator
 
     public static SimulationWorld Generate(WorldGenerationOptions options)
     {
+        if(options.ArtificialStarHeat is <1 or >4)throw new ArgumentOutOfRangeException(nameof(options));
         if (!Enum.IsDefined(options.Shielding) || !Enum.IsDefined(options.ExternalShielding) || options.StellarExposure < 0) throw new ArgumentOutOfRangeException(nameof(options));
         if (!Enum.IsDefined(options.Atmosphere)) throw new ArgumentOutOfRangeException(nameof(options));
         if(!Enum.IsDefined(options.LifeLevel))throw new ArgumentOutOfRangeException(nameof(options));
@@ -29,6 +30,7 @@ public static partial class WorldGenerator
         var world = GenerateTerrain(shell?options with{Shape=WorldMapShape.Planetoid}:options);
         world.IsShellWorld=shell;
         world.HasArtificialStar=options.ArtificialStar && options.Shape is WorldMapShape.Planetoid or WorldMapShape.Board;
+        world.ArtificialStarHeat=options.ArtificialStarHeat;
         if(shell)
         {
             TerrainClassifier.ApplyMegaWalls(world);
@@ -37,7 +39,7 @@ public static partial class WorldGenerator
         }
         world.SetAtmosphereColor(options.AtmosphereColor??GasGiantPalette(options.Seed,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels)));
         world.OrbitalColdLevels=options.OrbitalColdLevels;
-        world.SetMoistureLevel(SimulationWorld.AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels,world.HasArtificialStar?1:0)));
+        world.SetMoistureLevel(SimulationWorld.AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels,world.HasArtificialStar?world.ArtificialStarHeat:0)));
         world.SetMixedStoneSeed(options.MixedStoneSeed??0);
         world.StoneColor=options.StoneColor??StonePalettes.FromSeed(options.Seed);
         if (!AtmosphereSettings.HasLiquidWater(world.Atmosphere))

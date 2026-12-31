@@ -42,6 +42,7 @@ public sealed partial class NewtGame
 
     private void EnsureGalaxy()
     {
+        _galaxyShape=GalaxyGeometry.NormalizeShape(_galaxyShape);
         if (_galaxySystems is not null) return;
         _galaxySystemCount=Math.Max(GalaxyGeometry.MinimumSystems,_galaxySystemCount);
         var positions = GalaxyGeometry.Positions(Random.Shared, _galaxySystemCount, _galaxyShape);
@@ -132,11 +133,12 @@ public sealed partial class NewtGame
     private void FinishGalaxyArrival()
     {
         _playerView = _galaxyArrivalPlayerView; _playerCursorFree = _galaxyArrivalCursorFree;
-        if (_systemActiveSlot >= 0) ResetSystemWorldCamera();
+        if (_systemActiveSlot >= 0 && !_galaxyFlightArrivalPending) ResetSystemWorldCamera();
         _systemViewOpen = true; _galaxyViewOpen = false; _systemTransition = 1; _systemCapturePending = false;
         _systemVisitingSlot = _systemSelectedSlot = _systemFocusSlot = -1; _systemFocusCenter = Vector3.Zero;
         _systemOrbitLineFade = 1; _systemCameraZoom = 1; _systemGalaxyWheelUnits = _systemZoomInWheelUnits = 0;
         ReorientSystemOverview(); _accumulator = TimeSpan.Zero; _waitingForInputRelease = true; IsMouseVisible = true;
+        if(_galaxyFlightArrivalPending)FinishFlightSystemArrival();
     }
 
     private Rectangle GalaxyOverviewBounds => new(12,12,Math.Min(350,GraphicsDevice.Viewport.Width-24),_galaxyEditorOpen?228:210);
@@ -156,6 +158,7 @@ public sealed partial class NewtGame
     }
     private (Matrix View, Matrix Projection) GalaxyMatrices()
     {
+        if(_galaxyFlightActive)return GalaxyFlightMatrices();
         var direction = new Vector3(MathF.Sin(_galaxyYaw)*MathF.Cos(_galaxyPitch), MathF.Sin(_galaxyPitch), MathF.Cos(_galaxyYaw)*MathF.Cos(_galaxyPitch));
         var up = new Vector3(-MathF.Sin(_galaxyYaw)*MathF.Sin(_galaxyPitch), MathF.Cos(_galaxyPitch), -MathF.Cos(_galaxyYaw)*MathF.Sin(_galaxyPitch));
         up = Vector3.Transform(up,Matrix.CreateFromAxisAngle(-direction,_galaxyCameraRoll));
@@ -165,12 +168,14 @@ public sealed partial class NewtGame
 
     private void UpdateGalaxyView(GameTime time, KeyboardState keyboard, MouseState mouse, bool acceptInput)
     {
+        if(_galaxyFlightActive){UpdateSystemFlight(time,keyboard,mouse,acceptInput);return;}
         _galaxyInputSeconds+=time.ElapsedGameTime.TotalSeconds;
         var focusTarget=_galaxySelectedSystem>=0?_galaxySystems![_galaxySelectedSystem].Position:Vector3.Zero;
         _galaxyFocusCenter=Vector3.Lerp(_galaxyFocusCenter,focusTarget,1-MathF.Exp(-5/SystemSceneGeometry.CameraTravelSeconds*(float)Math.Max(0,time.ElapsedGameTime.TotalSeconds)));
         _accumulator = TimeSpan.Zero; ResetToolRepeat();
         if (!acceptInput) return;
         if (_galaxyEditorOpen) { UpdateGalaxyEditor(keyboard,mouse); return; }
+        if(WasPressed(keyboard,Keys.V)){BeginFlightFromOverview(true);return;}
         if (WasPressed(keyboard,Keys.N)) { RegenerateGalaxy(); return; }
         if (WasPressed(keyboard,Keys.M) || WasPressed(keyboard,Keys.Escape)) { BeginGalaxySystemZoom(_currentGalaxySystem); return; }
         var elapsed = (float)time.ElapsedGameTime.TotalSeconds;
@@ -205,7 +210,7 @@ public sealed partial class NewtGame
         if (GalaxyReturnBounds.Contains(mouse.Position)) { BeginGalaxySystemZoom(_currentGalaxySystem); return; }
         if (_galaxySelectedSystem>=0 && GalaxyVisitBounds.Contains(mouse.Position)) { BeginGalaxySystemZoom(_galaxySelectedSystem);return; }
         if(GalaxyEditBounds.Contains(mouse.Position))
-        { _galaxyEditorCount=_galaxySystems!.Length;_galaxyEditorShape=_galaxyShape;_galaxyEditorOpen=true;_galaxyLastClickedSystem=-1;return; }
+        { _galaxyEditorCount=_galaxySystems!.Length;_galaxyEditorShape=GalaxyGeometry.NormalizeShape(_galaxyShape);_galaxyEditorOpen=true;_galaxyLastClickedSystem=-1;return; }
         // Panel clicks must not select stars behind it.
         if(GalaxyOverviewBounds.Contains(mouse.Position))return;
         var lastDelta=mouse.Position-_galaxyLastClickPosition;
@@ -246,6 +251,7 @@ public sealed partial class NewtGame
 
     private void DrawGalaxyView()
     {
+        if(_galaxyFlightActive){DrawGalaxyFlight();return;}
         EnsureGalaxy(); GraphicsDevice.Clear(Color.Black);
         var (view, projection) = GalaxyMatrices();
         DrawStars3D(view*projection,Color.Black,Vector3.Up,Vector3.Up,0,0);

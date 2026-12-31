@@ -5,11 +5,11 @@ public static partial class WorldGenerator
     private static SimulationWorld GenerateGasGiant(WorldGenerationOptions options)
     {
         var preset=options.Preset==WorldPreset.PlanetoidHuge?WorldPreset.PlanetoidHuge:WorldPreset.PlanetoidLarge;
-        var effective=AtmosphereSettings.WarmedTemperature(options.Temperature,AtmosphereKind.Thick,options.OrbitalColdLevels,options.ArtificialStar?1:0);
+        var effective=AtmosphereSettings.WarmedTemperature(options.Temperature,AtmosphereKind.Thick,options.OrbitalColdLevels,options.ArtificialStar?options.ArtificialStarHeat:0);
         var color=GasGiantPalette(options.Seed,effective);
         return new SimulationWorld(preset.Width,preset.Height,Terrain.Atmosphere,options.Seed,surfaceFree:true)
         {
-            Body=WorldBody.Planetoid,HasOceans=false,NaturalSpringsEnabled=false,HasArtificialStar=options.ArtificialStar,
+            Body=WorldBody.Planetoid,HasOceans=false,NaturalSpringsEnabled=false,HasArtificialStar=options.ArtificialStar,ArtificialStarHeat=options.ArtificialStarHeat,
             Atmosphere=AtmosphereKind.Thick,Shielding=MagneticShielding.Strong,ExternalMagneticShielding=options.ExternalShielding,LifeLevel=LifeLevel.Sterile,
             SeasonsEnabled=options.SeasonsEnabled,GlobalTemperatureOffset=WorldTemperatureSettings.Offset(options.Temperature),
             OrbitalColdLevels=options.OrbitalColdLevels,MoistureLevel=WorldMoisture.None,

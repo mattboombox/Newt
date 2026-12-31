@@ -51,6 +51,18 @@ public sealed partial class SettlementCommandTests
     }
 
     [Fact]
+    public void PeacefulConscriptsWithoutCampaignTargetsReturnToWork()
+    {
+        var world=Create();var id=Resident(world,CritterSpecies.ApeWarrior,new(10,9));
+        CheckConscriptExpeditions(world,0);
+        CheckConscriptExpeditions(world,SimulationWorld.ConscriptPeaceTimeoutTicks);
+        Assert.Empty(world.GetActiveApeWars());
+        Assert.True(world.TryGetCritter(id,out var returned));
+        Assert.Equal(CritterSpecies.Ape,returned.Species);
+        Assert.False(world.IsApeConscript(id));
+    }
+
+    [Fact]
     public void IdleConscriptsCanRaidABarbarianCampButNotAPeacefulVillage()
     {
         var world=Create();var id=Resident(world,CritterSpecies.ApeWarrior,new(10,9));
