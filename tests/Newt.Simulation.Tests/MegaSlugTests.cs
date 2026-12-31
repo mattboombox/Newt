@@ -52,7 +52,7 @@ public sealed class MegaSlugTests
     [InlineData(Biome.Jungle, true)]
     [InlineData(Biome.Bog, true)]
     [InlineData(Biome.Forest, true)]
-    [InlineData(Biome.Grassland, false)]
+    [InlineData(Biome.Grassland, true)]
     [InlineData(Biome.Desert, false)]
     [InlineData(Biome.Taiga, false)]
     public void MegaSlugFeedsOnlyInItsForagingBiomes(Biome biome, bool feeds)

@@ -16,7 +16,7 @@ public sealed partial class NewtGame
     private bool _drawing3DAtlas;
     // Tint submerged objects and let the bed color show through the water.
     private const int WaterSurfaceTintAlpha3D = 64;
-    private const int WhaleFallCutout3D = -2;
+    private const int CarcassCutout3D = -2;
     private const int WaterSurfaceArtCutout3D = -3;
     private const int SandwormCutout3D = -4;
     private const int ShipwreckCutout3D = -5;
@@ -149,11 +149,19 @@ public sealed partial class NewtGame
     private (Color Sky, Vector3 Sun, float Dawn) SkyAtCamera3D(Vector3 eye)
     {
         if (_drawingSystemDeparture) return (Color.Black, _systemTravelSunDirection, 0);
+        if(ArtificialStarLightsWorld)return ArtificialStarSky3D(eye);
         if (_world.IsShellWorld)return(Color.Black,eye.LengthSquared()>0.000001f?-Vector3.Normalize(eye):Vector3.Up,0);
         if (HasDarkHostCentralSun3D)
         {
             var direction=CentralSunPosition3D-eye;
-            return (Color.Black,direction.LengthSquared()>0.000001f?Vector3.Normalize(direction):Vector3.Up,0);
+            var sky=Color.Black;
+            if(_world.Body is WorldBody.Nexus)
+            {
+                var local=LocalPoint3D(eye);
+                if(!ThreeDGeometry.NexusSpaceView(_world,local.X,local.Y,local.Z))
+                    sky=Color.Lerp(Color.Black,AtmosphereSky3D(DaySkyBlue3D),NexusArtificialSunBrightness);
+            }
+            return (sky,direction.LengthSquared()>0.000001f?Vector3.Normalize(direction):Vector3.Up,0);
         }
         if (_world.Body is WorldBody.ONeillCylinder)
             return (Color.Black, _systemSunAligned ? AlignedSystemSunDirection() : Vector3.Up, 0);
@@ -859,7 +867,7 @@ public sealed partial class NewtGame
         // Use solar elevation so the altitude fade to black does not darken daytime terrain.
         var terrainBrightness = !_capturingSystemPreview && _dayNightCycleEnabled && !UsePlanetoidDaylight3D && !MapViewActive
             ? _world.IsShellWorld || HasDarkHostCentralSun3D || _world.Body is WorldBody.ONeillCylinder
-                ? SkyVisuals.InternalLightBrightness(SkyPhase3D())
+                ? InternalWorldLightBrightness3D
                 : MathHelper.SmoothStep(0.34f, 1f, (sunHeight + 0.28f) / 0.50f)
             : 1f;
         if(!UsePlanetoidDaylight3D && !MapViewActive)terrainBrightness=MathHelper.Lerp(0.34f,terrainBrightness,StellarDaylight3D);
@@ -918,7 +926,7 @@ public sealed partial class NewtGame
                         else DrawCritter(_visibleCritters3D[item.Critter], sx, sy, CursorLitBrightness(item.Tile, UsePlanetoidDaylight3D
                             ? PlanetoidTileBrightness3D(item.Tile, sunDirection) : terrainBrightness));
                     }
-                    else if (item.Critter == WhaleFallCutout3D) DrawWhaleFall(sx, sy, item.Tile);
+                    else if (item.Critter == CarcassCutout3D) DrawCarcass(sx, sy, item.Tile);
                     else if (item.Critter == ShipwreckCutout3D) DrawShipwreck(sx, sy, item.Tile);
                     else if (item.Critter == ImpactWaveCutout3D) DrawImpactWave(sx, sy, item.Tile);
                     else if (item.Critter == WaterSurfaceArtCutout3D)
@@ -967,7 +975,7 @@ public sealed partial class NewtGame
             ThreeDGeometry.BoardSpaceView(_world.Width, _world.Height, localEye.X, localEye.Y, localEye.Z);
         var skyBlend = outsideRing || outsideNexus || outsideBoard ? 1f : SkySpaceBlend3D(eye, eyeHeight);
         var sky = Color.Lerp(dayNightSky, Color.Black, skyBlend);
-        var twilight = TwilightStrength3D(sunHeight, skyBlend);
+        var twilight = HasDarkHostCentralSun3D && _world.Body is WorldBody.Nexus?0:TwilightStrength3D(sunHeight, skyBlend);
         if ((IsRing3D || _world.Body is WorldBody.Nexus || _mapShape is WorldMapShape.Board) &&
             !_capturingScreenShot && !_capturingSystemPreview && !_drawingSystemDeparture)
         {
@@ -1083,7 +1091,7 @@ public sealed partial class NewtGame
                 var farm = structure is ApeStructureKind.Farm or ApeStructureKind.BlightedFarm or
                     ApeStructureKind.RicePaddy or ApeStructureKind.Aquaculture;
                 // Screen-aligned sprites stay flat and upright even directly overhead.
-                var spriteScale = (!item.Ground && !farm) || item.Critter == WhaleFallCutout3D ? SpriteScale3D : 1f;
+                var spriteScale = (!item.Ground && !farm) || item.Critter == CarcassCutout3D ? SpriteScale3D : 1f;
                 var scale = spriteScale * (IsWalkingCamera ? WalkingSpriteScale3D : 1f);
                 var underWaterCover = _mapView is not MapView.Nutrient &&
                     critter is { } occupant && ShouldFlattenUnderWaterCover3D(occupant);
@@ -1292,7 +1300,7 @@ public sealed partial class NewtGame
                 var river = water is not (SurfaceWaterKind.None or SurfaceWaterKind.FreshwaterLake) &&
                     _world.GetSurfaceCover(tile) is not SurfaceCover.Lava;
                 var roads = VisibleRoadConnections(tile);
-                var whaleFall = _world.GetWhaleFallNutrition(tile) > 0;
+                var carcass = _world.GetCarcassNutrition(tile) > 0;
                 var shipwreck = _world.GetShipwreck(tile) is not null;
                 var hasGroundArt = river || roads != RiverConnection.None;
                 var hasStructure = _world.GetTerraformBuilding(tile) is not null || _world.GetApeStructure(tile) is not null || _world.GetApeConstructionSite(tile) is not null || _world.HasVampireLair(tile) ||
@@ -1307,7 +1315,7 @@ public sealed partial class NewtGame
                 var hasSandworm = _world.TryGetSandwormSegment(tile, out _);
                 var hasTunnel = _world.GetRoadTunnelEntrances(tile).Count > 0;
                 var infrastructure = EconomyMapView ? InfrastructureAt(tile) : default;
-                if (!hasImpactWave && !drawColumn && hovered != tile && !whaleFall && !hasGroundArt && !hasStructure &&
+                if (!hasImpactWave && !drawColumn && hovered != tile && !carcass && !hasGroundArt && !hasStructure &&
                     !hasWaterSurfaceArt && !hasSandworm && !shipwreck && !hasTunnel && !spring &&
                     infrastructure == default)
                 {
@@ -1361,8 +1369,8 @@ public sealed partial class NewtGame
 
                 // Carcasses stay on the bed, including beneath ice and bridge decks.
                 if (hasTunnel) AddTunnelEntrances3D(tile, x, y);
-                if (whaleFall)
-                    _cutouts3D.Add((new Vector3(x + 0.5f, height + 0.012f, y + 0.5f), tile, WhaleFallCutout3D, true));
+                if (carcass)
+                    _cutouts3D.Add((new Vector3(x + 0.5f, height + 0.012f, y + 0.5f), tile, CarcassCutout3D, true));
                 if (shipwreck)
                 {
                     var wreckHeight = ThreeDGeometry.ShipwreckHeight(height, waterElevation, ShipwreckSinkProgress(tile));
@@ -1665,7 +1673,7 @@ public sealed partial class NewtGame
         _rifleCloudOverlay3D?.Dispose();
         _rifleDepthOnlyBlend3D?.Dispose();
         ReleaseTerrainChunks3D();
-        _whaleFallSprite?.Dispose();
+        _carcassSprite?.Dispose();
         _apeSailorFarmerSprite?.Dispose();
         _apeSailorFarmerFlashSprite?.Dispose();
         _apeSailorLumberjackSprite?.Dispose();

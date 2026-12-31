@@ -134,13 +134,17 @@ public sealed class SandwormTests
     }
 
     [Fact]
-    public void LosingDesertUnderAnySegmentKillsTheWormBeforeItMoves()
+    public void LosingDesertUnderAnySegmentOnlyKillsTheWormAfterItsGracePeriod()
     {
         foreach (var changeTail in new[] { false, true })
         {
             var (world, head, tail, worm) = CreateHazardWorld();
+            // Hold movement still so the changed segment cannot simply recover.
+            var schedule=(long[])typeof(SimulationWorld).GetField("_nextMovementTicks",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(world)!;
+            schedule[0]=long.MaxValue;
             world.SetBiome(changeTail ? tail : head, Biome.Grassland);
-            world.AdvanceOneTick();
+            for(var tick=0;tick<SimulationWorld.SandwormUnsuitableTerrainGraceTicks-1;tick++)world.AdvanceOneTick();
+            Assert.True(world.TryGetCritter(worm,out _));world.AdvanceOneTick();
             AssertSandwormRemains(world, head, tail, worm);
         }
     }
@@ -250,7 +254,7 @@ public sealed class SandwormTests
         Assert.All(smaller, id => Assert.False(world.TryGetCritter(id, out _)));
         foreach (var y in new[] { 3, 5 })
             for (var x = 25; x <= 27; x++)
-                Assert.Equal(10, world.GetWhaleFallNutrition(new GridPosition(x, y)));
+                Assert.Equal(0, world.GetWhaleFallNutrition(new GridPosition(x, y)));
 
         var firstMeal = new GridPosition(26, 5);
         FeedSandworm(world, firstMeal);
@@ -300,7 +304,7 @@ public sealed class SandwormTests
         foreach (var tile in new[] { head, tail })
         {
             Assert.False(world.TryGetSandwormSegment(tile, out _));
-            Assert.Equal(10, world.GetWhaleFallNutrition(tile));
+            Assert.Equal(CritterNutritions.GetCarcassFoodEnergy(CritterSpecies.Sandworm) / 2, world.GetWhaleFallNutrition(tile));
         }
     }
 

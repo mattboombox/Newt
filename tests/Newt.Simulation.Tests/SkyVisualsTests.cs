@@ -6,6 +6,21 @@ namespace Newt.Simulation.Tests;
 public sealed class SkyVisualsTests
 {
     [Theory]
+    [InlineData(1,false,true,1)]
+    [InlineData(-1,false,true,.05f)]
+    [InlineData(-1,true,true,1)]
+    [InlineData(-1,false,false,1)]
+    public void OrbitingArtificialSunOnlyDimsAtNightWithALuminousHost(float elevation,bool darkHost,bool cycling,float expected)
+        =>Assert.Equal(expected,SkyVisuals.OrbitingArtificialSunBrightness(elevation,darkHost,cycling),5);
+    [Theory]
+    [InlineData(0f,1f)]
+    [InlineData(.1f,1f)]
+    [InlineData(.4f,0f)]
+    [InlineData(.5f,0f)]
+    [InlineData(1f,1f)]
+    public void ArtificialSunHasFullDaylightAndSwitchesOffAtNight(float phase,float expected)
+        =>Assert.Equal(expected,SkyVisuals.ArtificialSunBrightness(phase),5);
+    [Theory]
     [InlineData(0f, 1f)]
     [InlineData(0.25f, 0.67f)]
     [InlineData(0.5f, 0.34f)]

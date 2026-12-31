@@ -8,6 +8,8 @@ public sealed partial class SimulationWorld
     private bool _advancingFearMovement;
     public IEnumerable<CritterSnapshot> FrozenCritterRemains => _frozenRemains.Values
         .Where(remains => CanSupportFrozenRemains(remains.Position));
+    public bool HasFrozenCritterRemains(GridPosition position)=>!IsGasGiant &&
+        _frozenRemains.ContainsKey(GetIndex(position)) && CanSupportFrozenRemains(position);
     public bool IsCritterAfraid(CritterId id) => _fearUntil.TryGetValue(id.Value, out var until) && Tick < until;
 
     private void FrightenCritter(int index)
@@ -85,7 +87,6 @@ public sealed partial class SimulationWorld
         if (IsGasGiant || IsCritterHeld(_critterIds[index]) || !CanLeaveFrozenRemains(_species[index])) return;
         var position = _positions[index];
         if (GetTemperature(position) >= ClimateSystem.FreezingThreshold) return;
-        DepositCritterDeathNutrition(index);
         if (!CanSupportFrozenRemains(position)) return;
         // One set of remains per tile bounds memory even on lifeless frozen worlds.
         _frozenRemains[GetIndex(position)] = GetCritter(index) with

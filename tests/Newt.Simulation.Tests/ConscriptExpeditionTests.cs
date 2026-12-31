@@ -54,7 +54,7 @@ public sealed partial class SettlementCommandTests
     public void IdleConscriptsCanRaidABarbarianCampButNotAPeacefulVillage()
     {
         var world=Create();var id=Resident(world,CritterSpecies.ApeWarrior,new(10,9));
-        var camp=new GridPosition(20,8);Assert.True(world.TrySpawnBarbarianApeVillage(camp));
+        var camp=new GridPosition(40,8);Assert.True(world.TrySpawnBarbarianApeVillage(camp));
         CheckConscriptExpeditions(world,0);CheckConscriptExpeditions(world,SimulationWorld.ConscriptPeaceTimeoutTicks);
         var war=Assert.Single(world.GetActiveApeWars());
         Assert.Contains(world.GetApeWarParticipants(war.Id,true),c=>c.Id==id);

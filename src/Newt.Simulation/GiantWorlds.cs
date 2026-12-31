@@ -6,7 +6,8 @@ public sealed partial class SimulationWorld
     public WorldMapType? GiantType=>IsGiant?WorldGenerator.GiantTypeForTemperature(EffectiveTemperature):null;
     public bool IsGiant=>Atmosphere is AtmosphereKind.Thick;
     public int OrbitalColdLevels { get; internal set; }
-    public TemperatureBand EffectiveTemperature=>AtmosphereSettings.WarmedTemperature(ConfiguredTemperature,Atmosphere,OrbitalColdLevels);
+    public bool HasArtificialStar { get; internal set; }
+    public TemperatureBand EffectiveTemperature=>AtmosphereSettings.WarmedTemperature(ConfiguredTemperature,Atmosphere,OrbitalColdLevels,HasArtificialStar?1:0);
     public void SetOrbitalColdLevels(int levels)
     {
         if(IsShellWorld)levels=0;

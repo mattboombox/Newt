@@ -708,6 +708,8 @@ public sealed partial class SimulationWorld
     private void EndApeWar(ApeWar war, bool defendersWon = false, int mergeWinner = -1, string result = "Ended")
     {
         RecordWarEnded(war, result);
+        foreach(var home in war.AttackingVassals.Concat(war.DefendingVassals).Append(war.Attacker).Append(war.Defender))
+            _conscriptPeaceSince.Remove(home);
         foreach(var id in war.AttackingWarriors.Where(_demobilizingConscripts.Contains).ToArray())
         {
             if(!_critterIndicesById.TryGetValue(id,out var conscript))continue;

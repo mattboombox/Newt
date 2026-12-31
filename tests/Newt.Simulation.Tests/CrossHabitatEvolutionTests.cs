@@ -59,8 +59,10 @@ public sealed class CrossHabitatEvolutionTests
         for(var attempt=0;attempt<10000 && !converted;attempt++)converted=(bool)convert.Invoke(world,[0])!;
         Assert.True(converted);Assert.True(world.TryGetCritter(id,out var worm));Assert.Equal(CritterSpecies.Sandworm,worm.Species);
         Assert.True(world.TryGetSandwormSegment(new(0,1),out var segment));Assert.Equal(id,segment.Worm);
-        // The mutation is not rescued from its unsuitable body placement.
+        // Mutation ignores terrain, but the new animal gets time to recover.
         typeof(SimulationWorld).GetMethod("AdvanceSandworms",BindingFlags.Instance|BindingFlags.NonPublic)!.Invoke(world,null);
+        Assert.True(world.TryGetCritter(id,out _));
+        for(var tick=0;tick<SimulationWorld.SandwormUnsuitableTerrainGraceTicks;tick++)world.AdvanceOneTick();
         Assert.False(world.TryGetCritter(id,out _));
     }
 

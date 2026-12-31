@@ -64,6 +64,10 @@ public readonly record struct CritterNutrition(
 
 public static class CritterNutritions
 {
+    /// <summary>Carcasses yield half a direct meal, rounded down to whole units
+    /// with a one-unit minimum. Plankton leave no remains.</summary>
+    public static int GetCarcassFoodEnergy(CritterSpecies species)=>species is CritterSpecies.Plankton?0:
+        Math.Max(1,Get(species).FoodEnergy/2);
     private static readonly CritterNutrition Plankton = new(CritterBodySize.Tiny, CritterFeedingStrategy.Photosynthetic, 4);
     private static readonly CritterNutrition Jellyfish = new(CritterBodySize.Small, CritterFeedingStrategy.Hunter, 8,
         HuntsWhenFull: true);
@@ -103,7 +107,8 @@ public static class CritterNutritions
         CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf => Wolf with { CanReproduce = false },
         CritterSpecies.Plankton => Plankton,
         CritterSpecies.Jellyfish => Jellyfish,
-        CritterSpecies.Worm or CritterSpecies.Trilobite => Trilobite,
+        CritterSpecies.Worm => Trilobite with { FeedingStrategy=CritterFeedingStrategy.TerrainFirst },
+        CritterSpecies.Trilobite => Trilobite,
         CritterSpecies.EarthWorm => new(CritterBodySize.Tiny,CritterFeedingStrategy.TerrainOnly,Trilobite.MaximumEnergy),
         CritterSpecies.SeaScorpion => SeaScorpion,
         CritterSpecies.MegaSpider => MegaSpider,

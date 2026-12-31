@@ -24,6 +24,10 @@ public sealed partial class NewtGame
         else if(randomizeEnvironment || !StartingWorldEnvironment.IsEngineeredStarterTemperature(_menuTemperature))
             _menuTemperature=StartingWorldEnvironment.StarterTemperature(Random.Shared,shape,SystemOrbitTemperature(SetupOrbitSlot));
         _menuAtmosphere=AtmosphereKind.Normal;
+        if(shape is WorldMapShape.Planetoid && SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType))
+        {
+            _menuArtificialStar=true;_menuPlanetRings=false;
+        }
         var exposure=SystemStellarSpectrum(SetupOrbitSlot);
         var parent=MoonParent(SetupOrbitSlot);
         var external=parent>=0?_systemWorlds[parent]!.World.Shielding:MagneticShielding.None;

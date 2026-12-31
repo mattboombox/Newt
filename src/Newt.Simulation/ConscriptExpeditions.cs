@@ -3,6 +3,7 @@ namespace Newt.Simulation;
 public sealed partial class SimulationWorld
 {
     internal const int ConscriptPeaceTimeoutTicks=3*60*TicksPerSecond;
+    internal const int ConscriptCampSearchRadius=32;
     private const int ConscriptExpeditionCheckTicks=10*TicksPerSecond;
     private readonly Dictionary<int,(int Identity,long Since)> _conscriptPeaceSince=[];
     private readonly HashSet<int> _demobilizingConscripts=[];
@@ -17,10 +18,11 @@ public sealed partial class SimulationWorld
         while(_conscriptTargetSearch.TryDequeue(out var current))
         {
             var tile=current.Tile;var occupant=_occupancy[tile];
-            if(_barbarianVillageTiles.Contains(tile) || _wolfDenCharges.ContainsKey(tile) || _megaSpiderWebFood.ContainsKey(tile) ||
-                occupant>=0 && _species[occupant] is CritterSpecies.Wolf or CritterSpecies.MegaSpider or CritterSpecies.ToothedWhale)
+            if(_barbarianVillageTiles.Contains(tile) || current.Distance<=VillageWolfDenWarRadius &&
+                (_wolfDenCharges.ContainsKey(tile) || _megaSpiderWebFood.ContainsKey(tile) || occupant>=0 &&
+                    _species[occupant] is CritterSpecies.Wolf or CritterSpecies.MegaSpider or CritterSpecies.ToothedWhale))
                 targets.Add(tile);
-            if(current.Distance>=VillageWolfDenWarRadius)continue;
+            if(current.Distance>=ConscriptCampSearchRadius)continue;
             foreach(var direction in CardinalDirections)
             {
                 var next=OffsetTile(GetPosition(tile),direction);

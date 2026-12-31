@@ -114,7 +114,7 @@ public sealed partial class SettlementCommandTests
             typeof(SimulationWorld).GetMethod("SettlementCommandCombat",Private)!.Invoke(world,[0,1]);
             Assert.True(world.TryGetCritter(killer,out var after));
             Assert.Equal(commanded?after.MaximumEnergy:7,after.Energy);
-            Assert.Equal(nutrition+(commanded?0:1),world.GetTileNutrition(new(21,20)));
+            Assert.Equal(nutrition+(commanded?0:CritterNutritions.GetCarcassFoodEnergy(CritterSpecies.Snail)),world.GetTileNutrition(new(21,20)));
         }
     }
 

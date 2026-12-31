@@ -39,6 +39,12 @@ helpers independent of a live graphics device.
 | System/sky travel | `NewtGame.SystemView.cs`, `NewtGame.SystemScene.cs`, `NewtGame.SystemStar.cs`, `NewtGame.SkyWorldTravel.cs` |
 | Galaxy | `NewtGame.Galaxy*.cs`, `GalaxyGeometry.cs` |
 | Moons and rings | `NewtGame.Moons.cs`, `NewtGame.NearbyMoons.cs`, `NewtGame.PlanetRings.cs`, `MoonOrbitGeometry.cs` |
+| Orbiting artificial stars | `NewtGame.ArtificialStar.cs` shares the `NewtGame.ShellWorld.cs` sun billboard. `WorldGenerationOptions.ArtificialStar` / `SimulationWorld.HasArtificialStar` feed effective climate independently of the configured base; environment edits and map transitions preserve it. |
+
+Artificial-star system images composite the moving satellite around the terrain
+thumbnail rather than baking a second star into it. Use physical world radius
+for satellite position/size, not the cropped thumbnail span. The active satellite
+shares its exact live 3D position; the transition crossfades it with the world.
 | Surface geometry | `PlanetoidGeometry.cs`, `RingGeometry.cs`, `ShellGeometry.cs`, Simulation layout helpers, `NewtGame.ShellWorld.cs`, `NewtGame.Ring3D.cs` |
 | Pixel art and glow | sprite loading/draw dispatch in `NewtGame.cs`; `BuildingGlow.cs`; role-specific Game partials |
 | Stone and atmosphere colors | Game `StoneColors.cs`; Simulation `StonePalette.cs`; atmosphere uses a separate palette property |
@@ -109,3 +115,22 @@ Appearance discovery must reflect an actual critter appearing on the current
 world. Galleries, menu icons, previews, and generated sprite sheets do not count
 as sightings. Preserve the distinction between species identity, job, alternate
 appearance, and historical individual counts.
+
+Idle conscript expeditions are managed by `ConscriptExpeditions.cs`: phased peace
+tracking uses village identity, a bounded topology-aware local target search,
+and existing war/cull execution. `ApeWars.cs` handles survivor demobilization and
+safe offshore landing; professional recruitment and player command remain separate.
+
+`CritterRemoval.cs` deposits uneaten death nutrition by `GetCarcassFoodEnergy` exactly once
+from the shared death notification. Existing earlier starvation/combat calls use
+the same ID guard. Whale/Sandworm carcasses use their dedicated storage but the
+same reduced carcass total; consumed removals and transfers bypass deposition.
+`GetCarcassNutrition` unifies corpse inspection/rendering. The ordinary-carcass
+array tracks a subset of deposited food; it must never be added to total tile
+nutrition again. Consumption decrements that marker and map transitions clear it.
+Legacy whale-fall storage/API remains for specialized scavenger feeding and art
+compatibility; player-facing names and rendering use Carcass.
+`CarcassFeeding.cs` is the shared species eligibility source, with a per-individual
+village-membership check for apes. Environmental food searches/consumption must
+distinguish ordinary carcass nutrition from non-carcass deposits so excluded
+grazers cannot bypass that policy while eating plants on the same tile.

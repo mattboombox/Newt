@@ -21,6 +21,7 @@ public sealed partial class NewtGame
     {
         if (_spriteBatch is null || !_world.TryGetSandwormSegment(tile, out var segment))
             return;
+        ObserveCritterpediaSprite(CritterSpecies.Sandworm,_sandwormHead);
 
         var sprite = segment.Index == 0 ? _sandwormHead
             : segment.Index == segment.Length - 1 ? _sandwormTail : _sandwormBody;

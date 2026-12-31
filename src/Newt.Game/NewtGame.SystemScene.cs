@@ -15,7 +15,7 @@ public sealed partial class NewtGame
         {
             if(_systemWorlds[parent] is not {} saved)continue;
             var radius=SystemSceneGeometry.WorldRadius*SystemWorldImageScale(parent);
-            extents[parent]=saved.HasRings?MoonOrbitGeometry.RingOuterRadius(radius):radius;
+            extents[parent]=saved.HasRings?MoonOrbitGeometry.RingOuterRadius(radius):saved.World.HasArtificialStar?radius*1.75f:radius;
             for(var slot=SystemOrbitCount;slot<_systemWorlds.Length;slot++)
                 if(MoonParent(slot)==parent)extents[parent]=Math.Max(extents[parent],MoonOrbitRadius(slot)+SystemSceneGeometry.WorldRadius*SystemWorldImageScale(slot));
         }
@@ -236,9 +236,11 @@ public sealed partial class NewtGame
             if (!overview && !_capturingSystemPreview)
                 _skyWorldTargets.Add((slot, bounds, depth));
             DrawPlanetRingImage(slot,view,projection,opacity,nearHalf:false);
+            DrawOrbitingArtificialStarImage(slot,view,projection,opacity,nearHalf:false);
             _spriteBatch!.Draw(image,new Vector2(left,top),null,tint*opacity,0,Vector2.Zero,
                 new Vector2(size/image.Width,size/image.Height),SpriteEffects.None,0);
             DrawPlanetRingImage(slot,view,projection,opacity,nearHalf:true);
+            DrawOrbitingArtificialStarImage(slot,view,projection,opacity,nearHalf:true);
         }
     }
 
@@ -268,7 +270,7 @@ public sealed partial class NewtGame
             if (body.Slot == -2)
             {
                 var liveOpacity = 1 - Math.Clamp((SystemTravelProgress - 0.96f) / 0.04f, 0, 1);
-                if((_systemWorlds[_systemActiveSlot]?.HasRings is true || _galaxyVoyagePhase is GalaxyVoyagePhase.PlanetToSystem) &&
+                if((_systemWorlds[_systemActiveSlot]?.HasRings is true || _world.HasArtificialStar || _galaxyVoyagePhase is GalaxyVoyagePhase.PlanetToSystem) &&
                    ProjectCelestial(SystemScenePoint(SystemCanonicalWorld(_systemActiveSlot)),view,projection,out _,out var bodyDepth))
                 {
                     var pixels=CelestialImagePixels(SystemSceneGeometry.WorldRadius*SystemWorldImageScale(_systemActiveSlot)*SystemSceneScale,bodyDepth,projection);

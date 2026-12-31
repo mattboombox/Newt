@@ -127,7 +127,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private string _seedText;
     private SpriteBatch? _spriteBatch;
     private Texture2D? _pixel;
-    private Texture2D? _whaleFallSprite;
+    private Texture2D? _carcassSprite;
     private Texture2D? _jellyfishGlowSprite;
     private SpriteFont? _hudFont;
     private readonly Dictionary<CritterSpecies, Texture2D> _critterSprites = [];
@@ -322,11 +322,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         LoadCritterSprite(CritterSpecies.ToothedWhale, "toothed-whale.png");
         LoadCritterSprite(CritterSpecies.BaleenWhale, "baleen-whale.png");
         LoadRemainingPlayerGhostSprites();
-        var whaleFallPath = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Buildings", "whale-fall.png");
-        if (File.Exists(whaleFallPath))
+        var carcassPath = Path.Combine(AppContext.BaseDirectory, "Content", "Sprites", "Buildings", "whale-fall.png");
+        if (File.Exists(carcassPath))
         {
-            using var whaleFallStream = File.OpenRead(whaleFallPath);
-            _whaleFallSprite = Texture2D.FromStream(GraphicsDevice, whaleFallStream);
+            using var carcassStream = File.OpenRead(carcassPath);
+            _carcassSprite = Texture2D.FromStream(GraphicsDevice, carcassStream);
         }
         SetWindowIconFromNewtSprite();
         LoadZoomSounds();
@@ -710,7 +710,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 {
                     _spriteBatch.Draw(_pixel, tileRectangle, OceanWaterColor * (WaterSurfaceTintAlpha3D / 255f));
                 }
-                DrawWhaleFall(screenX, screenY, position);
+                DrawCarcass(screenX, screenY, position);
                 if (TileSize >= 4)
                 {
                     DrawWaterSurfaceArt(screenX, screenY, position, _environmentAnimationSeconds);
@@ -762,11 +762,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         base.Draw(gameTime);
     }
 
-    private void DrawWhaleFall(int screenX, int screenY, GridPosition position)
+    private void DrawCarcass(int screenX, int screenY, GridPosition position)
     {
-        if (_spriteBatch is null || _whaleFallSprite is null || _world.GetWhaleFallNutrition(position) <= 0)
+        if (_spriteBatch is null || _carcassSprite is null || _world.GetCarcassNutrition(position) <= 0 ||
+            _world.HasFrozenCritterRemains(position))
             return;
-        DrawRemainsSprite(_whaleFallSprite, screenX, screenY, position, shipwreck: false);
+        DrawRemainsSprite(_carcassSprite, screenX, screenY, position, shipwreck: false);
     }
 
     private void DrawTileObjects2D(int screenX, int screenY, GridPosition position)
@@ -1403,8 +1404,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         }
         else
         {
-            _critterSprites.TryGetValue(critter.Species, out sprite);
-            _critterFlashSprites.TryGetValue(critter.Species, out flashSprite);
+            if(critter.Species is CritterSpecies.Sandworm){sprite=_sandwormHead;flashSprite=null;}
+            else
+            {
+                _critterSprites.TryGetValue(critter.Species, out sprite);
+                _critterFlashSprites.TryGetValue(critter.Species, out flashSprite);
+            }
         }
 
         if (critter.IsAncientCustodian && _ancientCustodianSprite is not null)
@@ -2849,8 +2854,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         if (_world.GetRoadTunnelEntrances(position) is { Count: > 0 } mouths)
             return ["BUILDING", "Mountain Tunnel", $"Length {mouths[0].Length} / 7 mountains",
                 $"Road {mouths[0].Road}", $"Exit {mouths[0].Exit}", "Behavior Instant road passage"];
-        if (_world.GetWhaleFallNutrition(position) is > 0 and var nutrition)
-            return ["BUILDING", "Whale Fall", $"Stored nutrition {nutrition}", "Behavior Feeds scavengers"];
+        if (_world.GetCarcassNutrition(position) is > 0 and var nutrition)
+            return ["BUILDING", "Carcass", $"Stored nutrition {nutrition}", "Behavior Feeds scavengers"];
         if (_world.GetShipwreck(position) is { } wreck)
             return ["BUILDING", wreck is ShipwreckKind.Pirate ? "Pirate Shipwreck" : "Shipwreck",
                 "Behavior Ruins", "Decay Two simulated years"];
@@ -3082,8 +3087,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.UndeadApe or CritterSpecies.UndeadDog or CritterSpecies.UndeadWolfDog or CritterSpecies.UndeadWolf => "living apes, dogs, and wolves, including traders and barbarians",
         CritterSpecies.Lich or CritterSpecies.UndeadWarrior or CritterSpecies.UndeadBeast => "living apes, dogs, and wolves; gains energy on kills",
         CritterSpecies.Plankton => "ambient nutrients",
-        CritterSpecies.Worm => "ocean and shallow-water detritus",
-        CritterSpecies.EarthWorm => "swamp, bog, jungle, and deposited remains",
+        CritterSpecies.Worm => "ocean and shallow-water detritus, and plankton",
+        CritterSpecies.EarthWorm => "swamp, bog, jungle, and forest forage",
         CritterSpecies.Sandworm => "swallows critters on contact, grows after five meals",
         CritterSpecies.Trilobite => "deep-sea detritus",
         CritterSpecies.SeaScorpion => "broad aquatic and shoreline prey; adjacent worms, trilobites, and nautiluses",
@@ -3094,8 +3099,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         CritterSpecies.Jellyfish => "plankton and adjacent earth worms",
         CritterSpecies.Fish => "shallow/freshwater forage, plankton, and adjacent earth worms",
         CritterSpecies.Newt => "freshwater food, swamp and jungle forage",
-        CritterSpecies.Snail => "swamp / jungle foliage",
-        CritterSpecies.MegaSlug => "swamp, jungle, bog, and forest foliage",
+        CritterSpecies.Snail => "swamp, jungle, bog, and forest foliage",
+        CritterSpecies.MegaSlug => "swamp, jungle, bog, forest, and grassland foliage",
         CritterSpecies.MegaToad => "broad prey; adjacent worms/cannibalism; fights sea scorpions and squid",
         CritterSpecies.Therapsid => "adjacent crabs and earth worms; swamp, jungle, and bog forage",
         CritterSpecies.Monkey => "wetland and forest foliage; adjacent harmless prey, except plankton and jellyfish",
@@ -3412,11 +3417,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private int SetupOrbitalColdLevels=>MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.ShellWorld?0:SystemStarSettings.ColdLevels(_systemStarType,RootOrbit(SetupOrbitSlot),_systemBinary,_systemCompanionType);
     private WorldMoisture SetupMoistureLevel=>SetupEffectiveTemperature is TemperatureBand.Infernal?WorldMoisture.None:SetupEffectiveTemperature is TemperatureBand.Scorching && _menuMoisture is WorldMoisture.Normal or WorldMoisture.High?WorldMoisture.Low:_menuMoisture;
     private int SetupLifeLevelCount=>!AtmosphereSettings.HasLiquidWater(_menuAtmosphere)?1:_menuAtmosphere is AtmosphereKind.Thick || SetupMoistureLevel is WorldMoisture.None?2:3;
-    private TemperatureBand SetupEffectiveTemperature=>AtmosphereSettings.WarmedTemperature(_menuTemperature,_menuAtmosphere,SetupOrbitalColdLevels);
+    private TemperatureBand SetupEffectiveTemperature=>AtmosphereSettings.WarmedTemperature(_menuTemperature,_menuAtmosphere,SetupOrbitalColdLevels,SetupArtificialStar?1:0);
     private WorldGenerationOptions SetupGenerationOptions() => new(_preset, _seed, MapType: _mapType, Shape: _mapShape,
         SeasonsEnabled: _generationSeasonsEnabled, Temperature: _generationTemperature, UniformClimate: _generationUniformClimate, Atmosphere: _generationAtmosphere,
         OrbitalColdLevels:SetupOrbitalColdLevels, Moisture:_generationMoisture, MixedStoneSeed:_generationMixedStoneSeed, StoneColor: _generationStoneColor, AtmosphereColor:_generationAtmosphereColor, LifeLevel: _generationLifeLevel, Shielding: _generationShielding, StellarExposure: SystemStellarSpectrum(SetupOrbitSlot).Total,
-        StellarSpectrum: SystemStellarSpectrum(SetupOrbitSlot),
+        StellarSpectrum: SystemStellarSpectrum(SetupOrbitSlot), ArtificialStar:_generationArtificialStar,
         ExternalShielding:MoonParent(SetupOrbitSlot) is var parent && parent>=0?_systemWorlds[parent]!.World.Shielding:MagneticShielding.None);
     private const int SetupRowHeight = 34;
     private const int SetupRowsTop = 62;
@@ -3429,6 +3434,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     {
         EndStoneColorPreview(false);
         _menuPlanetRings=SetupOrbitSlot<_systemWorlds.Length && _systemWorlds[SetupOrbitSlot]?.HasRings is true;
+        _menuArtificialStar=SetupOrbitSlot<_systemWorlds.Length && _systemWorlds[SetupOrbitSlot]?.World.HasArtificialStar is true;
         _setupStonePreviewWorld=_systemEditingSlot>=0?_world:null;
         _setupStoneOriginal=_world.StoneColor;
         _setupAtmosphereOriginal=_menuAtmosphereColor=_world.AtmosphereColor;
@@ -3576,7 +3582,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 _menuShielding=(MagneticShielding)Mod((int)_menuShielding+direction,3);
             else if(_setupRow==8)_menuLifeLevel=(LifeLevel)Mod((int)AtmosphereSettings.AllowedLife(_menuAtmosphere,_menuLifeLevel,SetupMoistureLevel)+direction,SetupLifeLevelCount);
             else if(_setupRow==10)_menuMoisture=WorldMoistureSettings.Step(_menuMoisture,direction,wrap:true);
-            else if(_setupRow==12)ToggleMenuPlanetRings();
+            else if(_setupRow==12)ToggleMenuPlanetRings(direction);
             else if(_setupRow==11){_menuAtmosphereColor=StonePalettes.Cycle(_menuAtmosphereColor,direction);PreviewMenuStoneColor();}
             else if(_setupRow==9){_menuStoneColor=StonePalettes.Cycle(_menuStoneColor,direction);PreviewMenuStoneColor();}
         }
@@ -3650,6 +3656,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             _generationSeasonsEnabled = SetupHasSeasons && _menuSeasonsEnabled;
             _generationUniformClimate = !SetupHasSeasons && _menuUniformClimate;
             _generationTemperature = _menuTemperature;
+            _generationArtificialStar=SetupArtificialStar;
             _generationMoisture=_menuMoisture;
             _generationAtmosphere = _menuAtmosphere;
             _generationShielding=_menuShielding;
@@ -3716,6 +3723,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _menuTemperature=SystemOrbitTemperature(SetupOrbitSlot);
         _menuAtmosphere=StartingWorldEnvironment.Atmosphere(Random.Shared,false);
         _menuShielding=StartingWorldEnvironment.Shielding(Random.Shared,false);
+        _menuArtificialStar=StartingWorldEnvironment.ArtificialStar(Random.Shared,shape,_menuPlanetRings,!SetupAllowsArtificialStar);
         _menuMoisture=StartingWorldEnvironment.Moisture(Random.Shared,false,SetupEffectiveTemperature);
         _menuLifeLevel=StartingWorldEnvironment.Life(Random.Shared,false,_menuAtmosphere,_menuMoisture);
         _menuAtmosphereColor=StonePalettes.Pick(Random.Shared);
@@ -3802,14 +3810,14 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             GetMapShapeName(shape), GetMapTypeName(type), sizeText,
             _seedText.Length == 0 ? "_" : _seedText,
             SetupHasSeasons ? (_menuSeasonsEnabled ? "On" : "Off") : _menuUniformClimate ? "Uniform" : "Engineered zones",
-            _menuAtmosphere is AtmosphereKind.Thick?$"{_menuTemperature} -> {SetupEffectiveTemperature}":_menuTemperature.ToString(),
+            _menuAtmosphere is AtmosphereKind.Thick || SetupArtificialStar?$"{_menuTemperature} -> {SetupEffectiveTemperature}":_menuTemperature.ToString(),
             _menuAtmosphere.ToString(),
             _menuShielding.ToString(),
             (AtmosphereSettings.HasLiquidWater(_menuAtmosphere)?AtmosphereSettings.AllowedLife(_menuAtmosphere,_menuLifeLevel,SetupMoistureLevel):LifeLevel.Sterile).ToString(),
             StoneColors.Name(_menuStoneColor),
             SetupIsGasGiant?"Not applicable":WorldMoistureSettings.Name(SetupEffectiveTemperature is TemperatureBand.Infernal?WorldMoisture.None:SetupEffectiveTemperature is TemperatureBand.Scorching && _menuMoisture is WorldMoisture.Normal or WorldMoisture.High?WorldMoisture.Low:_menuMoisture),
             StoneColors.Name(_menuAtmosphereColor),
-            SetupAllowsPlanetRings?(_menuPlanetRings?"On":"Off"):"Unavailable",
+            SetupArtificialStar?"Artificial Star":SetupAllowsPlanetRings || SetupAllowsArtificialStar?(_menuPlanetRings?"Rings":"None"):"Unavailable",
         ];
         var mouse = Mouse.GetState();
         for (var row = 0; row < labels.Length; row++)

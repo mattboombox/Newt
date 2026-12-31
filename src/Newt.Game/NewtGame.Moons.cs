@@ -34,7 +34,7 @@ public sealed partial class NewtGame
     }
     private void LockMoonSetup()
     {
-        if(SetupIsMoon)_menuPlanetRings=false;
+        if(SetupIsMoon){_menuPlanetRings=false;_menuArtificialStar=false;}
         if(!SetupIsMoon)
         {
             var count=MoonCount(SetupOrbitSlot);

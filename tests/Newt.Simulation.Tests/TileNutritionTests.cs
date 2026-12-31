@@ -398,7 +398,8 @@ public sealed class TileNutritionTests
             world.AdvanceOneTick();
         }
 
-        Assert.Equal(1, world.GetTileNutrition(position));
+        // The natural unit regenerates alongside the removed worm's full remains.
+        Assert.Equal(1+CritterNutritions.GetCarcassFoodEnergy(CritterSpecies.Worm), world.GetTileNutrition(position));
     }
 
     [Fact]
@@ -418,7 +419,7 @@ public sealed class TileNutritionTests
 
         Assert.Equal(0, world.CritterCount);
         Assert.Equal(0, world.GetTileNutritionCapacity(position));
-        Assert.Equal(1, world.GetTileNutrition(position));
+        Assert.Equal(CritterNutritions.GetCarcassFoodEnergy(CritterSpecies.Fish), world.GetTileNutrition(position));
     }
 
     [Theory]

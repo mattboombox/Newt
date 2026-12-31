@@ -27,7 +27,7 @@ public sealed partial class SimulationWorld
     {
         var warriors = _apeVillageHomes.Where(pair => pair.Value == village &&
                 _critterIndicesById.TryGetValue(pair.Key, out var index) &&
-                _species[index] is CritterSpecies.ApeWarrior && !_settlementConscripts.Contains(pair.Key))
+                _species[index] is CritterSpecies.ApeWarrior && !_settlementConscripts.Contains(pair.Key) && !_demobilizingConscripts.Contains(pair.Key))
             .Select(pair => pair.Key).Order().ToArray();
         var veterans = warriors.Count(id => IsVeteranWarrior(_critterIndicesById[id]));
         if (veterans == 0) return;

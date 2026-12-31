@@ -34,8 +34,8 @@ public sealed class ApeCombatNutritionTests
             var survivesB = world.TryGetCritter(b.Id, out var afterB);
             Assert.NotEqual(survivesA, survivesB);
             Assert.Equal(1, survivesA ? afterA.Energy : afterB.Energy);
-            Assert.Equal(beforeA + (survivesA ? 0 : 1), world.GetTileNutrition(a.Position));
-            Assert.Equal(beforeB + (survivesB ? 0 : 1), world.GetTileNutrition(b.Position));
+            Assert.Equal(beforeA + (survivesA ? 0 : CritterNutritions.GetCarcassFoodEnergy(a.Species)), world.GetTileNutrition(a.Position));
+            Assert.Equal(beforeB + (survivesB ? 0 : CritterNutritions.GetCarcassFoodEnergy(b.Species)), world.GetTileNutrition(b.Position));
             attackerWon |= survivesA;
             defenderWon |= survivesB;
         }

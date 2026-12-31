@@ -115,7 +115,7 @@ public sealed partial class NewtGame
         {
             var up=_world.IsShellWorld?Matrix.Invert(view).Up:SurfaceUp3D(_focus3D.X,_focus3D.Y);
             brightness=_world.IsShellWorld || HasDarkHostCentralSun3D || _world.Body is WorldBody.ONeillCylinder?
-                SkyVisuals.InternalLightBrightness(SkyPhase3D()):MathHelper.SmoothStep(.34f,1,(Vector3.Dot(sun,up)+.28f)/.50f);
+                InternalWorldLightBrightness3D:MathHelper.SmoothStep(.34f,1,(Vector3.Dot(sun,up)+.28f)/.50f);
             brightness=MathHelper.Lerp(.34f,brightness,StellarDaylight3D);
         }
         return CursorLitBrightness(tile,brightness*ThickSurfaceBrightness3D);

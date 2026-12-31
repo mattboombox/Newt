@@ -7,11 +7,20 @@ namespace Newt.Game;
 public sealed partial class NewtGame
 {
     private bool _menuPlanetRings;
+    private bool _menuArtificialStar;
+    private bool _generationArtificialStar;
+    private bool SetupAllowsArtificialStar=>!SetupIsMoon && MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.Planetoid or WorldMapShape.Board;
+    private bool SetupArtificialStar=>SetupAllowsArtificialStar && _menuArtificialStar;
     private bool SetupAllowsPlanetRings=>!SetupIsMoon && MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.Planetoid &&
         !(GetSetupPreset(WorldMapShape.Planetoid).Width==WorldPreset.PlanetoidStandard.Width && MoonCount(SetupOrbitSlot)>0);
-    private void ToggleMenuPlanetRings()
+    private void ToggleMenuPlanetRings(int direction=1)
     {
-        if(SetupAllowsPlanetRings)_menuPlanetRings=!_menuPlanetRings;
+        var choices=new List<int>{0};
+        if(SetupAllowsPlanetRings)choices.Add(1);
+        if(SetupAllowsArtificialStar)choices.Add(2);
+        var current=SetupArtificialStar?2:_menuPlanetRings && SetupAllowsPlanetRings?1:0;
+        var next=choices[(choices.IndexOf(current)+direction+choices.Count)%choices.Count];
+        _menuPlanetRings=next==1;_menuArtificialStar=next==2;
     }
     private Vector3? _systemTransferCenter;
     private float _systemTransferSavedZoom;

@@ -4,6 +4,18 @@ namespace Newt.Game;
 
 internal static class SkyVisuals
 {
+    internal static float OrbitingArtificialSunBrightness(float solarElevation,bool darkHost,bool cycling)=>
+        darkHost || !cycling?1:.05f+.95f*SmoothDaylight(solarElevation);
+    private static float SmoothDaylight(float elevation)
+    {
+        var daylight=Math.Clamp((elevation+.15f)/.3f,0,1);
+        return daylight*daylight*(3-2*daylight);
+    }
+    internal static float ArtificialSunBrightness(float phase)
+    {
+        var light=Math.Clamp((MathF.Cos(phase*MathF.Tau)+.15f)/.3f,0,1);
+        return light*light*(3-2*light);
+    }
     internal static float InternalLightBrightness(float phase) =>
         0.34f + 0.66f * (0.5f + 0.5f * MathF.Cos(phase * MathF.Tau));
 

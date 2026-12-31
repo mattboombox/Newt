@@ -2,6 +2,27 @@ namespace Newt.Simulation.Tests;
 
 public sealed class GlacierTests
 {
+    [Fact]
+    public void LocalWarmingSchedulesGlacierThawWithoutAGlobalClimateEdit()
+    {
+        var world=World();NaturalEvents.SetEnabled(world,false);
+        world.SetElevation(Center,.8f);world.SetTemperature(Center,.05f);world.SetMoisture(Center,.8f);
+        Glaciers.Seed(world);Assert.Equal(Terrain.Glacier,world.GetTerrain(Center));
+        world.SetTemperature(Center,.5f);
+        Assert.False(Glaciers.CanPersist(world,Center));Assert.True(world.IsGlacierMelting(Center));
+        Assert.Equal(Terrain.Glacier,world.GetTerrain(Center));
+        for(var tick=0;tick<(SimulationWorld.GlacierMeltMaximumSeconds+2)*SimulationWorld.TicksPerSecond;tick++)world.AdvanceOneTick();
+        Assert.NotEqual(Terrain.Glacier,world.GetTerrain(Center));
+    }
+
+    [Fact]
+    public void RefreezingBeforeTheMeltDeadlineSavesAGlacier()
+    {
+        var world=World();world.SetElevation(Center,.8f);world.SetTemperature(Center,.05f);world.SetMoisture(Center,.8f);
+        Glaciers.Seed(world);world.SetTemperature(Center,.5f);Assert.True(world.IsGlacierMelting(Center));
+        world.SetTemperature(Center,.05f);Assert.False(world.IsGlacierMelting(Center));
+        Assert.Equal(Terrain.Glacier,world.GetTerrain(Center));
+    }
     private static readonly GridPosition Center=new(12,1);
     private static SimulationWorld World(AtmosphereKind atmosphere=AtmosphereKind.Normal)
     {

@@ -13,8 +13,23 @@ public sealed partial class SimulationWorld
 
     private void DepositCritterDeathNutrition(int index)
     {
-        if (_deathNutritionDeposited.Add(_critterIds[index].Value))
-            DepositTileNutrition(GetIndex(_positions[index]));
+        var id=_critterIds[index].Value;
+        if(IsGasGiant || _consumedDeaths.Contains(id) || !_deathNutritionDeposited.Add(id))return;
+        var species=_species[index];var amount=CritterNutritions.GetCarcassFoodEnergy(species);
+        if(amount==0)return;
+        if(_sandworms.TryGetValue(id,out var worm))
+        {
+            // A segmented animal still has one reduced carcass value. Spread it
+            // over the body rather than creating another full meal per segment.
+            for(var segment=0;segment<worm.Tiles.Count;segment++)
+                DepositWhaleFall(worm.Tiles[segment],amount/worm.Tiles.Count+(segment<amount%worm.Tiles.Count?1:0));
+        }
+        else
+        {
+            var tile=GetIndex(_positions[index]);
+            if(IsWhaleSpecies(species) && !IsWhaleMountain(species,tile))DepositWhaleFall(tile,amount);
+            else DepositOrdinaryCarcass(tile,amount);
+        }
     }
 
     private static bool PredatorConsumesVictim(CritterSpecies predator, CritterSpecies prey) =>
@@ -48,6 +63,7 @@ public sealed partial class SimulationWorld
     private void NotifyCritterDeath(int index)
     {
         var id = _critterIds[index].Value;
+        DepositCritterDeathNutrition(index);
         if (!_consumedDeaths.Contains(id)) LeaveFrozenRemains(index);
         QueueNuclearBomberDeath(index);
         var livingApe = IsLivingApe(_species[index]);

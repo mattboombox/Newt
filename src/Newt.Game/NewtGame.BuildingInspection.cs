@@ -67,8 +67,8 @@ public sealed partial class NewtGame
             DrawConstructionSprite(x, y, size, construction.Progress);
         else if (_world.GetRoadTunnelEntrances(position).Count > 0)
             DrawTunnelArchSprite(bounds);
-        else if (_world.GetWhaleFallNutrition(position) > 0)
-            DrawRemainsInspectionIcon(_whaleFallSprite, bounds);
+        else if (_world.GetCarcassNutrition(position) > 0)
+            DrawRemainsInspectionIcon(_carcassSprite, bounds);
         else if (_world.GetShipwreck(position) is { } wreck)
             DrawRemainsInspectionIcon(wreck is ShipwreckKind.Pirate ? _pirateShipwreckSprite : _shipwreckSprite, bounds);
         else if (_world.HasNecropolis(position))

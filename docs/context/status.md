@@ -5,6 +5,66 @@ Baseline inspected: **2026-12-25**, gameplay commit **`af1f237`**,
 
 ## Ready in the repository
 
+Orbiting Artificial Stars are available in Edit World's Rings row on parent
+planetoids/boards, mutually exclusive with physical rings. Ringless eligible
+parents roll a 1-in-20 chance; dark starter systems can roll a planetoid and
+guarantee its artificial star. Those starters keep orbital temperature rather
+than receiving a habitable override. Heating adds one level alongside atmosphere,
+respecting deep orbital cold and the Infernal cap, and reverses on removal.
+The existing small sun sprite orbits in world/system views, supplies dark-host
+lighting without dimming, and dims at local night with luminous hosts/companions.
+Verified with 4,842 passing tests, a Release build, and native sprite opacity,
+system/world draw, day/night/binary lighting, editor cycling and dark-starter checks.
+Satellite thumbnail position/size now match the live geometry, and artificial-star
+worlds use the early thumbnail transition crossfade. A subsequent Release build
+and native planetoid/board image/live/departure position-size checks passed.
+
+Carcass diets now share one whitelist across ordinary, frozen and large remains.
+The approved scavengers are allowed; grazers/whales/Jellyfish and specialized
+non-scavengers are excluded. Only villageless living apes scavenge. Excluded
+grazers still eat normal plants without touching colocated carcasses. Critterpedia
+diet details reflect eligibility, including the ape village condition. Checked
+with 4,826 passing simulation tests, a Release build and native diet-panel renders.
+
+Carcasses now yield half the direct-eating food value, rounded down with a
+one-unit minimum; Plankton yield none and leave no carcass. Direct meals keep
+their full value. Sea Scorpion remains provide two nutrition. Verified with
+the 4,775-test full suite and 29 focused checks including new rounding, Plankton
+exclusion and Sea Scorpion scavenging tests. Release build checked.
+
+All uneaten corpses now have the shared Carcass visual/inspection label while
+food remains. Ordinary corpse amounts are tracked as part of deposited nutrition,
+preserving feeding rules and avoiding duplicate food; frozen bodies retain their
+ice appearance. Sandworms now have a 60-second unsuitable-terrain grace period,
+can cross other dry land to recover, and reset exposure once fully in Arid/Desert.
+The 4,766-test full suite passed, followed by 66 focused checks after the status-
+effect exposure adjustment. Native 2D/3D carcass rendering, labels, depletion and
+frozen-body non-duplication passed. Release build checked.
+
+Uneaten deaths deposit their reduced carcass food value once through the shared death
+notification. Frozen deaths use the same amount; consumed prey and transfers do
+not duplicate food. Whale carcasses use reduced carcass value and Sandworms distribute one
+total value across segments. The 4,757-test full suite passed; 13 focused tests
+then passed with added small-body and long-segment coverage. Release game builds.
+
+Local temperature crossings now schedule glacier thaw without waiting for a
+global climate edit; warming/refreezing and stable seasonal glaciers have
+regression coverage. Sandworms now resolve their head appearance through the
+shared sprite observer, and live segment rendering records it too. Checked with
+4,744 passing simulation tests, a Release build, and a native discovery check
+covering live survey, segment rendering and preview non-discovery.
+
+Autonomous conscripts now seek a nearby camp raid/cull after a peacetime timeout.
+All conscripts join without levying more civilians, and survivors demobilize after
+the campaign (offshore survivors land first, including veterans). Commanded
+villages retain manual declarations; professionals retain their roles. Search
+ranges and timings are documented in design-rules.md and ConscriptExpeditions.cs.
+Nexus artificial suns are above the walls, switch fully off at night, and share
+a daylight cycle with sky/surface/held-critter lighting; permanent sunset tint is
+removed. Mega Slugs now forage in Grassland too.
+Verified with 4,742 passing simulation tests, a Release build, and native Nexus
+sun position/day-night sprite/sky checks.
+
 Live drag-selection scans/highlights are removed; selection is computed once on
 release. Explicit predator attacks work even beyond the local cull radius, and
 3D target picking uses sprite bounds. Auto build beside Auto reproduction defaults

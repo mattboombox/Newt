@@ -28,6 +28,7 @@ public static partial class WorldGenerator
         var shell=options.Shape is WorldMapShape.ShellWorld;
         var world = GenerateTerrain(shell?options with{Shape=WorldMapShape.Planetoid}:options);
         world.IsShellWorld=shell;
+        world.HasArtificialStar=options.ArtificialStar && options.Shape is WorldMapShape.Planetoid or WorldMapShape.Board;
         if(shell)
         {
             TerrainClassifier.ApplyMegaWalls(world);
@@ -36,7 +37,7 @@ public static partial class WorldGenerator
         }
         world.SetAtmosphereColor(options.AtmosphereColor??GasGiantPalette(options.Seed,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels)));
         world.OrbitalColdLevels=options.OrbitalColdLevels;
-        world.SetMoistureLevel(SimulationWorld.AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels)));
+        world.SetMoistureLevel(SimulationWorld.AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels,world.HasArtificialStar?1:0)));
         world.SetMixedStoneSeed(options.MixedStoneSeed??0);
         world.StoneColor=options.StoneColor??StonePalettes.FromSeed(options.Seed);
         if (!AtmosphereSettings.HasLiquidWater(world.Atmosphere))
@@ -50,7 +51,7 @@ public static partial class WorldGenerator
             world.UniformClimateTemperature = WorldTemperatureSettings.Uniform(options.Temperature);
         var temperatureOffset = WorldTemperatureSettings.Offset(options.Temperature);
         if (world.UniformClimateTemperature is not null) temperatureOffset = 0;
-        if (world.SeasonsEnabled != seasons || temperatureOffset != 0 || world.UniformClimateTemperature is not null || world.Atmosphere is not AtmosphereKind.Normal)
+        if (world.SeasonsEnabled != seasons || temperatureOffset != 0 || world.UniformClimateTemperature is not null || world.Atmosphere is not AtmosphereKind.Normal || world.HasArtificialStar)
         {
             world.SeasonsEnabled = seasons;
             world.GlobalTemperatureOffset = temperatureOffset;

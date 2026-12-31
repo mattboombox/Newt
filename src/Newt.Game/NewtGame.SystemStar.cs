@@ -36,7 +36,7 @@ public sealed partial class NewtGame
         SystemStarType.WhiteDwarf=>new Color(225,240,255),SystemStarType.BlueSupergiant=>new Color(150,205,255),
         _=>new Color(255,235,150),
     };
-    private float StellarDaylight3D=>_capturingSystemPreview || !_dayNightCycleEnabled || _world.IsShellWorld || HasDarkHostCentralSun3D || _world.Body is WorldBody.ONeillCylinder
+    private float StellarDaylight3D=>_capturingSystemPreview || !_dayNightCycleEnabled || _world.IsShellWorld || HasDarkHostCentralSun3D || ArtificialStarLightsWorld || _world.Body is WorldBody.ONeillCylinder
         ?1:SystemStarSettings.VisibleLight(_systemStarType,_systemBinary,_systemCompanionType);
     private void DrawSystemStarSprite(Vector2 center,float pixelSize,Color tint,float opacity,SystemStarType type)
     {

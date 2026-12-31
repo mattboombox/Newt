@@ -25,10 +25,15 @@ public sealed partial class NewtGame
         SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType);
     private Vector3 CentralSunPosition3D=>_world.IsShellWorld?Vector3.Zero:
         _world.Body is WorldBody.RingWorld?new Vector3(0,RingGeometry.Radius(_world.Width),0):
-        new Vector3(_world.Width/2f,0,_world.Height/2f);
+        new Vector3(_world.Width/2f,ThreeDGeometry.ColumnHeight(SimulationWorld.MegaWallElevation)+
+            ThreeDGeometry.NexusMaximumPetalLift(NexusLayout.Radius(_world))+4,_world.Height/2f);
+    private float NexusArtificialSunBrightness=>!_dayNightCycleEnabled || _capturingSystemPreview?1:
+        SkyVisuals.ArtificialSunBrightness(SkyPhase3D());
+    private float InternalWorldLightBrightness3D=>HasDarkHostCentralSun3D && _world.Body is WorldBody.Nexus?
+        MathHelper.Lerp(.34f,1,NexusArtificialSunBrightness):SkyVisuals.InternalLightBrightness(SkyPhase3D());
     private void PrepareShellSunSprite3D()
     {
-        if((!_world.IsShellWorld && !HasDarkHostCentralSun3D) ||
+        if((!_world.IsShellWorld && !HasDarkHostCentralSun3D && !_world.HasArtificialStar) ||
             (_capturingSystemPreview && !HasDarkHostCentralSun3D) || _shellSunSprite is not null)return;
         var targets=GraphicsDevice.GetRenderTargets();var viewport=GraphicsDevice.Viewport;
         _shellSunSprite=new RenderTarget2D(GraphicsDevice,32,32);
@@ -39,14 +44,25 @@ public sealed partial class NewtGame
     }
     private void DrawShellSun3D(Matrix view,Matrix projection)
     {
+        if(_world.HasArtificialStar && !_capturingSystemPreview)
+        {
+            DrawArtificialSunBillboard3D(view,projection,OrbitingArtificialStarPosition3D,
+                Math.Max(1.2f,SystemWorldSphere().Radius*.05f),OrbitingArtificialStarBrightness(Matrix.Invert(view).Translation));
+            return;
+        }
         if((!_world.IsShellWorld && !HasDarkHostCentralSun3D) ||
             (_capturingSystemPreview && !HasDarkHostCentralSun3D) || _shellSunSprite is null)return;
-        var camera=Matrix.Invert(view);
         var radius=Math.Max(1.2f,PlanetoidGeometry.Radius(_world.Width)*0.04f);
+        var brightness=_world.Body is WorldBody.Nexus?NexusArtificialSunBrightness:
+            _dayNightCycleEnabled?SkyVisuals.CylinderRodBrightness(SkyPhase3D()):1;
+        DrawArtificialSunBillboard3D(view,projection,CentralSunPosition3D,radius,brightness);
+    }
+    private void DrawArtificialSunBillboard3D(Matrix view,Matrix projection,Vector3 center,float radius,float brightness)
+    {
+        if(brightness<=0 || _shellSunSprite is null)return;
+        var camera=Matrix.Invert(view);
         var right=camera.Right*radius;var up=camera.Up*radius;
-        var brightness=_dayNightCycleEnabled?SkyVisuals.CylinderRodBrightness(SkyPhase3D()):1;
         var color=new Color(new Vector3(brightness));
-        var center=CentralSunPosition3D;
         var a=new VertexPositionColorTexture(center-right+up,color,new Vector2(0,0));
         var b=new VertexPositionColorTexture(center+right+up,color,new Vector2(1,0));
         var c=new VertexPositionColorTexture(center+right-up,color,new Vector2(1,1));

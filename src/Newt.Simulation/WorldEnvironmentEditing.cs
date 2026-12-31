@@ -22,6 +22,7 @@ public sealed partial class SimulationWorld
         if(options.AtmosphereColor is {} atmospherePalette)SetAtmosphereColor(atmospherePalette);
         if(IsGasGiant)
         {
+            HasArtificialStar=options.ArtificialStar;
             if(options.StoneColor is {} gasPalette)SetStoneColor(gasPalette);
             GlobalTemperatureOffset=WorldTemperatureSettings.Offset(options.Temperature);
             OrbitalColdLevels=options.OrbitalColdLevels;SeasonsEnabled=options.SeasonsEnabled;
@@ -36,7 +37,9 @@ public sealed partial class SimulationWorld
         var coldChanged=OrbitalColdLevels!=options.OrbitalColdLevels;
         OrbitalColdLevels=options.OrbitalColdLevels;
         var uniform=options.UniformClimate && (IsRingHabitat || IsShellWorld || Body is WorldBody.Nexus);
-        var climateChanged=coldChanged || uniform!=(UniformClimateTemperature is not null) || ConfiguredTemperature!=options.Temperature;
+        var artificialStar=options.ArtificialStar && !IsShellWorld && options.Shape is WorldMapShape.Planetoid or WorldMapShape.Board;
+        var climateChanged=coldChanged || artificialStar!=HasArtificialStar || uniform!=(UniformClimateTemperature is not null) || ConfiguredTemperature!=options.Temperature;
+        HasArtificialStar=artificialStar;
         if(climateChanged)
         {
             var previous=ConfiguredTemperature;
@@ -46,7 +49,7 @@ public sealed partial class SimulationWorld
         }
         var seasons=options.SeasonsEnabled && !IsRingHabitat && !IsShellWorld && Body is not WorldBody.Nexus;
         climateChanged|=seasons!=SeasonsEnabled;SeasonsEnabled=seasons;
-        SetMoistureLevel(AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels)));
+        SetMoistureLevel(AllowedMoisture(options.Moisture,AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels,HasArtificialStar?1:0)));
         if(Atmosphere!=options.Atmosphere)SetAtmosphere(options.Atmosphere);
         if(Shielding!=options.Shielding)
         {

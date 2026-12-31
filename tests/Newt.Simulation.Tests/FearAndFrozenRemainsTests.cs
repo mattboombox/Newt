@@ -30,13 +30,13 @@ public sealed class FearAndFrozenRemainsTests
         world.AddCritter(CritterSpecies.Deer, Center);
         Assert.True(world.RemoveCritterAt(Center));
         Assert.Single(world.FrozenCritterRemains);
-        Assert.Equal(before + 1, world.GetTileNutrition(Center));
-        var scavenger = world.AddCritter(CritterSpecies.Deer, Center);
+        Assert.Equal(before + CritterNutritions.GetCarcassFoodEnergy(CritterSpecies.Deer), world.GetTileNutrition(Center));
+        var scavenger = world.AddCritter(CritterSpecies.Snail, Center);
         var energy = (int[])typeof(SimulationWorld).GetField("_energy", Private)!.GetValue(world)!;
         energy[0] = 1;
         Assert.True((bool)typeof(SimulationWorld).GetMethod("TryFeedFromTerrain", Private)!.Invoke(world, [0])!);
         Assert.Empty(world.FrozenCritterRemains);
-        Assert.Equal(before, world.GetTileNutrition(Center));
+        Assert.Equal(before + CritterNutritions.GetCarcassFoodEnergy(CritterSpecies.Deer) - 1, world.GetTileNutrition(Center));
         Assert.True(world.TryGetCritter(scavenger, out var fed)); Assert.Equal(2, fed.Energy);
     }
 
@@ -50,7 +50,7 @@ public sealed class FearAndFrozenRemainsTests
         energy[0] = 0;
         typeof(SimulationWorld).GetMethod("AdvanceCritterLifecycles", Private)!.Invoke(world, null);
         Assert.Equal(0, world.CritterCount); Assert.Single(world.FrozenCritterRemains);
-        Assert.Equal(before + 1, world.GetTileNutrition(Center));
+        Assert.Equal(before + CritterNutritions.GetCarcassFoodEnergy(CritterSpecies.Deer), world.GetTileNutrition(Center));
     }
 
     [Fact]

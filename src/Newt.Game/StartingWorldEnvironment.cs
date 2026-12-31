@@ -4,6 +4,8 @@ namespace Newt.Game;
 
 internal static class StartingWorldEnvironment
 {
+    internal static bool ArtificialStar(Random random,WorldMapShape shape,bool rings,bool moon=false)=>
+        !moon && !rings && shape is WorldMapShape.Planetoid or WorldMapShape.Board && random.Next(20)==0;
     internal static int WorldCount(Random random, bool starterSystem, int capacity) =>
         starterSystem ? Math.Min(random.Next(4, 8), capacity) : random.Next(1, capacity + 1);
 

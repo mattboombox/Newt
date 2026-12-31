@@ -37,7 +37,7 @@ public sealed class WhaleCarcassTests
         var tile = new GridPosition(0, 0);
         world.AddCritter(species, tile);
         Assert.True(world.RemoveCritterAt(tile));
-        Assert.Equal(10, world.GetWhaleFallNutrition(tile));
+        Assert.Equal(4, world.GetWhaleFallNutrition(tile));
 
         world.AddCritter(species, tile);
         world.SetTerrain(tile, Terrain.Mountain);
@@ -84,7 +84,7 @@ public sealed class WhaleCarcassTests
             world.AdvanceOneTick();
 
         Assert.Equal(before + 1, world.GetCritter(0).Energy);
-        Assert.Equal(9, world.GetWhaleFallNutrition(tile));
+        Assert.Equal(3, world.GetWhaleFallNutrition(tile));
     }
 
     [Theory]
@@ -97,9 +97,9 @@ public sealed class WhaleCarcassTests
         Assert.Equal(0, world.GetWhaleFallNutrition(tile));
         world.AddCritter(species, tile);
         Assert.True(world.RemoveCritterAt(tile));
-        Assert.Equal(10, world.GetWhaleFallNutrition(tile));
+        Assert.Equal(4, world.GetWhaleFallNutrition(tile));
         var consume = typeof(SimulationWorld).GetMethod("TryConsumeEnvironmentalNutrition", Flags)!;
-        for (var remaining = 9; remaining >= 0; remaining--)
+        for (var remaining = 3; remaining >= 0; remaining--)
         {
             Assert.True((bool)consume.Invoke(world, [CritterSpecies.Worm, 0])!);
             Assert.Equal(remaining, world.GetWhaleFallNutrition(tile));
@@ -113,7 +113,7 @@ public sealed class WhaleCarcassTests
     private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Fact]
-    public void OnlyListedSpeciesAreExcludedFromWhaleFall()
+    public void LargeCarcassConsumptionUsesTheSharedSpeciesEligibility()
     {
         foreach (var species in Enum.GetValues<CritterSpecies>())
         {
@@ -123,17 +123,14 @@ public sealed class WhaleCarcassTests
             typeof(SimulationWorld).GetMethod("RemoveCritterAtIndex", Flags)!.Invoke(world, [0, false]);
             var consume = typeof(SimulationWorld).GetMethod("TryConsumeEnvironmentalNutrition", Flags)!;
             consume.Invoke(world, [species, 0]);
-            var excluded = species is CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.MegaSlug or
-                CritterSpecies.Gazelle or CritterSpecies.ToothedWhale or CritterSpecies.Plankton or
-                CritterSpecies.BaleenWhale;
-            Assert.Equal(excluded ? 10 : 9, world.GetWhaleFallNutrition(new(0, 0)));
+            Assert.Equal(SimulationWorld.CanEatCarcasses(species)?3:4,world.GetWhaleFallNutrition(new(0,0)));
         }
     }
 
     [Theory]
     [InlineData(CritterSpecies.ToothedWhale)]
     [InlineData(CritterSpecies.BaleenWhale)]
-    public void WhaleStarvationDepositsExactlyTenOnDeathTile(CritterSpecies species)
+    public void WhaleStarvationDepositsBodySizeNutritionOnDeathTile(CritterSpecies species)
     {
         var world = new SimulationWorld(2, 1, Terrain.DeepOcean) { SeasonsEnabled = false };
         NaturalEvents.SetEnabled(world, false);
@@ -145,22 +142,22 @@ public sealed class WhaleCarcassTests
         world.AdvanceOneTick();
 
         Assert.False(world.TryGetCritter(id, out _));
-        Assert.Equal(10, world.GetTileNutrition(position));
+        Assert.Equal(4, world.GetTileNutrition(position));
         Assert.Equal(0, world.GetTileNutrition(new(0, 0)));
         world.AdvanceOneTick();
-        Assert.Equal(10, world.GetTileNutrition(position));
+        Assert.Equal(4, world.GetTileNutrition(position));
     }
 
     [Theory]
     [InlineData(CritterSpecies.ToothedWhale)]
     [InlineData(CritterSpecies.BaleenWhale)]
-    public void DirectWhaleRemovalAddsTenToExistingFood(CritterSpecies species)
+    public void DirectWhaleRemovalAddsBodySizeNutritionToExistingFood(CritterSpecies species)
     {
         var world = new SimulationWorld(1, 1, Terrain.DeepOcean) { SeasonsEnabled = false };
         var position = new GridPosition(0, 0);
         world.AddCritter(species, position);
         typeof(SimulationWorld).GetMethod("DepositTileNutrition", Flags)!.Invoke(world, [0]);
         typeof(SimulationWorld).GetMethod("RemoveCritterAtIndex", Flags)!.Invoke(world, [0, false]);
-        Assert.Equal(11, world.GetTileNutrition(position));
+        Assert.Equal(5, world.GetTileNutrition(position));
     }
 }

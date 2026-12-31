@@ -121,6 +121,8 @@ public sealed partial class SimulationWorld
     private readonly long[] _surfaceCoverUntilTicks;
     private readonly byte[] _tileNutrition;
     private readonly byte[] _depositedTileNutrition;
+    // Tracks the corpse portion of ordinary deposits, without counting food twice.
+    private readonly byte[] _ordinaryCarcassNutrition;
     private readonly byte[] _whaleFallNutrition;
     private readonly byte[] _tileNutritionCapacities;
     private readonly long[] _tileNutritionLastTicks;
@@ -222,6 +224,7 @@ public sealed partial class SimulationWorld
         _surfaceCoverUntilTicks = new long[_terrain.Length];
         _tileNutrition = new byte[_terrain.Length];
         _depositedTileNutrition = new byte[_terrain.Length];
+        _ordinaryCarcassNutrition = new byte[_terrain.Length];
         _whaleFallNutrition = new byte[_terrain.Length];
         _tileNutritionCapacities = new byte[_terrain.Length];
         _tileNutritionLastTicks = new long[_terrain.Length];
@@ -571,10 +574,25 @@ public sealed partial class SimulationWorld
     public int GetWhaleFallNutrition(GridPosition position) =>
         IsGasGiant?0:_whaleFallNutrition[GetIndex(position)];
 
-    private void DepositWhaleFall(int tile)
+    public int GetCarcassNutrition(GridPosition position)
     {
+        if(IsGasGiant)return 0;
+        var tile=GetIndex(position);
+        return Math.Min(_ordinaryCarcassNutrition[tile],_depositedTileNutrition[tile])+_whaleFallNutrition[tile];
+    }
+
+    private void DepositOrdinaryCarcass(int tile,int amount)
+    {
+        var before=_depositedTileNutrition[tile];AddTileNutrition(tile,amount);
+        _ordinaryCarcassNutrition[tile]=(byte)Math.Min(byte.MaxValue,
+            _ordinaryCarcassNutrition[tile]+_depositedTileNutrition[tile]-before);
+    }
+
+    private void DepositWhaleFall(int tile,int amount)
+    {
+        if(amount<=0)return;
         _shipwrecks.Remove(tile);
-        _whaleFallNutrition[tile] = (byte)Math.Min(byte.MaxValue, _whaleFallNutrition[tile] + 10);
+        _whaleFallNutrition[tile] = (byte)Math.Min(byte.MaxValue, _whaleFallNutrition[tile] + amount);
     }
 
     internal bool TryAssignApeToVillage(CritterId apeId, GridPosition villagePosition)
@@ -858,6 +876,9 @@ public sealed partial class SimulationWorld
         var index = GetIndex(position);
         var previous = _temperature[index];
         _temperature[index] = Math.Clamp(temperature,0,EffectiveTemperature is TemperatureBand.Infernal?ClimateSystem.LavaTemperature:1);
+        if(previous!=_temperature[index] &&
+            (previous>=ClimateSystem.FreezingThreshold || _temperature[index]>=ClimateSystem.FreezingThreshold))
+            UpdateGlacierMeltForTemperature(position);
         if (previous != _temperature[index]) ClimateRevision++;
         if (_surfaceWater[index] is SurfaceWaterKind.FreshwaterLake &&
             (previous < ClimateSystem.FreezingThreshold) != (_temperature[index] < ClimateSystem.FreezingThreshold))
@@ -1854,7 +1875,7 @@ public sealed partial class SimulationWorld
             }
             if(TryMoveSettlementUnit(index,reservedPrey))continue;
             if (TryScatterApeRefugee(index, reservedPrey)) continue;
-            if (TryFeedFromWhaleFall(index))
+            if (TryFeedFromCarcass(index))
                 continue;
 
             var prey = _nuclearBombers.ContainsKey(_critterIds[index].Value) ? TryMoveNuclearBomber(index)
@@ -1925,7 +1946,7 @@ public sealed partial class SimulationWorld
                 CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.Gazelle or CritterSpecies.MegaSlug =>
                     TryMoveGrazer(index),
                 CritterSpecies.Newt or CritterSpecies.Snail => TryMoveNewt(index, reservedPrey),
-                CritterSpecies.Worm or CritterSpecies.Trilobite => TryMoveTrilobiteLike(index),
+                CritterSpecies.Worm or CritterSpecies.Trilobite => TryMoveTrilobiteLike(index,reservedPrey),
                 CritterSpecies.EarthWorm => TryMoveEarthWorm(index,reservedPrey),
                 CritterSpecies.Crab => TryMoveCrab(index),
                 CritterSpecies.SquidEgg => TryMoveSquidEgg(index),
@@ -4435,7 +4456,7 @@ public sealed partial class SimulationWorld
         return null;
     }
 
-    private GridPosition? TryMoveTrilobiteLike(int critterIndex)
+    private GridPosition? TryMoveTrilobiteLike(int critterIndex,IReadOnlySet<GridPosition>? reservedPrey)
     {
         var species = _species[critterIndex];
         if (TryFleePredators(critterIndex, TrilobitePredatorFleeRadius))
@@ -4454,10 +4475,13 @@ public sealed partial class SimulationWorld
                 critterIndex,
                 species,
                 TrilobitePerceptionRadius,
-                reservedPrey: null))
+                reservedPrey))
         {
             return null;
         }
+
+        if(species is CritterSpecies.Worm)
+            return TryMoveHunter(critterIndex,TrilobitePerceptionRadius,reservedPrey);
 
         if (TryReturnToDeepSeaTerrain(critterIndex, species))
         {
@@ -6512,6 +6536,7 @@ public sealed partial class SimulationWorld
         predator switch
     {
         CritterSpecies.Jellyfish => prey is CritterSpecies.Plankton,
+        CritterSpecies.Worm => prey is CritterSpecies.Plankton,
         CritterSpecies.Fish => prey is CritterSpecies.Plankton,
         CritterSpecies.SeaScorpion =>
             prey is CritterSpecies.Fish or CritterSpecies.Worm or CritterSpecies.Trilobite or CritterSpecies.Newt or
@@ -6975,18 +7000,21 @@ public sealed partial class SimulationWorld
     private bool CanFeedFromEnvironment(CritterSpecies species, int tileIndex)
         => FindEnvironmentalFoodTile(species, tileIndex) >= 0;
 
-    private bool TryFeedFromWhaleFall(int critterIndex)
+    private bool TryFeedFromCarcass(int critterIndex)
     {
         var species = _species[critterIndex];
         var tileIndex = GetIndex(_positions[critterIndex]);
-        if (!HasWhaleFallNutrition(species, tileIndex) ||
+        var ordinary=HasOrdinaryCarcassNutrition(species,tileIndex);
+        if (!CanCritterEatCarcasses(critterIndex) || (!ordinary && !HasWhaleFallNutrition(species, tileIndex)) ||
             _energy[critterIndex] >= CritterNutritions.Get(species).MaximumEnergy ||
             IsApeFeedingBlocked(critterIndex))
         {
             return false;
         }
 
-        _whaleFallNutrition[tileIndex]--;
+        if(ordinary){_ordinaryCarcassNutrition[tileIndex]--;_depositedTileNutrition[tileIndex]--;}
+        else _whaleFallNutrition[tileIndex]--;
+        _frozenRemains.Remove(tileIndex);
         _energy[critterIndex]++;
         return true;
     }
@@ -7021,16 +7049,18 @@ public sealed partial class SimulationWorld
             return false;
         }
 
-        if (_depositedTileNutrition[foodTile] > 0)
+        if (HasEdibleDepositedNutrition(species,foodTile))
         {
+            var ateCarcass=HasOrdinaryCarcassNutrition(species,foodTile);
             _depositedTileNutrition[foodTile]--;
-            _frozenRemains.Remove(foodTile);
+            if(ateCarcass){_ordinaryCarcassNutrition[foodTile]--;_frozenRemains.Remove(foodTile);}
             return true;
         }
 
         if (HasWhaleFallNutrition(species, foodTile))
         {
             _whaleFallNutrition[foodTile]--;
+            _frozenRemains.Remove(foodTile);
             return true;
         }
 
@@ -7055,7 +7085,7 @@ public sealed partial class SimulationWorld
     private int FindEnvironmentalFoodTile(CritterSpecies species, int tileIndex)
     {
         // Carcasses are a separate food source from the species' usual foraging terrain.
-        if (HasWhaleFallNutrition(species, tileIndex))
+        if (HasWhaleFallNutrition(species, tileIndex) || HasOrdinaryCarcassNutrition(species,tileIndex))
             return tileIndex;
         if (_terrain[tileIndex] is Terrain.Mountain && !IsFreshwaterTile(tileIndex) &&
             species is not CritterSpecies.Goat)
@@ -7111,13 +7141,10 @@ public sealed partial class SimulationWorld
     }
 
     private bool HasWhaleFallNutrition(CritterSpecies species, int tileIndex) =>
-        _whaleFallNutrition[tileIndex] > 0 &&
-        species is not (CritterSpecies.Deer or CritterSpecies.Goat or CritterSpecies.Elk or CritterSpecies.MegaSlug or
-            CritterSpecies.Gazelle or CritterSpecies.ToothedWhale or CritterSpecies.Plankton or
-            CritterSpecies.BaleenWhale);
+        _whaleFallNutrition[tileIndex] > 0 && CanEatCarcasses(species);
 
     private bool HasDepositedTileNutrition(CritterSpecies species, int tileIndex) =>
-        _depositedTileNutrition[tileIndex] > 0 ||
+        HasEdibleDepositedNutrition(species,tileIndex) ||
         HasWhaleFallNutrition(species, tileIndex);
 
     private bool HasNaturalTileNutrition(int tileIndex)
@@ -7126,7 +7153,7 @@ public sealed partial class SimulationWorld
         return _tileNutrition[tileIndex] > 0;
     }
 
-    private void DepositTileNutrition(int tileIndex) => AddTileNutrition(tileIndex, 1);
+    private void DepositTileNutrition(int tileIndex) => AddTileNutrition(tileIndex,1);
 
     private void AddTileNutrition(int tileIndex, int amount) =>
         _depositedTileNutrition[tileIndex] =
@@ -7356,7 +7383,7 @@ public sealed partial class SimulationWorld
                     ? ClimateSystem.ClassifyTemperature(_temperature[tileIndex]) is not TemperatureBand.Freezing
                     : _biomes[tileIndex] is Biome.Grassland,
             CritterSpecies.MegaSlug =>
-                _biomes[tileIndex] is Biome.Swamp or Biome.Jungle or Biome.Bog or Biome.Forest,
+                _biomes[tileIndex] is Biome.Swamp or Biome.Jungle or Biome.Bog or Biome.Forest or Biome.Grassland,
             CritterSpecies.Elk =>
                 _biomes[tileIndex] is Biome.Grassland or Biome.Tundra or Biome.Taiga,
             CritterSpecies.Gazelle =>
@@ -8138,8 +8165,6 @@ public sealed partial class SimulationWorld
         _warriorCombatKills.Remove(removedId.Value);
         _toothedWhaleHunts.Remove(removedId.Value);
         var removedSpecies = _species[critterIndex];
-        if (!transferring && IsWhaleSpecies(removedSpecies) && !IsWhaleMountain(removedSpecies, tileIndex))
-            DepositWhaleFall(tileIndex);
         _critterIndicesById.Remove(removedId.Value);
         _plagues.Remove(removedId.Value);
         _plagueImmunityRemainders.Remove(removedId.Value);

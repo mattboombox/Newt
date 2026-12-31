@@ -15,11 +15,14 @@ public sealed partial class SimulationWorld
     private const int SandwormHuntingLengthAdvantage = 5;
     private const int SandwormSplitLength = 10;
     private const int SandwormDaughterLength = 3;
+    public const int SandwormUnsuitableTerrainGraceTicks=60*TicksPerSecond;
+    private const int SandwormHabitatSearchBudget=256;
 
     private sealed class Sandworm(List<int> tiles, int mealUnits)
     {
         public List<int> Tiles { get; } = tiles;
         public int MealUnits { get; set; } = mealUnits;
+        public int UnsuitableTicks;
     }
 
     // Only the head occupies a critter slot. Track every segment for hazards
@@ -114,7 +117,6 @@ public sealed partial class SimulationWorld
         foreach (var tile in worm.Tiles)
         {
             _sandwormTiles.Remove(tile);
-            DepositWhaleFall(tile);
         }
     }
 
@@ -146,6 +148,16 @@ public sealed partial class SimulationWorld
     private bool IsSandwormAridBiome(int tile)=>_biomes[tile] is Biome.Arid || LifeLevel is LifeLevel.Simple &&
         ClimateSystem.ClassifyBiome(_temperature[tile],_moisture[tile]) is Biome.Arid;
 
+    private bool IsSandwormMovementTile(Sandworm worm,GridPosition position)
+    {
+        if(IsSandwormHabitat(position))return true;
+        if(worm.UnsuitableTicks==0 || !Contains(position) ||
+            Body is WorldBody.Nexus && !NexusLayout.Contains(this,position))return false;
+        var tile=GetIndex(position);
+        return _terrain[tile] is Terrain.Beach or Terrain.Plains or Terrain.Hills or Terrain.Highlands or Terrain.Lowlands or Terrain.Canyon or Terrain.Trench &&
+            _surfaceWater[tile] is SurfaceWaterKind.None && _surfaceCovers[tile] is not SurfaceCover.Lava;
+    }
+
     private void ScheduleSandwormMovement(int id)
     {
         if(_critterIndicesById.TryGetValue(id,out var index))
@@ -159,14 +171,16 @@ public sealed partial class SimulationWorld
         if (_sandworms.Count == 0) return;
         foreach (var id in _sandworms.Keys.ToArray())
         {
-            if (IsCritterHeld(new CritterId(id)) || IsCritterFrozen(new(id)) || IsCritterRaging(new(id)) || IsCritterAfraid(new(id)) || !_critterIndicesById.TryGetValue(id, out var index))
+            if (IsCritterHeld(new CritterId(id)) || IsCritterFrozen(new(id)) || !_critterIndicesById.TryGetValue(id, out var index))
                 continue;
             var worm = _sandworms[id];
             if (worm.Tiles.Exists(tile => !IsSandwormHabitat(GetPosition(tile))))
             {
-                RemoveCritterAtIndex(index);
-                continue;
+                if(++worm.UnsuitableTicks>=SandwormUnsuitableTerrainGraceTicks)
+                {RemoveCritterAtIndex(index);continue;}
             }
+            else worm.UnsuitableTicks=0;
+            if(IsCritterRaging(new(id)) || IsCritterAfraid(new(id)))continue;
             if (Tick < _nextMovementTicks[index]) continue;
             ScheduleSandwormMovement(id);
             var direct=_commandCritter.Value==id && _commandMovement is not null;
@@ -190,7 +204,7 @@ public sealed partial class SimulationWorld
             {
                 if(direct)continue;
                 var tail = GetPosition(worm.Tiles[^1]);
-                if (IsSandwormHabitat(tail) &&
+                if (IsSandwormMovementTile(worm,tail) &&
                     CardinalDirections.Any(direction => SandwormPathTile(worm, tail, direction, worm.Tiles[0]) >= 0))
                 {
                     worm.Tiles.Reverse();
@@ -284,6 +298,26 @@ public sealed partial class SimulationWorld
         if (reverse >= 0) steps[count++] = reverse;
         if (count == 0) return -1;
 
+        if(worm.UnsuitableTicks>0)
+        {
+            // Seek nearby habitat before hunting. Bound this search while the
+            // worm crosses other land, rather than scanning an entire world.
+            _sandwormVisited.Clear();_sandwormSearch.Clear();
+            foreach(var step in steps[..count])
+            {_sandwormVisited.Add(step);_sandwormSearch.Enqueue((step,step));}
+            var budget=SandwormHabitatSearchBudget;
+            while(budget-->0 && _sandwormSearch.TryDequeue(out var entry))
+            {
+                if(IsSandwormHabitat(GetPosition(entry.Tile)))return entry.FirstStep;
+                foreach(var direction in CardinalDirections)
+                {
+                    var next=SandwormPathTile(worm,GetPosition(entry.Tile),direction,tail);
+                    if(next>=0 && _sandwormVisited.Add(next))_sandwormSearch.Enqueue((next,entry.FirstStep));
+                }
+            }
+            return steps[NextInt(Math.Max(1,patrolCount))];
+        }
+
         // Breadth-first search finds the nearest prey reachable through this
         // desert, even across wrapping or planetoid face boundaries.
         if (HasSandwormPrey(worm))
@@ -330,7 +364,7 @@ public sealed partial class SimulationWorld
     private int SandwormPathTile(Sandworm hunter, GridPosition position, GridPosition direction, int openTail)
     {
         var neighbor = OffsetSandwormTile(position, direction);
-        if (!IsSandwormHabitat(neighbor)) return -1;
+        if (!IsSandwormMovementTile(hunter,neighbor)) return -1;
         var tile = GetIndex(neighbor);
         return tile == openTail || !_sandwormTiles.ContainsKey(tile) || SandwormPreyAt(hunter, tile) != 0 ? tile : -1;
     }

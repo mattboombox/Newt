@@ -131,7 +131,7 @@ public sealed partial class SimulationWorld
         if(!SupportsCommandFeeding(species)){CommandFeedingStatus="This critter does not use feeding";return true;}
         if(IsApeFeedingBlocked(index) || !CanCritterRemainOnTile(index,GetIndex(_positions[index])) ||
             _energy[index]>=nutrition.MaximumEnergy)return true;
-        if(TryFeedFromWhaleFall(index) || TryFeedFromTerrain(index) ||
+        if(TryFeedFromCarcass(index) || TryFeedFromTerrain(index) ||
             species is CritterSpecies.MegaSpider && TryFeedMegaSpiderFromWeb(index,nutrition) ||
             (IsLivingApe(species) || species is CritterSpecies.Dog or CritterSpecies.ApeTrader or CritterSpecies.ApeTraderSailor) &&
                 TryFeedApeFromVillage(index,nutrition))

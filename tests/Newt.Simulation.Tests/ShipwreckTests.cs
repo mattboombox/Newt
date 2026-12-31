@@ -65,14 +65,14 @@ public sealed class ShipwreckTests
         world.AddCritter(whale, Tile);
         world.RemoveCritterAt(Tile);
         Assert.Null(world.GetShipwreck(Tile));
-        Assert.Equal(10, world.GetWhaleFallNutrition(Tile));
+        Assert.Equal(4, world.GetWhaleFallNutrition(Tile));
         world.AddCritter(CritterSpecies.ApeSailor, Tile);
         world.RemoveCritterAt(Tile);
         Assert.Null(world.GetShipwreck(Tile));
-        Assert.Equal(10, world.GetWhaleFallNutrition(Tile));
+        Assert.Equal(4, world.GetWhaleFallNutrition(Tile));
         world.AddCritter(whale, Tile);
         world.RemoveCritterAt(Tile);
-        Assert.Equal(20, world.GetWhaleFallNutrition(Tile));
+        Assert.Equal(8, world.GetWhaleFallNutrition(Tile));
         Assert.Null(world.GetShipwreck(Tile));
     }
 

@@ -36,6 +36,21 @@ public sealed partial class SimulationWorld
     public bool IsGlacierMelting(GridPosition tile)=>_glacierMeltTicks.ContainsKey(tile);
     internal void RecalculateClimateGlaciers()=>RecalculateAtmosphereGlaciers();
 
+    private void UpdateGlacierMeltForTemperature(GridPosition tile)
+    {
+        if(GetTerrain(tile) is not Terrain.Glacier)return;
+        if(Glaciers.CanPersist(this,tile))
+        {
+            _glacierMeltTicks.Remove(tile);
+            if(_glacierMeltTicks.Count==0)_glacierMeltQueue.Clear();
+            return;
+        }
+        if(_glacierMeltTicks.ContainsKey(tile))return;
+        var hash=unchecked(Seed^(ulong)(uint)tile.X*2654435761UL^(ulong)(uint)tile.Y*2246822519UL);
+        var until=Tick+(GlacierMeltMinimumSeconds+(long)(hash%(GlacierMeltMaximumSeconds-GlacierMeltMinimumSeconds+1)))*TicksPerSecond;
+        _glacierMeltTicks[tile]=until;_glacierMeltQueue.Enqueue(tile,until);
+    }
+
     public void SetAtmosphere(AtmosphereKind atmosphere)
     {
         if(IsGasGiant)return;
@@ -70,11 +85,7 @@ public sealed partial class SimulationWorld
         {
             var tile=new GridPosition(x,y);
             if(GetTerrain(tile) is not Terrain.Glacier)continue;
-            if(Glaciers.CanPersist(this,tile)){_glacierMeltTicks.Remove(tile);continue;}
-            if(_glacierMeltTicks.ContainsKey(tile))continue;
-            var hash=unchecked(Seed^(ulong)(uint)x*2654435761UL^(ulong)(uint)y*2246822519UL);
-            var until=Tick+(GlacierMeltMinimumSeconds+(long)(hash%(GlacierMeltMaximumSeconds-GlacierMeltMinimumSeconds+1)))*TicksPerSecond;
-            _glacierMeltTicks[tile]=until;_glacierMeltQueue.Enqueue(tile,until);
+            UpdateGlacierMeltForTemperature(tile);
         }
         if(seed)Glaciers.Seed(this);
         if(_glacierMeltTicks.Count==0)_glacierMeltQueue.Clear();

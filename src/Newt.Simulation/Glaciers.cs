@@ -5,6 +5,7 @@ internal static class Glaciers
 {
     internal static bool CanPersist(SimulationWorld world,GridPosition tile)
     {
+        if(world.GetTemperature(tile)>=ClimateSystem.FreezingThreshold)return false;
         if(world.MoistureLevel is WorldMoisture.None)return false;
         if(world.GetSurfaceCover(tile) is not SurfaceCover.None)return false;
         if(!AtmosphereSettings.HasLiquidWater(world.Atmosphere))

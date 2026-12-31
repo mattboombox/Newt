@@ -139,7 +139,7 @@ public sealed class SimulationWorldTests
             SimulationWorld.GetMovementIntervalTicks(CritterSpecies.Trilobite) + SimulationWorld.TicksPerSecond,
             SimulationWorld.GetMovementIntervalTicks(CritterSpecies.Worm));
         Assert.Equal(
-            CritterNutritions.Get(CritterSpecies.Trilobite),
+            CritterNutritions.Get(CritterSpecies.Trilobite) with { FeedingStrategy=CritterFeedingStrategy.TerrainFirst },
             CritterNutritions.Get(CritterSpecies.Worm));
         Assert.Equal(
             CritterHabitats.GetHabitat(CritterSpecies.Trilobite),
@@ -710,7 +710,7 @@ public sealed class SimulationWorldTests
         var blockedDestination = new GridPosition(1, 0);
         var shoveDestination = new GridPosition(2, 0);
         world.SetTerrain(new GridPosition(3, 0), Terrain.Mountain);
-        world.AddCritter(CritterSpecies.Worm, new GridPosition(0, 0));
+        world.AddCritter(CritterSpecies.Trilobite, new GridPosition(0, 0));
 
         for (var tick = 0; tick < 30; tick++)
         {
@@ -718,13 +718,13 @@ public sealed class SimulationWorldTests
         }
         world.AddCritter(CritterSpecies.Plankton, blockedDestination);
 
-        for (var tick = 30; tick < SimulationWorld.GetMovementIntervalTicks(CritterSpecies.Worm); tick++)
+        for (var tick = 30; tick < SimulationWorld.GetMovementIntervalTicks(CritterSpecies.Trilobite); tick++)
         {
             world.AdvanceOneTick();
         }
 
-        Assert.True(world.TryGetCritterAt(blockedDestination, out var worm));
-        Assert.Equal(CritterSpecies.Worm, worm.Species);
+        Assert.True(world.TryGetCritterAt(blockedDestination, out var trilobite));
+        Assert.Equal(CritterSpecies.Trilobite, trilobite.Species);
         Assert.True(world.TryGetCritterAt(shoveDestination, out var plankton));
         Assert.Equal(CritterSpecies.Plankton, plankton.Species);
     }
@@ -734,18 +734,18 @@ public sealed class SimulationWorldTests
     {
         var world = new SimulationWorld(2, 1, Terrain.DeepOcean, seed: 63);
         world.SeasonsEnabled = false;
-        world.AddCritter(CritterSpecies.Worm, new GridPosition(0, 0));
+        world.AddCritter(CritterSpecies.Trilobite, new GridPosition(0, 0));
         world.AddCritter(CritterSpecies.Plankton, new GridPosition(1, 0));
 
-        for (var tick = 0; tick < SimulationWorld.GetMovementIntervalTicks(CritterSpecies.Worm); tick++)
+        for (var tick = 0; tick < SimulationWorld.GetMovementIntervalTicks(CritterSpecies.Trilobite); tick++)
         {
             world.AdvanceOneTick();
         }
 
         Assert.Equal(0, world.GetCritterCount(CritterSpecies.Plankton));
-        Assert.True(world.TryGetCritterAt(new GridPosition(1, 0), out var worm));
-        Assert.Equal(CritterSpecies.Worm, worm.Species);
-        Assert.Equal(2, worm.Energy);
+        Assert.True(world.TryGetCritterAt(new GridPosition(1, 0), out var trilobite));
+        Assert.Equal(CritterSpecies.Trilobite, trilobite.Species);
+        Assert.Equal(2, trilobite.Energy);
     }
 
     [Fact]

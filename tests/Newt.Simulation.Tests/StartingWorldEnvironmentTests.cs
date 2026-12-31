@@ -4,6 +4,22 @@ namespace Newt.Simulation.Tests;
 
 public sealed class StartingWorldEnvironmentTests
 {
+    private sealed class SatelliteRoll(int roll):Random
+    {
+        public override int Next(int maxValue){Assert.Equal(20,maxValue);return roll;}
+    }
+    [Theory]
+    [InlineData(WorldMapShape.Planetoid,false,false,true)]
+    [InlineData(WorldMapShape.Board,false,false,true)]
+    [InlineData(WorldMapShape.Planetoid,true,false,false)]
+    [InlineData(WorldMapShape.Planetoid,false,true,false)]
+    [InlineData(WorldMapShape.ShellWorld,false,false,false)]
+    [InlineData(WorldMapShape.RingWorld,false,false,false)]
+    public void RandomArtificialStarsRespectBodyRingsAndMoonRestrictions(WorldMapShape shape,bool rings,bool moon,bool eligible)
+    {
+        Assert.Equal(eligible,StartingWorldEnvironment.ArtificialStar(new SatelliteRoll(0),shape,rings,moon));
+        Assert.False(StartingWorldEnvironment.ArtificialStar(new SatelliteRoll(19),shape,rings,moon));
+    }
     [Theory]
     [InlineData(5)]
     [InlineData(8)]

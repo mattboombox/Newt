@@ -75,12 +75,14 @@ Inspect source/tests before changing precise values.
   Natural megastructures: at most one per system. Earth/Mars maps are rare and
   cannot be starters; Marble and gas giants also cannot be starters.
 - Initial starters are Standard sized and can be eligible moons. Ordinary starters
-  use safe orbital climates. Moisture is Very Low through High, atmosphere Normal,
+  use safe orbital climates, except dark-host artificial-star planetoids retain
+  their potentially Subzero orbit temperature. Moisture is Very Low through High, atmosphere Normal,
   life Complex, initial field Strong. Starter regeneration randomizes moisture
   within those limits and shielding among safe choices, keeps Normal air, and
   follows orbit for ordinary-world temperature.
-- About one fifth of starter shape selections choose a megastructure; hostile
-  hosts can require one. Ring/shell/Nexus/cylinder starters can have engineered
+- About one fifth of starter shape selections choose a megastructure; luminous
+  hostile hosts can require one. Dark hosts also allow artificial-star planetoids.
+  Ring/shell/Nexus/cylinder starters can have engineered
   temperatures from Freezing through Scorching independently of orbit. Do not
   force all of them to Temperate.
 - Natural megastructures can rarely be Mega sized; rings/cylinders also have
@@ -100,6 +102,19 @@ Inspect source/tests before changing precise values.
   two, Huge three. Ordinary Standard parents have a one-quarter moon chance.
   Giant count weights before size caps: zero 3/12, one 4/12, two 4/12, three 1/12.
   Eligible moons can be starters. Parent magnetic protection applies.
+- Edit World's Rings row also offers Artificial Star for parent planetoids
+  (including gas giants) and boards. It is mutually exclusive with physical rings,
+  and unavailable on moons/engineered habitats. Eligible ringless parents have a
+  1-in-20 random chance. Dark starter systems may roll a planetoid instead of
+  forcing a megastructure; that planetoid always receives an artificial star.
+  It keeps the orbit temperature plus the normal heating, with no habitable
+  temperature override. The star
+  contributes one temperature level in addition to atmosphere heating, retaining
+  outer-orbit cold levels and the Infernal cap. Its heat is constant, reversible,
+  and separate from configured temperature. It produces no radiation.
+  It orbits with the existing small artificial-sun appearance and provides local
+  daylight for dark hosts. Its sprite stays bright for dark hosts; with a luminous
+  host/companion it dims at local night without reducing its heat bonus.
 - Moons cannot have rings. Standard parents cannot have both a ring and a moon.
   Rings: one-third chance on giants, one-tenth on ordinary planetoids. Colors vary;
   rings remain visible through clouds, transitions, and from moons. Spacing and
@@ -109,8 +124,20 @@ Inspect source/tests before changing precise values.
   sun flips controls/orientation as on other inward habitats. Cylinders have a
   light rod. Ring/Nexus worlds around dark hosts without luminous companions have
   central suns, visible in world images and zoom transitions.
+  Nexus artificial suns sit above the mega walls/petals. Their simulated day/night
+  cycle has full daylight when on and switches the sprite off at night; sky,
+  terrain, critters and held critters share that light cycle without solar sunset
+  tinting. Disabling day/night keeps the artificial sun on.
 
 ## Climate, moisture, life, and colors
+
+- Glaciers require freezing local temperatures as well as their existing moisture
+  and summer-temperature conditions. Crossing into non-freezing temperatures,
+  including local heating or seasonal temperature updates, schedules the existing
+  gradual 30–120 simulated-second thaw without requiring a global world edit.
+  Refreezing can cancel a pending thaw; permanently cold seasonal glaciers remain.
+
+- Mega Slugs forage in Grassland as well as Forest, Swamp, Jungle and Bog.
 
 - World moisture UI order: None, Very Low, Low, Normal, High. It controls sea
   level/water supply and river amount, not blanket tile overrides. None permits
@@ -163,7 +190,8 @@ Inspect source/tests before changing precise values.
   free space within the map and respect solid mega walls; ordinary non-mutant
   fish breeding retains its water preference. Earth Worm → Sandworm retains the
   explicit Desert/Arid biome trigger, but neither its head terrain nor its new tail's
-  habitat can veto that mutation. Unsuitable Sandworm segments die normally.
+  habitat can veto that mutation. Sandworms have a grace period for unsuitable
+  terrain rather than dying immediately after such a mutation.
   Sea Worm's three mutation branches include Earth Worm. At the default total
   evolution chance of 0.5%, this branch averages about one Earth Worm per 600
   successful Sea Worm births. Open-ocean births are allowed, but Earth Worms there
@@ -179,6 +207,10 @@ Inspect source/tests before changing precise values.
   other explicit exclusions; this does not imply distant pursuit. Internal Worm's
   displayed name is Sea Worm.
 - Sea Worm keeps the legacy internal `Worm` identity and uses `sea-worm.png`.
+  Sea Worms prefer aquatic terrain food and can hunt/eat Plankton when that is
+  unavailable, using their existing five-tile awareness and seven-second movement
+  interval. Energy/reproduction stats stay the same; Trilobite/Earth Worm diets
+  are unchanged.
   Earth Worm is a separate tiny, harmless soil detritivore using `earth-worm.png`,
   with its own tool and Critterpedia entry. Sea Worm offspring can become Earth
   Worms regardless of the offspring's terrain. Earth Worms feed naturally in
@@ -233,6 +265,34 @@ Inspect source/tests before changing precise values.
   count as food). Villages establish two completed food districts before automatic
   lumber camps, retaining staffing, costs and expansion cooldowns. Player placement
   remains unrestricted by this construction order.
+- Uneaten critter deaths deposit half the direct `FoodEnergy` (body-size value),
+  rounded down with a minimum of one nutrition, once, including freezing,
+  starvation and combat deaths. Plankton are excluded: no death nutrition or
+  carcass. Sea Scorpion carcasses yield two nutrition. Consumed prey gives its
+  food to the hunter without another tile deposit; inter-world transfers are not
+  deaths. Whale carcasses use that same reduced value; Sandworm carcasses divide
+  one reduced total across their segments instead of multiplying it per segment.
+  All nutrition-producing bodies share the visible **Carcass** marker and HUD
+  name, showing remaining body nutrition until it is eaten. Ordinary corpse
+  tracking is a portion of deposited food, not an additional food source. Frozen
+  bodies keep their ice-cube appearance
+  until disturbed/thawed, without a duplicate bones sprite underneath.
+- `CarcassFeeding.cs` defines one diet for ordinary, large and frozen carcasses.
+  Scavengers are Sea/Earth Worms, Crabs, Trilobites, Nautiluses, Fish, Squid, Newts,
+  Snails, Mega Slugs, Sea Scorpions, Therapsids, Wolves, Dogs, Mega Spiders,
+  Mega Toads, Monkeys, and living apes/traders without a village. Jellyfish, Deer,
+  Elk, Goats, Gazelles, both whales, Plankton, Squid Eggs, Custodians, Liches,
+  Vampires and all undead do not eat carcasses. Sandworms retain their separate
+  live-prey/growth behavior. A bite transfers one nutrition on a movement turn,
+  stops at full energy, and removes a frozen body's ice visual. Excluded grazers
+  can still consume their usual natural plants or non-carcass nutrients without
+  eating a body on the same tile. Critterpedia Details shows the carcass rule.
+- Sandworms survive 60 simulated active seconds with any segment outside Arid or
+  Desert. Their entire body returning to suitable habitat resets that timer.
+  Stranded worms can cross other passable dry land and prioritize a bounded
+  search for suitable habitat. Ocean, glaciers, mountains, walls and lava are not
+  new movement surfaces; ordinary damage/hazards still apply. Held/frozen time
+  pauses exposure. Arid movement remains half Desert speed.
 - Terrestrial death on freezing tiles can leave a frozen body; aquatic critters
   below ice sheets do not. No floating ice cubes on ordinary water. Death deposits
   tile nutrition; consumption removes remains. Predation feeds the hunter without
@@ -263,6 +323,8 @@ Inspect source/tests before changing precise values.
 - Individual appearances unlock when an actual instance appears on the current
   world, even offscreen. Unseen variants including albinos stay blacked out. Cards
   slowly cycle discovered variants. Available art or UI previews are not sightings.
+  Sandworm appearances use the head sprite; both live segment rendering and the
+  bounded offscreen survey record that appearance despite the segmented renderer.
 - Counts are current-world population and unique individuals ever present, not
   accumulated job changes. Click current count/live discovered variant to pan to
   an instance. Details show diet/stats/traits, no redundant prey/hunting or footer.
@@ -340,6 +402,15 @@ victory. Both reuse wolf-cull recruitment/combat/history. Whale/spider attacks c
 trigger retaliation at the existing wolf-retaliation odds. Commanded villages
 never automatically conscript civilians; trained military units without explicit
 player orders can join/follow the campaign. Stop releases orders back to this AI.
+
+Autonomous villages with conscripts idle through three simulated minutes of peace
+send all their conscripts on a reachable nearby barbarian raid or predator cull.
+Predators/dens/webs use a 16-tile radius; camps use 32 (ordinary villages are spaced
+at least 28 tiles apart). Searches are local and retried every 30 seconds if no
+target works. No additional civilians are conscripted for these expeditions.
+Survivors, including conscript veterans, return to unemployed apes afterward;
+offshore survivors land before changing role. Professionals keep their roles.
+Commanded villages never initiate these expeditions automatically.
 
 Controlled villages have an Auto build toggle beside Auto reproduction, Off each
 time command starts. On restores automatic construction, housing/shanty management
