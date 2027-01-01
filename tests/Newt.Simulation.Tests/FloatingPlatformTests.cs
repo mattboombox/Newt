@@ -235,6 +235,15 @@ public sealed class FloatingPlatformTests
         Assert.True(allowed>0 && excluded>allowed);
         Assert.InRange(FloatingPlatformLayout.HeightOffset-SimulationWorld.GasGiantNavigationHeight,.01f,.2f);
     }
+    [Fact]
+    public void EnteringPlayerViewKeepsAnExistingPlatformPosition()
+    {
+        var world=Generate();var layout=world.FloatingPlatforms!;
+        var tile=Enumerable.Range(0,world.Width*world.Height).Select(i=>new GridPosition(i%world.Width,i/world.Width))
+            .First(tile=>layout.Contains(tile) && world.GetTerrain(tile) is not Terrain.MegaWall && !layout.Centers.Contains(tile));
+        var position=new System.Numerics.Vector2(tile.X+.25f,tile.Y+.75f);
+        Assert.Equal(position,ThreeDGeometry.PlayerSpawnPosition(world,position));
+    }
     private sealed class PlatformRollRandom(int value):Random
     {
         public int Bound {get;private set;}

@@ -100,6 +100,17 @@ internal static class ThreeDGeometry
         Math.Clamp(world.Body is WorldBody.Planetoid?world.Width/(float)WorldPreset.PlanetoidStandard.Width:
             MathF.Sqrt(world.Width*(float)world.Height/(WorldPreset.Standard.Width*(float)WorldPreset.Standard.Height)),.25f,4);
     internal static float PlayerGravity(SimulationWorld world)=>PlayerFallAcceleration*PlayerGravityScale(world);
+    internal static System.Numerics.Vector3 CaptureWorldLaunchVelocity(System.Numerics.Vector3 before,System.Numerics.Vector3 after,
+        System.Numerics.Vector3 up,float verticalSpeed,float seconds,float maximumWalkingSpeed)
+    {
+        if(seconds<=0)return System.Numerics.Vector3.Zero;
+        var measured=(after-before)/seconds;
+        // Step-up/ground-following corrections are not an impulse from a jet or jump.
+        var horizontal=measured-up*System.Numerics.Vector3.Dot(measured,up);
+        if(horizontal.LengthSquared()>maximumWalkingSpeed*maximumWalkingSpeed)
+            horizontal=System.Numerics.Vector3.Normalize(horizontal)*maximumWalkingSpeed;
+        return horizontal+up*verticalSpeed;
+    }
     internal static System.Numerics.Vector3 AdvanceWorldVelocity(System.Numerics.Vector3 velocity,System.Numerics.Vector3 thrust,
         System.Numerics.Vector3 up,float gravity,float seconds,bool boosted,bool braking,float maximumSpeed)
     {
@@ -581,7 +592,11 @@ internal static class ThreeDGeometry
     {
         if(world.FloatingPlatforms is {} platforms)
         {
-            var center=platforms.Centers.MinBy(center=>System.Numerics.Vector2.DistanceSquared(position,new(center.X,center.Y)));
+            var current=new GridPosition((int)MathF.Floor(position.X),(int)MathF.Floor(position.Y));
+            if(platforms.Contains(current) && world.GetTerrain(current) is not Terrain.MegaWall)return position;
+            var direction=PlanetoidLayout.Direction(position.X,position.Y,PlanetoidLayout.FaceSize(world.Width),
+                PlanetoidLayout.FaceAt(position.X,position.Y,PlanetoidLayout.FaceSize(world.Width)));
+            var center=platforms.Centers.MaxBy(center=>System.Numerics.Vector3.Dot(direction,platforms.DirectionAt(center)));
             return new(center.X+.5f,center.Y+.5f);
         }
         var tile = new GridPosition((int)MathF.Floor(position.X), (int)MathF.Floor(position.Y));

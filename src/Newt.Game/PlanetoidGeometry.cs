@@ -45,4 +45,14 @@ internal static class PlanetoidGeometry
         heading = Vector3.Transform(heading, rotation);
         return (atlas, MathF.Atan2(-Vector3.Dot(heading, nextEast), -Vector3.Dot(heading, nextSouth)));
     }
+    internal static float TransportYaw(Vector2 from,Vector2 to,float yaw,int width)
+    {
+        var (east,up,south)=Frame(from.X,from.Y,width);
+        var (nextEast,nextUp,nextSouth)=Frame(to.X,to.Y,width);
+        var heading=-east*MathF.Sin(yaw)-south*MathF.Cos(yaw);
+        var axis=Vector3.Cross(up,nextUp);
+        if(axis.LengthSquared()>1e-12f)
+            heading=Vector3.Transform(heading,Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis),MathF.Atan2(axis.Length(),Vector3.Dot(up,nextUp))));
+        return MathF.Atan2(-Vector3.Dot(heading,nextEast),-Vector3.Dot(heading,nextSouth));
+    }
 }

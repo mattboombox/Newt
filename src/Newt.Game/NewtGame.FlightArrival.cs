@@ -131,6 +131,7 @@ public sealed partial class NewtGame
             var speed=_worldArrivalVelocity.Length();
             _firstPersonEyeHeight=height;
             _worldArrivalActive=false;_worldArrivalVelocity=Vector3.Zero;
+            _worldLaunchVelocity=Vector3.Zero;_worldLaunchVelocityReady=false;
             _firstPersonFlying=false;
             _firstPersonFallVelocity=0;
             if(speed>=12)ShowPlayerFlightImpact(speed);
@@ -148,7 +149,9 @@ public sealed partial class NewtGame
         for(var step=0;step<steps;step++)
         {
             var before=_firstPersonEyeHeight;point+=delta/steps;
-            var local=LocalPoint3D(point);_focus3D=new(local.X,local.Z);_firstPersonEyeHeight=local.Y;
+            var local=LocalPoint3D(point);
+            _yaw3D=PlanetoidGeometry.TransportYaw(new(_focus3D.X,_focus3D.Y),new(local.X,local.Z),_yaw3D,_world.Width);
+            _focus3D=new(local.X,local.Z);_firstPersonEyeHeight=local.Y;
             var tile=MapTile3D((int)local.X,(int)local.Z);
             if(!ContainsTile3D(tile.X,tile.Y) && !IsGasNavigationTile(tile))continue;
             var ground=WalkingSurfaceHeight(_focus3D)+FirstPersonEyeOffset;
@@ -156,6 +159,7 @@ public sealed partial class NewtGame
             if(local.Y>ground)continue;
             var speed=_worldArrivalVelocity.Length();
             _firstPersonEyeHeight=ground;_worldArrivalActive=false;_worldArrivalVelocity=Vector3.Zero;
+            _worldLaunchVelocity=Vector3.Zero;_worldLaunchVelocityReady=false;
             _firstPersonFallVelocity=0;_firstPersonFlying=false;
             if(before>ground+.01f && speed>=12)ShowPlayerFlightImpact(speed);
             return;
@@ -195,6 +199,7 @@ public sealed partial class NewtGame
                     _firstPersonEyeHeight=Math.Max(ground,WalkingSurfaceHeight(_focus3D)+FirstPersonEyeOffset);
                     var speed=_worldArrivalVelocity.Length();
                     _worldArrivalVelocity=Vector3.Zero;_worldArrivalActive=false;_firstPersonFallVelocity=0;
+                    _worldLaunchVelocity=Vector3.Zero;_worldLaunchVelocityReady=false;
                     _firstPersonFlying=false;
                     if(speed>=12)ShowPlayerFlightImpact(speed);
                     return;
@@ -230,6 +235,7 @@ public sealed partial class NewtGame
             _firstPersonEyeHeight=Math.Max(ground,WalkingSurfaceHeight(_focus3D)+FirstPersonEyeOffset);
             var speed=_worldArrivalVelocity.Length();
             _worldArrivalActive=false;_worldArrivalVelocity=Vector3.Zero;_firstPersonFallVelocity=0;
+            _worldLaunchVelocity=Vector3.Zero;_worldLaunchVelocityReady=false;
             _firstPersonFlying=false;
             _playerBelowWorld=false;
             if(speed>=12)ShowPlayerFlightImpact(speed);

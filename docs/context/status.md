@@ -5,6 +5,15 @@ Baseline inspected: **2026-12-25**, gameplay commit **`af1f237`**,
 
 ## Ready in the repository
 
+Platform player-snap fixes filter ground-height corrections out of launch
+momentum, clear the launch cache on landing, transport inertial headings across
+planetoid seams, and preserve valid habitat positions when entering player view.
+Regression coverage includes a wall step-up, carried jump velocity, three face
+crossings and non-center platform spawn preservation.
+Verified: 4,973 tests passed, Release build succeeded, and headless game checks
+confirmed spawn preservation, landing-cache cleanup and local contact resolution.
+In-game visual playtesting remains outstanding.
+
 Airborne player movement now conserves momentum across released thrust and
 camera turns, with gravity, smooth X braking and existing contact/impact handling.
 Walking/jump motion seeds free-flight velocity; ordinary planet movement sweeps

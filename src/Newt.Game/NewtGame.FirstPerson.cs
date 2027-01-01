@@ -277,7 +277,13 @@ public sealed partial class NewtGame
         }
         if(seconds>0)
         {
-            _worldLaunchVelocity=(PlayerFlightHead3D()-_surfaceFlightFrameStart)/seconds;
+            var up=SurfaceUp3D(_focus3D.X,_focus3D.Y);
+            var verticalSpeed=_firstPersonFlying
+                ?rising && !_firstPersonCrossing?ThreeDGeometry.WorldFlightThrustSpeed(running,flightSpeed)
+                    :controlledDescent?-ThreeDGeometry.WorldFlightThrustSpeed(running,flightSpeed):-_firstPersonFallVelocity
+                :0;
+            _worldLaunchVelocity=Framework(ThreeDGeometry.CaptureWorldLaunchVelocity(Numerics(_surfaceFlightFrameStart),
+                Numerics(PlayerFlightHead3D()),Numerics(up),verticalSpeed,seconds,step.Length()/seconds));
             _worldLaunchVelocityReady=true;
         }
         CheckPlayerSystemHeight();

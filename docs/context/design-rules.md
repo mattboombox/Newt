@@ -13,6 +13,10 @@ Inspect source/tests before changing precise values.
   World flight uses 24 units/s² ordinary horizontal acceleration (96 boosted),
   and vertical propulsion compensates local gravity so every size remains flyable.
   Landing stops airborne velocity; incoming system-flight speed ceilings remain.
+  Ground step-ups and floor-following corrections never seed vertical launch
+  velocity. Contact clears cached launch momentum. Inertial planetoid movement
+  transports heading across cube-face seams, and entering player view preserves
+  valid positions on floating habitats rather than relocating them to a center.
   Ordinary Planetoid gravity scales by diameter relative to Standard: Micro 0.25x,
   Small 0.5x, Standard 1x, Large 2x, Huge 4x. Other ordinary finite maps use square
   root of area relative to Standard, clamped to that range. Standard acceleration

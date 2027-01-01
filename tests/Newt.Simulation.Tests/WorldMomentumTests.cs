@@ -59,4 +59,24 @@ public sealed class WorldMomentumTests
         Assert.InRange(brake.X,0,10);
         Assert.Equal(ThreeDGeometry.AdvancePlayerFall(0,.1f).Distance*2,ThreeDGeometry.AdvancePlayerFall(0,.1f,2).Distance,5);
     }
+    [Fact]
+    public void SteppingOntoAWallDoesNotBecomeALaunchImpulse()
+    {
+        var launch=ThreeDGeometry.CaptureWorldLaunchVelocity(new(0,5,0),new(.4f,13,0),Vector3.UnitY,0,.016f,24);
+        Assert.Equal(0,launch.Y);Assert.InRange(launch.Length(),0,24.001f);
+        var jump=ThreeDGeometry.CaptureWorldLaunchVelocity(new(0,5,0),new(.4f,13,0),Vector3.UnitY,6,.016f,24);
+        Assert.Equal(6,jump.Y);
+        Assert.Equal(Vector3.Zero,ThreeDGeometry.CaptureWorldLaunchVelocity(Vector3.Zero,Vector3.UnitY*12,Vector3.UnitY,0,.016f,0));
+    }
+    [Theory]
+    [InlineData(63.99f,32f,.2f,0f)]
+    [InlineData(128.01f,32f,-.2f,0f)]
+    [InlineData(32f,63.99f,0f,.2f)]
+    public void InertialFaceCrossingTransportsHeadingLikeNormalWalking(float x,float y,float dx,float dy)
+    {
+        var from=new Vector2(x,y);const float yaw=.7f;
+        var moved=PlanetoidGeometry.Move(from,new(dx,dy),yaw,192);
+        var transported=PlanetoidGeometry.TransportYaw(from,moved.Position,yaw,192);
+        Assert.InRange(Math.Abs(MathF.Sin(transported-moved.Yaw)),0,.0001f);
+    }
 }
