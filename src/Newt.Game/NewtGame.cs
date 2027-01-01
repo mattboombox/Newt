@@ -358,6 +358,12 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     protected override void Update(GameTime gameTime)
     {
+        if(_worldRegenerationSteps is not null)
+        {
+            AdvanceWorldRegeneration();
+            _previousKeyboard=Keyboard.GetState();_previousMouse=Mouse.GetState();
+            _accumulator=TimeSpan.Zero;base.Update(gameTime);return;
+        }
         DiscoverPresentCritters();
         SurveyCritterpediaAppearances();
         var summaryMouse = Mouse.GetState();
@@ -631,6 +637,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void DrawFrame(GameTime gameTime)
     {
+        if(_worldRegenerationSteps is not null && !_capturingSystemPreview && !_drawingSystemDeparture)
+        {DrawWorldRegenerationProgress();return;}
         if (!_capturingSystemPreview && !_drawingSystemDeparture) PrepareHeldCritterSprite();
         if(_systemGenerationSteps is not null && !_capturingSystemPreview && !_drawingSystemDeparture)
         {
@@ -3267,7 +3275,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         return _world.Body is WorldBody.Nexus && !NexusLayout.Contains(_world, position) ? null : position;
     }
 
-    private void GenerateWorld(SimulationWorld? existing = null)
+    private void GenerateWorld(SimulationWorld? existing = null,bool newlyGenerated=false)
     {
         ResetPrecipitation3D();
         _distantCameraTracking = false;
@@ -3346,7 +3354,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _cameraY = 0;
         _inspectedCritterId = default;
         _accumulator = TimeSpan.Zero;
-        if (existing is null)
+        if (existing is null || newlyGenerated)
         {
             _generationLifeLevel=_world.LifeLevel;
             _generationStoneColor=_world.StoneColor;
@@ -3696,42 +3704,15 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             _generationAtmosphereColor=_menuAtmosphereColor;
             _generationMixedStoneSeed=_menuMixedStoneSeed;
             _generationLifeLevel=AtmosphereSettings.HasLiquidWater(_menuAtmosphere)?AtmosphereSettings.AllowedLife(_menuAtmosphere,_menuLifeLevel,SetupMoistureLevel):LifeLevel.Sterile;
-            if(directEdit)
-            {
-                // Menu life can differ from generation defaults on a terraformed world.
-                _world.ApplyEnvironmentSettings(SetupGenerationOptions() with{LifeLevel=_menuLifeLevel});
-                _generationLifeLevel=_world.LifeLevel;
-                _visitedEditNeedsClimateRefresh=false;
-            }
-            else if (transform)
-            {
-                BeginWorldTerrainTransition();
-                while(_world.IsMapTypeTransitioning)_world.AdvanceMapTypeTransition();
-                _completeVisitedEditAfterTransition=false;
-            }
-            else if (editingVisitedWorld)
-                GenerateVisitedWorldInPlace();
-            else
-                GenerateWorld();
-            _setupMenuOpen = false;
-            if (editingVisitedWorld) CompleteVisitedWorldEdit();
-            else if (_systemViewOpen && _systemCreatingSlot >= 0)
-            {
-                if(editingWorld)
-                {
-                    CompleteVisitedWorldEdit();_systemViewOpen=false;
-                    _systemVisitingSlot=-1;_systemTransition=0;
-                }
-                else CompleteSystemWorldCreation();
-            }
+            BeginWorldRegeneration(directEdit,transform,editingVisitedWorld,editingWorld);
         }
     }
 
-    private void BeginWorldTerrainTransition()
+    private void BeginWorldTerrainTransition(SimulationWorld? preparedTarget=null)
     {
         ResetClouds3D();
         ResetPrecipitation3D();
-        _world.BeginMapTypeTransition(SetupGenerationOptions());
+        _world.BeginMapTypeTransition(SetupGenerationOptions(),preparedTarget);
         _mapTypeTransitionSeconds = 0;
         _accumulator = TimeSpan.Zero;
         ResetRoadToolSelection();

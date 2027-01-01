@@ -10,7 +10,7 @@ public sealed partial class SimulationWorld
 
 public static partial class WorldGenerator
 {
-    private static SimulationWorld GenerateGasGiantPlatforms(WorldGenerationOptions options)
+    private static SimulationWorld GenerateGasGiantPlatforms(WorldGenerationOptions options,Action<WorldGenerationProgress>? progress=null)
     {
         if(options.PlatformMapType is not (WorldMapType.Continents or WorldMapType.Archipelago or WorldMapType.Pangaea or WorldMapType.Marble))
             throw new ArgumentException("Floating platforms require a procedural terrain map.",nameof(options));
@@ -18,6 +18,7 @@ public static partial class WorldGenerator
         var temperature=AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels);
         var settings=(options.PlatformSettings?.ToArray()??Enumerable.Repeat(new FloatingPlatformSettings(options.PlatformMapType,options.Moisture),5).ToArray())
             .Select(choice=>choice with{Moisture=SimulationWorld.AllowedMoisture(choice.Moisture,temperature)}).ToArray();
+        progress?.Invoke(new(.08f,"Arranging platforms and bridges"));
         var layout=new FloatingPlatformLayout(options.Preset.Width,options.Preset.Height,options.Seed,options.PlatformMapType,settings);
         settings=layout.Settings.ToArray();
         var wet=settings.Any(choice=>choice.Moisture is not WorldMoisture.None) && AtmosphereSettings.HasLiquidWater(options.Atmosphere);
@@ -38,6 +39,7 @@ public static partial class WorldGenerator
         var sources=new SimulationWorld[settings.Length];
         for(var platform=0;platform<settings.Length;platform++)
         {
+            progress?.Invoke(new(.12f+.56f*platform/settings.Length,$"Generating platform {platform+1} / {settings.Length}"));
             var choice=settings[platform];
             sources[platform]=Generate(options with{Preset=new("Platform",span,span),MapType=choice.MapType,Shape=WorldMapShape.Board,
                 Seed=options.Seed^((ulong)(platform+1)*0x9E3779B97F4A7C15UL),Moisture=choice.Moisture,
@@ -45,6 +47,7 @@ public static partial class WorldGenerator
         }
         for(var y=0;y<habitat.Height;y++)for(var x=0;x<habitat.Width;x++)
         {
+            if(x==0 && y%32==0)progress?.Invoke(new(.7f+.08f*y/habitat.Height,"Fitting terrain to platforms"));
             var tile=new GridPosition(x,y);
             if(habitat.FloatingPlatforms.IsBridge(tile))habitat.SetStructuralTerrain(tile,Terrain.Plains,FloatingPlatformLayout.BridgeDeckElevation);
             else if(layout.Contains(tile))
@@ -53,8 +56,11 @@ public static partial class WorldGenerator
                 habitat.SetElevation(tile,source.GetElevation(layout.SourcePosition(tile,platform,span))-source.SeaLevel);
             }
         }
+        progress?.Invoke(new(.8f,"Blending bridges and building walls"));
         layout.BlendBridgeApproaches(habitat);
+        progress?.Invoke(new(.84f,"Building platform climates"));
         TerrainClassifier.ApplyMegaWalls(habitat);SelectOceanSeeds(habitat,true);TerrainClassifier.RebuildAll(habitat);
+        progress?.Invoke(new(.9f,"Creating springs and rivers"));
         if(wet)StartNaturalSprings(habitat,options.Seed);
         for(var i=habitat.CritterCount-1;i>=0;i--)
         {
@@ -62,6 +68,7 @@ public static partial class WorldGenerator
             if(!NexusLayout.Contains(habitat,critter.Position) || habitat.GetTerrain(critter.Position) is Terrain.MegaWall)
                 habitat.RemoveCritterAt(critter.Position);
         }
+        progress?.Invoke(new(.97f,"Finishing habitats"));
         habitat.InitializeFullTileNutrition();
         if(habitat.LifeLevel is not LifeLevel.Sterile)habitat.EnablePlanktonRecovery();
         return habitat;

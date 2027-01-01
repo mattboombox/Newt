@@ -60,7 +60,7 @@ public sealed partial class NewtGame
         _previousKeyboard=new KeyboardState();
         try { HandleSetupMenu(new KeyboardState(Keys.Enter),new MouseState()); }
         finally { _previousKeyboard=previous; }
-        if (_galaxySystems is not null) StoreGalaxySystem();
+        if (_galaxySystems is not null && _worldRegenerationSteps is null) StoreGalaxySystem();
     }
 
     private void RegenerateGalaxy(bool useEditedSettings = false)

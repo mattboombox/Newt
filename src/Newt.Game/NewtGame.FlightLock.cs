@@ -15,7 +15,7 @@ public sealed partial class NewtGame
     private void ClearFlightLock(bool beep=false)
     {
         var wasLocked=HasFlightLock;_flightLockWorld=_flightLockSystem=-1;
-        _flightLockTurnInput=_flightLockSideInput=Vector2.Zero;
+        _flightLockSideInput=Vector2.Zero;
         _flightLockTargets.Clear();
         if(beep && wasLocked)PlayFlightLockBeep(false);
     }
@@ -73,12 +73,6 @@ public sealed partial class NewtGame
         if(!_galaxyFlightActive && _flightLockWorld>=0)
             direction=LockedWorldLeadPoint()-_systemFlightPosition;
         var aimed=SystemFlightGeometry.AimAt(Numerics(_systemFlightForward),Numerics(_systemFlightUp),Numerics(direction),seconds);
-        if(seconds>0)
-        {
-            var right=Vector3.Normalize(Vector3.Cross(_systemFlightForward,_systemFlightUp));
-            var turn=(Framework(aimed.Forward)-_systemFlightForward)/(seconds*2.5f);
-            _flightLockTurnInput=new(Vector3.Dot(turn,right),Vector3.Dot(turn,_systemFlightUp));
-        }
         _systemFlightForward=Framework(aimed.Forward);_systemFlightUp=Framework(aimed.Up);
     }
     private Vector3 LockedWorldVelocity()=>

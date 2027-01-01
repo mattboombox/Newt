@@ -12,7 +12,11 @@ public static partial class WorldGenerator
     ];
 
     public static SimulationWorld Generate(WorldGenerationOptions options)
+        =>Generate(options,null);
+
+    public static SimulationWorld Generate(WorldGenerationOptions options,Action<WorldGenerationProgress>? progress)
     {
+        progress?.Invoke(new(0,"Preparing world"));
         if(options.ArtificialStarHeat is <1 or >4)throw new ArgumentOutOfRangeException(nameof(options));
         if (!Enum.IsDefined(options.Shielding) || !Enum.IsDefined(options.ExternalShielding) || options.StellarExposure < 0) throw new ArgumentOutOfRangeException(nameof(options));
         if (!Enum.IsDefined(options.Atmosphere)) throw new ArgumentOutOfRangeException(nameof(options));
@@ -27,9 +31,16 @@ public static partial class WorldGenerator
         if(!Enum.IsDefined(options.Temperature))throw new ArgumentOutOfRangeException(nameof(options));
         if(options.Shape is WorldMapShape.ShellWorld && IsGiantType(options.MapType))
             throw new ArgumentException("Shell worlds require a solid inner surface.",nameof(options));
-        if(IsGiantType(options.MapType))return options.GasGiantPlatforms?GenerateGasGiantPlatforms(options):GenerateGasGiant(options);
+        if(IsGiantType(options.MapType))
+        {
+            progress?.Invoke(new(.03f,"Generating gas giant"));
+            var giant=options.GasGiantPlatforms?GenerateGasGiantPlatforms(options,progress):GenerateGasGiant(options);
+            progress?.Invoke(new(1,"World generated"));return giant;
+        }
+        progress?.Invoke(new(.05f,"Generating terrain"));
         var shell=options.Shape is WorldMapShape.ShellWorld;
         var world = GenerateTerrain(shell?options with{Shape=WorldMapShape.Planetoid}:options);
+        progress?.Invoke(new(.65f,"Building atmosphere and climate"));
         world.IsShellWorld=shell;
         world.HasArtificialStar=options.ArtificialStar && options.Shape is WorldMapShape.Planetoid or WorldMapShape.Board;
         world.ArtificialStarHeat=options.ArtificialStarHeat;
@@ -62,6 +73,7 @@ public static partial class WorldGenerator
             TerrainClassifier.RebuildAll(world);
         }
         if(world.HasMoltenSurface)ReconcileNaturalSprings(world);
+        progress?.Invoke(new(.85f,"Settling ice and ecology"));
         Glaciers.Seed(world);
         if(options.LifeLevel is not LifeLevel.Complex)
         {
@@ -70,6 +82,7 @@ public static partial class WorldGenerator
             LifeSystem.SetLevel(world,options.LifeLevel);
         }
         world.InitializeFullTileNutrition();
+        progress?.Invoke(new(1,"World generated"));
         return world;
     }
 

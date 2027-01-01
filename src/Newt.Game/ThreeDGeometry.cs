@@ -100,6 +100,9 @@ internal static class ThreeDGeometry
         Math.Clamp(world.Body is WorldBody.Planetoid?world.Width/(float)WorldPreset.PlanetoidStandard.Width:
             MathF.Sqrt(world.Width*(float)world.Height/(WorldPreset.Standard.Width*(float)WorldPreset.Standard.Height)),.25f,4);
     internal static float PlayerGravity(SimulationWorld world)=>PlayerFallAcceleration*PlayerGravityScale(world);
+    internal static System.Numerics.Vector3 WorldGravityUp(SimulationWorld world,System.Numerics.Vector3 surfaceUp,
+        System.Numerics.Vector3 velocity,bool guidedArrival)=>guidedArrival && (world.IsShellWorld || world.IsRingHabitat) && velocity.LengthSquared()>1e-12f
+        ?-System.Numerics.Vector3.Normalize(velocity):surfaceUp;
     internal static System.Numerics.Vector3 CaptureWorldLaunchVelocity(System.Numerics.Vector3 before,System.Numerics.Vector3 after,
         System.Numerics.Vector3 up,float verticalSpeed,float seconds,float maximumWalkingSpeed)
     {
@@ -115,12 +118,18 @@ internal static class ThreeDGeometry
         System.Numerics.Vector3 up,float gravity,float seconds,bool boosted,bool braking,float maximumSpeed)
     {
         seconds=Math.Clamp(seconds,0,.1f);
+        if(braking)
+        {
+            // X is a positional flight brake: cancel gravity while its jets
+            // bleed off momentum, then remain stationary until released.
+            velocity*=MathF.Exp(-SystemFlightGeometry.FlightBrakingRate*seconds);
+            return velocity.LengthSquared()<.0025f?System.Numerics.Vector3.Zero:velocity;
+        }
         var vertical=Math.Clamp(System.Numerics.Vector3.Dot(thrust,up),-1,1);
         var horizontal=thrust-up*vertical;
         if(horizontal.LengthSquared()>1)horizontal=System.Numerics.Vector3.Normalize(horizontal);
         var acceleration=boosted?96f:24f;
         velocity+=(horizontal*acceleration+up*(vertical*(gravity+acceleration)-gravity))*seconds;
-        if(braking)velocity*=MathF.Exp(-SystemFlightGeometry.FlightBrakingRate*seconds);
         if(velocity.LengthSquared()>maximumSpeed*maximumSpeed)velocity=System.Numerics.Vector3.Normalize(velocity)*maximumSpeed;
         return velocity;
     }
@@ -570,6 +579,11 @@ internal static class ThreeDGeometry
         if(world.IsShellWorld || world.IsRingHabitat)return -Math.Clamp(radius*.15f,4,24);
         var height=world.Body is WorldBody.Planetoid?Math.Clamp(radius*.15f,16,96):32;
         return Math.Max(0,height-(world.Body is WorldBody.Nexus?nexusLift:0));
+    }
+    internal static System.Numerics.Vector2 InsetBoardFlightPosition(System.Numerics.Vector2 position,int width,int height)
+    {
+        var insetX=Math.Min(24,width*.25f);var insetY=Math.Min(24,height*.25f);
+        return new(Math.Clamp(position.X,insetX,width-insetX),Math.Clamp(position.Y,insetY,height-insetY));
     }
     internal static float AdvanceExteriorArrivalHeight(float height,bool rising,bool descending,float seconds,bool boosted,float scale)=>
         height+(rising?1:descending?-1:0)*WorldFlightThrustSpeed(boosted,scale)*Math.Clamp(seconds,0,.1f);

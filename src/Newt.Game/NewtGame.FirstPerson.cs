@@ -160,9 +160,9 @@ public sealed partial class NewtGame
         var flameStep=ThreeDGeometry.WalkingStep(_yaw3D,forward,right,.1f,false);
         _worldFlightThrustInput=new Vector3(flameStep.X,keyboard.IsKeyDown(Keys.Space)? .35f:descending?-.35f:0,flameStep.Y);
         _flightBrakePower=_flightRollPower=0;
-        AdvanceFlightFlameFade(seconds);
         BeginAirborneWorldMomentum(keyboard);
-        if(AdvanceWorldFlightMomentum(seconds,keyboard))return;
+        if(AdvanceWorldFlightMomentum(seconds,keyboard)){AdvanceFlightFlameFade(seconds);return;}
+        AdvanceFlightFlameFade(seconds);
         var flightWater=FirstPersonWaterSurface(_focus3D);
         var airborne=_firstPersonFlying && (_playerBelowWorld || ThreeDGeometry.PlayerOutsideHabitat(_world,_focus3D.X,_focus3D.Y) ||
             _firstPersonEyeHeight>WalkingSurfaceHeight(_focus3D)+FirstPersonEyeOffset+.5f &&

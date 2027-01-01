@@ -359,13 +359,13 @@ public sealed partial class NewtGame
         _uiMouseCaptured = true;
     }
 
-    private void GenerateVisitedWorldInPlace()
+    private void GenerateVisitedWorldInPlace(SimulationWorld? generated=null)
     {
         var camera = (_focus3D, _yaw3D, _pitch3D, _distance3D, _cameraX, _cameraY,
             _firstPersonEyeHeight, _firstPersonFallVelocity, _firstPersonFlying,
             _firstPersonUnderIce, _playerBelowWorld, _firstPersonCrossing,
             _ringCameraTurnRemaining, _ringCameraTurnStartOffset, _distantCameraTracking);
-        GenerateWorld();
+        GenerateWorld(generated,newlyGenerated:generated is not null);
         (_focus3D, _yaw3D, _pitch3D, _distance3D, _cameraX, _cameraY,
             _firstPersonEyeHeight, _firstPersonFallVelocity, _firstPersonFlying,
             _firstPersonUnderIce, _playerBelowWorld, _firstPersonCrossing,

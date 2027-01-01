@@ -5,6 +5,19 @@ namespace Newt.Simulation.Tests;
 public sealed class WorldFlightArrivalTests
 {
     [Theory]
+    [InlineData(80,48)]
+    [InlineData(320,192)]
+    [InlineData(1280,642)]
+    public void BoardFlightStartsAwayFromEdges(int width,int height)
+    {
+        foreach(var position in new[]{new System.Numerics.Vector2(-100,-100),new(width+100,height+100),new(width/2f,height/2f)})
+        {
+            var inset=ThreeDGeometry.InsetBoardFlightPosition(position,width,height);
+            Assert.InRange(inset.X,Math.Min(24,width*.25f),width-Math.Min(24,width*.25f));
+            Assert.InRange(inset.Y,Math.Min(24,height*.25f),height-Math.Min(24,height*.25f));
+        }
+    }
+    [Theory]
     [InlineData(WorldBody.Terrarium)]
     [InlineData(WorldBody.Planetoid)]
     public void OrdinaryWorldArrivalIsCloserThanTheExitBoundaryWithoutImmediatelyExiting(WorldBody body)

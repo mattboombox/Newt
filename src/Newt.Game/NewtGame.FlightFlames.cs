@@ -8,7 +8,8 @@ public sealed partial class NewtGame
     private BasicEffect? _worldFlightFlameEffect;
     private float _flightThrustFadePower,_flightBoostFadePower,_flightBrakeFadePower,_flightRollFadePower;
     private Vector3 _worldFlightFlameInput,_worldBoostFlameInput,_boostFlightThrustDirection,_normalFlightThrustDirection;
-    private Vector2 _flightLockTurnInput,_flightLockSideInput,_flightLockTurnFade,_flightLockSideFade;
+    private Vector3 _worldBrakeExhaust=Vector3.Down;
+    private Vector2 _flightLockSideInput,_flightLockSideFade;
     private void AdvanceFlightFlameFade(float seconds)
     {
         _flightThrustFadePower=SystemFlightGeometry.FadeFlame(_flightThrustFadePower,_flightBoosting?0:_flightThrustPower,seconds);
@@ -16,7 +17,6 @@ public sealed partial class NewtGame
         _flightBrakeFadePower=SystemFlightGeometry.FadeFlame(_flightBrakeFadePower,_flightBrakePower,seconds);
         _flightRollFadePower=_flightRollPower!=0?_flightRollPower:
             MathF.Sign(_flightRollFadePower)*SystemFlightGeometry.FadeFlame(Math.Abs(_flightRollFadePower),0,seconds);
-        _flightLockTurnFade=FadeAdjustment(_flightLockTurnFade,_flightLockTurnInput);
         _flightLockSideFade=FadeAdjustment(_flightLockSideFade,_flightLockSideInput);
         if(_flightThrustPower>0)
         {
@@ -27,7 +27,7 @@ public sealed partial class NewtGame
         float Axis(float previous,float active)=>Math.Abs(active)>.005f?Math.Clamp(active,-1,1):
             MathF.Sign(previous)*SystemFlightGeometry.FadeFlame(Math.Abs(previous),0,seconds);
     }
-    private readonly VertexPositionColor[] _worldFlightFlameVertices=new VertexPositionColor[144];
+    private readonly VertexPositionColor[] _worldFlightFlameVertices=new VertexPositionColor[240];
     private static Vector3 VisibleExhaust(Vector3 direction,Vector3 forward,Vector3 up)
     {
         var alignment=Vector3.Dot(direction,forward);
@@ -61,17 +61,7 @@ public sealed partial class NewtGame
         for(var axisIndex=0;axisIndex<2;axisIndex++)
         {
             var axis=axisIndex==0?right:up;
-            var turn=axisIndex==0?_flightLockTurnFade.X:_flightLockTurnFade.Y;
             var correction=axisIndex==0?_flightLockSideFade.X:_flightLockSideFade.Y;
-            if(Math.Abs(turn)>.005f)
-            for(var side=-1;side<=1;side+=2)
-            for(var part=7;part>=0;part--)
-            {
-                var t=part/7f;var power=Math.Abs(turn);
-                var exhaust=axis*(-side*MathF.Sign(turn));
-                var point=position+forward*(side*radius*.65f)+exhaust*(radius*(.5f+t*1.3f*power));
-                DrawParticle(point,radius*.17f*(1-t*.7f),FlightFlameColor(t)*(power*.85f*(1-t*.5f)));
-            }
             if(Math.Abs(correction)>.005f)
             for(var part=7;part>=0;part--)
             {
@@ -135,18 +125,19 @@ public sealed partial class NewtGame
             ThreeDGeometry.PlayerOutsideHabitat(_world,_focus3D.X,_focus3D.Y);
         var visible=ThreeDGeometry.WorldThrustersVisible(_firstPersonFlying,_firstPersonUnderIce,_firstPersonEyeHeight,
             WalkingSurfaceHeight(_focus3D),FirstPersonWaterSurface(_focus3D),FirstPersonEyeOffset,
-            _flightThrustFadePower>0 || _flightBoostFadePower>0,false,outside);
+            _flightThrustFadePower>0 || _flightBoostFadePower>0 || _flightBrakeFadePower>0,false,outside || _flightBrakeFadePower>0);
         var camera=Matrix.Invert(view);
         var (east,surfaceUp,south)=SurfaceFrame3D(PlayerCameraX3D,_focus3D.Y);
         var count=0;
         if(visible)
-        for(var mode=0;mode<2;mode++)
+        for(var mode=0;mode<3;mode++)
         {
-        var boosted=mode==1;var power=boosted?_flightBoostFadePower:_flightThrustFadePower;
+        var boosted=mode==1;var braking=mode==2;
+        var power=braking?_flightBrakeFadePower:boosted?_flightBoostFadePower:_flightThrustFadePower;
         if(power<=0)continue;
         var input=boosted?_worldBoostFlameInput:_worldFlightFlameInput;
         var thrust=east*input.X+surfaceUp*input.Y+south*input.Z;
-        var exhaust=thrust.LengthSquared()>.000001f?VisibleExhaust(-Vector3.Normalize(thrust),camera.Forward,camera.Up):-camera.Forward;
+        var exhaust=braking?_worldBrakeExhaust:thrust.LengthSquared()>.000001f?VisibleExhaust(-Vector3.Normalize(thrust),camera.Forward,camera.Up):-camera.Forward;
         for(var nozzle=boosted?0:-1;nozzle<=1;nozzle+=2)
         for(var part=7;part>=0;part--)
         {

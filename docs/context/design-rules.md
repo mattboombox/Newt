@@ -7,12 +7,14 @@ Inspect source/tests before changing precise values.
 
 - Airborne first/third-person world movement conserves velocity across key
   release and camera turns. Thrust accelerates instead of replacing velocity;
-  X brakes smoothly, gravity remains active, and solid/water contact ends free
+  X brakes smoothly into a gravity-countering hover while held, with visible
+  orange jets; releasing it resumes gravity. Solid/water contact ends free
   flight. Ground walking, swimming, tunnels and commanded-critter cadence retain
   their existing controls. Jump/walking momentum carries into airborne flight.
   World flight uses 24 units/s² ordinary horizontal acceleration (96 boosted),
   and vertical propulsion compensates local gravity so every size remains flyable.
-  Landing stops airborne velocity; incoming system-flight speed ceilings remain.
+  Landing stops airborne velocity. In-world flight has no speed cap, including
+  during arrival; system/galactic flight retain their separate speed rules.
   Ground step-ups and floor-following corrections never seed vertical launch
   velocity. Contact clears cached launch momentum. Inertial planetoid movement
   transports heading across cube-face seams, and entering player view preserves
@@ -30,10 +32,11 @@ Inspect source/tests before changing precise values.
   from its world center plus chase-camera clearance (minimum 0.02 radii), reducing
   the apparent size jump when the system image replaces terrain, and reduces launch velocity to gentle
   drift capped at one hundred-thousandth of that image's radius per second.
-  First-person departures require releasing movement keys before space thrust
-  resumes, so held ascent/forward input cannot cause an immediate launch surge.
+  Departure drift always points outward and held movement keys resume space
+  thrust without requiring release. The source world cannot recapture the player
+  until they have cleared twice its image radius; the clearance frame still skips it.
   Orbital drift does not act until clear of the departure-world entry area. WASD thrusts,
-  with a 0.5-unit/s post-world-exit cap for three seconds after input release,
+  with a 0.5-unit/s post-world-exit cap for three seconds after departure,
   followed by an eight-second smooth relaxation to normal limits. Normal space
   acceleration is 0.45 units/s², boosted 3.6 units/s², in both system and galaxy
   flight. Boost tops out at 15 units/s. Releasing Shift retains earned momentum,
@@ -61,8 +64,8 @@ Inspect source/tests before changing precise values.
   ordinary thrust uses dual orange plumes. Blue and orange emissions have separate
   fade tails, including when releasing Shift while maintaining ordinary thrust.
   Roll and braking plumes stay orange, and Shift does not change roll/brake speed.
-  Automatic lock steering shows small orange paired pitch/yaw jets; lateral
-  interception corrections show orange side jets. These follow actual guidance
+  Automatic camera-lock turning has no thruster animation. Lateral interception
+  corrections show orange side jets. These follow actual guidance
   adjustments, fade when the correction ends, and do not change flight physics.
   Side-correction nozzles sit beyond the avatar silhouette, with longer, brighter
   low-power plumes so small automatic adjustments remain visible.
@@ -120,14 +123,19 @@ Inspect source/tests before changing precise values.
   avatar outside every world with body-scaled close clearance instead of the
   exit ceiling, reducing the image-to-world apparent size jump. Nexus lift is
   accounted for. Incoming flight velocity is converted into surface coordinates
-  and retained, with steering/braking and no acceleration beyond the entry-speed
-  ceiling. Engineered-world arrivals preserve speed and align toward a valid
+  and retained, with steering/braking and unrestricted in-world acceleration.
+  Solid planets and boards aim inward/downward toward terrain; board positions
+  are inset from edges, and spawn height clears the actual local surface.
+  Engineered-world arrivals preserve speed and align toward a valid
   deck/hull surface; Nexus entry uses the nearest real platform. Crashes work on
   Nexus, ring, cylinder and shell surfaces. Ring/cylinder arrivals start just outside
   the nearer open side/end, clear its rim and angle onto the inner deck. Shell arrivals
   start outside the nearer polar port and angle past its mega-wall collar toward
-  the far inner terrain. Both retain entry speed and use bounded swept substeps
-  to stop at the first solid contact rather than penetrating the hull. Mega ring
+  the far inner terrain. Both retain entry speed, use bounded swept substeps to
+  stop at first solid contact, and guide gravity along the approach until contact.
+  Ordinary shell flight
+  falls outward through polar openings; exterior gravity never pulls it back in.
+  Mega ring
   entry clearance stays below the automatic space-exit ceiling. First/third-person
   habitat cameras stay above solid floors, excluding real tunnels and openings;
   chase cameras cannot treat the inside of a ring floor as exterior space.
@@ -229,7 +237,12 @@ Inspect source/tests before changing precise values.
   with close pairs for binaries. Voyages travel world → system → galaxy →
   destination → system. Neighbor squares/counts appear in orbital overlays.
 - `N` regenerates the viewed world/system/galaxy. Active Command Settlement blocks it.
-  Loading retains system view with a themed progress bar. Empty orbits keep their
+  System/galaxy loading retains the overview with a themed progress bar. World
+  regeneration has its own modal progress panel with real generation phases,
+  per-platform work and warmup progress. Fresh simulations generate separately
+  from the game thread; UI/render setup and retained-world terrain changes stay
+  on that thread. Every stage is drawn before its main-thread work begins.
+  Empty orbits keep their
   creation squares but do not show orbit lines.
 
 ## Worlds and starters

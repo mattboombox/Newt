@@ -5,6 +5,26 @@ Baseline inspected: **2026-12-25**, gameplay commit **`af1f237`**,
 
 ## Ready in the repository
 
+World regeneration now presents a modal themed progress bar, including platform
+generation, warmup, retained-world terrain phases and final image preparation.
+Fresh simulations are generated off-thread and installed on the game thread;
+seeded output and warmup timing are preserved. X in world flight now brakes into
+a gravity-countering hover while held, with orange jets; release resumes falling.
+World speed caps are removed. Board spawns are inset and directed at terrain;
+ordinary planet/gas arrivals point inward, with spawn clearance above real ground.
+Departure drift points outward, held controls resume without a release gate, and
+source-world capture stays disabled until beyond two image radii. Incoming ring/
+cylinder/shell flights follow their safe port approach. Ordinary shell-hole
+gravity carries players outward instead of attracting them back to the hull.
+Automatic camera-targeting jets are removed; real correction/brake jets remain.
+Headless game checks covered the staged regeneration job, exact stationary hover,
+brake exhaust, low-speed contact on every shape and gas/platform navigation,
+and outward shell-hole falling. Native appearance/flight feel remain unverified.
+Verified: 4,987 tests passed and the Release game build succeeded. New regression
+coverage checks deterministic progress reporting, prepared terrain transitions,
+world hover across gravity levels, unrestricted speed, board insets, outward
+departure/recapture clearance and both shell polar exits.
+
 Platform player-snap fixes filter ground-height corrections out of launch
 momentum, clear the launch cache on landing, transport inertial headings across
 planetoid seams, and preserve valid habitat positions when entering player view.

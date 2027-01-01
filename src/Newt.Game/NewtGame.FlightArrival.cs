@@ -8,7 +8,6 @@ public sealed partial class NewtGame
 {
     private Vector3 _worldArrivalVelocity;
     private bool _worldArrivalActive;
-    private float _worldArrivalSpeedLimit;
     private GridPosition? _playerImpactTile;
     private double _playerImpactAt;
     private Vector3 _playerImpactPoint,_playerImpactNormal,_playerImpactEast,_playerImpactSouth;
@@ -31,7 +30,7 @@ public sealed partial class NewtGame
             (keyboard.IsKeyDown(Keys.D)?1:0)-(keyboard.IsKeyDown(Keys.A)?1:0),1,keyboard.IsKeyDown(Keys.LeftShift));
         var vertical=keyboard.IsKeyDown(Keys.Space)?ThreeDGeometry.WorldFlightThrustSpeed(keyboard.IsKeyDown(Keys.LeftShift),1):-_firstPersonFallVelocity;
         _worldArrivalVelocity=_worldLaunchVelocityReady?_worldLaunchVelocity:east*step.X+south*step.Y+up*vertical;
-        _worldArrivalSpeedLimit=600;_worldArrivalActive=true;_worldMomentumIsArrival=false;
+        _worldArrivalActive=true;_worldMomentumIsArrival=false;
         _firstPersonFlying=true;
     }
 
@@ -59,7 +58,7 @@ public sealed partial class NewtGame
     {
         _worldMomentumIsArrival=true;
         _worldArrivalVelocity=SystemSceneDirection(velocity)*SystemSceneScale;
-        _worldArrivalSpeedLimit=Math.Max(24,_worldArrivalVelocity.Length());
+        var entrySpeed=Math.Max(3,_worldArrivalVelocity.Length());
         if(IsRing3D)
         {
             var (_,up,south)=SurfaceFrame3D(_focus3D.X,_focus3D.Y);
@@ -74,6 +73,8 @@ public sealed partial class NewtGame
             var speed=_worldArrivalVelocity.Length();
             _worldArrivalVelocity=SurfaceUp3D(_focus3D.X,_focus3D.Y)*(_worldExteriorArrival?speed:-speed);
         }
+        if(!IsRing3D && !_world.IsShellWorld)
+            _worldArrivalVelocity=-SurfaceUp3D(_focus3D.X,_focus3D.Y)*entrySpeed;
         if(_world.IsShellWorld && _worldArrivalVelocity.LengthSquared()<1)
             _worldArrivalVelocity=SurfaceUp3D(_focus3D.X,_focus3D.Y)*3;
         _worldArrivalActive=_worldArrivalVelocity.LengthSquared()>.0001f;
@@ -87,13 +88,19 @@ public sealed partial class NewtGame
         if(horizontal.LengthSquared()>1)horizontal.Normalize();
         var desired=horizontal+up*((keyboard.IsKeyDown(Keys.Space) && !_firstPersonCrossing?1:0)-(keyboard.IsKeyDown(Keys.LeftControl)?1:0));
         var previousVelocity=_worldArrivalVelocity;
-        var gravityUp=_world.IsShellWorld && _firstPersonEyeHeight<0?-up:up;
+        var gravityUp=Framework(ThreeDGeometry.WorldGravityUp(_world,Numerics(up),Numerics(_worldArrivalVelocity),_worldMomentumIsArrival));
         var gravity=_worldMomentumIsArrival && IsRing3D && (_focus3D.Y<0 || _focus3D.Y>=_world.Height)?0:ThreeDGeometry.PlayerGravity(_world);
-        var maximum=_worldMomentumIsArrival?_worldArrivalSpeedLimit:
-            Math.Max(_worldArrivalVelocity.Length(),keyboard.IsKeyDown(Keys.LeftShift)?600:240);
         _worldArrivalVelocity=Framework(ThreeDGeometry.AdvanceWorldVelocity(Numerics(_worldArrivalVelocity),Numerics(desired),
-            Numerics(gravityUp),gravity,seconds,keyboard.IsKeyDown(Keys.LeftShift),keyboard.IsKeyDown(Keys.X),maximum));
+            Numerics(gravityUp),gravity,seconds,keyboard.IsKeyDown(Keys.LeftShift),keyboard.IsKeyDown(Keys.X),float.PositiveInfinity));
+        if(keyboard.IsKeyDown(Keys.X))
+        {
+            _flightThrustPower=0;_flightBrakePower=1;
+            var force=gravityUp*gravity+(seconds>0?(_worldArrivalVelocity-previousVelocity)/seconds:Vector3.Zero);
+            _worldBrakeExhaust=force.LengthSquared()>.000001f?-Vector3.Normalize(force):-up;
+        }
         var delta=(previousVelocity+_worldArrivalVelocity)*(seconds*.5f);
+        if(delta.LengthSquared()<1e-12f)
+        {CheckPlayerSystemHeight();return true;}
         if(_world.IsShellWorld)
         {
             AdvanceShellFlightContact(delta);

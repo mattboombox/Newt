@@ -50,7 +50,7 @@ public sealed partial class NewtGame
         if(_systemFlightActive)return;
         ClearFlightLock();
         _flightRollPower=0;
-        _flightAwaitingThrustRelease=_playerView is PlayerView.FirstPerson;
+        _flightAwaitingThrustRelease=false;
         _worldExitFlightSeconds=0;
         _flightBrakePower=0;
         EnsureSystemSceneFrame();
@@ -94,7 +94,7 @@ public sealed partial class NewtGame
 
     private void UpdateSystemFlight(GameTime time,KeyboardState keyboard,MouseState mouse,bool acceptInput)
     {
-        _flightLockTurnInput=_flightLockSideInput=Vector2.Zero;
+        _flightLockSideInput=Vector2.Zero;
         _accumulator=TimeSpan.Zero;
         if(!acceptInput){_firstPersonMouseReady=false;_flightThrustPower=0;_flightBrakePower=0;_flightRollPower=0;AdvanceFlightFlameFade((float)time.ElapsedGameTime.TotalSeconds);return;}
         if(WasPressed(keyboard,Keys.M) || WasPressed(keyboard,Keys.Escape) || WasPressed(keyboard,Keys.V))
@@ -208,8 +208,8 @@ public sealed partial class NewtGame
             var radius=SystemSceneGeometry.WorldRadius*SystemWorldImageScale(slot);
             if(slot==_systemFlightOrigin)
             {
-                if(Vector3.Distance(previous,center)>radius*1.25f)_systemFlightOrigin=-1;
-                else continue;
+                if(SystemFlightGeometry.DepartureWorldCleared(Numerics(previous-center),radius))_systemFlightOrigin=-1;
+                continue;
             }
             var previousCenter=SystemCanonicalWorldAt(slot,SystemSceneSeconds-seconds);
             if(SystemFlightGeometry.EntryFraction(Numerics(previous-previousCenter),Numerics(_systemFlightPosition-center),System.Numerics.Vector3.Zero,radius) is {} hit && hit<earliest)
@@ -245,15 +245,22 @@ public sealed partial class NewtGame
             var spawn=ThreeDGeometry.PlayerSpawnPosition(_world,new(local.X,local.Z));
             _focus3D=new(spawn.X,spawn.Y);
         }
+        if(_mapShape is WorldMapShape.Board)
+        {
+            var inset=ThreeDGeometry.InsetBoardFlightPosition(new(_focus3D.X,_focus3D.Y),_world.Width,_world.Height);
+            _focus3D=new(inset.X,inset.Y);
+        }
         ConfigureSmoothArrival(approachPoint,direction,up);
         _firstPersonEyeHeight=ThreeDGeometry.FarthestWorldArrivalHeight(_world,
             _world.Body is WorldBody.Nexus?NexusLift3D(_focus3D.X,_focus3D.Y):0);
+        if(!_world.IsShellWorld && !IsRing3D)
+            _firstPersonEyeHeight=Math.Max(_firstPersonEyeHeight,WalkingSurfaceHeight(_focus3D)+FirstPersonEyeOffset+12);
         _worldExteriorArrival=_world.IsShellWorld || IsRing3D;
         _playerBelowWorld=_worldExteriorArrival;
         if(IsRing3D)ConfigureCylinderFlightEntry();
         if(_world.IsShellWorld)ConfigureShellFlightEntry();
         BeginWorldFlightMomentum(entryVelocity);
-        if(_worldExteriorArrival || _world.IsShellWorld || IsRing3D)
+        if(_worldArrivalVelocity.LengthSquared()>.0001f)
         {
             var (east,surfaceUp,south)=SurfaceFrame3D(_focus3D.X,_focus3D.Y);
             var heading=_worldArrivalVelocity.LengthSquared()>.0001f?Vector3.Normalize(_worldArrivalVelocity):SystemSceneDirection(direction);

@@ -63,6 +63,7 @@ internal static class SystemFlightGeometry
     internal static float SystemExitDistance(ReadOnlySpan<float> orbits)=>Math.Max(24,orbits.Length>0?orbits[^1]+12:24);
     internal static Vector3 GalaxyDeparture(Vector3 center,Vector3 systemPosition,float entryRadius)=>
         center+(systemPosition.LengthSquared()>1e-12f?Vector3.Normalize(systemPosition):Vector3.UnitZ)*(entryRadius*3);
+    internal static bool DepartureWorldCleared(Vector3 offset,float radius)=>offset.LengthSquared()>radius*radius*4;
     internal static (Vector3 Position,Vector3 Velocity) Departure(Vector3 center,Vector3 position,
         Vector3 velocity,float radius,float cameraClearance)
     {
@@ -75,6 +76,7 @@ internal static class SystemFlightGeometry
         velocity*=.00002f;
         var maximum=radius*.00001f;
         if(velocity.LengthSquared()>maximum*maximum)velocity=Vector3.Normalize(velocity)*maximum;
+        velocity=outward*velocity.Length();
         return (position,velocity);
     }
     internal static Vector3 RollUp(Vector3 forward,Vector3 up,float radians)=>

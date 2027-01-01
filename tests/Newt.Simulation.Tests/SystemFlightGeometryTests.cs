@@ -6,6 +6,14 @@ namespace Newt.Simulation.Tests;
 public sealed class SystemFlightGeometryTests
 {
     [Fact]
+    public void DepartureMovesOutwardEvenIfTheLastSurfaceVelocityPointedBackAtTheWorld()
+    {
+        var departure=SystemFlightGeometry.Departure(Vector3.Zero,Vector3.UnitZ*10,-Vector3.UnitZ*100,1,0);
+        Assert.True(Vector3.Dot(departure.Position,departure.Velocity)>0);
+        Assert.False(SystemFlightGeometry.DepartureWorldCleared(departure.Position,1));
+        Assert.True(SystemFlightGeometry.DepartureWorldCleared(Vector3.UnitZ*2.01f,1));
+    }
+    [Fact]
     public void GalacticDepartureUsesAnOuterBoundaryAndStartsOutsideItsSourceMarker()
     {
         var boundary=SystemFlightGeometry.SystemExitDistance([3,8,13,48]);

@@ -12,7 +12,7 @@ public sealed partial class SimulationWorld
     public int MapTypeTransitionStep => _mapTypeTransitionStep;
 
     /// <summary>Prepares new geography without replacing the population or settlements.</summary>
-    public void BeginMapTypeTransition(WorldGenerationOptions options)
+    public void BeginMapTypeTransition(WorldGenerationOptions options,SimulationWorld? preparedTarget=null)
     {
         if(IsGasGiant || WorldGenerator.IsGiantType(options.MapType))
             throw new ArgumentException("Surface-free worlds require a new world instance.",nameof(options));
@@ -28,7 +28,8 @@ public sealed partial class SimulationWorld
             options.Shape != shape)
             throw new ArgumentException("A map type transition must keep the shape and dimensions.", nameof(options));
 
-        var target = WorldGenerator.Generate(options);
+        var target = preparedTarget??WorldGenerator.Generate(options);
+        if(target.Seed!=options.Seed)throw new ArgumentException("Prepared terrain must use the requested seed.",nameof(preparedTarget));
         if (target.Width != Width || target.Height != Height)
             throw new ArgumentException("The generated map must keep the current dimensions.", nameof(options));
         EnableGradualClimateBiomes();ClearClimateBiomeChanges();
