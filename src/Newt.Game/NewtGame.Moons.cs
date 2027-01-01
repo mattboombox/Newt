@@ -61,7 +61,7 @@ public sealed partial class NewtGame
     {
         if(_systemWorlds[slot] is not {} saved)return;
         var parent=MoonParent(slot);
-        saved.World.SetExternalMagneticShielding(parent>=0 && _systemWorlds[parent] is {} giant?giant.World.Shielding:MagneticShielding.None);
+        saved.World.SetExternalMagneticShielding(parent>=0 && _systemWorlds[parent] is {} giant?(giant.World.GasGiantHost??giant.World).Shielding:MagneticShielding.None);
     }
     private float MoonOrbitRadius(int slot)
     {

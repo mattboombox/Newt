@@ -56,7 +56,7 @@ public static class ClimateSystem
             WorldBody.ONeillCylinder => 0.035f + latitudeWarmth * 0.83f,
             _ => 0.06f + latitudeWarmth * 0.98f - polarCooling + SeasonSystem.GetTemperatureOffset(world, latitude),
         };
-        var temperature = world.Body is WorldBody.Nexus
+        var temperature = world.Body is WorldBody.Nexus && world.FloatingPlatforms is null
             ? NexusLayout.Temperature(world, position) + variation * 0.15f + world.GlobalTemperatureOffset
             : baseline - elevationCooling + variation + world.GlobalTemperatureOffset;
         temperature+=atmosphereOffset+world.GetTerraformLocalTemperatureOffset(position);
@@ -97,6 +97,7 @@ public static class ClimateSystem
                 if (world.Atmosphere is AtmosphereKind.Thin)
                     moisture = 0.02f + DistanceInfluence(oceanDistance[index], 0.54f, 4f) +
                         (riverInfluence + lakeInfluence) * 0.45f + variation * 0.35f - elevationPenalty + world.GlobalMoistureOffset;
+                if(world.FloatingPlatforms is {} platforms)moisture=platforms.AdjustMoisture(position,moisture);
                 if (world.Atmosphere is (AtmosphereKind.None or AtmosphereKind.Trace)) moisture = 0;
                 world.SetMoisture(position, moisture);
 
@@ -155,6 +156,7 @@ public static class ClimateSystem
         float temperature,
         float moisture)
     {
+        if(terrain is Terrain.Atmosphere)return Biome.None;
         var biome = ClassifyBiome(temperature, moisture);
         return terrain is Terrain.Hills or Terrain.Highlands or Terrain.Mountain ? biome switch
         {
@@ -169,6 +171,7 @@ public static class ClimateSystem
         GridPosition position,
         Biome biome)
     {
+        if(world.FloatingPlatforms is {} platforms && (!platforms.Contains(position) || platforms.IsBridge(position)))return Biome.None;
         // Stone is represented ecologically by the absence of a biome. The
         // surface cover remains only as transient recovery-timer metadata for
         // impacts and cooled lava.

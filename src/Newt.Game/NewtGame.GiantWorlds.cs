@@ -35,11 +35,11 @@ public sealed partial class NewtGame
         {
             var longitude=MathHelper.TwoPi*(tile.X+0.5f)/_world.Width;
             var latitude=(0.5f-(tile.Y+0.5f)/_world.Height)*MathHelper.Pi;
-            return GiantCloudBandColor(tile,new System.Numerics.Vector3(MathF.Cos(latitude)*MathF.Cos(longitude),MathF.Sin(latitude),MathF.Cos(latitude)*MathF.Sin(longitude)));
+            return GiantCloudBandColor(tile,new System.Numerics.Vector3(MathF.Cos(latitude)*MathF.Cos(longitude),MathF.Sin(latitude),MathF.Cos(latitude)*MathF.Sin(longitude)),_world.GasGiantHost);
         }
         var direction=PlanetoidLayout.Direction(tile.X+0.5f,tile.Y+0.5f,PlanetoidLayout.FaceSize(_world.Width),
             PlanetoidLayout.FaceAt(tile.X,tile.Y,PlanetoidLayout.FaceSize(_world.Width)));
-        return GiantCloudBandColor(tile,direction);
+        return GiantCloudBandColor(tile,direction,_world.GasGiantHost);
     }
     private Color GiantCloudBandColor(GridPosition tile,System.Numerics.Vector3 direction,SimulationWorld? sourceWorld=null)
     {

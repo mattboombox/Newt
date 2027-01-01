@@ -22,4 +22,7 @@ public readonly record struct WorldGenerationOptions(
     RadiationSpectrum? StellarSpectrum = null,
     MagneticShielding ExternalShielding = MagneticShielding.None,
     bool ArtificialStar = false,
-    int ArtificialStarHeat = 1);
+    int ArtificialStarHeat = 1,
+    bool GasGiantPlatforms = false,
+    WorldMapType PlatformMapType = WorldMapType.Continents,
+    IReadOnlyList<FloatingPlatformSettings>? PlatformSettings = null);

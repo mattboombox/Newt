@@ -9,6 +9,10 @@ public sealed partial class NewtGame
     private bool _menuPlanetRings;
     private bool _menuArtificialStar;
     private bool _generationArtificialStar;
+    private bool _menuGasPlatforms,_generationGasPlatforms;
+    private WorldMapType _menuPlatformMapType=WorldMapType.Continents,_generationPlatformMapType=WorldMapType.Continents;
+    private FloatingPlatformSettings[]? _menuPlatformSettings,_generationPlatformSettings;
+    private bool SetupGasPlatforms=>SetupIsGasGiant && _menuGasPlatforms && !SetupIsMoon;
     private int _menuArtificialStarHeat=1,_generationArtificialStarHeat=1;
     private bool SetupAllowsArtificialStar=>!SetupIsMoon && MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.Planetoid or WorldMapShape.Board;
     private bool SetupArtificialStar=>SetupAllowsArtificialStar && _menuArtificialStar;
@@ -19,9 +23,16 @@ public sealed partial class NewtGame
         var choices=new List<int>{0};
         if(SetupAllowsPlanetRings)choices.Add(1);
         if(SetupAllowsArtificialStar)choices.AddRange([2,3,4,5]);
-        var current=SetupArtificialStar?1+_menuArtificialStarHeat:_menuPlanetRings && SetupAllowsPlanetRings?1:0;
+        if(SetupIsGasGiant && !SetupIsMoon)choices.Add(6);
+        var current=SetupGasPlatforms?6:SetupArtificialStar?1+_menuArtificialStarHeat:_menuPlanetRings && SetupAllowsPlanetRings?1:0;
         var next=choices[(choices.IndexOf(current)+direction+choices.Count)%choices.Count];
-        _menuPlanetRings=next==1;_menuArtificialStar=next>=2;
+        var wasPlatforms=SetupGasPlatforms;
+        _menuPlanetRings=next==1;_menuArtificialStar=next is >=2 and <=5;_menuGasPlatforms=next==6;
+        if(SetupGasPlatforms && !wasPlatforms)
+        {
+            _menuAtmosphere=AtmosphereKind.Normal;_menuMoisture=WorldMoisture.Normal;_menuLifeLevel=LifeLevel.Complex;
+            _menuPlatformSettings=Enumerable.Repeat(new FloatingPlatformSettings(_menuPlatformMapType,_menuMoisture),FloatingPlatformLayout.CountForSeed(_seed)).ToArray();
+        }
         if(_menuArtificialStar)_menuArtificialStarHeat=next-1;
     }
     private Vector3? _systemTransferCenter;

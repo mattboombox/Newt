@@ -95,13 +95,32 @@ internal static class ThreeDGeometry
         return surfaceHeight + (bedHeight - surfaceHeight) * Math.Clamp(sinkProgress, 0, 1) + 0.012f;
     }
 
-    internal static (float Distance, float Velocity) AdvancePlayerFall(float velocity, float seconds)
+    internal static float PlayerGravityScale(SimulationWorld world)=>world.IsShellWorld || world.IsRingHabitat ||
+        world.Body is WorldBody.Nexus || world.FloatingPlatforms is not null?1:
+        Math.Clamp(world.Body is WorldBody.Planetoid?world.Width/(float)WorldPreset.PlanetoidStandard.Width:
+            MathF.Sqrt(world.Width*(float)world.Height/(WorldPreset.Standard.Width*(float)WorldPreset.Standard.Height)),.25f,4);
+    internal static float PlayerGravity(SimulationWorld world)=>PlayerFallAcceleration*PlayerGravityScale(world);
+    internal static System.Numerics.Vector3 AdvanceWorldVelocity(System.Numerics.Vector3 velocity,System.Numerics.Vector3 thrust,
+        System.Numerics.Vector3 up,float gravity,float seconds,bool boosted,bool braking,float maximumSpeed)
     {
+        seconds=Math.Clamp(seconds,0,.1f);
+        var vertical=Math.Clamp(System.Numerics.Vector3.Dot(thrust,up),-1,1);
+        var horizontal=thrust-up*vertical;
+        if(horizontal.LengthSquared()>1)horizontal=System.Numerics.Vector3.Normalize(horizontal);
+        var acceleration=boosted?96f:24f;
+        velocity+=(horizontal*acceleration+up*(vertical*(gravity+acceleration)-gravity))*seconds;
+        if(braking)velocity*=MathF.Exp(-SystemFlightGeometry.FlightBrakingRate*seconds);
+        if(velocity.LengthSquared()>maximumSpeed*maximumSpeed)velocity=System.Numerics.Vector3.Normalize(velocity)*maximumSpeed;
+        return velocity;
+    }
+    internal static (float Distance, float Velocity) AdvancePlayerFall(float velocity, float seconds,float gravityScale=1)
+    {
+        var acceleration=PlayerFallAcceleration*gravityScale;
         velocity = Math.Clamp(velocity, 0, PlayerTerminalFallSpeed);
-        var acceleratingTime = Math.Min(seconds, (PlayerTerminalFallSpeed - velocity) / PlayerFallAcceleration);
-        var distance = velocity * acceleratingTime + 0.5f * PlayerFallAcceleration * acceleratingTime * acceleratingTime;
+        var acceleratingTime = Math.Min(seconds, (PlayerTerminalFallSpeed - velocity) / acceleration);
+        var distance = velocity * acceleratingTime + 0.5f * acceleration * acceleratingTime * acceleratingTime;
         return (distance + PlayerTerminalFallSpeed * (seconds - acceleratingTime),
-            Math.Min(PlayerTerminalFallSpeed, velocity + PlayerFallAcceleration * seconds));
+            Math.Min(PlayerTerminalFallSpeed, velocity + acceleration * seconds));
     }
 
     internal static (float X, float Z, float RightX, float RightZ) FrozenCubeNeighbor(CritterId id) =>
@@ -155,7 +174,7 @@ internal static class ThreeDGeometry
                 ColumnHeight(world.HasOceans ? world.SeaLevel : SimulationWorld.MinimumGroundElevation) + MegaWallClearance);
             foreach (var (neighbor, _) in Neighbors(wall))
             {
-                if (world.GetTerrain(neighbor) is Terrain.MegaWall ||
+                if (world.GetTerrain(neighbor) is Terrain.MegaWall || world.IsAtmosphericTile(neighbor) ||
                     world.Body is WorldBody.Nexus && !NexusLayout.Contains(world, neighbor)) continue;
                 var ground = TunnelPathHeight(world, neighbor);
                 var water = WaterElevation(world.GetSurfaceTerrain(neighbor), world.GetSurfaceWater(neighbor),
@@ -198,6 +217,19 @@ internal static class ThreeDGeometry
 
     internal static float TunnelOpeningHeight(SimulationWorld world, GridPosition mountain, float floor) =>
         TunnelHeight;
+    internal static bool PlatformCloudCellAllowed(SimulationWorld world,int x,int y,int cloudFaceSize)
+    {
+        if(world.FloatingPlatforms is not {} platforms)return true;
+        var scale=PlanetoidLayout.FaceSize(world.Width)/(float)cloudFaceSize;
+        var left=(int)MathF.Floor(x*scale);var top=(int)MathF.Floor(y*scale);
+        var right=(int)MathF.Ceiling((x+1)*scale-.0001f);var bottom=(int)MathF.Ceiling((y+1)*scale-.0001f);
+        for(var ty=top;ty<bottom;ty++)for(var tx=left;tx<right;tx++)
+        {
+            var tile=new GridPosition(tx,ty);
+            if(!platforms.Contains(tile) || world.GetTerrain(tile) is Terrain.MegaWall)return false;
+        }
+        return true;
+    }
 
     internal static float TunnelPathHeight(SimulationWorld world, GridPosition tile)
     {
@@ -511,21 +543,29 @@ internal static class ThreeDGeometry
 
     internal const float PlayerSystemFallHeight = -64;
     internal const float PlayerSystemFlightHeight = 512;
+    internal const float CylinderFlightExitClearance = 8;
+    internal static bool PlayerLeavesCylinder(SimulationWorld world,float axialPosition,float eyeHeight) =>
+        world.Body is WorldBody.ONeillCylinder &&
+        (axialPosition < -CylinderFlightExitClearance || axialPosition > world.Height+CylinderFlightExitClearance ||
+            eyeHeight < -CylinderFlightExitClearance);
     internal const float WorldThrusterJumpClearance=2;
     internal static bool WorldThrustersVisible(bool flying,bool submerged,float eyeHeight,float ground,
-        float? waterSurface,float eyeOffset,bool accelerating,bool falling)=>flying && !submerged && accelerating && !falling &&
-        eyeHeight-eyeOffset-Math.Max(ground,waterSurface??ground)>WorldThrusterJumpClearance;
+        float? waterSurface,float eyeOffset,bool accelerating,bool falling,bool outsideHabitat=false)=>flying && !submerged && accelerating && !falling &&
+        (outsideHabitat || eyeHeight-eyeOffset-Math.Max(ground,waterSurface??ground)>WorldThrusterJumpClearance);
     internal static float FarthestWorldArrivalHeight(SimulationWorld world,float nexusLift=0)
     {
-        // Approach a little closer than the exit boundary to reduce the apparent
-        // size jump from the system image. Negative height is outside inward hulls.
-        const float arrivalDistanceScale=.8f;
-        if(world.IsShellWorld || world.IsRingHabitat)return (PlayerSystemFallHeight+3)*arrivalDistanceScale;
-        var height=(PlayerSystemFlightHeight-3)*arrivalDistanceScale;
+        // Scale entry clearance with the body instead of using the exit ceiling.
+        var radius=world.IsRingHabitat?RingGeometry.Radius(world.Width):PlanetoidGeometry.Radius(world.Width);
+        if(world.IsShellWorld || world.IsRingHabitat)return -Math.Clamp(radius*.15f,4,24);
+        var height=world.Body is WorldBody.Planetoid?Math.Clamp(radius*.15f,16,96):32;
         return Math.Max(0,height-(world.Body is WorldBody.Nexus?nexusLift:0));
     }
     internal static float AdvanceExteriorArrivalHeight(float height,bool rising,bool descending,float seconds,bool boosted,float scale)=>
         height+(rising?1:descending?-1:0)*WorldFlightThrustSpeed(boosted,scale)*Math.Clamp(seconds,0,.1f);
+
+    internal static float? FlightSurfaceContact(float before,float next,float ground,bool exterior)=>
+        exterior?before<-.1f && next>=-.1f?-.1f:null:
+        before>=ground && next<=ground?ground:null;
 
     internal const float WorldFlightAccelerationSeconds=5;
     internal const float MaximumWorldFlightSpeedScale=10;
@@ -539,6 +579,11 @@ internal static class ThreeDGeometry
     internal static System.Numerics.Vector2 PlayerSpawnPosition(SimulationWorld world,
         System.Numerics.Vector2 position)
     {
+        if(world.FloatingPlatforms is {} platforms)
+        {
+            var center=platforms.Centers.MinBy(center=>System.Numerics.Vector2.DistanceSquared(position,new(center.X,center.Y)));
+            return new(center.X+.5f,center.Y+.5f);
+        }
         var tile = new GridPosition((int)MathF.Floor(position.X), (int)MathF.Floor(position.Y));
         if (world.Body is not WorldBody.Nexus || NexusLayout.Contains(world, tile))
             return position;

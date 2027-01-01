@@ -119,6 +119,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             "Spaceship: Wheel  Zoom in / out",
             "Galactic flight: L  Toggle connections",
             "In space: Space/Ctrl up/down; Q/E roll; X brake",
+            "Flight: Click or T to lock; T unlocks",
             "Double click a world  Visit"]),
     ];
     private static readonly WorldTool[] TerrainToolOrder =
@@ -1635,10 +1636,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private void HandleActiveTool(MouseState mouse, double elapsedSeconds)
     {
         if(SettlementCommandActive){HandleSettlementCommandWorldInput(mouse,Keyboard.GetState());return;}
-        if(_world.IsGasGiant && CurrentToolCategory is not (ToolCategory.Weapons or ToolCategory.Magic) && CurrentTool is not
-            (WorldTool.Meteor or WorldTool.Comet or WorldTool.Inspect or WorldTool.Teleport or WorldTool.MassTeleport or WorldTool.PickUp or WorldTool.AltSprite or
-            WorldTool.Teleporter or WorldTool.FieldGenerator or WorldTool.FieldDampener or WorldTool.Custodian or
-            WorldTool.Temperature or WorldTool.Seasons or WorldTool.DayNightCycle or WorldTool.NaturalEvents or WorldTool.ScreenShot))return;
+        if(_world.IsGasGiant && !GasNavigationToolAllowed)return;
         var primaryPressed = mouse.LeftButton is ButtonState.Pressed &&
             _previousMouse.LeftButton is ButtonState.Released;
         var secondaryPressed = mouse.RightButton is ButtonState.Pressed &&
@@ -1755,6 +1753,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         {
             return;
         }
+        if(IsGasNavigationTile(position.Value) && !GasNavigationToolAllowed)return;
 
         if(TerraformToolKind(CurrentTool) is {} terraformKind)
         {
@@ -2725,7 +2724,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private string[] GetTileInspectionLines(GridPosition position)
     {
-        if(_world.IsGasGiant)return [$"X {position.X}, Y {position.Y}","Atmosphere"];
+        if(IsGasNavigationTile(position))return [$"X {position.X}, Y {position.Y}","Atmosphere"];
         var elevation = _world.GetElevation(position);
         var terrain = _world.GetTerrain(position);
         var radiation=_world.GetRadiation(position);
@@ -3286,7 +3285,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _megaCylinderRenderDistanceLevel3D = 0;
         _megaCylinderFirstPersonDistanceLevel3D = 1;
         _world = existing ?? WorldGenerator.Generate(SetupGenerationOptions());
-        if(_world.IsGasGiant)_view3D=true;
+        _generationGasPlatforms=_world.FloatingPlatforms is not null;
+        _generationPlatformMapType=_world.FloatingPlatforms?.MapType??WorldMapType.Continents;
+        _generationPlatformSettings=_world.FloatingPlatforms?.Settings.ToArray();
+        if(_world.IsGasGiant || _world.FloatingPlatforms is not null)_view3D=true;
         if(existing is null)_world.WarmUpGeneration();
         var spellWorld = _world;
         spellWorld.MagicBanishHandler = id => BanishCritterToOtherWorlds(spellWorld, id);
@@ -3415,11 +3417,11 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
     private static readonly TemperatureBand[] WorldTemperatures = WorldTemperatureSettings.Levels;
     private static TemperatureBand CycleWorldTemperature(TemperatureBand current, int direction) =>
         WorldTemperatures[Mod(Array.IndexOf(WorldTemperatures, current) + direction, WorldTemperatures.Length)];
-    private bool SetupHasSeasons => MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.Board or WorldMapShape.Planetoid;
+    private bool SetupHasSeasons => !SetupGasPlatforms && MenuMapShapes[_menuMapShapeIndex] is WorldMapShape.Board or WorldMapShape.Planetoid;
     private bool SetupIsGasGiant=>WorldGenerator.IsGiantType(_menuMapType);
     private void LockGasGiantSetup()
     {
-        if(!SetupIsGasGiant)return;
+        if(!SetupIsGasGiant || SetupGasPlatforms)return;
         _menuAtmosphere=AtmosphereKind.Thick;_menuShielding=MagneticShielding.Strong;
         _menuLifeLevel=LifeLevel.Sterile;_menuMoisture=WorldMoisture.None;
         _menuRingSizeIndex=Math.Clamp(_menuRingSizeIndex,3,4);
@@ -3433,7 +3435,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         SeasonsEnabled: _generationSeasonsEnabled, Temperature: _generationTemperature, UniformClimate: _generationUniformClimate, Atmosphere: _generationAtmosphere,
         OrbitalColdLevels:SetupOrbitalColdLevels, Moisture:_generationMoisture, MixedStoneSeed:_generationMixedStoneSeed, StoneColor: _generationStoneColor, AtmosphereColor:_generationAtmosphereColor, LifeLevel: _generationLifeLevel, Shielding: _generationShielding, StellarExposure: SystemStellarSpectrum(SetupOrbitSlot).Total,
         StellarSpectrum: SystemStellarSpectrum(SetupOrbitSlot), ArtificialStar:_generationArtificialStar,ArtificialStarHeat:_generationArtificialStarHeat,
-        ExternalShielding:MoonParent(SetupOrbitSlot) is var parent && parent>=0?_systemWorlds[parent]!.World.Shielding:MagneticShielding.None);
+        GasGiantPlatforms:_generationGasPlatforms && WorldGenerator.IsGiantType(_mapType),PlatformMapType:_generationPlatformMapType,
+        PlatformSettings:_generationPlatformSettings,
+        ExternalShielding:MoonParent(SetupOrbitSlot) is var parent && parent>=0?(_systemWorlds[parent]!.World.GasGiantHost??_systemWorlds[parent]!.World).Shielding:MagneticShielding.None);
     private const int SetupRowHeight = 34;
     private const int SetupRowsTop = 62;
     private (ulong Seed, WorldMapType Type, int Shape, int Size, int SpecialSize) _setupOriginalSettings;
@@ -3447,6 +3451,9 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _menuPlanetRings=SetupOrbitSlot<_systemWorlds.Length && _systemWorlds[SetupOrbitSlot]?.HasRings is true;
         _menuArtificialStar=SetupOrbitSlot<_systemWorlds.Length && _systemWorlds[SetupOrbitSlot]?.World.HasArtificialStar is true;
         _menuArtificialStarHeat=_world.ArtificialStarHeat;
+        _menuGasPlatforms=_world.FloatingPlatforms is not null;
+        _menuPlatformMapType=_world.FloatingPlatforms?.MapType??WorldMapType.Continents;
+        _menuPlatformSettings=_world.FloatingPlatforms?.Settings.ToArray();_platformEditorOpen=false;
         _setupStonePreviewWorld=_systemEditingSlot>=0?_world:null;
         _setupStoneOriginal=_world.StoneColor;
         _setupAtmosphereOriginal=_menuAtmosphereColor=_world.AtmosphereColor;
@@ -3480,6 +3487,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void CancelMapSelector()
     {
+        _platformEditorOpen=false;
         EndStoneColorPreview(false);
         _draggingSetupWindow = false;
         (_seed, _menuMapType, _menuMapShapeIndex, _menuSizeIndex, _menuRingSizeIndex) = _setupOriginalSettings;
@@ -3492,6 +3500,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void HandleSetupMenu(KeyboardState keyboard, MouseState mouse)
     {
+        if(_platformEditorOpen){HandlePlatformEditor(keyboard,mouse);return;}
+        if(SetupGasPlatforms && mouse.LeftButton is ButtonState.Pressed && _previousMouse.LeftButton is ButtonState.Released &&
+            PlatformEditorButtonBounds.Contains(mouse.Position))
+        {_platformEditorOpen=true;_uiMouseCaptured=true;return;}
         if (_draggingSetupWindow)
         {
             _setupWindowPosition = mouse.Position - _setupDragOffset;
@@ -3564,7 +3576,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             else if (_setupRow == 1)
             {
                 var types = SetupMapTypes(MenuMapShapes[_menuMapShapeIndex]);
-                _menuMapType = types[Mod(Array.IndexOf(types, _menuMapType) + direction, types.Length)];
+                if(SetupGasPlatforms)_platformEditorOpen=true;
+                else _menuMapType = types[Mod(Array.IndexOf(types, _menuMapType) + direction, types.Length)];
                 if(SetupIsGasGiant){LockGasGiantSetup();_menuTemperature=SystemOrbitTemperature(SetupOrbitSlot);_menuAtmosphereColor=WorldGenerator.GasGiantPalette(_seed,SetupEffectiveTemperature);}
                 LockGasGiantSetup();
             }
@@ -3593,7 +3606,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             else if (_setupRow == 7)
                 _menuShielding=(MagneticShielding)Mod((int)_menuShielding+direction,3);
             else if(_setupRow==8)_menuLifeLevel=(LifeLevel)Mod((int)AtmosphereSettings.AllowedLife(_menuAtmosphere,_menuLifeLevel,SetupMoistureLevel)+direction,SetupLifeLevelCount);
-            else if(_setupRow==10)_menuMoisture=WorldMoistureSettings.Step(_menuMoisture,direction,wrap:true);
+            else if(_setupRow==10)
+            {if(SetupGasPlatforms)_platformEditorOpen=true;else _menuMoisture=WorldMoistureSettings.Step(_menuMoisture,direction,wrap:true);}
             else if(_setupRow==12)ToggleMenuPlanetRings(direction);
             else if(_setupRow==11){_menuAtmosphereColor=StonePalettes.Cycle(_menuAtmosphereColor,direction);PreviewMenuStoneColor();}
             else if(_setupRow==9){_menuStoneColor=StonePalettes.Cycle(_menuStoneColor,direction);PreviewMenuStoneColor();}
@@ -3617,7 +3631,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             if (_setupRow == 6) _menuAtmosphere = (AtmosphereKind)Mod((int)_menuAtmosphere + 1, Enum.GetValues<AtmosphereKind>().Length);
             if (_setupRow == 7) _menuShielding=(MagneticShielding)Mod((int)_menuShielding+1,3);
             if (_setupRow == 8) _menuLifeLevel=(LifeLevel)Mod((int)AtmosphereSettings.AllowedLife(_menuAtmosphere,_menuLifeLevel,SetupMoistureLevel)+1,SetupLifeLevelCount);
-            if (_setupRow == 10)_menuMoisture=WorldMoistureSettings.Step(_menuMoisture,1,wrap:true);
+            if (_setupRow == 10)
+            {if(SetupGasPlatforms)_platformEditorOpen=true;else _menuMoisture=WorldMoistureSettings.Step(_menuMoisture,1,wrap:true);}
             if(_setupRow==11){_menuAtmosphereColor=StonePalettes.Cycle(_menuAtmosphereColor,1);PreviewMenuStoneColor();}
             if (_setupRow == 9){_menuStoneColor=StonePalettes.Cycle(_menuStoneColor,1);PreviewMenuStoneColor();}
             LockGasGiantSetup();
@@ -3661,7 +3676,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
                 _systemEditingSlot = -1;
             }
             var transform = !_systemViewOpen && CanTransitionSetupTerrain();
-            var directEdit=editingVisitedWorld && (transform || (_world.IsGasGiant && SetupIsGasGiant && GetSetupPreset(_mapShape).Width==_world.Width)) && _menuMapType==_mapType && _seed==_world.Seed;
+            var directEdit=editingVisitedWorld && (transform || (_world.IsGasGiant && !SetupGasPlatforms && SetupIsGasGiant && GetSetupPreset(_mapShape).Width==_world.Width)) && _menuMapType==_mapType && _seed==_world.Seed;
             _mapType = _menuMapType;
             _mapShape = MenuMapShapes[_menuMapShapeIndex];
             _preset = GetSetupPreset(_mapShape);
@@ -3670,6 +3685,10 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             _generationTemperature = _menuTemperature;
             _generationArtificialStar=SetupArtificialStar;
             _generationArtificialStarHeat=_menuArtificialStarHeat;
+            _generationGasPlatforms=SetupGasPlatforms;
+            _generationPlatformMapType=_menuPlatformMapType;
+            if(SetupGasPlatforms)EnsurePlatformEditorSettings();
+            _generationPlatformSettings=_menuPlatformSettings?.ToArray();
             _generationMoisture=_menuMoisture;
             _generationAtmosphere = _menuAtmosphere;
             _generationShielding=_menuShielding;
@@ -3739,6 +3758,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _menuArtificialStar=StartingWorldEnvironment.ArtificialStar(Random.Shared,shape,_menuPlanetRings,!SetupAllowsArtificialStar);
         _menuArtificialStarHeat=Random.Shared.Next(1,5);
         _menuMoisture=StartingWorldEnvironment.Moisture(Random.Shared,false,SetupEffectiveTemperature);
+        if(SetupGasPlatforms){_menuArtificialStar=false;_menuPlanetRings=false;_menuPlatformSettings=RandomPlatformSettings(Random.Shared,FloatingPlatformLayout.CountForSeed(_seed));}
         _menuLifeLevel=StartingWorldEnvironment.Life(Random.Shared,false,_menuAtmosphere,_menuMoisture);
         _menuAtmosphereColor=StonePalettes.Pick(Random.Shared);
         _menuStoneColor=StonePalettes.Pick(Random.Shared);
@@ -3812,26 +3832,27 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         _spriteBatch.DrawString(_hudFont, _systemEditingSlot >= 0 ? "EDIT WORLD" : "NEW WORLD", new Vector2(left + 24, top + 20), UiAccent);
         var close = GetSetupCloseBounds(panel);
         DrawUiCloseButton(close);
+        if(SetupGasPlatforms)DrawSystemButton(PlatformEditorButtonBounds,"Edit platforms");
 
         var type = _menuMapType;
         var shape = MenuMapShapes[_menuMapShapeIndex];
         var selectedSize = GetSetupPreset(shape);
         var sizeName = GetWorldSizeName(selectedSize);
         var sizeText = $"{sizeName}  {selectedSize.Width} x {selectedSize.Height}";
-        string[] labels = ["Map Shape", "Map Type", "Map Size", "Seed", SetupHasSeasons ? "Seasons" : "Climate", "Temperature", "Atmosphere", "Magnetic Shielding", "Life", "Stone color", "Moisture", "Atmosphere color", "Rings", _systemEditingSlot >= 0 ? "Regenerate World" : "Generate World", "Randomize"];
+        string[] labels = ["Map Shape", SetupGasPlatforms?"Platform map":"Map Type", "Map Size", "Seed", SetupHasSeasons ? "Seasons" : "Climate", "Temperature", "Atmosphere", "Magnetic Shielding", "Life", "Stone color", "Moisture", "Atmosphere color", "Additions", _systemEditingSlot >= 0 ? "Regenerate World" : "Generate World", "Randomize"];
         string[] values =
         [
-            GetMapShapeName(shape), GetMapTypeName(type), sizeText,
+            GetMapShapeName(shape), SetupGasPlatforms?"Per platform":GetMapTypeName(type), sizeText,
             _seedText.Length == 0 ? "_" : _seedText,
-            SetupHasSeasons ? (_menuSeasonsEnabled ? "On" : "Off") : _menuUniformClimate ? "Uniform" : "Engineered zones",
+            SetupHasSeasons ? (_menuSeasonsEnabled ? "On" : "Off") : _menuUniformClimate ? "Uniform" : SetupGasPlatforms?"Local variation":"Engineered zones",
             _menuAtmosphere is AtmosphereKind.Thick || SetupArtificialStar?$"{_menuTemperature} -> {SetupEffectiveTemperature}":_menuTemperature.ToString(),
             _menuAtmosphere.ToString(),
             _menuShielding.ToString(),
             (AtmosphereSettings.HasLiquidWater(_menuAtmosphere)?AtmosphereSettings.AllowedLife(_menuAtmosphere,_menuLifeLevel,SetupMoistureLevel):LifeLevel.Sterile).ToString(),
             StoneColors.Name(_menuStoneColor),
-            SetupIsGasGiant?"Not applicable":WorldMoistureSettings.Name(SetupEffectiveTemperature is TemperatureBand.Infernal?WorldMoisture.None:SetupEffectiveTemperature is TemperatureBand.Scorching && _menuMoisture is WorldMoisture.Normal or WorldMoisture.High?WorldMoisture.Low:_menuMoisture),
+            SetupGasPlatforms?"Per platform":SetupIsGasGiant?"Not applicable":WorldMoistureSettings.Name(SetupEffectiveTemperature is TemperatureBand.Infernal?WorldMoisture.None:SetupEffectiveTemperature is TemperatureBand.Scorching && _menuMoisture is WorldMoisture.Normal or WorldMoisture.High?WorldMoisture.Low:_menuMoisture),
             StoneColors.Name(_menuAtmosphereColor),
-            SetupArtificialStar?$"{ArtificialStarName(_menuArtificialStarHeat)} Star (+{_menuArtificialStarHeat})":SetupAllowsPlanetRings || SetupAllowsArtificialStar?(_menuPlanetRings?"Rings":"None"):"Unavailable",
+            SetupGasPlatforms?"Floating platforms":SetupArtificialStar?$"{ArtificialStarName(_menuArtificialStarHeat)} Star (+{_menuArtificialStarHeat})":SetupAllowsPlanetRings || SetupAllowsArtificialStar?(_menuPlanetRings?"Rings":"None"):"Unavailable",
         ];
         var mouse = Mouse.GetState();
         for (var row = 0; row < labels.Length; row++)
@@ -3844,7 +3865,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             var textY = top + SetupRowsTop + row * SetupRowHeight;
             _spriteBatch.DrawString(_hudFont, labels[row], new Vector2(left + 26, textY), color);
             if (row >= SetupGenerateRow) continue;
-            if(!(SetupIsGasGiant && row is 6 or 7 or 8 or 10))
+            if(!(SetupIsGasGiant && !SetupGasPlatforms && row is 6 or 7 or 8 or 10))
             foreach (var next in new[] { false, true })
             {
                 var arrow = GetSetupArrowBounds(panel, row, next);
@@ -3858,6 +3879,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
             _spriteBatch.DrawString(_hudFont, values[row], new Vector2(left + 198, textY), valueColor,
                 0, Vector2.Zero, scale, SpriteEffects.None, 0);
         }
+        if(_platformEditorOpen)DrawPlatformEditor();
     }
 
     private void HandleSeedTyping(KeyboardState keyboard)
@@ -4772,6 +4794,7 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         Biome biome,
         TemperatureBand temperatureBand, bool useMapView = true) =>
         useMapView && MapViewActive ? MapViewColor(position) :
+        IsGasNavigationTile(position)?GiantSurfaceColor(position):
         terrain is not Terrain.MegaWall && _world.GetSurfaceCover(position) is SurfaceCover.Lava
             ? GetLavaColor(position, useMapView)
             : GetBedColor(position, terrain, biome, temperatureBand, useMapView);

@@ -17,7 +17,9 @@ public static partial class WorldGenerator
         if (!Enum.IsDefined(options.Shielding) || !Enum.IsDefined(options.ExternalShielding) || options.StellarExposure < 0) throw new ArgumentOutOfRangeException(nameof(options));
         if (!Enum.IsDefined(options.Atmosphere)) throw new ArgumentOutOfRangeException(nameof(options));
         if(!Enum.IsDefined(options.LifeLevel))throw new ArgumentOutOfRangeException(nameof(options));
-        options=options with{LifeLevel=AtmosphereSettings.HasLiquidWater(options.Atmosphere)?AtmosphereSettings.AllowedLife(options.Atmosphere,options.LifeLevel,options.Moisture):LifeLevel.Sterile};
+        var lifeMoisture=options.GasGiantPlatforms && options.PlatformSettings is {Count:>0} platformSettings
+            ?platformSettings.Any(choice=>choice.Moisture is not WorldMoisture.None)?WorldMoisture.Normal:WorldMoisture.None:options.Moisture;
+        options=options with{LifeLevel=AtmosphereSettings.HasLiquidWater(options.Atmosphere)?AtmosphereSettings.AllowedLife(options.Atmosphere,options.LifeLevel,lifeMoisture):LifeLevel.Sterile};
         if(options.StoneColor is {} stone && !Enum.IsDefined(stone))throw new ArgumentOutOfRangeException(nameof(options));
         if(!Enum.IsDefined(options.Moisture))throw new ArgumentOutOfRangeException(nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegative(options.OrbitalColdLevels);
@@ -25,7 +27,7 @@ public static partial class WorldGenerator
         if(!Enum.IsDefined(options.Temperature))throw new ArgumentOutOfRangeException(nameof(options));
         if(options.Shape is WorldMapShape.ShellWorld && IsGiantType(options.MapType))
             throw new ArgumentException("Shell worlds require a solid inner surface.",nameof(options));
-        if(IsGiantType(options.MapType))return GenerateGasGiant(options);
+        if(IsGiantType(options.MapType))return options.GasGiantPlatforms?GenerateGasGiantPlatforms(options):GenerateGasGiant(options);
         var shell=options.Shape is WorldMapShape.ShellWorld;
         var world = GenerateTerrain(shell?options with{Shape=WorldMapShape.Planetoid}:options);
         world.IsShellWorld=shell;
@@ -572,6 +574,7 @@ public static partial class WorldGenerator
     }
 
     private static bool IsNaturalSpringCandidate(SimulationWorld world, GridPosition position) =>
+        (world.FloatingPlatforms is not {} platforms || platforms.Contains(position) && platforms.Settings[platforms.PlatformIndex(position)].Moisture is not WorldMoisture.None) &&
         world.GetTerrain(position) is not
             (Terrain.DeepOcean or Terrain.Ocean or Terrain.Shallows or Terrain.Ice or Terrain.MegaWall) &&
         world.GetElevation(position) > 0 &&

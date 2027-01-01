@@ -17,6 +17,7 @@ public sealed partial class NewtGame
     private const int CloudPatchCells3D = 64;
     private const int CloudNoiseStride3D = 4;
     private const int CloudWeatherStepSeconds3D = 3;
+    private bool[] _platformCloudFootprint3D=[];
     private const double CloudRebuildBudgetMs3D = 4;
 
     private static readonly Color CloudTop3D = new(255, 255, 255, 90);
@@ -157,6 +158,14 @@ public sealed partial class NewtGame
             // Bound its mesh on Huge worlds too; color bands supply the visible detail.
             if(_world.IsGiant)_cloudFaceSize3D=Math.Min(_cloudFaceSize3D,64);
             _cloudCellWidth3D = _cloudCellHeight3D = size / (float)_cloudFaceSize3D;
+            _platformCloudFootprint3D=[];
+            if(_world.FloatingPlatforms is not null)
+            {
+                var columns=_cloudFaceSize3D*3;var rows=_cloudFaceSize3D*2;
+                _platformCloudFootprint3D=new bool[columns*rows];
+                for(var y=0;y<rows;y++)for(var x=0;x<columns;x++)
+                    _platformCloudFootprint3D[y*columns+x]=ThreeDGeometry.PlatformCloudCellAllowed(_world,x,y,_cloudFaceSize3D);
+            }
             for (var face = 0; face < 6; face++)
                 AddPatches(new Rectangle(face % 3 * _cloudFaceSize3D, face / 3 * _cloudFaceSize3D,
                     _cloudFaceSize3D, _cloudFaceSize3D), face);
@@ -204,11 +213,12 @@ public sealed partial class NewtGame
 
     // The outermost tile on each side of a ring belongs to the Mega Wall.
     private float CloudWallInset3D => IsRing3D ? 1f : 0f;
-    private float CloudBaseHeight3D => ThreeDGeometry.ColumnHeight(_world.Body is WorldBody.Nexus
+    private float CloudBaseHeight3D => ThreeDGeometry.ColumnHeight(_world.Body is WorldBody.Nexus || _world.FloatingPlatforms is not null
         ? NexusCloudElevation3D : SimulationWorld.MegaWallElevation) -
-        (_world.Body is WorldBody.Nexus ? 0 : CloudWallClearance3D) - CloudThickness3D;
+        (_world.Body is WorldBody.Nexus || _world.FloatingPlatforms is not null ? 0 : CloudWallClearance3D) - CloudThickness3D;
 
-    private float CloudDensity3D(int x, int y, int face) => _world.IsGiant?1f:CloudField3D(x, y, face, moisture: false) -
+    private float CloudDensity3D(int x, int y, int face) => _world.FloatingPlatforms is not null && face>=0 &&
+        !_platformCloudFootprint3D[y*(_cloudFaceSize3D*3)+x]?-1:_world.IsGiant?1f:CloudField3D(x, y, face, moisture: false) -
         (_world.Atmosphere switch {AtmosphereKind.Trace=>0.35f,AtmosphereKind.Thin=>0.25f,_=>0});
     private float CloudMoisture3D(int x, int y, int face) => _world.IsGiant?0.5f:CloudField3D(x, y, face, moisture: true);
 
@@ -379,6 +389,8 @@ public sealed partial class NewtGame
     private CloudKind CloudKind3D(int x, int y, int face, int dx = 0, int dy = 0)
     {
         var cell = CloudNeighbor3D(x, y, face, dx, dy);
+        if(_world.FloatingPlatforms is not null && cell.Face>=0 &&
+            !_platformCloudFootprint3D[cell.Y*(_cloudFaceSize3D*3)+cell.X])return CloudKind.None;
         if(_world.IsShellWorld && cell.Face>=0 && Math.Abs(PlanetoidLayout.Direction(cell.X+0.5f,cell.Y+0.5f,_cloudFaceSize3D,cell.Face).Y)>_shellCloudOpeningCosine3D)return CloudKind.None;
         if (cell.Face < 0 && (cell.Y < 0 || cell.Y >= _cloudRows3D)) return CloudKind.None;
         if (!_world.IsGasGiant && _cloudPerforations3D.Contains(cell)) return CloudKind.None;
@@ -456,12 +468,13 @@ public sealed partial class NewtGame
     {
         if (face >= 0)
             return Framework(PlanetoidLayout.Direction(x, y, _cloudFaceSize3D, face)) *
-                Math.Max(0.1f,PlanetoidGeometry.Radius(_world.Width) + (_world.IsShellWorld?-height:height));
+                Math.Max(0.1f,PlanetoidGeometry.Radius(_world.Width) + (_world.IsShellWorld?-height:height) +
+                    (_world.FloatingPlatforms is not null?FloatingPlatformLayout.HeightOffset:0));
         var point = new Vector3(x * _cloudCellWidth3D, height, y * _cloudCellHeight3D + CloudWallInset3D);
         return IsRing3D ? WorldPoint3D(point) : point;
     }
 
-    private float CloudDrift3D(double seconds,float circumference)=>_world.IsGiant
+    private float CloudDrift3D(double seconds,float circumference)=>_world.FloatingPlatforms is not null?0:_world.IsGiant
         ? (float)(seconds*0.035%MathHelper.TwoPi)*circumference/MathHelper.TwoPi
         : (float)(seconds*CloudDriftTilesPerSecond%circumference);
 
@@ -548,7 +561,7 @@ public sealed partial class NewtGame
                 MathF.Pow(cells.Height * _cloudCellHeight3D / 2, 2));
             if (curved)
             {
-                if (IsPlanetoid3D) radius *= 1.15f * (1 + height / PlanetoidGeometry.Radius(_world.Width));
+                if (IsPlanetoid3D) radius *= 1.15f * (1 + (height+(_world.FloatingPlatforms is not null?FloatingPlatformLayout.HeightOffset:0)) / PlanetoidGeometry.Radius(_world.Width));
                 if (frustum.Intersects(new BoundingSphere(Vector3.Transform(midpoint, rotation), radius + 1)))
                     DrawPatch(patch, rotation);
                 continue;

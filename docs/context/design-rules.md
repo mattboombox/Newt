@@ -5,12 +5,42 @@ Inspect source/tests before changing precise values.
 
 ## Galaxies, stars, and travel
 
+- Airborne first/third-person world movement conserves velocity across key
+  release and camera turns. Thrust accelerates instead of replacing velocity;
+  X brakes smoothly, gravity remains active, and solid/water contact ends free
+  flight. Ground walking, swimming, tunnels and commanded-critter cadence retain
+  their existing controls. Jump/walking momentum carries into airborne flight.
+  World flight uses 24 units/s² ordinary horizontal acceleration (96 boosted),
+  and vertical propulsion compensates local gravity so every size remains flyable.
+  Landing stops airborne velocity; incoming system-flight speed ceilings remain.
+  Ordinary Planetoid gravity scales by diameter relative to Standard: Micro 0.25x,
+  Small 0.5x, Standard 1x, Large 2x, Huge 4x. Other ordinary finite maps use square
+  root of area relative to Standard, clamped to that range. Standard acceleration
+  is the existing 40 world units/s². Shells, rings, cylinders, Nexus and floating
+  platform habitats always use 1x. Gravity affects the player, not critter timing.
+  The world HUD shows this multiplier beside radiation as `Grav 0.25` through
+  `Grav 4`, with standard gravity displayed as `Grav 1`.
+
 - Flying/falling off a world in first/third person enters System Flight rather
-  than the overview. Departure retains heading, places the avatar just beyond its
-  world image (with chase-camera clearance), and reduces launch velocity to gentle
-  drift capped at one fiftieth of that image's radius per second. WASD thrusts,
+  than the overview. Departure retains heading, places the avatar 1.35 image radii
+  from its world center plus chase-camera clearance (minimum 0.02 radii), reducing
+  the apparent size jump when the system image replaces terrain, and reduces launch velocity to gentle
+  drift capped at one hundred-thousandth of that image's radius per second.
+  First-person departures require releasing movement keys before space thrust
+  resumes, so held ascent/forward input cannot cause an immediate launch surge.
+  Orbital drift does not act until clear of the departure-world entry area. WASD thrusts,
+  with a 0.5-unit/s post-world-exit cap for three seconds after input release,
+  followed by an eight-second smooth relaxation to normal limits. Normal space
+  acceleration is 0.45 units/s², boosted 3.6 units/s², in both system and galaxy
+  flight. Boost tops out at 15 units/s. Releasing Shift retains earned momentum,
+  including while holding ordinary thrust; 6 units/s limits ordinary acceleration
+  from lower speeds rather than forcibly slowing boosted motion. X braking uses
+  smooth exponential deceleration (rate 2/s), also during world entry momentum.
   Space/Left Ctrl move up/down, Q/E roll, Left Shift boosts, X brakes; otherwise
-  momentum persists. Mouse/arrows steer, middle click
+  system-flight idle momentum relaxes over roughly 30 seconds toward a gentle
+  orbit about the system center. Galactic flight retains its momentum without
+  automatic slowdown. Thrust overrides orbital drift, and X actively brakes.
+  Mouse/arrows steer, middle click
   frees/captures the mouse, C retains perspective switching. M/Esc opens the normal
   system map. V also enters first-person flight directly from either system or
   galaxy free camera, preserving the overview eye/heading with zero momentum;
@@ -20,10 +50,23 @@ Inspect source/tests before changing precise values.
   Thruster exhaust points opposite active movement thrust, including strafing,
   reverse and vertical/diagonal movement in space and worlds. Third-person space
   braking (X) fires from side nozzles along the velocity being cancelled; plumes
-  fade as speed falls and require active braking input.
-  First-person flight into an unvisited system holds the departing galaxy sky
-  during generation instead of showing a loading panel; the fade into the live
-  system starts after generation completes. Other generation screens remain.
+  fade as speed falls and require active braking input. Roll fires opposing side
+  jets; forward/reverse/brake exhaust is slightly pitched for visibility, with
+  near/far flames layered around the avatar. Flight thrusters have no smoke trails.
+  Shift makes translation thrust blue and 65% wider, with one centered plume;
+  ordinary thrust uses dual orange plumes. Blue and orange emissions have separate
+  fade tails, including when releasing Shift while maintaining ordinary thrust.
+  Roll and braking plumes stay orange, and Shift does not change roll/brake speed.
+  Automatic lock steering shows small orange paired pitch/yaw jets; lateral
+  interception corrections show orange side jets. These follow actual guidance
+  adjustments, fade when the correction ends, and do not change flight physics.
+  Side-correction nozzles sit beyond the avatar silhouette, with longer, brighter
+  low-power plumes so small automatic adjustments remain visible.
+  World marker squares (including starter diamonds) are clearly green for Complex
+  life and a softer green for Simple life; sterile worlds retain neutral outlines.
+  Flight into an unvisited system holds the departing galaxy sky behind its
+  generation progress bar, never substituting the free-camera system scene;
+  the fade into the live system starts after generation completes.
   In spaceship mode (system/galactic flight), the wheel adjusts the
   third-person chase distance; Z cycles first-person 1x/2x/4x field of view, without
   changing player position or momentum. Manual M from a world still opens that map directly.
@@ -32,12 +75,63 @@ Inspect source/tests before changing precise values.
   to close third person, while wheeling inward in first person does nothing. Z remains
   available in world, system and galactic flight.
   Perspective changes preserve avatar position/heading.
+  In System/Galactic Flight only, clicking a world/system toggles a heading lock;
+  neighboring systems in the system sky can also be locked. With the mouse
+  captured, clicks use the central crosshair. Middle click frees the pointer.
+  Locking turns smoothly; T acquires the crosshair target while unlocked and
+  clears an existing lock. World locks predict orbital motion. Holding W
+  with a world lock assists interception by matching orbital velocity and shedding
+  sideways momentum within normal acceleration limits. While any destination is
+  locked, lateral drift is corrected even without W, preserving closing/receding
+  speed and matching an orbiting world's sideways velocity. Manual strafe/vertical
+  input overrides that correction on its axis; X takes priority. Automatic-only
+  corrections use normal acceleration and orange adjustment jets, without main
+  or boost exhaust. Idle orbital drift is suspended while locked.
+  World-entry collision uses relative swept movement of ship and world.
+  Guided W also applies smooth automatic approach braking based on the remaining
+  distance to the world-image entry boundary, using velocity relative to the
+  orbiting world. It sheds excessive closing/sideways speed but retains gentle
+  inward motion, shows brake jets, and works under Shift without boosting braking.
+  A/D strafing and Space/Ctrl vertical adjustments can be combined with guided W;
+  S reverses manually and X brakes. A white lead circle connected to the targeted
+  world shows the same predicted interception point used by heading assistance.
+  Q/E retain manual roll controls.
+  A neighboring-system lock survives entering Galactic Flight; arrival
+  at a world/system or returning to a map clears it. Lock/unlock use distinct
+  pitches of an original synthesized beep. The themed flight HUD shows lock name
+  and distance beside speed only while locked (neighbor distances use galactic
+  units). Locked square/diamond markers have four outward ticks, with an edge
+  arrow for off-screen targets. Thrust/brake/roll flames briefly fade on release,
+  retaining their last exhaust direction instead of abruptly disappearing.
+  Shell-world system images look through a polar opening with a slight tilt to
+  reveal the inner terrain while keeping the port prominent. Flying out of a
+  world crossfades its departing view into the live system-flight scene over
+  0.7 seconds, with flight controls active during the fade.
+  Cylinders hand off to System Flight once the avatar is eight units beyond an
+  open end or outside the hull, releasing the rotating habitat frame promptly.
+  Active world thrust remains visible beyond habitat rims/under the hull, where
+  there is no ground clearance to measure; passive falling still has no flames.
   Flying through a populated world image loads it directly in the same perspective,
   approaching the contacted hemisphere on ordinary planetoids. Arrival places the
-  avatar outside every world, 20% closer than the previous near-exit arrival height
-  to reduce the apparent size jump. Ordinary worlds account for Nexus lift.
-  Shell/ring/cylinder arrivals use the exterior side of their hull and hover without
-  passive gravity until moving inward. The exterior chase camera must not treat
+  avatar outside every world with body-scaled close clearance instead of the
+  exit ceiling, reducing the image-to-world apparent size jump. Nexus lift is
+  accounted for. Incoming flight velocity is converted into surface coordinates
+  and retained, with steering/braking and no acceleration beyond the entry-speed
+  ceiling. Engineered-world arrivals preserve speed and align toward a valid
+  deck/hull surface; Nexus entry uses the nearest real platform. Crashes work on
+  Nexus, ring, cylinder and shell surfaces. Ring/cylinder arrivals start just outside
+  the nearer open side/end, clear its rim and angle onto the inner deck. Shell arrivals
+  start outside the nearer polar port and angle past its mega-wall collar toward
+  the far inner terrain. Both retain entry speed and use bounded swept substeps
+  to stop at the first solid contact rather than penetrating the hull. Mega ring
+  entry clearance stays below the automatic space-exit ceiling. First/third-person
+  habitat cameras stay above solid floors, excluding real tunnels and openings;
+  chase cameras cannot treat the inside of a ring floor as exterior space.
+  Gas giant contact produces sound and a pale atmospheric burst only, without
+  terrain allocation, cratering or simulation impact waves. Dust projects away from solid contacts.
+  Surface crossing is
+  clamped on impact. Hard landings throw dirt; very fast arrivals cause a small
+  meteor impact. The exterior chase camera must not treat
   outside hull space as buried terrain. World arrival uses the
   existing local flying/walking controls. Swept collision catches fast passes;
   the departure world cannot recapture the player until they leave its entry area.
@@ -56,7 +150,8 @@ Inspect source/tests before changing precise values.
   remains separate. Middle click frees the cursor to use the flight button.
   Cosmetic twin flames trail the third-person avatar, stronger under thrust/boost
   and visible only during player-controlled thrust, never during passive coasting
-  or falling. In worlds they appear only while actively flying with
+  alone. In worlds they appear while actively thrusting in flight, including
+  controlled descent, with
   the avatar's feet more than two tiles above ground or water; walking, swimming
   and short hops have no thrusters. World flames respect terrain depth and restore
   graphics state. They do not affect simulation fire or heat.
@@ -159,6 +254,34 @@ Inspect source/tests before changing precise values.
   simulation; seasons affect tilt only. They can spawn in Temperate zones too.
 - Giant colors favor tan/brown/red/orange when hot and blue/green/purple when cold.
   Ordinary solid worlds may independently have Thick air; they are not giants.
+- Edit World's Rings row is now **Additions**. Gas giants can select Floating
+  Platforms, mutually exclusive with rings/artificial stars. This is a separate
+  engineered terrain habitat above a surface-free gas host: 1–5 seeded circular
+  platforms, mega-wall rims, and a connected random bridge network. Platforms
+  follow the globe's curvature; bridges follow great-circle arcs. The gas surface
+  remains traversable between them. A single platform needs no bridges.
+  Each platform has its own Continents/Archipelago/Pangaea/Marble map and moisture
+  level, editable through **Edit platforms**; P1–P5 labels identify them in free
+  camera. Changing one platform's settings preserves the seeded arrangement.
+  Habitat atmosphere, life and temperature controls are separate from the host's
+  permanently Thick/Sterile gas layer. Moisture is applied locally during climate
+  rebuilds, and None platforms cannot receive natural spring sources. Bridge
+  decks remain dry and walkable; freshwater stays within habitat disks.
+  During generation, terrain near bridge mouths eases toward deck elevation over
+  a short, size-scaled approach. This grades mountains and deep shoreline terrain
+  into the crossing while preserving distant terrain and mega-wall borders;
+  climate rebuilds do not repeatedly flatten the approaches.
+  Wall heights use the same mountain/water clearance and gradual wall slopes as
+  ring worlds, ignoring the neighboring gas navigation cells. Platform backing
+  is mega-wall gray and sits only 0.15 world units above the gas navigation surface.
+  Habitat clouds use the low Nexus cloud level relative to the platform, with
+  their entire cell footprint inside non-wall habitat tiles. Their geometry stays
+  attached to the habitat mask while the weather field evolves, preventing wind
+  from carrying clouds through the walls; precipitation shares that placement.
+  Eligible gas giants without rings or an artificial star have a 1-in-30 natural
+  platform chance. Naturally generated platforms have independently rolled maps
+  and moisture. The gas host still has zero stored terrain tiles. Its rendered
+  cloud body appears below the terrain and in captured system images.
 - Meteors/weapons/magic/damage and custodians work on giants. Impacts are atmospheric
   effects without craters, lava, lingering radiation, or cloud holes. Teleporters
   and field generators/dampeners are allowed. HUD says Atmosphere with its color,
@@ -167,7 +290,7 @@ Inspect source/tests before changing precise values.
   two, Huge three. Ordinary Standard parents have a one-quarter moon chance.
   Giant count weights before size caps: zero 3/12, one 4/12, two 4/12, three 1/12.
   Eligible moons can be starters. Parent magnetic protection applies.
-- Edit World's Rings row also offers Artificial Star for parent planetoids
+- Edit World's Additions row also offers Artificial Star for parent planetoids
   (including gas giants) and boards. It is mutually exclusive with physical rings,
   and unavailable on moons/engineered habitats. Eligible ringless parents have a
   1-in-20 random chance. Dark starter systems may roll a planetoid instead of

@@ -32,7 +32,7 @@ public sealed partial class NewtGame
 
     private void DrawTileInspectionIcon(GridPosition tile, Rectangle bounds)
     {
-        if (_world.IsGasGiant)
+        if (IsGasNavigationTile(tile))
         {
             _spriteBatch!.Draw(_pixel!, bounds, GiantSurfaceColor(tile));
             return;

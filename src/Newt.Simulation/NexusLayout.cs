@@ -32,6 +32,7 @@ public static class NexusLayout
     }
     public static bool Contains(SimulationWorld world, GridPosition position)
     {
+        if(world.FloatingPlatforms is {} platforms)return platforms.Contains(position);
         if (!world.Contains(position)) return false;
         var center = Center(world);
         var dx = position.X - center.X;
@@ -48,6 +49,7 @@ public static class NexusLayout
 
     internal static bool IsWall(SimulationWorld world, GridPosition position)
     {
+        if(world.FloatingPlatforms is {} platforms)return platforms.IsWall(world,position);
         if (!Contains(world, position)) return true;
         for (var dy = -1; dy <= 1; dy++)
         for (var dx = -1; dx <= 1; dx++)

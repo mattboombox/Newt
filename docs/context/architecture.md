@@ -38,11 +38,15 @@ helpers independent of a live graphics device.
 | System generation | `NewtGame.StartingSystem.cs`, `NewtGame.SystemGeneration.cs`, `StartingWorldEnvironment.cs`, `SystemStarSettings.cs` |
 | System/sky travel | `NewtGame.SystemView.cs`, `NewtGame.SystemScene.cs`, `NewtGame.SystemStar.cs`, `NewtGame.SkyWorldTravel.cs` |
 | First/third-person system flight | `NewtGame.SystemFlight.cs` carries canonical position, velocity, forward/up independently of the surface camera. `SystemFlightGeometry.cs` provides headless inertial integration and swept image entry. The flight state routes through system update/draw and shared camera matrices; M/Esc restores the ordinary overview. |
+| Flight target lock | `NewtGame.FlightLock.cs` owns flight-only click targets, world/system identities, click/T acquisition, synthesized beeps, heading assistance and HUD/edge markers. Targets are rebuilt from visible flight markers; neighboring sky systems resolve through the same sky orientation as their artwork. `SystemCanonicalWorldAt` predicts planet/moon orbits; W-held world-lock guidance corrects lateral momentum within existing acceleration. Entry uses relative ship/world sweeps. `SystemFlightGeometry.AimAt` transports the orthonormal frame with a bounded rotation, including antipodal targets. Separate normal/boost flame release envelopes are cosmetic and never add thrust. |
 | Galactic flight and thrusters | `NewtGame.GalaxyFlight.cs` switches the shared flight position to galaxy coordinates, with swept system entry. `FinishGalaxyArrival` handles cached/newly generated flight arrivals; staged completion must not require held keys to be released. `NewtGame.FlightFlames.cs` draws bounded cosmetic plumes, using depth-tested quads in worlds and shared particle placement in space. `ThreeDGeometry` owns arrival-height and jump-clearance policy. |
-| Spaceship zoom and crossfade | `HandleWalkingWheelZoom` is shared by world/spaceship cameras and switches perspectives at close zoom without moving the avatar. `NewtGame.SpaceshipTransition.cs` captures the departing system or galaxy once and composites the live destination over it for 0.7 seconds. Galaxy-source capture preserves its camera and source system ID across destination loading. Restore render targets/viewport/camera/context after capture; release targets on completion, cancellation and unload. |
+| Flight arrival and audio | `NewtGame.FlightArrival.cs` retains incoming speed, routes cylinder/shell arrivals through their openings, sweeps solid contact and triggers dirt/small meteor impacts. `RingGeometry.CylinderFlightEntry` and `ShellGeometry.FlightEntry` own headless port/rim geometry. `SystemFlightGeometry.OrbitDrift` relaxes idle system velocity toward an orbit. `NewtGame.ImpactAudio.cs` shares a rate-limited original impact sound. `tools/GenerateOriginalSoundEffects.ps1` synthesizes all shipped WAVs without sampled recordings. |
+| World inertia and gravity | The legacy `_worldArrivalVelocity` path in `NewtGame.FlightArrival.cs` also owns ordinary airborne momentum. The normal controller seeds it from actual preceding movement; acceleration, local-up gravity and X braking update velocity without camera-turn redirection. Planetoid movement sweeps Cartesian points through the topology inverse; ring/shell center crossings preserve velocity while changing the camera frame. Ground/water contact returns to walking/swimming. `ThreeDGeometry.PlayerGravityScale` excludes engineered habitats and `AdvanceWorldVelocity` is headless-testable. |
+| Spaceship zoom and crossfade | `HandleWalkingWheelZoom` is shared by world/spaceship cameras and switches perspectives at close zoom without moving the avatar. `NewtGame.SpaceshipTransition.cs` captures the departing world, system or galaxy once and composites the live destination over it for 0.7 seconds. World-source capture temporarily restores world visibility without entering flight drawing recursively. Galaxy-source capture preserves its camera and source system ID across destination loading. Restore render targets/viewport/camera/context after capture; release targets on completion, cancellation and unload. |
 | Galaxy | `NewtGame.Galaxy*.cs`, `GalaxyGeometry.cs` |
 | Moons and rings | `NewtGame.Moons.cs`, `NewtGame.NearbyMoons.cs`, `NewtGame.PlanetRings.cs`, `MoonOrbitGeometry.cs` |
 | Orbiting artificial stars | `NewtGame.ArtificialStar.cs` shares the `NewtGame.ShellWorld.cs` sun billboard. `WorldGenerationOptions.ArtificialStar` / `SimulationWorld.HasArtificialStar` feed effective climate independently of the configured base; environment edits and map transitions preserve it. |
+| Floating gas habitats | `GasGiantPlatforms.cs` generates a separate Planetoid terrain overlay whose `GasGiantHost` remains surface-free. `FloatingPlatformLayout` caches 1–5 seeded geodesic disks, great-circle bridges, owners and independent map/moisture settings on the host's six-face atlas. `NewtGame.FloatingPlatforms.cs` draws the concentric gas body and labels; `NewtGame.PlatformEditor.cs` edits each habitat. Additions selection lives beside rings/artificial stars; natural generation is gated by `StartingWorldEnvironment.GasGiantPlatforms`. |
 
 | Surface geometry | `PlanetoidGeometry.cs`, `RingGeometry.cs`, `ShellGeometry.cs`, Simulation layout helpers, `NewtGame.ShellWorld.cs`, `NewtGame.Ring3D.cs` |
 | Pixel art and glow | sprite loading/draw dispatch in `NewtGame.cs`; `BuildingGlow.cs`; role-specific Game partials |
@@ -80,7 +84,21 @@ are unsafe. Use layout and neighbor helpers and test seams/openings when relevan
 
 Gas giants intentionally expose a navigable coordinate layer without normal
 terrain data. Terrain-dependent events must respect this instead of manufacturing
-a solid surface. Visible parent planets/moons do not imply every world in a galaxy
+a solid surface. Floating platforms are a separate surface-bearing SimulationWorld
+with a `FloatingPlatformLayout` and a reference to their surface-free gas host;
+they do not turn on ground arrays in the gas world. Terrain rendering excludes
+the atmospheric cells, but player navigation covers the entire globe. The overlay
+uses Planetoid topology and adds `FloatingPlatformLayout.HeightOffset` to rendered
+local heights; atmospheric navigation subtracts that offset from the host's normal
+navigation height. Gas picking, impacts and chase-camera obstruction share that
+virtual surface. Per-platform source terrain is generated in small tangent patches,
+then copied above a common sea level; local moisture survives climate rebuilds.
+Hydrology excludes gas and bridge decks. Wall-height sampling ignores atmospheric
+cells. Cloud geometry adds the same height offset as terrain and uses a cached,
+conservative interior footprint; it does not rotate away from the habitat mask.
+Precipitation and cloud damage use that shared stationary frame. The host mesh uses a cached generated band texture and normal-lit
+sphere, nearest-neighbor filtering, restored graphics state and enclosing preview
+bounds. Visible parent planets/moons do not imply every world in a galaxy
 is actively simulated. Worlds are cached in memory; unvisited systems are lazily
 generated. Inactive worlds are generally paused. There is no disk persistence yet.
 

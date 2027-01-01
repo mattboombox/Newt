@@ -5,65 +5,133 @@ Baseline inspected: **2026-12-25**, gameplay commit **`af1f237`**,
 
 ## Ready in the repository
 
-V enters first-person spaceship flight from system/galaxy overviews at the
-current camera eye and heading, with zero velocity. C switches perspective;
-V returns to the map. Galaxy-map C retains its connection shortcut. Outward
-motion is required to leave a system when starting beyond its flight boundary.
-Release compilation and flight/arrival geometry tests passed; native graphical
-input verification remains outstanding.
+Airborne player movement now conserves momentum across released thrust and
+camera turns, with gravity, smooth X braking and existing contact/impact handling.
+Walking/jump motion seeds free-flight velocity; ordinary planet movement sweeps
+Cartesian points through the topology inverse. Ring/cylinder center crossing and
+Nexus opening behavior remain supported. Ordinary gravity scales with world size;
+engineered habitats retain standard gravity (precise rules in design-rules.md).
+Verified: 4,966 tests passed and the Release build succeeded. Headless game checks
+covered actual coasting, jump momentum, standard gravity, curved Cartesian motion,
+Nexus open-air falling and inertial cylinder crossing. Native flight feel and
+visual transitions still need playtesting.
 
-Mouse-wheel camera transitions now work in worlds and both spaceship scales:
-fully zooming third person in enters first person, and any outward first-person
-wheel movement returns to close third person without moving the avatar. Inward
-world spaceship arrivals now start outside shell/ring/cylinder hulls, hover until
-approaching, and retain an unobstructed chase camera. Release build, 4,879 tests,
-and headless exterior-camera/perspective/movement-preservation checks passed.
+Flying out of a world now crossfades the departing world view into live System
+Flight using the existing 0.7-second spaceship transition. Source capture restores
+world/system visibility and camera state afterward; controls stay active. Shell
+system images retain a pole-facing view with a slight tilt to expose inner terrain.
+Release build passed; the new fade and preview appearance need in-game checking.
 
-Controlled in-world vertical flight now accelerates both upward (Space) and
-downward (Left Ctrl), sharing the five-second flight ramp and safe landing limits.
-Passive gravity remains unmodified. Thrusters require active player thrust and
-are hidden during passive falling/coasting, loss of input focus and menus;
-world jump/swim clearance rules still apply. Release build and 4,878 tests passed,
-including descent parity/landing and thrust-versus-falling eligibility.
+System/Galactic Flight now supports click-to-toggle heading locks on worlds,
+systems and neighboring sky systems, with T to acquire the crosshair target or
+unlock. World locks lead orbital motion and assist W-held interception within
+normal acceleration. Lateral correction now stays active without W for every
+flight lock, preserving closing speed; manual strafe/vertical input overrides its
+axis and X takes priority. Automatic-only correction uses orange side jets, with
+idle orbital drift suspended while locked. Focused lock/flight tests and a Release
+build verify the change; visual feel remains unverified.
+Manual strafing/vertical input can also accompany guided approach; entry
+checks include moving-world sweeps. A linked white lead circle marks the exact
+predicted point used by heading assistance. Q/E remain manual roll.
+Guided W now automatically brakes excessive closing and lateral velocity relative
+to the orbiting world, retaining a gentle entry speed. Boost uses the same safe
+approach plan, and the brake jets show automatic slowing. High-speed moving-world
+approach tests passed both with and without boost.
+The themed flight panel shows speed plus the current lock name/distance; locked squares/home diamonds
+gain outward ticks and off-screen targets gain direction arrows. Original
+runtime beeps distinguish locking/unlocking. A neighboring-system lock follows
+the transition into galactic flight; arrival/map exit clears it. Thrust, braking
+and roll flames now fade briefly after release, keeping their exhaust direction.
+Boost has a single centered blue plume with an independent fade into ordinary
+dual orange thrust. Roll/brake flames stay orange and Shift does not speed them up.
+Verified: 4,954 tests passed and the Release build succeeded, including automatic
+approach braking from high speed with/without boost, gentle moving-world entry, gradual
+and antipodal aiming, orbital interception with lateral momentum, relative entry
+sweeps, unchanged Shift braking, frame orthogonality and flame release/repress
+regressions. Headless game checks verified independent blue/orange fade channels,
+centered boost/dual normal geometry and orange roll/brake palette under Shift.
+Live marker picking, HUD appearance, flight feel and sound playback remain unverified.
 
-Spaceship world entry places the avatar outside the world at the safe exterior
-flight limit, respecting Nexus lift and the contacted ordinary-planetoid hemisphere.
-Thrusters also render in world
-third person only during flight more than two tiles above ground/water, excluding
-walking, swimming and short hops. Release build and all 4,874 tests passed,
-including world-shape arrival limits and thruster clearance rules. New world-flame
-appearance remains a graphics-session check under the existing device limitation.
+Gas giants now offer Floating platforms in the Additions list, with a rare
+natural-generation roll. The seed chooses 1–5 circular habitats following the
+globe's curvature, joined by randomized great-circle bridges and bordered by
+mega walls. Each habitat has independent procedural map/moisture settings in
+Edit platforms. The gas sphere remains traversable between habitats; its actual
+simulation host remains surface-free. Bridge decks exclude freshwater, and gas
+impacts do not excavate terrain. System images include the gas body and habitats.
+Platform walls now ignore gas navigation elevations and follow the ring-world
+height/mountain-clearance rules. Backing uses mega-wall gray and sits just above
+the gas. Clouds add the platform offset and use a conservative interior mask at
+the Nexus cloud level; geometry stays contained while weather evolves. All 4,946
+tests and the Release build passed. Headless game checks verified cloud mesh
+height, stationary containment frame, gray underside vertices and gas clearance;
+actual appearance remains unverified.
+Newly generated bridge approaches now grade extreme terrain smoothly toward the
+deck, preserving distant terrain and wall borders. All 17 platform tests and a
+Release build passed after this change; rendered appearance still needs checking.
+Verified: 4,920 tests passed and the Release game built successfully. Headless
+game checks covered independent editor settings, seeded counts, curved coordinate
+round-trips, deck/cloud clearance, gas movement, first/third-person camera heights
+and system-image bounds. Actual rendered appearance remains unverified.
 
-Spaceship mode now supports wheel zoom in system/galactic flight: first person
-uses 1x/2x/4x FOV, third person adjusts chase distance. System departure and entry
-crossfade the old scene into the live destination over 0.7 seconds while movement
-continues. Reverse fade survives cached entry and the first-visit completion hook;
-the source galaxy camera is captured at marker contact rather than overshooting it.
-Release build and headless zoom/partial-wheel/bounds/unchanged-motion/capture-state/
-entry-hook/cancellation checks passed. Visual crossfade verification remains outstanding
-under the graphics-device limitation noted below.
+Engineered worlds now support flight crashes against Nexus platforms and
+ring/cylinder/shell surfaces. Rings and cylinders enter through an open side/end above the rim,
+then angle onto the inner deck. Shells enter through the nearer polar port, clear
+the mega-wall collar and strike inner terrain. Bounded swept movement stops both
+at their first solid contact, preserving entry speed and keeping the camera above
+the inner surface. First/third-person cameras are constrained above solid habitat
+floors while preserving openings/tunnels. Gas giant impacts use sound and a pale
+atmospheric particle burst, without terrain changes or impact waves.
+Release build, 26 arrival tests, headless high-speed opening-to-impact checks,
+36 first/third-person camera-clearance checks, and gas impact/no-surface-allocation
+checks passed. Earlier shell checks applied the actual rim walls.
+New appearance remains a native graphics-session check.
 
-Flight now has cosmetic third-person thruster flames and continues into Galactic
-Flight beyond the system's outer boundary. Flying into system markers resumes
-system flight, retaining orientation/perspective/momentum and using the existing
-cache or staged first-visit generation. M/Esc opens the appropriate map. Checked
-with 4,862 passing tests, a Release build, and headless first/third-person galaxy
-departure, momentum, cached entry, completion-hook and map-exit checks. New flame/
-galactic-flight appearance remains unverified: native probes stalled creating a
-graphics device before drawing and were stopped. Full staged first-visit rendering
-also remains a graphics-session check.
+Shift flames are blue and wider,
+boost accelerates faster to 15 units/s, and releasing Shift preserves momentum
+even with ordinary thrust held. X braking is smoother in space and during entry.
+Release build, 30 focused flight/arrival tests, and headless actual crashes on all
+four engineered shapes plus dust normals/blue palette/flame width passed. New
+appearance and audio/flight feel remain native graphics-session checks.
 
-First/third-person automatic world departure now enters System Flight with
-heading retained, gentle launch momentum and placement just beyond the world
-image. Q/E roll is available. Sustained in-world flight accelerates up to 10x
-over five seconds, while walking/swimming/gravity retain their normal timing.
-The system flight mode provides thrust/coast/brake controls, world images and
-orbital context. Swept image entry loads the contacted world without a map voyage,
-retaining perspective; ordinary planetoids use the contacted hemisphere. M/Esc
-switches to the normal system map. Release build and all 4,861 tests passed.
-Native checks cover first/third-person departure/coast/render/entry/M-map, gentle
-close departure and E/R roll; sustained ascent from height 32 entered space in
-10.3 seconds in each perspective without bypassing the low-drift launch cap.
+Flight now uses directional, slightly pitched thruster plumes and opposing roll
+jets, without smoke trails. Space plumes are drawn behind/in front of the
+avatar according to their position; world plumes use terrain/avatar depth. Active
+world descent can show thrust; passive falling alone cannot. System flight uses
+temperature orbit colors, green complex-life markers, softer green simple-life
+markers and a speed readout;
+galactic flight also shows speed. First-visit system generation holds the galaxy
+flight sky behind the progress bar, then starts the 0.7-second arrival fade.
+
+World arrivals now use close body-scaled clearance, retaining the incoming flight
+velocity and an entry-speed ceiling while steering/braking. Contact is clamped to the surface;
+hard landings show dirt and very fast arrivals create a small meteor impact.
+Exit velocity is reduced to extremely gentle drift. After world exit, speed stays
+at or below 0.5 units/s for three seconds, then its limit eases upward over eight
+seconds; held first-person movement must be released before thrust resumes.
+Space acceleration is now gradual in both scales. Inactive thrust in system
+flight gradually relaxes toward an orbit. Galactic flight coasts without automatic
+slowdown; manual braking remains available.
+
+V enters first person from either map at the overview eye and heading; C switches
+perspective and V/M/Esc returns to the map. Wheel-in from third person reaches
+first person; wheel-out returns to close third person. Wheel-in in first person
+has no effect; Z controls magnification in worlds and space. Normal world flight
+still ramps over five seconds, including ascent/descent, without changing ground,
+swimming or commanded-critter movement. Galactic Connections/L controls remain.
+
+All shipped WAVs were replaced with original, reproducible crunchy synthetic
+sound effects after the owner identified the old clips as third-party game audio.
+Nukes, meteors, comets and player impacts share a bounded crash sound. Rebuild
+assets with tools/GenerateOriginalSoundEffects.ps1; no sampled recordings are used.
+
+Verified: Release compilation, 4,883 passing tests, and headless shell approach/
+contact, retained entry momentum, fast-impact dirt, forward/reverse
+plume pitch and all six PCM WAV checks.
+Tests include slow orbital relaxation, surface tunneling prevention and arrival
+clearance. Actual new rendering, audio quality and flight feel remain unverified:
+recent native graphics probes stalled creating a device before drawing. Earlier
+native flight checks are historical evidence, not validation of these new effects.
 
 Nutrient view now shows ordinary/frozen carcass nutrition markers in 2D/3D.
 Village apes can scavenge alongside villageless apes. Subzero has no hidden outer-

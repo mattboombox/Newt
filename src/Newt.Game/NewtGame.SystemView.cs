@@ -736,7 +736,12 @@ public sealed partial class NewtGame
     {
         Vector3 center;
         float radius;
-        if (IsPlanetoid3D)
+        if(_world.FloatingPlatforms is not null)
+        {
+            center=Vector3.Zero;
+            radius=PlanetoidGeometry.Radius(_world.Width)+FloatingPlatformLayout.HeightOffset+16;
+        }
+        else if (IsPlanetoid3D)
         {
             center = Vector3.Zero;
             radius = PlanetoidGeometry.Radius(_world.Width) + (_world.IsShellWorld?1:14);
@@ -759,9 +764,12 @@ public sealed partial class NewtGame
     private (Matrix View, Matrix Projection) SystemPreviewMatrices()
     {
         var (center, radius) = SystemWorldSphere();
-        var eye = center + Vector3.Normalize(new Vector3(1, 0.9f, 1.4f)) * radius * 3;
+        // Keep the polar opening prominent, tilted enough to reveal inner terrain.
+        var direction = _world.IsShellWorld ? Vector3.Normalize(new Vector3(.25f,1,.15f)) : Vector3.Normalize(new Vector3(1, 0.9f, 1.4f));
+        var imageUp = _world.IsShellWorld ? Vector3.Backward : Vector3.Up;
+        var eye = center + direction * radius * 3;
         var span = radius * 2.15f;
-        return (Matrix.CreateLookAt(eye, center, Vector3.Up),
+        return (Matrix.CreateLookAt(eye, center, imageUp),
             Matrix.CreateOrthographic(span * GraphicsDevice.Viewport.AspectRatio, span, 0.1f, radius * 6));
     }
 

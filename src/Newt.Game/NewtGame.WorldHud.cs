@@ -73,7 +73,7 @@ public sealed partial class NewtGame
     {
         var left = x + HudPadding;
         var available = Math.Max(1, width - HudPadding * 2);
-        DrawLine($"{GetMapShapeName(_mapShape)} / {GetWorldSizeName(_preset)} / {GetMapTypeName(_mapType)}", 8, UiAccent);
+        DrawLine(_world.FloatingPlatforms is {} platforms?$"Floating platforms / {platforms.Centers.Count} habitats":$"{GetMapShapeName(_mapShape)} / {GetWorldSizeName(_preset)} / {GetMapTypeName(_mapType)}", 8, UiAccent);
         var speedScale = WorldSpeedHudScale;
         _spriteBatch!.DrawString(_hudFont!, WorldTickHudText,
             new Vector2(left, hudY + (WorldSpeedHudWrapped ? 26 : 28)), UiText,
@@ -88,8 +88,8 @@ public sealed partial class NewtGame
         var climate = GetWorldSeasonLine().Replace("Seasons ", "").Replace("Spring", "Spr").Replace("Summer", "Sum")
             .Replace("Winter", "Win").Replace("Engineered climate zones", "Engineered").Replace("Uniform climate", "Uniform");
         DrawLine($"{climate} | {ConfiguredWorldTemperature(_world)}{TerraformOffsetText(_world.TemperatureTerraformOffset)}{(_world.Atmosphere is AtmosphereKind.Thick ? " (+1 air)" : "")}", detailTop + 18);
-        DrawLine(_world.IsGasGiant ? "Air Thick" : $"Air {_world.Atmosphere}{TerraformOffsetText(_world.AtmosphereTerraformOffset)} | Moist {WorldMoistureSettings.Name(_world.MoistureLevel)}", detailTop + 36);
-        DrawLine($"Shield {_world.EffectiveMagneticShielding}{TerraformOffsetText(_world.ShieldingTerraformOffset)} | Rad {_world.BackgroundRadiation}", detailTop + 54);
+        DrawLine(_world.IsGasGiant ? "Air Thick" : $"Air {_world.Atmosphere}{TerraformOffsetText(_world.AtmosphereTerraformOffset)} | Moist {(_world.FloatingPlatforms is null?WorldMoistureSettings.Name(_world.MoistureLevel):"Per platform")}", detailTop + 36);
+        DrawLine($"Shield {_world.EffectiveMagneticShielding}{TerraformOffsetText(_world.ShieldingTerraformOffset)} | Rad {_world.BackgroundRadiation} | Grav {ThreeDGeometry.PlayerGravityScale(_world):0.##}", detailTop + 54);
 
         void DrawLine(string text, int y, Color? color = null)
         {

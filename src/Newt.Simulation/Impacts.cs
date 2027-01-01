@@ -25,7 +25,7 @@ public static class Impacts
     {
         ArgumentNullException.ThrowIfNull(world);
         if (!world.Contains(center)) throw new ArgumentOutOfRangeException(nameof(center));
-        if(world.IsGasGiant){world.RemoveCritterAt(center);world.RemoveTeleporterAt(center);world.RemoveTerraformBuilding(center);return new(center,0,0,0,0);}
+        if(world.IsAtmosphericTile(center)){world.RemoveCritterAt(center);world.RemoveTeleporterAt(center);world.RemoveTerraformBuilding(center);return new(center,0,0,0,0);}
         world.SetElevation(center, world.GetElevation(center) - 0.04f);
         ClearImpactEntities(world, center);
         world.SetSurfaceCover(center, SurfaceCover.Stone, world.Tick + 18 * SimulationWorld.TicksPerSecond);
@@ -44,7 +44,7 @@ public static class Impacts
         if(!world.Contains(center))throw new ArgumentOutOfRangeException(nameof(center));
         if(megatons is <1 or >10)throw new ArgumentOutOfRangeException(nameof(megatons));
         var radius=8*MathF.Cbrt(megatons);
-        if(world.IsGasGiant){world.ImpactWaves.Add(new ImpactWaveActivity(center,radius,0.65f,1,WaveKind.Nuke));return new(center,megatons,0,(int)MathF.Ceiling(radius),0);}
+        if(world.IsAtmosphericTile(center)){world.ImpactWaves.Add(new ImpactWaveActivity(center,radius,0.65f,1,WaveKind.Nuke));return new(center,megatons,0,(int)MathF.Ceiling(radius),0);}
         var wave=new ImpactWaveActivity(center,radius,0.65f,1,WaveKind.Nuke);
         // Spherical shock fronts omit their center; nuclear fallout and crater
         // clearing must include it exactly once on every world shape.
@@ -106,7 +106,7 @@ public static class Impacts
             throw new ArgumentOutOfRangeException(nameof(magnitude));
         }
 
-        if(world.IsGasGiant)
+        if(world.IsAtmosphericTile(center))
         {
             var radius=rifleSized?1:fragmentRadius??(2+6*magnitude);
             world.ImpactWaves.Add(new ImpactWaveActivity(center,radius,0.8f,magnitude) { IsComet = comet });
@@ -203,6 +203,7 @@ public static class Impacts
             {
                 world.AdvanceMassTeleportWave(wave);
             }
+            else if(world.IsAtmosphericTile(wave.Center))world.ApplyAtmosphericBlast(wave);
             else if (wave.Kind is WaveKind.Tsunami)
             {
                 ApplyTsunamiAnnulus(world, wave, previousRadius, wave.CurrentRadius);

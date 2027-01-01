@@ -18,7 +18,10 @@ public sealed partial class NewtGame
     {
         if(_world.IsShellWorld)return Framework(ShellGeometry.Position(Numerics(point),_world.Width,owner));
         if (IsPlanetoid3D)
+        {
+            if(_world.FloatingPlatforms is not null)point.Y+=FloatingPlatformLayout.HeightOffset;
             return Framework(PlanetoidGeometry.Position(Numerics(point), _world.Width, owner));
+        }
         if (_world.Body is WorldBody.Nexus)
             return new Vector3(point.X, point.Y + NexusLift3D(point.X, point.Z), point.Z);
         if (!IsRing3D) return point;
@@ -38,6 +41,7 @@ public sealed partial class NewtGame
 
     private float NexusLift3D(float x, float z)
     {
+        if(_world.FloatingPlatforms is not null)return 0;
         var center = NexusLayout.Center(_world);
         return ThreeDGeometry.NexusPetalLift(x - center.X, z - center.Y, NexusLayout.Radius(_world));
     }
@@ -46,7 +50,11 @@ public sealed partial class NewtGame
     {
         if(_world.IsShellWorld)return Framework(ShellGeometry.TilePosition(Numerics(point),_world.Width));
         if (IsPlanetoid3D)
-            return Framework(PlanetoidGeometry.TilePosition(Numerics(point), _world.Width));
+        {
+            var local=Framework(PlanetoidGeometry.TilePosition(Numerics(point), _world.Width));
+            if(_world.FloatingPlatforms is not null)local.Y-=FloatingPlatformLayout.HeightOffset;
+            return local;
+        }
         if (IsRing3D)
             return Framework(RingGeometry.StripPosition(Numerics(point), _world.Width, _world.Height));
         if (_world.Body is WorldBody.Nexus)

@@ -3,6 +3,17 @@ using Newt.Simulation;
 namespace Newt.Game;
 internal static class ShellGeometry
 {
+    internal static (Vector3 Position,Vector3 Direction) FlightEntry(int width,bool north,float azimuth,float surfaceHeight)
+    {
+        var radius=PlanetoidGeometry.Radius(width);
+        var pole=Vector3.UnitY*(north?1:-1);
+        var across=new Vector3(MathF.Cos(azimuth),0,MathF.Sin(azimuth));
+        var position=pole*(radius+4);
+        // Aim well beyond the opening, so the path clears the inward mega-wall
+        // collar before approaching the far inner surface at an angle.
+        var target=(across*.8f-pole*.6f)*Math.Max(radius*.4f,radius-surfaceHeight);
+        return(position,Vector3.Normalize(target-position));
+    }
     // Leave room for the tile-wide rim, cloud-cell corners and rotating cube seams.
     internal static float CloudOpeningCosine(int width) =>
         MathF.Cos(MathF.Acos(ShellWorldLayout.OpeningCosine) + 3f / PlanetoidGeometry.Radius(width));

@@ -87,6 +87,8 @@ public sealed partial class NewtGame
         {
             using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Content", "Sounds", "anti-materiel-rifle.wav"));
             _rifleSound = SoundEffect.FromStream(stream);
+            using var impactStream=File.OpenRead(Path.Combine(AppContext.BaseDirectory,"Content","Sounds","impact.wav"));
+            _impactSound=SoundEffect.FromStream(impactStream);
             foreach (var name in new[] { "missile-launch.wav", "missile-launch2.wav" })
             {
                 var path = Path.Combine(AppContext.BaseDirectory, "Content", "Sounds", name);
@@ -269,6 +271,7 @@ public sealed partial class NewtGame
                     {
                         Impacts.CreateNuclearImpact(_world,shot.ImpactTile,yield);
                         _nuclearBlooms.Add(new(_world,shot.ImpactTile,yield));
+                        PlayImpactSound();
                     }
                     else Impacts.CreateMissileImpact(_world, shot.ImpactTile);
                 }
@@ -281,6 +284,7 @@ public sealed partial class NewtGame
                     : seconds;
                 if (shot.Timing.Advance(elapsed) && shot.LavaLaunchTick is null)
                 {
+                    if(shot.NuclearMegatons is not null || shot.MeteorMagnitude is not null || shot.IsComet)PlayImpactSound();
                     if(shot.NuclearMegatons is {} yield)
                     {
                         Impacts.CreateNuclearImpact(_world,shot.ImpactTile,yield);

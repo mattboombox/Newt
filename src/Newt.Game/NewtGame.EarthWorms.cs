@@ -43,6 +43,12 @@ public sealed partial class NewtGame
     {
         if(_spriteBatch is null || _pixel is null || MapViewActive && !DataViewShowsObjects)return;
         _earthWormDirtParticlesRemaining=1024;
+        if(_playerImpactTile is not null)
+        {
+            var age=(float)(_earthWormBurrowSeconds-_playerImpactAt);
+            if(age>.6f)_playerImpactTile=null;
+            else DrawPlayerFlightImpact(age);
+        }
         foreach(var (id,visual) in _earthWormBurrows)
         {
             if(!_world.TryGetCritter(id,out var worm) || !IsEarthWormBurrowing(worm))continue;

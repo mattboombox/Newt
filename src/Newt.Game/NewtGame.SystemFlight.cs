@@ -14,6 +14,10 @@ public sealed partial class NewtGame
     private Vector3 _surfaceFlightFrameStart;
     private float _surfaceFlightFrameSeconds;
     private float _flightThrustPower,_flightBrakePower,_flightVisualSeconds;
+    private float _flightRollPower;
+    private bool _flightAwaitingThrustRelease;
+    private bool _flightBoosting;
+    private float _worldExitFlightSeconds=float.PositiveInfinity;
     private Vector3 _flightThrustDirection,_flightBrakeDirection,_worldFlightThrustInput;
     private void HandleSpaceshipZoom(MouseState mouse)=>
         HandleWalkingWheelZoom(mouse.ScrollWheelValue-_previousMouse.ScrollWheelValue);
@@ -22,6 +26,7 @@ public sealed partial class NewtGame
 
     private void BeginFlightFromOverview(bool galaxy)
     {
+        ClearFlightLock();
         // Start at the overview eye, preserving its heading rather than jumping
         // back to the last surface avatar or carrying its old velocity.
         var camera=Matrix.Invert((galaxy?GalaxyMatrices():SharedSystemMatrices()).View);
@@ -29,6 +34,9 @@ public sealed partial class NewtGame
         _systemFlightForward=Vector3.Normalize(galaxy?camera.Forward:CanonicalSceneDirection(camera.Forward));
         _systemFlightUp=Vector3.Normalize(galaxy?camera.Up:CanonicalSceneDirection(camera.Up));
         _systemFlightVelocity=Vector3.Zero;_flightThrustPower=0;_flightBrakePower=0;
+        _flightRollPower=0;
+        _flightAwaitingThrustRelease=false;
+        _worldExitFlightSeconds=float.PositiveInfinity;
         _systemFlightOrigin=-1;_galaxyFlightOrigin=-1;
         _systemFlightActive=!galaxy;_galaxyFlightActive=galaxy;
         _playerView=PlayerView.FirstPerson;_playerCursorFree=false;
@@ -40,6 +48,10 @@ public sealed partial class NewtGame
     private void BeginSystemFlight()
     {
         if(_systemFlightActive)return;
+        ClearFlightLock();
+        _flightRollPower=0;
+        _flightAwaitingThrustRelease=_playerView is PlayerView.FirstPerson;
+        _worldExitFlightSeconds=0;
         _flightBrakePower=0;
         EnsureSystemSceneFrame();
         var camera=Matrix.Invert(FirstPersonMatrices3D().View);
@@ -49,6 +61,7 @@ public sealed partial class NewtGame
             ?CanonicalSceneDirection((point-_surfaceFlightFrameStart)/_surfaceFlightFrameSeconds)/SystemSceneScale:Vector3.Zero;
         var forward=Vector3.Normalize(CanonicalSceneDirection(camera.Forward));
         var up=Vector3.Normalize(CanonicalSceneDirection(camera.Up));
+        BeginSpaceshipCrossfade(fromWorld:true);
         OpenSystemView();
         var departure=SystemFlightGeometry.Departure(Numerics(SystemCanonicalWorld(_systemActiveSlot)),Numerics(position),Numerics(velocity),
             SystemSceneGeometry.WorldRadius*SystemWorldImageScale(_systemActiveSlot),
@@ -72,6 +85,7 @@ public sealed partial class NewtGame
 
     private void EndSystemFlightToMap()
     {
+        ClearFlightLock();
         CancelSpaceshipCrossfade();
         _systemFlightActive=false;_systemFlightOrigin=-1;
         _systemTransition=1;_systemVisitingSlot=-1;_firstPersonMouseReady=false;
@@ -80,8 +94,9 @@ public sealed partial class NewtGame
 
     private void UpdateSystemFlight(GameTime time,KeyboardState keyboard,MouseState mouse,bool acceptInput)
     {
+        _flightLockTurnInput=_flightLockSideInput=Vector2.Zero;
         _accumulator=TimeSpan.Zero;
-        if(!acceptInput){_firstPersonMouseReady=false;_flightThrustPower=0;_flightBrakePower=0;return;}
+        if(!acceptInput){_firstPersonMouseReady=false;_flightThrustPower=0;_flightBrakePower=0;_flightRollPower=0;AdvanceFlightFlameFade((float)time.ElapsedGameTime.TotalSeconds);return;}
         if(WasPressed(keyboard,Keys.M) || WasPressed(keyboard,Keys.Escape) || WasPressed(keyboard,Keys.V))
         {if(_galaxyFlightActive)EndGalaxyFlightToMap();else EndSystemFlightToMap();return;}
         if(WasPressed(keyboard,Keys.N))
@@ -91,6 +106,7 @@ public sealed partial class NewtGame
         if(_galaxyFlightActive)HandleGalacticFlightConnections(keyboard,mouse);
         HandleSpaceshipZoom(mouse);
         HandlePlayerCursorToggle(mouse);
+        HandleFlightLock(keyboard,mouse);
         var seconds=Math.Clamp((float)time.ElapsedGameTime.TotalSeconds,0,.1f);
         _spaceshipFadeAge=Math.Min(SpaceshipFadeSeconds,_spaceshipFadeAge+seconds);
         if(!_galaxyFlightActive)_systemOrbitSeconds+=seconds;
@@ -108,21 +124,81 @@ public sealed partial class NewtGame
         _systemFlightForward=Vector3.Normalize(Vector3.TransformNormal(_systemFlightForward,turn));
         _systemFlightUp=Vector3.Normalize(Vector3.TransformNormal(_systemFlightUp,turn));
         var roll=((keyboard.IsKeyDown(Keys.E)?1:0)-(keyboard.IsKeyDown(Keys.Q)?1:0))*seconds*1.5f;
+        _flightRollPower=roll==0?0:MathF.Sign(roll);
         _systemFlightUp=Framework(SystemFlightGeometry.RollUp(Numerics(_systemFlightForward),Numerics(_systemFlightUp),roll));
+        AimFlightLock(seconds);
         right=Vector3.Normalize(Vector3.Cross(_systemFlightForward,_systemFlightUp));
         if(captured)Mouse.SetPosition(centerX,centerY);
         _firstPersonMouseReady=captured;
         var thrust=_systemFlightForward*((keyboard.IsKeyDown(Keys.W)?1:0)-(keyboard.IsKeyDown(Keys.S)?1:0))+
             right*((keyboard.IsKeyDown(Keys.D)?1:0)-(keyboard.IsKeyDown(Keys.A)?1:0))+
             _systemFlightUp*((keyboard.IsKeyDown(Keys.Space)?1:0)-(keyboard.IsKeyDown(Keys.LeftControl)?1:0));
+        if(_flightAwaitingThrustRelease)
+        {
+            if(!keyboard.IsKeyDown(Keys.W) && !keyboard.IsKeyDown(Keys.S) &&
+                !keyboard.IsKeyDown(Keys.A) && !keyboard.IsKeyDown(Keys.D) &&
+                !keyboard.IsKeyDown(Keys.Space) && !keyboard.IsKeyDown(Keys.LeftControl))
+                _flightAwaitingThrustRelease=false;
+            thrust=Vector3.Zero;
+        }
+        var guidedApproach=false;
+        var manualThrust=keyboard.IsKeyDown(Keys.W) || keyboard.IsKeyDown(Keys.S) || keyboard.IsKeyDown(Keys.A) ||
+            keyboard.IsKeyDown(Keys.D) || keyboard.IsKeyDown(Keys.Space) || keyboard.IsKeyDown(Keys.LeftControl);
+        if(!_galaxyFlightActive && _flightLockWorld>=0 && !_flightAwaitingThrustRelease &&
+            keyboard.IsKeyDown(Keys.W) && !keyboard.IsKeyDown(Keys.S) && !keyboard.IsKeyDown(Keys.X))
+        {
+            guidedApproach=true;
+            thrust=Framework(SystemFlightGeometry.LockGuidanceThrust(Numerics(SystemCanonicalWorld(_flightLockWorld)-_systemFlightPosition),
+                Numerics(_systemFlightVelocity),Numerics(LockedWorldVelocity()),
+                SystemFlightGeometry.FlightAcceleration,
+                keyboard.IsKeyDown(Keys.LeftShift)?SystemFlightGeometry.MaximumBoostFlightSpeed:6));
+            thrust+=right*((keyboard.IsKeyDown(Keys.D)?1:0)-(keyboard.IsKeyDown(Keys.A)?1:0))+
+                _systemFlightUp*((keyboard.IsKeyDown(Keys.Space)?1:0)-(keyboard.IsKeyDown(Keys.LeftControl)?1:0));
+            _flightLockSideInput=new(Vector3.Dot(thrust,right),Vector3.Dot(thrust,_systemFlightUp));
+        }
+        else if(HasFlightLock && !_flightAwaitingThrustRelease && !keyboard.IsKeyDown(Keys.X) && FlightLockDirection() is {} offset)
+        {
+            var targetVelocity=!_galaxyFlightActive && _flightLockWorld>=0?LockedWorldVelocity():Vector3.Zero;
+            var correction=Framework(SystemFlightGeometry.LockLateralThrust(Numerics(offset),Numerics(_systemFlightVelocity),Numerics(targetVelocity)));
+            // Manual strafing/vertical input overrides assistance on that axis.
+            if(keyboard.IsKeyDown(Keys.A) || keyboard.IsKeyDown(Keys.D))correction-=right*Vector3.Dot(correction,right);
+            if(keyboard.IsKeyDown(Keys.Space) || keyboard.IsKeyDown(Keys.LeftControl))correction-=_systemFlightUp*Vector3.Dot(correction,_systemFlightUp);
+            thrust+=correction;
+            _flightLockSideInput=new(Vector3.Dot(correction,right),Vector3.Dot(correction,_systemFlightUp));
+        }
         var previous=_systemFlightPosition;
-        _flightThrustPower=thrust.LengthSquared()>0?(keyboard.IsKeyDown(Keys.LeftShift)?1.5f:1):0;
+        _flightBoosting=keyboard.IsKeyDown(Keys.LeftShift);
+        _flightThrustPower=manualThrust && thrust.LengthSquared()>0?(keyboard.IsKeyDown(Keys.LeftShift)?1.5f:1):0;
         _flightBrakePower=keyboard.IsKeyDown(Keys.X)?Math.Clamp(_systemFlightVelocity.Length()/2,0,1):0;
-        _flightThrustDirection=thrust.LengthSquared()>0?Vector3.Normalize(thrust):Vector3.Zero;
-        _flightBrakeDirection=_flightBrakePower>0?Vector3.Normalize(_systemFlightVelocity):Vector3.Zero;
+        if(thrust.LengthSquared()>0)_flightThrustDirection=Vector3.Normalize(thrust);
+        if(_flightBrakePower>0)_flightBrakeDirection=Vector3.Normalize(_systemFlightVelocity);
+        var exitSpeedLimit=_galaxyFlightActive || !float.IsFinite(_worldExitFlightSeconds)
+            ?float.PositiveInfinity:SystemFlightGeometry.DepartureSpeedLimit(_worldExitFlightSeconds);
         var moved=SystemFlightGeometry.Advance(Numerics(previous),Numerics(_systemFlightVelocity),Numerics(thrust),seconds,
-            keyboard.IsKeyDown(Keys.LeftShift),keyboard.IsKeyDown(Keys.X));
+            keyboard.IsKeyDown(Keys.LeftShift) && manualThrust,keyboard.IsKeyDown(Keys.X),exitSpeedLimit);
+        if(guidedApproach)
+        {
+            var braked=SystemFlightGeometry.BrakeLockedApproach(Numerics(SystemCanonicalWorld(_flightLockWorld))-moved.Position,
+                moved.Velocity,Numerics(LockedWorldVelocity()),SystemSceneGeometry.WorldRadius*SystemWorldImageScale(_flightLockWorld),
+                SystemFlightGeometry.FlightAcceleration,seconds);
+            var brakeSpeedLimit=Math.Min(SystemFlightGeometry.MaximumBoostFlightSpeed,exitSpeedLimit);
+            if(braked.LengthSquared()>brakeSpeedLimit*brakeSpeedLimit)
+                braked=System.Numerics.Vector3.Normalize(braked)*brakeSpeedLimit;
+            var correction=moved.Velocity-braked;
+            if(correction.LengthSquared()>.000001f)
+            {
+                _flightBrakePower=Math.Clamp(correction.Length()/Math.Max(.001f,seconds*SystemFlightGeometry.FlightBrakingRate),0,1);
+                _flightBrakeDirection=Framework(System.Numerics.Vector3.Normalize(correction));
+            }
+            moved=(moved.Position+(braked-moved.Velocity)*(seconds*.5f),braked);
+        }
+        AdvanceFlightFlameFade(seconds);
+        if(!_flightAwaitingThrustRelease)_worldExitFlightSeconds+=seconds;
+        if(_worldExitFlightSeconds>=11)_worldExitFlightSeconds=float.PositiveInfinity;
         _systemFlightPosition=Framework(moved.Position);_systemFlightVelocity=Framework(moved.Velocity);
+        if(!_galaxyFlightActive && !HasFlightLock && _systemFlightOrigin<0 && thrust.LengthSquared()==0 && !keyboard.IsKeyDown(Keys.X))
+            _systemFlightVelocity=Framework(SystemFlightGeometry.OrbitDrift(Numerics(_systemFlightPosition),
+                Numerics(_systemFlightVelocity),System.Numerics.Vector3.Zero,Numerics(_systemFlightUp),seconds));
         if(_galaxyFlightActive){CheckGalaxyFlightEntry(previous);return;}
         var destination=-1;var earliest=2f;
         for(var slot=0;slot<_systemWorlds.Length;slot++)
@@ -135,7 +211,8 @@ public sealed partial class NewtGame
                 if(Vector3.Distance(previous,center)>radius*1.25f)_systemFlightOrigin=-1;
                 else continue;
             }
-            if(SystemFlightGeometry.EntryFraction(Numerics(previous),Numerics(_systemFlightPosition),Numerics(center),radius) is {} hit && hit<earliest)
+            var previousCenter=SystemCanonicalWorldAt(slot,SystemSceneSeconds-seconds);
+            if(SystemFlightGeometry.EntryFraction(Numerics(previous-previousCenter),Numerics(_systemFlightPosition-center),System.Numerics.Vector3.Zero,radius) is {} hit && hit<earliest)
             {destination=slot;earliest=hit;}
         }
         if(destination>=0)EnterWorldFromSystemFlight(destination,Vector3.Lerp(previous,_systemFlightPosition,earliest));
@@ -145,8 +222,10 @@ public sealed partial class NewtGame
 
     private void EnterWorldFromSystemFlight(int slot,Vector3 approachPoint)
     {
+        ClearFlightLock();
         CancelSpaceshipCrossfade();
         var direction=_systemFlightForward;var up=_systemFlightUp;
+        var entryVelocity=_systemFlightVelocity;
         _systemFlightActive=false;_systemFlightOrigin=-1;
         EnterSystemWorld(slot);ResetSystemWorldCamera();
         if(IsPlanetoid3D)
@@ -160,15 +239,24 @@ public sealed partial class NewtGame
             var local=RingGeometry.StripPosition(Numerics(SystemScenePoint(approachPoint)),_world.Width,_world.Height);
             _focus3D=new(local.X,Math.Clamp(local.Z,.5f,_world.Height-.5f));
         }
+        else if(_world.Body is WorldBody.Nexus)
+        {
+            var local=LocalPoint3D(SystemScenePoint(approachPoint));
+            var spawn=ThreeDGeometry.PlayerSpawnPosition(_world,new(local.X,local.Z));
+            _focus3D=new(spawn.X,spawn.Y);
+        }
         ConfigureSmoothArrival(approachPoint,direction,up);
         _firstPersonEyeHeight=ThreeDGeometry.FarthestWorldArrivalHeight(_world,
             _world.Body is WorldBody.Nexus?NexusLift3D(_focus3D.X,_focus3D.Y):0);
         _worldExteriorArrival=_world.IsShellWorld || IsRing3D;
         _playerBelowWorld=_worldExteriorArrival;
-        if(_worldExteriorArrival)
+        if(IsRing3D)ConfigureCylinderFlightEntry();
+        if(_world.IsShellWorld)ConfigureShellFlightEntry();
+        BeginWorldFlightMomentum(entryVelocity);
+        if(_worldExteriorArrival || _world.IsShellWorld || IsRing3D)
         {
             var (east,surfaceUp,south)=SurfaceFrame3D(_focus3D.X,_focus3D.Y);
-            var heading=SystemSceneDirection(direction);
+            var heading=_worldArrivalVelocity.LengthSquared()>.0001f?Vector3.Normalize(_worldArrivalVelocity):SystemSceneDirection(direction);
             _pitch3D=Math.Clamp(MathF.Asin(Math.Clamp(-Vector3.Dot(heading,surfaceUp),-1,1)),
                 -MathHelper.PiOver2+.02f,MathHelper.PiOver2-.02f);
             _yaw3D=MathF.Atan2(-Vector3.Dot(heading,east),-Vector3.Dot(heading,south));
@@ -180,12 +268,13 @@ public sealed partial class NewtGame
 
     private void DrawSystemFlight(GameTime time)
     {
-        if(_spaceshipDepartureWasGalaxy)
+        if(_spaceshipDepartureWasGalaxy || _spaceshipDepartureWasWorld)
             DrawSpaceshipTransition(time,toGalaxy:false);
         else DrawSystemFlightScene(time);
     }
     private void DrawSystemFlightScene(GameTime time)
     {
+        _flightLockTargets.Clear();
         if(_systemCapturePending)CaptureSystemDeparture(time);
         _worldCelestialSkyTint=Color.White;GraphicsDevice.Clear(Color.Black);
         var (view,projection)=SystemFlightMatrices();
@@ -201,7 +290,7 @@ public sealed partial class NewtGame
                 if(ProjectCelestial(Point(segment),view,projection,out var a,out var az) && az>.03f &&
                     ProjectCelestial(Point(segment+1),view,projection,out var b,out var bz) && bz>.03f &&
                     Vector2.Distance(a,b)<Math.Max(GraphicsDevice.Viewport.Width,GraphicsDevice.Viewport.Height)*4)
-                    DrawSystemLine(a,b,new Color(45,60,76));
+                    DrawSystemLine(a,b,SystemOrbitColor(orbit,new Color(45,60,76)));
             }
         }
         DrawSystemCelestials();
@@ -213,6 +302,9 @@ public sealed partial class NewtGame
                 {
                     var bounds=SystemWorldBounds(slot);
                     DrawSystemWorldMarker(bounds,slot,.7f,overlay:true);
+                    var hit=bounds;hit.Inflate(7,7);
+                    _flightLockTargets.Add((false,slot,hit,labelDepth));
+                    if(_flightLockWorld==slot)DrawFlightLockMarker(bounds,SystemHasStarter && slot==SystemStarterSlot);
                     _spriteBatch.DrawString(_hudFont!,SystemOrbitLabel(slot),new Vector2(bounds.Right+7,bounds.Y),UiMuted);
                 }
         if(_playerView is PlayerView.ThirdPerson && _playerGhostSprite is {} sprite &&
@@ -223,11 +315,12 @@ public sealed partial class NewtGame
             var size=CelestialImagePixels(SpriteScale3D*WalkingSpriteScale3D*.5f,depth,projection);
             _spriteBatch.Draw(sprite,screen,null,new Color(110,180,255)*.8f,0,new Vector2(sprite.Width,sprite.Height)/2,
                 new Vector2(size/sprite.Width,size/sprite.Height),SpriteEffects.None,0);
+            DrawFlightFlames(view,projection,SystemScenePoint(_systemFlightPosition),SystemSceneDirection(_systemFlightForward),
+                SystemSceneDirection(_systemFlightUp),SpriteScale3D*WalkingSpriteScale3D*.5f,front:true);
         }
         if(!_hudHidden)
         {
-            _spriteBatch.DrawString(_hudFont!,"SYSTEM FLIGHT  |  WASD  Space/Ctrl  Q/E roll  Shift boost  X brake  Wheel zoom  C view  M map",new Vector2(12,12),UiAccent);
-            _spriteBatch.DrawString(_hudFont!,$"Speed {_systemFlightVelocity.Length():0.00} units/s",new Vector2(12,36),UiText);
+            DrawFlightHud(view,projection);
             _spriteBatch.Draw(_pixel!,new Rectangle(GraphicsDevice.Viewport.Width/2-3,GraphicsDevice.Viewport.Height/2,7,1),Color.White);
             _spriteBatch.Draw(_pixel!,new Rectangle(GraphicsDevice.Viewport.Width/2,GraphicsDevice.Viewport.Height/2-3,1,7),Color.White);
         }

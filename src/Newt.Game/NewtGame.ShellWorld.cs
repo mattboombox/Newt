@@ -21,7 +21,7 @@ public sealed partial class NewtGame
     private RenderTarget2D? _shellSunSprite;
     private AlphaTestEffect? _shellSunEffect;
     private readonly VertexPositionColorTexture[] _shellSunQuad=new VertexPositionColorTexture[6];
-    private bool HasDarkHostCentralSun3D=>_world.Body is WorldBody.Nexus or WorldBody.RingWorld &&
+    private bool HasDarkHostCentralSun3D=>_world.FloatingPlatforms is null && _world.Body is WorldBody.Nexus or WorldBody.RingWorld &&
         SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType);
     private Vector3 CentralSunPosition3D=>_world.IsShellWorld?Vector3.Zero:
         _world.Body is WorldBody.RingWorld?new Vector3(0,RingGeometry.Radius(_world.Width),0):

@@ -89,6 +89,7 @@ public static class TerrainClassifier
 
     internal static void ApplyMegaWalls(SimulationWorld world)
     {
+        if(world.FloatingPlatforms is {} platforms){platforms.ApplyWalls(world);return;}
         if(world.IsShellWorld){ShellWorldLayout.ApplyOpenings(world);return;}
         if (world.Body is WorldBody.Nexus)
         {

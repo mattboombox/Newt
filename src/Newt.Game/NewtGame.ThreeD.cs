@@ -653,6 +653,7 @@ public sealed partial class NewtGame
 
     private float TileHeight3D(GridPosition tile)
     {
+        if(_world.FloatingPlatforms is {} platforms && !platforms.Contains(tile))return FloatingPlatformLayout.GasNavigationHeight;
         if(_world.IsGasGiant)return SimulationWorld.GasGiantNavigationHeight;
         RefreshMegaWallHeights();
         if (_megaWallHeights.TryGetValue(tile, out var wall)) return wall;
@@ -665,6 +666,7 @@ public sealed partial class NewtGame
 
     private bool ContainsTile3D(int x, int y) =>
         y >= 0 && y < _world.Height && !ShellWorldLayout.IsOpening(_world,MapTile3D(x,y)) &&
+        (_world.FloatingPlatforms is null || _world.FloatingPlatforms.Contains(MapTile3D(x,y))) &&
         (_world.Body != WorldBody.Nexus || x >= 0 && x < _world.Width &&
             NexusLayout.Contains(_world, new GridPosition(x, y)));
 
@@ -726,6 +728,23 @@ public sealed partial class NewtGame
         foreach (var chunk in GetChunkViews3D(visibleTiles))
             if (ray.Intersects(chunk.Bounds) is { } entry && entry < nearest)
                 PickWithin(chunk.Tiles);
+        if(_world.GasGiantHost is not null)
+        {
+            var radius=PlanetoidGeometry.Radius(_world.Width)+SimulationWorld.GasGiantNavigationHeight;
+            var along=Vector3.Dot(ray.Position,ray.Direction);
+            var discriminant=along*along-ray.Position.LengthSquared()+radius*radius;
+            if(discriminant>=0)
+            {
+                var distance=-along-MathF.Sqrt(discriminant);
+                if(distance<0)distance=-along+MathF.Sqrt(discriminant);
+                if(distance>=0 && distance<nearest)
+                {
+                    var local=LocalPoint3D(ray.Position+ray.Direction*distance);
+                    var tile=MapTile3D((int)MathF.Floor(local.X),(int)MathF.Floor(local.Z));
+                    if(IsGasNavigationTile(tile)){nearest=distance;picked=tile;}
+                }
+            }
+        }
         if (picked is not null)
             hitDepth = -Vector3.Transform(ray.Position + ray.Direction * nearest, view).Z;
         return picked;
@@ -1010,6 +1029,7 @@ public sealed partial class NewtGame
         GraphicsDevice.RasterizerState = RasterizerState.CullNone;
         _terrainEffect3D.View = view;
         _terrainEffect3D.Projection = projection;
+        DrawFloatingPlatformHost(view,projection,sunDirection);
         _terrainEffect3D.DiffuseColor = terrainTint;
         if (MapViewActive) _terrainEffect3D.DiffuseColor = Vector3.One;
         if (UsePlanetoidDaylight3D)
@@ -1253,6 +1273,7 @@ public sealed partial class NewtGame
             DrawActiveRingOverlay3D();
         if (!_capturingSystemPreview && !_drawingSystemDeparture)
             DrawWorldCelestials(view, projection, inFrontOfWorld: true);
+        DrawFloatingPlatformLabels(view,projection);
         GraphicsDevice.Viewport = originalViewport;
 
         void DrawBlendedCutouts(List<(int Page, List<VertexPositionColorTexture> Quads)> cutouts)
@@ -1620,7 +1641,7 @@ public sealed partial class NewtGame
             vertices.AddRange([new(a, shade), new(b, shade), new(c, shade),
                 new(a, shade), new(c, shade), new(d, shade)]);
         }
-        if (!topOnly && (IsRing3D || _world.IsShellWorld || _world.Body is WorldBody.Nexus || _mapShape is WorldMapShape.Board))
+        if (!topOnly && (IsRing3D || _world.IsShellWorld || _world.FloatingPlatforms is not null || _world.Body is WorldBody.Nexus || _mapShape is WorldMapShape.Board))
         {
             // Keep the backing distinct from zero-height seabeds on the inner surface.
             var underside=_world.IsShellWorld?-0.025f:0;
@@ -1653,6 +1674,7 @@ public sealed partial class NewtGame
         foreach(var sprite in _terraformSprites.Values)sprite.Dispose();
         _geothermalGlowSprite?.Dispose();
         _radiationClickSound?.Dispose();
+        _flightLockBeep?.Dispose();
         _systemDepartureImage?.Dispose();
         _shellSunSprite?.Dispose();_shellSunEffect?.Dispose();
         _galaxyVoyageSystemFrame?.Dispose();_galaxyVoyageGalaxyFrame?.Dispose();
@@ -1671,6 +1693,8 @@ public sealed partial class NewtGame
         _zoomInSound?.Dispose();
         _zoomOutSound?.Dispose();
         _rifleSound?.Dispose();
+        _impactSound?.Dispose();
+        _floatingGasEffect?.Dispose();_floatingGasTexture?.Dispose();
         _projectileEffect3D?.Dispose();
         _rifleTerrainMask3D?.Dispose();
         _rifleCloudOverlay3D?.Dispose();

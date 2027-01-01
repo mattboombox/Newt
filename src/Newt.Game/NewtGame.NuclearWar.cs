@@ -16,6 +16,7 @@ public sealed partial class NewtGame
 
     private void ShowNuclearWarDetonation(GridPosition tile)
     {
+        PlayImpactSound();
         _nuclearBlooms.Add(new(_world, tile, 1));
     }
 

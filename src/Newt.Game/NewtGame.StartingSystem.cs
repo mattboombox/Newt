@@ -121,6 +121,7 @@ public sealed partial class NewtGame
 
     private void RandomizeStartingClimate(bool starter = true)
     {
+        _generationGasPlatforms=false;_generationPlatformMapType=WorldMapType.Continents;_generationPlatformSettings=null;
         _generationArtificialStarHeat=1;
         _generationArtificialStar=starter && SystemHasStarter && _mapShape is WorldMapShape.Planetoid &&
             SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType);
@@ -272,6 +273,8 @@ public sealed partial class NewtGame
         var artificialStars=Enumerable.Range(0,choices.Length).Select(index=>index==primaryIndex && darkStarterStar ||
             StartingWorldEnvironment.ArtificialStar(random,choices[index].Shape,ringWorlds[index])).ToArray();
         var artificialStarHeat=artificialStars.Select(star=>star?random.Next(1,5):1).ToArray();
+        var platformWorlds=Enumerable.Range(0,choices.Length).Select(index=>
+            StartingWorldEnvironment.GasGiantPlatforms(random,WorldGenerator.IsGiantType(choices[index].Type),ringWorlds[index],artificialStars[index])).ToArray();
         if(darkStarterStar)artificialStarHeat[primaryIndex]=1;
         var moonParents=Enumerable.Range(0,choices.Length).SelectMany(index=>
         {
@@ -301,6 +304,8 @@ public sealed partial class NewtGame
             _generationArtificialStarHeat=artificialStarHeat[primaryIndex];
             if(_generationArtificialStar!=_world.HasArtificialStar || _generationArtificialStarHeat!=_world.ArtificialStarHeat)_world.ApplyEnvironmentSettings(SetupGenerationOptions());
         }
+        if(platformWorlds[primaryIndex] && !starterOnTemperateGiant)
+        {PrepareNaturalPlatforms(random);GenerateWorld();StoreSystemWorld();}
         yield return $"Capturing world 1 / {GenerationWorldCount}";
         CaptureSystemDeparture(new GameTime());
         var completedWorlds=1;
@@ -320,6 +325,7 @@ public sealed partial class NewtGame
                 _generationAtmosphere=AtmosphereKind.Thick;_generationShielding=MagneticShielding.Strong;
                 _generationLifeLevel=LifeLevel.Sterile;_generationMoisture=WorldMoisture.None;
             }
+            if(platformWorlds[choice])PrepareNaturalPlatforms(random);
             yield return $"Generating world {completedWorlds+1} / {GenerationWorldCount} - {GetMapShapeName(_mapShape)}";
             GenerateWorld();
             StoreSystemWorld();

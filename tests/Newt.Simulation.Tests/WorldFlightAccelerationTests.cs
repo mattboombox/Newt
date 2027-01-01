@@ -31,6 +31,17 @@ public sealed class WorldFlightAccelerationTests
         var landed=ThreeDGeometry.FirstPersonFlightHeight(2,0,null,true,false,false,.1f,512,flightSpeedScale:10,controlledDescent:true);
         Assert.Equal(1.2f,landed.Height);Assert.False(landed.Flying);
     }
+    [Theory]
+    [InlineData(true,false,true,false,true)]
+    [InlineData(true,false,false,false,false)]
+    [InlineData(true,false,true,true,false)]
+    [InlineData(true,true,true,false,false)]
+    [InlineData(false,false,true,false,false)]
+    public void OpenHabitatAirShowsActiveThrustWithoutAnArtificialFloor(bool flying,bool submerged,bool accelerating,bool falling,bool expected)
+    {
+        // Outside the rim, WalkingSurfaceHeight follows the eye; it is not a real floor.
+        Assert.Equal(expected,ThreeDGeometry.WorldThrustersVisible(flying,submerged,-4,-5,null,1,accelerating,falling,true));
+    }
     [Fact]
     public void SustainedFlightRampsSmoothlyAndStopsRampingOnReleaseOrLanding()
     {

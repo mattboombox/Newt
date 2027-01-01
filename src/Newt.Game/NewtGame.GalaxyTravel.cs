@@ -81,7 +81,13 @@ public sealed partial class NewtGame
         Vector2[] corners=starter
             ? [new(bounds.Center.X,bounds.Top-6),new(bounds.Right+6,bounds.Center.Y),new(bounds.Center.X,bounds.Bottom+6),new(bounds.Left-6,bounds.Center.Y)]
             : [new(bounds.Left,bounds.Top),new(bounds.Right,bounds.Top),new(bounds.Right,bounds.Bottom),new(bounds.Left,bounds.Bottom)];
-        for(var i=0;i<4;i++)DrawSystemLine(corners[i],corners[(i+1)%4],(starter?Color.White:UiMuted)*opacity);
+        var color=_systemWorlds[slot]?.World.LifeLevel switch
+        {
+            LifeLevel.Complex=>new Color(90,235,115),
+            LifeLevel.Simple=>new Color(155,205,160),
+            _=>starter?Color.White:UiMuted,
+        };
+        for(var i=0;i<4;i++)DrawSystemLine(corners[i],corners[(i+1)%4],color*opacity);
     }
 
     private void DrawSkyGalaxySystems(Matrix viewProjection,Color sky,Vector3 sun,Vector3 up,float twilight,float dawn,Matrix? orientation,float sizeScale)
@@ -103,6 +109,11 @@ public sealed partial class NewtGame
             var x=(int)((clip.X/clip.W+1)*viewport.Width*0.5f);
             var y=(int)((1-clip.Y/clip.W)*viewport.Height*0.5f);
             var marker=DrawGalaxySystemMarker(id,new Vector2(x,y),pixels,opacity);
+            if(_systemFlightActive && !_hudHidden)
+            {
+                var hit=marker;hit.Inflate(8,8);_flightLockTargets.Add((true,id,hit,float.MaxValue));
+                if(_flightLockSystem==id)DrawFlightLockMarker(marker,id==_galaxyHomeSystem);
+            }
             if(_systemViewOpen || _mapView is MapView.Orbital)
             {
                 var side=Math.Max(marker.Width,marker.Height)+4*pixels;

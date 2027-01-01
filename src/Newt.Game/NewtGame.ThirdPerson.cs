@@ -40,28 +40,29 @@ public sealed partial class NewtGame
     {
         var cameraX = PlayerCameraX3D;
         if (_playerView is not PlayerView.ThirdPerson)
-            return WorldPoint3D(new Vector3(cameraX, _firstPersonEyeHeight, _focus3D.Y));
+            return KeepCameraAboveInnerFloor(WorldPoint3D(new Vector3(cameraX, _firstPersonEyeHeight, _focus3D.Y)));
         var (east, up, south) = SurfaceFrame3D(cameraX, _focus3D.Y);
         // The walker's eye eases up after a step. Keep the lower chase target
         // above the new ground/deck during that transition too.
-        var targetHeight = Math.Max(_firstPersonEyeHeight - FirstPersonEyeOffset +
+        var targetHeight = _worldExteriorArrival?_firstPersonEyeHeight:Math.Max(_firstPersonEyeHeight - FirstPersonEyeOffset +
             SpriteScale3D * WalkingSpriteScale3D * 0.55f, WalkingSurfaceHeight(_focus3D) + 0.15f);
         var target = WorldPoint3D(new Vector3(cameraX, targetHeight, _focus3D.Y));
-        return Framework(ThreeDGeometry.ThirdPersonCameraPosition(Numerics(target),
+        return KeepCameraAboveInnerFloor(Framework(ThreeDGeometry.ThirdPersonCameraPosition(Numerics(target),
             Numerics(CameraLookDirection3D(east, up, south)), _thirdPersonDistance, point =>
             {
                 var local = LocalPoint3D(Framework(point));
                 var x = (int)MathF.Floor(local.X);
                 var y = (int)MathF.Floor(local.Z);
                 if (ThreeDGeometry.PlayerOutsideHabitat(_world, local.X, local.Z)) return false;
-                if ((!IsPlanetoid3D || _worldExteriorArrival) && local.Y < -0.1f) return false;
+                if (((!IsPlanetoid3D && !IsRing3D) || _worldExteriorArrival) && local.Y < -0.1f) return false;
+                var tile = MapTile3D(x, y);
+                if(IsGasNavigationTile(tile))return local.Y<TileHeight3D(tile)+.15f;
                 if (!ContainsTile3D(x, y))
                 {
                     // Open Nexus airspace has no terrain to obstruct the chase camera.
                     return _world.Body != WorldBody.Nexus ||
                         !NexusLayout.ContainsAirspace(_world, new GridPosition(x, y));
                 }
-                var tile = MapTile3D(x, y);
                 if (ThreeDGeometry.PlayerUsesOpenAirMovement(_world, tile)) return false;
                 const float clearance = 0.15f;
                 if (InsideTunnel3D(local, clearance)) return false;
@@ -72,12 +73,27 @@ public sealed partial class NewtGame
                 var surface = ThreeDGeometry.ColumnHeight(water);
                 return (IsIce3D(tile) || _world.HasRoadBridge(tile)) &&
                     Math.Abs(local.Y - surface) < clearance;
-            }));
+            })));
+    }
+
+    private Vector3 KeepCameraAboveInnerFloor(Vector3 point)
+    {
+        if((!IsRing3D && !_world.IsShellWorld && _world.Body is not WorldBody.Nexus) ||
+            _worldExteriorArrival || _playerBelowWorld || _playerTunnelRoute.Length>0)return point;
+        var local=LocalPoint3D(point);
+        if(ThreeDGeometry.PlayerOutsideHabitat(_world,local.X,local.Z))return point;
+        var tile=MapTile3D((int)MathF.Floor(local.X),(int)MathF.Floor(local.Z));
+        if(!ContainsTile3D(tile.X,tile.Y) || ThreeDGeometry.PlayerUsesOpenAirMovement(_world,tile))return point;
+        if(InsideTunnel3D(local,.15f))return point;
+        var minimum=TileHeight3D(tile)+.15f;
+        if(local.Y>=minimum)return point;
+        local.Y=minimum;
+        return WorldPoint3D(local,tile);
     }
 
     private Vector3 PlayerGhostCenter3D()
     {
-        var feet = Math.Max(WalkingSurfaceHeight(_focus3D) + 0.025f,
+        var feet = _worldExteriorArrival?_firstPersonEyeHeight:Math.Max(WalkingSurfaceHeight(_focus3D) + 0.025f,
             _firstPersonEyeHeight - FirstPersonEyeOffset + 0.025f);
         var cameraX = PlayerCameraX3D;
         var position = WorldPoint3D(new Vector3(cameraX, feet, _focus3D.Y));
@@ -94,7 +110,6 @@ public sealed partial class NewtGame
         var camera = Matrix.Invert(view);
         var halfSize = SpriteScale3D * WalkingSpriteScale3D * 0.5f;
         var center = PlayerGhostCenter3D();
-        DrawWorldFlightFlames(view,projection,center,halfSize);
         var right = camera.Right * halfSize;
         var up = camera.Up * halfSize;
         // Fade when an obstruction pushes the chase camera into the avatar.
@@ -128,5 +143,6 @@ public sealed partial class NewtGame
         }
         GraphicsDevice.BlendState = BlendState.Opaque;
         GraphicsDevice.DepthStencilState = DepthStencilState.Default;
+        DrawWorldFlightFlames(view,projection,center,halfSize);
     }
 }

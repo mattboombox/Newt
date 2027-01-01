@@ -7,6 +7,19 @@ internal static class RingGeometry
 {
     internal static float Radius(int circumference) => circumference / MathF.Tau;
 
+    internal static (Vector3 Position,Vector3 Direction) CylinderFlightEntry(float x,int circumference,int length,
+        bool farEnd,float surfaceHeight)
+    {
+        var radius=Radius(circumference);
+        var height=Math.Clamp(Math.Max(surfaceHeight+8,radius*.65f),surfaceHeight+1,
+            Math.Min(radius-.5f,ThreeDGeometry.PlayerSystemFlightHeight-16));
+        var outside=farEnd?length+4f:-4f;
+        var inset=Math.Clamp(radius*1.25f,8,length*.4f);
+        var target=farEnd?length-inset:inset;
+        var position=new Vector3(x,height,outside);
+        return(position,Vector3.Normalize(new Vector3(0,surfaceHeight-height,target-outside)));
+    }
+
     internal static float MaximumOrbitDistance(int circumference, int length)
     {
         var diameter = 2 * Radius(circumference);

@@ -67,6 +67,10 @@ filenames and case consistent with loaders. Source sprites are usually 16×16;
 scale previews with nearest-neighbor sampling. Shader/content changes can involve
 MonoGame's content pipeline and deserve a real game launch.
 
+All shipped sound WAVs are original procedural effects, regenerated with
+`tools/GenerateOriginalSoundEffects.ps1`. This replaced the previously supplied
+third-party game clips; do not restore those recordings in future builds.
+
 For a portable Windows x64 folder build, use an explicit output and ship the
 entire resulting folder:
 

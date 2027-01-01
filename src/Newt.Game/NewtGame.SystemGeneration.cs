@@ -55,8 +55,8 @@ public sealed partial class NewtGame
     private void DrawSystemGenerationProgress(GameTime time)
     {
         if(_spriteBatch is null || _pixel is null || _hudFont is null)return;
-        if(_galaxyFlightArrivalPending && _spaceshipDepartureWasGalaxy &&
-            _spaceshipDepartureView is PlayerView.FirstPerson)
+        var flightLoading=_galaxyFlightArrivalPending && _spaceshipDepartureWasGalaxy;
+        if(flightLoading)
         {
             // Hold the departing sky while the destination is generated. The
             // crossfade starts only once its live system scene is ready.
@@ -68,12 +68,11 @@ public sealed partial class NewtGame
                 _spriteBatch.Draw(departure,GraphicsDevice.Viewport.Bounds,Color.White);
                 _spriteBatch.End();
             }
-            _systemGenerationNeedsDraw=false;
-            return;
         }
         // Draw the canonical overview while the active world is being replaced.
         // Completed worlds appear as their previews become available.
         var viewState=(_systemViewOpen,_systemTransition,_systemVisitingSlot,_systemActiveSlot,_systemCapturePending,_systemSkyFrameValid,_systemOrbitLineFade);
+        if(!flightLoading)
         try
         {
             _systemViewOpen=true;_systemTransition=1;_systemVisitingSlot=-1;

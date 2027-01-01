@@ -1018,7 +1018,8 @@ public static class Hydrology
         GridPosition direction)
     {
         var neighbor = world.OffsetTile(position, direction);
-        return world.Contains(neighbor) && world.GetTerrain(neighbor) is not Terrain.MegaWall
+        return world.Contains(neighbor) && world.GetTerrain(neighbor) is not Terrain.MegaWall &&
+            !world.IsAtmosphericTile(neighbor) && world.FloatingPlatforms?.IsBridge(neighbor) is not true
             ? neighbor
             : null;
     }
@@ -1028,6 +1029,7 @@ public static class Hydrology
 
     internal static bool IsValidSource(SimulationWorld world, GridPosition source) =>
         !world.IsGasGiant && !world.HasMoltenSurface && world.MoistureLevel is not WorldMoisture.None && world.Contains(source) && world.GetTerrain(source) is not Terrain.MegaWall &&
+        !world.IsAtmosphericTile(source) && world.FloatingPlatforms?.IsBridge(source) is not true &&
         !IsOcean(world.GetTerrain(source)) && world.GetElevation(source) > 0;
 }
 

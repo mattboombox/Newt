@@ -67,6 +67,8 @@ public sealed partial class NewtGame
     {
         _playerBelowWorld = false;
         _worldExteriorArrival=false;
+        _worldArrivalActive=false;
+        _worldLaunchVelocity=Vector3.Zero;_worldLaunchVelocityReady=false;
         _firstPersonUnderIce = false;
         _firstPersonFlying = false;
         _worldFlightAcceleration=0;
@@ -151,11 +153,16 @@ public sealed partial class NewtGame
         var forward = (keyboard.IsKeyDown(Keys.W) ? 1 : 0) - (keyboard.IsKeyDown(Keys.S) ? 1 : 0);
         var right = (keyboard.IsKeyDown(Keys.D) ? 1 : 0) - (keyboard.IsKeyDown(Keys.A) ? 1 : 0);
         var running = keyboard.IsKeyDown(Keys.LeftShift);
+        _flightBoosting=running;
         var descending=keyboard.IsKeyDown(Keys.LeftControl);
         _flightVisualSeconds+=seconds;
         _flightThrustPower=forward!=0 || right!=0 || keyboard.IsKeyDown(Keys.Space) || descending?(running?1.5f:1):0;
         var flameStep=ThreeDGeometry.WalkingStep(_yaw3D,forward,right,.1f,false);
         _worldFlightThrustInput=new Vector3(flameStep.X,keyboard.IsKeyDown(Keys.Space)? .35f:descending?-.35f:0,flameStep.Y);
+        _flightBrakePower=_flightRollPower=0;
+        AdvanceFlightFlameFade(seconds);
+        BeginAirborneWorldMomentum(keyboard);
+        if(AdvanceWorldFlightMomentum(seconds,keyboard))return;
         var flightWater=FirstPersonWaterSurface(_focus3D);
         var airborne=_firstPersonFlying && (_playerBelowWorld || ThreeDGeometry.PlayerOutsideHabitat(_world,_focus3D.X,_focus3D.Y) ||
             _firstPersonEyeHeight>WalkingSurfaceHeight(_focus3D)+FirstPersonEyeOffset+.5f &&
@@ -190,7 +197,7 @@ public sealed partial class NewtGame
             if (StartPlayerTunnelTravel(from, to)) return;
         }
         var destination = new GridPosition((int)MathF.Floor(_focus3D.X), (int)MathF.Floor(_focus3D.Y));
-        var canEnter = _world.IsShellWorld || !IsPlanetoid3D || ContainsTile3D(destination.X, destination.Y);
+        var canEnter = _world.GasGiantHost is not null || _world.IsShellWorld || !IsPlanetoid3D || ContainsTile3D(destination.X, destination.Y);
         if (!canEnter)
             _focus3D = previous;
         if (AdvancePlayerHabitatFall(seconds, keyboard.IsKeyDown(Keys.Space), running,descending)) return;
@@ -240,7 +247,7 @@ public sealed partial class NewtGame
             waterSurface is { } water ? water + FirstPersonEyeOffset * 0.75f : float.MinValue);
         if (!rising && !controlledDescent && ceiling is null && previousHeight > landingHeight + 0.001f)
         {
-            var fall = ThreeDGeometry.AdvancePlayerFall(_firstPersonFallVelocity, seconds);
+            var fall = ThreeDGeometry.AdvancePlayerFall(_firstPersonFallVelocity, seconds,ThreeDGeometry.PlayerGravityScale(_world));
             fallingDistance = fall.Distance;
             _firstPersonFallVelocity = fall.Velocity;
         }
@@ -250,7 +257,12 @@ public sealed partial class NewtGame
             rising && !_firstPersonCrossing, _firstPersonCrossing && _firstPersonFlying,
             seconds, flightCeiling, FirstPersonEyeOffset, ceiling, boosted: running, fallingDistance: fallingDistance,
             flightSpeedScale:flightSpeed,controlledDescent:controlledDescent);
-        if (!_firstPersonFlying) _firstPersonFallVelocity = 0;
+        if (!_firstPersonFlying)
+        {
+            if(previousHeight>landingHeight+.01f && _firstPersonFallVelocity>=12 && waterSurface is null)
+                ShowPlayerFlightImpact(_firstPersonFallVelocity);
+            _firstPersonFallVelocity = 0;
+        }
         TryCrossShellCenter(previousHeight,rising);
         if (IsRing3D && rising && !_firstPersonCrossing && _firstPersonFlying &&
             ThreeDGeometry.RingFlightCrossing(_focus3D.X, _world.Width, previousHeight,
@@ -262,6 +274,11 @@ public sealed partial class NewtGame
             _focus3D.X = oppositeX;
             _firstPersonEyeHeight = flightCeiling;
             _firstPersonCrossing = true;
+        }
+        if(seconds>0)
+        {
+            _worldLaunchVelocity=(PlayerFlightHead3D()-_surfaceFlightFrameStart)/seconds;
+            _worldLaunchVelocityReady=true;
         }
         CheckPlayerSystemHeight();
     }
@@ -295,7 +312,7 @@ public sealed partial class NewtGame
         }
         else
         {
-            var fall = ThreeDGeometry.AdvancePlayerFall(_firstPersonFallVelocity, seconds);
+            var fall = ThreeDGeometry.AdvancePlayerFall(_firstPersonFallVelocity, seconds,ThreeDGeometry.PlayerGravityScale(_world));
             _firstPersonFallVelocity = fall.Velocity;
             _firstPersonEyeHeight -= _world.IsShellWorld && rising && _firstPersonCrossing?6*seconds:fall.Distance;
         }
@@ -314,7 +331,8 @@ public sealed partial class NewtGame
 
     private void CheckPlayerSystemHeight()
     {
-        if (PlayerWorldHeight <= ThreeDGeometry.PlayerSystemFallHeight || PlayerWorldHeight >= ThreeDGeometry.PlayerSystemFlightHeight - 0.001f)
+        if (ThreeDGeometry.PlayerLeavesCylinder(_world,_focus3D.Y,_firstPersonEyeHeight) ||
+            PlayerWorldHeight <= ThreeDGeometry.PlayerSystemFallHeight || PlayerWorldHeight >= ThreeDGeometry.PlayerSystemFlightHeight - 0.001f)
         {
             if(IsWalkingCamera)BeginSystemFlight();
             else OpenSystemView();
@@ -330,6 +348,7 @@ public sealed partial class NewtGame
             south * (MathF.Cos(_yaw3D) * MathF.Sin(_pitch3D));
         var far = _world.IsShellWorld?PlanetoidGeometry.Radius(_world.Width)*2.2f+32:IsRing3D ? Math.Max(396, RingGeometry.Radius(_world.Width) * 2.2f)
             : FirstPersonRenderDistance;
+        if(_world.FloatingPlatforms is not null)far=Math.Max(far,Math.Max(_world.Width,_world.Height)*2);
         if (Math.Abs(_firstPersonEyeHeight) > 32)
             far = Math.Max(far, Math.Abs(_firstPersonEyeHeight) + SystemWorldSphere().Radius * 2 + 32);
         var chaseOffset = _playerView is PlayerView.ThirdPerson ? _thirdPersonDistance : 0f;

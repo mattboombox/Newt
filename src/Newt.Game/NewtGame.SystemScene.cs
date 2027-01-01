@@ -92,9 +92,17 @@ public sealed partial class NewtGame
             : SystemSceneGeometry.WorldImageScale(world.Shape, world.Preset)
         : SystemSceneGeometry.WorldImageScale(_mapShape, _preset);
     private float SystemWorldImagePixels(float pixels)=>Math.Max(0.25f,pixels);
-    private Vector3 SystemCanonicalWorld(int slot) => MoonParent(slot)>=0
-        ?MoonOrbitPoint(slot,(_systemWorlds[slot]?.MoonAngle??0)+(float)(SystemSceneSeconds*0.035/(1+(_systemWorlds[slot]?.MoonOrder??0))))
-        :SolarOrbitPoint(slot);
+    private Vector3 SystemCanonicalWorld(int slot)=>SystemCanonicalWorldAt(slot,SystemSceneSeconds);
+    private Vector3 SystemCanonicalWorldAt(int slot,double seconds)
+    {
+        if(MoonParent(slot)>=0)
+        {
+            var angle=(_systemWorlds[slot]?.MoonAngle??0)+(float)(seconds*.035/(1+(_systemWorlds[slot]?.MoonOrder??0)));
+            return Framework(MoonOrbitGeometry.Position(Numerics(SystemCanonicalWorldAt(MoonParent(slot),seconds)),MoonOrbitRadius(slot),angle));
+        }
+        var solarAngle=SystemOrbitGeometry.Angle(_systemOrbitAngles[slot],slot,seconds);
+        return new Vector3(MathF.Cos(solarAngle),0,MathF.Sin(solarAngle))*SystemOrbitRadius(slot);
+    }
     private Vector3 SystemScenePoint(Vector3 point)
     {
         if (_systemActiveSlot < 0) return point;

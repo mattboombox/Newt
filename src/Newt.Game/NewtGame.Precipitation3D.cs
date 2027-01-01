@@ -68,7 +68,7 @@ public sealed partial class NewtGame
                     MathF.Pow(cells.Height * _cloudCellHeight3D / 2, 2));
                 if (curved)
                 {
-                    if (IsPlanetoid3D) radius *= 1.15f * (1 + height / PlanetoidGeometry.Radius(_world.Width));
+                    if (IsPlanetoid3D) radius *= 1.15f * (1 + (height+(_world.FloatingPlatforms is not null?FloatingPlatformLayout.HeightOffset:0)) / PlanetoidGeometry.Radius(_world.Width));
                     if (Vector3.Distance(anchor, Vector3.Transform(midpoint, rotation)) <= radius + range)
                         AddPatch(patch, 0);
                 }
@@ -348,6 +348,7 @@ public sealed partial class NewtGame
 
     private Vector3 PastWeatherSource3D(Vector3 source, double age)
     {
+        if(_world.FloatingPlatforms is not null)return source;
         var drift = (float)(age * CloudDriftTilesPerSecond);
         if (IsPlanetoid3D)
             return Vector3.Transform(source, Matrix.CreateRotationY(-drift / PlanetoidGeometry.Radius(_world.Width)));

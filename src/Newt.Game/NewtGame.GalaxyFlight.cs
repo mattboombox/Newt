@@ -11,7 +11,7 @@ public sealed partial class NewtGame
     private Vector3 _galaxyFlightApproach;
     private const float GalaxyFlightSystemRadius=1.25f;
     private float SystemFlightExitDistance=>SystemFlightGeometry.SystemExitDistance(_systemOrbitRadii);
-    private Rectangle GalacticFlightConnectionsBounds=>new(12,36,190,28);
+    private Rectangle GalacticFlightConnectionsBounds=>new(12,132,190,28);
     private void HandleGalacticFlightConnections(KeyboardState keyboard,MouseState mouse)
     {
         var clicked=_playerCursorFree && !_hudHidden && GalacticFlightConnectionsBounds.Contains(mouse.Position) &&
@@ -21,6 +21,7 @@ public sealed partial class NewtGame
 
     private void BeginGalaxyFlight()
     {
+        if(_flightLockWorld>=0)ClearFlightLock();
         EnsureGalaxy();
         var position=_systemFlightPosition;
         BeginSpaceshipCrossfade();
@@ -32,6 +33,7 @@ public sealed partial class NewtGame
     }
     private void EndGalaxyFlightToMap()
     {
+        ClearFlightLock();
         CancelSpaceshipCrossfade();
         _galaxyFlightActive=false;_systemFlightActive=false;_galaxyFlightArrivalPending=false;
         OpenGalaxyView();_firstPersonMouseReady=false;IsMouseVisible=true;
@@ -59,6 +61,7 @@ public sealed partial class NewtGame
             {destination=id;earliest=fraction;}
         }
         if(destination<0)return;
+        ClearFlightLock();
         _systemFlightPosition=Vector3.Lerp(previous,_systemFlightPosition,earliest);
         var approach=_systemFlightPosition-_galaxySystems[destination].Position;
         _galaxyFlightApproach=approach.LengthSquared()>.000001f?Vector3.Normalize(approach):-_systemFlightForward;
@@ -68,6 +71,7 @@ public sealed partial class NewtGame
     }
     private void FinishFlightSystemArrival()
     {
+        _worldExitFlightSeconds=float.PositiveInfinity;
         if(_spaceshipDepartureWasGalaxy)_spaceshipFadeAge=0;else CancelSpaceshipCrossfade();
         _galaxyFlightArrivalPending=false;_galaxyFlightActive=false;_systemFlightActive=true;
         _galaxyViewOpen=false;_systemViewOpen=true;_systemTransition=1;
@@ -81,6 +85,7 @@ public sealed partial class NewtGame
     }
     private void DrawGalaxyFlightScene()
     {
+        _flightLockTargets.Clear();
         EnsureGalaxy();GraphicsDevice.Clear(Color.Black);
         var (view,projection)=GalaxyFlightMatrices();
         DrawStars3D(view*projection,Color.Black,Vector3.Up,Vector3.Up,0,0);
@@ -107,6 +112,8 @@ public sealed partial class NewtGame
                 screen.Y < -margin || screen.Y>GraphicsDevice.Viewport.Height+margin)continue;
             var marker=DrawGalaxySystemMarker(id,screen,size,1,nebulaScale:1.5f,scaleStars:true);
             if(id==_galaxyHomeSystem)DrawGalaxyHomeDiamond(marker);
+            var hit=marker;hit.Inflate(8,8);_flightLockTargets.Add((true,id,hit,depth));
+            if(!_hudHidden && _flightLockSystem==id)DrawFlightLockMarker(marker,id==_galaxyHomeSystem);
             var distance=Vector2.Distance(crosshair,screen);
             if(distance<aimDistance){aim=id;aimDistance=distance;}
         }
@@ -118,12 +125,12 @@ public sealed partial class NewtGame
             var size=CelestialImagePixels(radius,avatarDepth,projection);
             _spriteBatch.Draw(sprite,avatar,null,new Color(110,180,255)*.8f,0,new Vector2(sprite.Width,sprite.Height)/2,
                 new Vector2(size/sprite.Width,size/sprite.Height),SpriteEffects.None,0);
+            DrawFlightFlames(view,projection,_systemFlightPosition,_systemFlightForward,_systemFlightUp,radius,front:true);
         }
         if(!_hudHidden)
         {
-            _spriteBatch.DrawString(_hudFont!,"GALACTIC FLIGHT  |  Fly into systems  |  WASD  Space/Ctrl  Q/E roll  Shift boost  X brake  Wheel zoom  M map",new Vector2(12,12),UiAccent);
+            DrawFlightHud(view,projection);
             DrawSystemButton(GalacticFlightConnectionsBounds,$"L: Connections {(_galaxyConnectionsVisible?"On":"Off")}");
-            _spriteBatch.DrawString(_hudFont!,$"Speed {_systemFlightVelocity.Length():0.00} units/s",new Vector2(12,72),UiText);
             if(aim>=0)_spriteBatch.DrawString(_hudFont!,$"System {aim+1} / {SystemStarSettings.Name(_galaxySystems[aim].Star)}",crosshair+new Vector2(12,12),UiText);
             _spriteBatch.Draw(_pixel!,new Rectangle((int)crosshair.X-3,(int)crosshair.Y,7,1),Color.White);
             _spriteBatch.Draw(_pixel!,new Rectangle((int)crosshair.X,(int)crosshair.Y-3,1,7),Color.White);
