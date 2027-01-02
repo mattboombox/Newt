@@ -196,9 +196,6 @@ public sealed partial class NewtGame
         if(!_flightAwaitingThrustRelease)_worldExitFlightSeconds+=seconds;
         if(_worldExitFlightSeconds>=11)_worldExitFlightSeconds=float.PositiveInfinity;
         _systemFlightPosition=Framework(moved.Position);_systemFlightVelocity=Framework(moved.Velocity);
-        if(!_galaxyFlightActive && !HasFlightLock && _systemFlightOrigin<0 && thrust.LengthSquared()==0 && !keyboard.IsKeyDown(Keys.X))
-            _systemFlightVelocity=Framework(SystemFlightGeometry.OrbitDrift(Numerics(_systemFlightPosition),
-                Numerics(_systemFlightVelocity),System.Numerics.Vector3.Zero,Numerics(_systemFlightUp),seconds));
         if(_galaxyFlightActive){CheckGalaxyFlightEntry(previous);return;}
         var destination=-1;var earliest=2f;
         for(var slot=0;slot<_systemWorlds.Length;slot++)
@@ -333,4 +330,5 @@ public sealed partial class NewtGame
         }
         _spriteBatch.End();
     }
+
 }

@@ -28,8 +28,10 @@ public sealed partial class NewtGame
         var next=choices[(choices.IndexOf(current)+direction+choices.Count)%choices.Count];
         var wasPlatforms=SetupGasPlatforms;
         _menuPlanetRings=next==1;_menuArtificialStar=next is >=2 and <=5;_menuGasPlatforms=next==6;
+        if(!SetupGasPlatforms)_platformEditorOpen=false;
         if(SetupGasPlatforms && !wasPlatforms)
         {
+            _platformEditorOpen=true;
             _menuAtmosphere=AtmosphereKind.Normal;_menuMoisture=WorldMoisture.Normal;_menuLifeLevel=LifeLevel.Complex;
             _menuPlatformSettings=Enumerable.Repeat(new FloatingPlatformSettings(_menuPlatformMapType,_menuMoisture),FloatingPlatformLayout.CountForSeed(_seed)).ToArray();
         }

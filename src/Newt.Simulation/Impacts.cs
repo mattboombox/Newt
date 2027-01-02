@@ -3,6 +3,17 @@ namespace Newt.Simulation;
 /// <summary>Meteor crater excavation, ejecta, fragmentation, melt, and shockwaves.</summary>
 public static class Impacts
 {
+    /// <summary>High-speed player landings retain their small crater and also displace open water.</summary>
+    public static void CreatePlayerImpact(SimulationWorld world, GridPosition center, float speed, bool waterContact)
+    {
+        if(speed<12 || world.IsAtmosphericTile(center))return;
+        var brokenIce=world.BreakPlayerImpactIce(center,speed>=120?2:1);
+        if(speed<120)return;
+        // Capture the water wave before crater excavation can change the contact terrain.
+        if(waterContact || brokenIce>0)Tsunamis.Create(world,center,.1f);
+        CreateToolMeteorImpact(world,center,.1f);
+    }
+
     /// <summary>The ground footprint already reached by a shockwave, irrespective of cloud altitude.</summary>
     public static bool HasShockwaveReachedTile(SimulationWorld world, GridPosition tile, ImpactWaveSnapshot wave) =>
         world.Contains(tile) && DistortedDistance(world, wave.Center, tile) <= wave.CurrentRadius + ShockFrontThickness;

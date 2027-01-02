@@ -2,12 +2,12 @@ using System.Numerics;
 
 namespace Newt.Simulation;
 
-public readonly record struct FloatingPlatformSettings(WorldMapType MapType,WorldMoisture Moisture);
+public readonly record struct FloatingPlatformSettings(WorldMapType MapType,WorldMoisture Moisture,TemperatureBand? Temperature=null);
 
 /// <summary>Geodesic habitats and bridges following a gas giant's spherical surface.</summary>
 public sealed class FloatingPlatformLayout
 {
-    public const float HeightOffset=SimulationWorld.GasGiantNavigationHeight+.15f;
+    public const float HeightOffset=SimulationWorld.GasGiantNavigationHeight+.6f;
     internal const float BridgeDeckElevation=.15f;
     private const float DiskAngle=.30f;
     private readonly byte[] _tiles,_owners;
@@ -26,10 +26,10 @@ public sealed class FloatingPlatformLayout
         IReadOnlyList<FloatingPlatformSettings>? settings=null,WorldMoisture moisture=WorldMoisture.Normal)
     {
         if(width%3!=0 || height!=width/3*2)throw new ArgumentException("Platforms require the gas giant's six-face atlas.");
-        var count=CountForSeed(seed);
         if(settings is {Count:<1 or >5})throw new ArgumentException("One to five platform settings are supported.",nameof(settings));
+        var count=settings?.Count??CountForSeed(seed);
         var choices=Enumerable.Range(0,count).Select(i=>settings is not null && i<settings.Count?settings[i]:new FloatingPlatformSettings(mapType,moisture)).ToArray();
-        if(choices.Any(choice=>choice.MapType is not (WorldMapType.Continents or WorldMapType.Archipelago or WorldMapType.Pangaea or WorldMapType.Marble) || !Enum.IsDefined(choice.Moisture)))
+        if(choices.Any(choice=>choice.MapType is not (WorldMapType.Continents or WorldMapType.Archipelago or WorldMapType.Pangaea or WorldMapType.Marble) || !Enum.IsDefined(choice.Moisture) || choice.Temperature is {} temperature && !Enum.IsDefined(temperature)))
             throw new ArgumentException("Each platform needs a procedural map and valid moisture.",nameof(settings));
         Settings=Array.AsReadOnly(choices);_width=width;_height=height;MapType=mapType;
         _tiles=new byte[width*height];_owners=new byte[width*height];

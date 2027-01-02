@@ -4,6 +4,29 @@ namespace Newt.Simulation.Tests;
 
 public sealed class FloatingPlatformTests
 {
+    [Theory]
+    [InlineData(TemperatureBand.Subzero)]
+    [InlineData(TemperatureBand.Hot)]
+    public void StarterPlatformHabitatHasComplexLifeAndIndependentClimateAboveAGasHost(TemperatureBand orbit)
+    {
+        var settings=StartingWorldEnvironment.RandomPlatforms(new Random(421),5,true);
+        var world=WorldGenerator.Generate(new(new("Test",192,128),5,MapType:WorldMapType.GasGiant,Shape:WorldMapShape.Planetoid,
+            GasGiantPlatforms:true,PlatformSettings:settings,Temperature:orbit,Atmosphere:AtmosphereKind.Normal,
+            Shielding:MagneticShielding.Strong,LifeLevel:LifeLevel.Complex,StellarExposure:0));
+        world.WarmUpGeneration();
+        Assert.Equal(LifeLevel.Complex,world.LifeLevel);
+        Assert.Equal(AtmosphereKind.Normal,world.Atmosphere);
+        Assert.Equal(MagneticShielding.Strong,world.Shielding);
+        Assert.Equal(AtmosphereKind.Thick,world.GasGiantHost!.Atmosphere);
+        Assert.Equal(0,world.GasGiantHost.StoredSurfaceTileCount);
+        Assert.False(world.HasArtificialStar);
+        for(var i=0;i<settings.Length;i++)
+        {
+            var center=world.FloatingPlatforms!.Centers[i];
+            Assert.Equal(WorldTemperatureSettings.Uniform(settings[i].Temperature!.Value),world.GetTemperature(center),4);
+            Assert.NotEqual(WorldMoisture.None,world.FloatingPlatforms.Settings[i].Moisture);
+        }
+    }
     private static SimulationWorld Generate(ulong seed=5,WorldMapType type=WorldMapType.Continents,WorldMoisture moisture=WorldMoisture.Normal)=>
         WorldGenerator.Generate(new(new("Test",192,128),seed,MapType:WorldMapType.GasGiant,Shape:WorldMapShape.Planetoid,
             GasGiantPlatforms:true,PlatformMapType:type,Moisture:moisture,Atmosphere:AtmosphereKind.Normal,StellarExposure:0));
@@ -54,6 +77,84 @@ public sealed class FloatingPlatformTests
         Assert.Equal(Terrain.Atmosphere,world.GetTerrain(gasTile));
         for(var i=0;i<world.CritterCount;i++)
             Assert.True(world.FloatingPlatforms.Contains(world.GetCritter(i).Position));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void ExplicitPlatformCountOverridesSeedAndKeepsEachSetting(int count)
+    {
+        // Seed 1 naturally generates only one platform; the editor may request any count.
+        Assert.Equal(1,FloatingPlatformLayout.CountForSeed(1));
+        var settings=Enumerable.Range(0,count).Select(i=>new FloatingPlatformSettings(WorldMapType.Continents,
+            i%2==0?WorldMoisture.Low:WorldMoisture.High,TemperatureBand.Temperate)).ToArray();
+        var options=new WorldGenerationOptions(new("Test",192,128),1,MapType:WorldMapType.GasGiant,Shape:WorldMapShape.Planetoid,
+            GasGiantPlatforms:true,PlatformSettings:settings,StellarExposure:0);
+        var world=WorldGenerator.Generate(options);
+        Assert.Equal(count,world.FloatingPlatforms!.Centers.Count);
+        Assert.Equal(settings,world.FloatingPlatforms.Settings);
+        Assert.InRange(world.FloatingPlatforms.Bridges.Count,count-1,count==1?0:count);
+        var repeated=WorldGenerator.Generate(options);
+        Assert.Equal(world.FloatingPlatforms.Centers,repeated.FloatingPlatforms!.Centers);
+        Assert.Equal(world.FloatingPlatforms.Bridges,repeated.FloatingPlatforms.Bridges);
+    }
+
+    [Fact]
+    public void VolcanoesAndLavaCannotOccupyGasBetweenPlatforms()
+    {
+        var world=Generate(1);var layout=world.FloatingPlatforms!;
+        var gas=Enumerable.Range(0,world.Width*world.Height).Select(i=>new GridPosition(i%world.Width,i/world.Width))
+            .First(world.IsAtmosphericTile);
+        var elevation=world.GetElevation(gas);
+        Assert.False(Volcanism.SpawnVolcano(world,gas));
+        Assert.False(Volcanism.PlaceLava(world,gas));
+        Assert.False(Volcanism.PlaceStone(world,gas));
+        Assert.False(Volcanism.DepositLava(world,gas,.5f));
+        Assert.False(Volcanism.CreateLightningStrike(world,gas));
+        var vent=Enumerable.Range(0,world.Width*world.Height).Select(i=>new GridPosition(i%world.Width,i/world.Width))
+            .First(tile=>layout.Contains(tile) && !layout.IsWall(world,tile) && !world.IsOccupied(tile));
+        Assert.True(Volcanism.SpawnVolcano(world,vent));
+        Assert.True(Volcanism.TriggerEruption(world,vent));
+        for(var tick=0;tick<160;tick++)world.AdvanceOneTick();
+        Assert.All(world.Volcanoes,volcano=>Assert.False(world.IsAtmosphericTile(volcano.Position)));
+        Assert.All(world.ActiveSurfaceCovers,tile=>Assert.False(world.IsAtmosphericTile(tile)));
+        Assert.Equal(elevation,world.GetElevation(gas));
+        Assert.Equal(Terrain.Atmosphere,world.GetTerrain(gas));
+        Assert.Equal(0,world.GasGiantHost!.StoredSurfaceTileCount);
+    }
+
+    [Fact]
+    public void PlatformTemperaturesSurviveClimateRebuildsAndDoNotChangeGasHost()
+    {
+        var choices=new[]{TemperatureBand.Freezing,TemperatureBand.Cold,TemperatureBand.Temperate,TemperatureBand.Hot,TemperatureBand.Scorching};
+        var settings=choices.Select(t=>new FloatingPlatformSettings(WorldMapType.Continents,WorldMoisture.Normal,t)).ToArray();
+        var world=WorldGenerator.Generate(new(new("Test",192,128),5,MapType:WorldMapType.GasGiant,Shape:WorldMapShape.Planetoid,
+            GasGiantPlatforms:true,PlatformSettings:settings,Temperature:TemperatureBand.Subzero,StellarExposure:0));
+        ClimateSystem.RebuildTemperature(world);
+        for(var i=0;i<world.FloatingPlatforms!.Centers.Count;i++)
+            Assert.Equal(WorldTemperatureSettings.Uniform(choices[i]),world.GetTemperature(world.FloatingPlatforms.Centers[i]),4);
+        Assert.Equal(AtmosphereKind.Normal,world.Atmosphere);
+        Assert.Equal(AtmosphereKind.Thick,world.GasGiantHost!.Atmosphere);
+        Assert.Equal(TemperatureBand.Subzero,world.GasGiantHost.ConfiguredTemperature);
+        Assert.Equal(WorldMoisture.Low,world.FloatingPlatforms.Settings[4].Moisture);
+    }
+
+    [Theory]
+    [InlineData(AtmosphereKind.None)]
+    [InlineData(AtmosphereKind.Thin)]
+    [InlineData(AtmosphereKind.Thick)]
+    public void AllPlatformsShareHabitatAtmosphereWhileHostStaysThick(AtmosphereKind atmosphere)
+    {
+        var settings=Enumerable.Repeat(new FloatingPlatformSettings(WorldMapType.Continents,WorldMoisture.Normal,TemperatureBand.Temperate),5).ToArray();
+        var world=WorldGenerator.Generate(new(new("Test",192,128),5,MapType:WorldMapType.GasGiant,Shape:WorldMapShape.Planetoid,
+            GasGiantPlatforms:true,PlatformSettings:settings,Atmosphere:atmosphere,StellarExposure:0));
+        var expected=WorldTemperatureSettings.Uniform(AtmosphereSettings.WarmedTemperature(TemperatureBand.Temperate,atmosphere));
+        foreach(var center in world.FloatingPlatforms!.Centers)Assert.Equal(expected,world.GetTemperature(center),4);
+        Assert.Equal(atmosphere,world.Atmosphere);
+        Assert.Equal(AtmosphereKind.Thick,world.GasGiantHost!.Atmosphere);
     }
 
     [Fact]
@@ -233,7 +334,7 @@ public sealed class FloatingPlatformTests
             }
         }
         Assert.True(allowed>0 && excluded>allowed);
-        Assert.InRange(FloatingPlatformLayout.HeightOffset-SimulationWorld.GasGiantNavigationHeight,.01f,.2f);
+        Assert.InRange(FloatingPlatformLayout.HeightOffset-SimulationWorld.GasGiantNavigationHeight,.5f,.7f);
     }
     [Fact]
     public void EnteringPlayerViewKeepsAnExistingPlatformPosition()

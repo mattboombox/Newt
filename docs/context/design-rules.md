@@ -24,8 +24,8 @@ Inspect source/tests before changing precise values.
   root of area relative to Standard, clamped to that range. Standard acceleration
   is the existing 40 world units/s². Shells, rings, cylinders, Nexus and floating
   platform habitats always use 1x. Gravity affects the player, not critter timing.
-  The world HUD shows this multiplier beside radiation as `Grav 0.25` through
-  `Grav 4`, with standard gravity displayed as `Grav 1`.
+  The world HUD labels gravity beside radiation as Low (below Standard), Normal
+  (Standard), High (above Standard) or Crushing (the maximum 4x gravity).
 
 - Flying/falling off a world in first/third person enters System Flight rather
   than the overview. Departure retains heading, places the avatar 1.35 image radii
@@ -43,10 +43,10 @@ Inspect source/tests before changing precise values.
   including while holding ordinary thrust; 6 units/s limits ordinary acceleration
   from lower speeds rather than forcibly slowing boosted motion. X braking uses
   smooth exponential deceleration (rate 2/s), also during world entry momentum.
-  Space/Left Ctrl move up/down, Q/E roll, Left Shift boosts, X brakes; otherwise
-  system-flight idle momentum relaxes over roughly 30 seconds toward a gentle
-  orbit about the system center. Galactic flight retains its momentum without
-  automatic slowdown. Thrust overrides orbital drift, and X actively brakes.
+  Space/Left Ctrl move up/down, Q/E roll, Left Shift boosts, X brakes. System and
+  galactic flight coast with their existing velocity when idle, without automatic
+  orbital capture, slowdown or a player orbital line. Target-lock assistance and
+  the gentle world-departure speed limits retain their separate rules.
   Mouse/arrows steer, middle click
   frees/captures the mouse, C retains perspective switching. M/Esc opens the normal
   system map. V also enters first-person flight directly from either system or
@@ -93,7 +93,7 @@ Inspect source/tests before changing precise values.
   speed and matching an orbiting world's sideways velocity. Manual strafe/vertical
   input overrides that correction on its axis; X takes priority. Automatic-only
   corrections use normal acceleration and orange adjustment jets, without main
-  or boost exhaust. Idle orbital drift is suspended while locked.
+  or boost exhaust.
   World-entry collision uses relative swept movement of ship and world.
   Guided W also applies smooth automatic approach braking based on the remaining
   distance to the world-image entry boundary, using velocity relative to the
@@ -139,11 +139,27 @@ Inspect source/tests before changing precise values.
   entry clearance stays below the automatic space-exit ceiling. First/third-person
   habitat cameras stay above solid floors, excluding real tunnels and openings;
   chase cameras cannot treat the inside of a ring floor as exterior space.
-  Gas giant contact produces sound and a pale atmospheric burst only, without
+  Gas giant contact produces sound and expanding puffs tinted to its gas layer only, without
   terrain allocation, cratering or simulation impact waves. Dust projects away from solid contacts.
   Surface crossing is
   clamped on impact. Hard landings throw dirt; very fast arrivals cause a small
-  meteor impact. The exterior chase camera must not treat
+  meteor impact. Open-water landings throw blue spray at the actual water surface,
+  and meteor-strength player impacts also launch a small tsunami there. Landing
+  particles use the world viewport so their position stays aligned in chase view.
+  Impact material is captured before cratering: translucent clear-blue ice shards,
+  white snow/Arctic debris, gray mega-wall fragments with gold sparks, green biome
+  fragments, tan Desert/Arid/beach sand, stone-colored rock, and glowing lava bits.
+  Mega-wall sparks scatter along independently varied paths as emissive +/* shapes
+  with additive halos; visual scatter does not consume simulation random draws.
+  Gas puffs expand/rise rather than behaving like solid debris. These variants
+  share the existing bounded particle budget and do not change worm-digging effects.
+  Hard player impacts (speed 12+) break nearby ocean/lake ice for 30 simulated
+  seconds, radius one tile or two at meteor strength (speed 120+). Repeated impacts
+  refresh the deadline. Climate rebuilds keep the hole open without changing actual
+  water temperature; expiry restores ice only if current climate still freezes it.
+  Underlying submerged glaciers remain intact. Topology-aware offsets cross seams;
+  terrain replacement clears these temporary openings.
+  The exterior chase camera must not treat
   outside hull space as buried terrain. World arrival uses the
   existing local flying/walking controls. Swept collision catches fast passes;
   the departure world cannot recapture the player until they leave its entry area.
@@ -277,8 +293,18 @@ Inspect source/tests before changing precise values.
   platforms, mega-wall rims, and a connected random bridge network. Platforms
   follow the globe's curvature; bridges follow great-circle arcs. The gas surface
   remains traversable between them. A single platform needs no bridges.
-  Each platform has its own Continents/Archipelago/Pangaea/Marble map and moisture
-  level, editable through **Edit platforms**; P1–P5 labels identify them in free
+  Each platform has its own Continents/Archipelago/Pangaea/Marble map, moisture
+  level and optional temperature override, editable through **Edit platforms**;
+  selecting the addition opens that editor to the right of Edit World. Both windows
+  remain interactive, including the Regenerate World button. Count selects 1–5
+  platforms; natural generation still chooses a seeded random count. The
+  Randomize button rerolls count, per-platform maps/moisture/temperatures and shared
+  air without changing the world's seed. Starter settings retain Normal air,
+  nonzero moisture and Freezing–Scorching temperatures.
+  shared Air control applies to all habitats while the gas host remains Thick. A platform
+  temperature set to World inherits the ordinary climate; an explicit temperature
+  is locally uniform, with shared atmosphere warming and terraforming still applied.
+  P1–P5 labels identify them in free
   camera. Changing one platform's settings preserves the seeded arrangement.
   Habitat atmosphere, life and temperature controls are separate from the host's
   permanently Thick/Sterile gas layer. Moisture is applied locally during climate
@@ -290,7 +316,9 @@ Inspect source/tests before changing precise values.
   climate rebuilds do not repeatedly flatten the approaches.
   Wall heights use the same mountain/water clearance and gradual wall slopes as
   ring worlds, ignoring the neighboring gas navigation cells. Platform backing
-  is mega-wall gray and sits only 0.15 world units above the gas navigation surface.
+  is mega-wall gray and sits 0.6 world units above the gas navigation surface.
+  Volcano placement, successor vents, lava flows and lava deposits reject gas
+  navigation tiles outside the habitats; stale off-platform vents are removed.
   Habitat clouds use the low Nexus cloud level relative to the platform, with
   their entire cell footprint inside non-wall habitat tiles. Their geometry stays
   attached to the habitat mask while the weather field evolves, preventing wind
@@ -299,6 +327,12 @@ Inspect source/tests before changing precise values.
   platform chance. Naturally generated platforms have independently rolled maps
   and moisture. The gas host still has zero stored terrain tiles. Its rendered
   cloud body appears below the terrain and in captured system images.
+  Eligible planetoid starter rolls have a one-in-ten chance to start on a Large
+  gas giant's platforms. Starter habitats keep Complex life, Normal air, Strong
+  shielding, procedural starter maps and independent Freezing–Scorching climates.
+  They occupy protected starter orbits, retain the starter marker on the habitat
+  world, and cannot be replaced by a starter moon, rings or an artificial star.
+  Starter regeneration accepts platform additions and reapplies starter limits.
 - Meteors/weapons/magic/damage and custodians work on giants. Impacts are atmospheric
   effects without craters, lava, lingering radiation, or cloud holes. Teleporters
   and field generators/dampeners are allowed. HUD says Atmosphere with its color,

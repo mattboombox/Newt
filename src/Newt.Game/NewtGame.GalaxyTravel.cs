@@ -18,13 +18,19 @@ public sealed partial class NewtGame
         var types=SetupMapTypes(shape).Where(type=>type is not
             (WorldMapType.Earth or WorldMapType.Mars or WorldMapType.Moon or WorldMapType.Marble or
              WorldMapType.GasGiant or WorldMapType.IceGiant or WorldMapType.AllOcean or WorldMapType.DryWorld)).ToArray();
-        if(!types.Contains(_menuMapType))_menuMapType=RandomWorldType(Random.Shared,types);
+        if(!SetupGasPlatforms && !types.Contains(_menuMapType))_menuMapType=RandomWorldType(Random.Shared,types);
         if(!StartingWorldEnvironment.Megastructures.Contains(shape))
             _menuTemperature=SystemOrbitTemperature(SetupOrbitSlot);
         else if(randomizeEnvironment || !StartingWorldEnvironment.IsEngineeredStarterTemperature(_menuTemperature))
             _menuTemperature=StartingWorldEnvironment.StarterTemperature(Random.Shared,shape,SystemOrbitTemperature(SetupOrbitSlot));
         _menuAtmosphere=AtmosphereKind.Normal;
-        if(shape is WorldMapShape.Planetoid && SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType))
+        if(SetupGasPlatforms)
+        {
+            _menuArtificialStar=false;_menuPlanetRings=false;
+            EnsurePlatformEditorSettings();
+            _menuPlatformSettings=_menuPlatformSettings!.Select(choice=>StartingWorldEnvironment.ConstrainStarterPlatform(Random.Shared,choice)).ToArray();
+        }
+        else if(shape is WorldMapShape.Planetoid && SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType))
         {
             _menuArtificialStar=true;_menuPlanetRings=false;
         }

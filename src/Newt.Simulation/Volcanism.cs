@@ -30,7 +30,7 @@ public static class Volcanism
     {
         ArgumentNullException.ThrowIfNull(world);
         if(world.IsGasGiant)return false;
-        if (!world.Contains(position) || world.IsOccupied(position) ||
+        if (!world.Contains(position) || world.IsAtmosphericTile(position) || world.IsOccupied(position) ||
             world.GetTerrain(position) is Terrain.MegaWall)
         {
             return false;
@@ -45,7 +45,7 @@ public static class Volcanism
     {
         ArgumentNullException.ThrowIfNull(world);
         if(world.IsGasGiant)return false;
-        if (!world.Contains(position) || world.GetTerrain(position) is Terrain.MegaWall ||
+        if (!world.Contains(position) || world.IsAtmosphericTile(position) || world.GetTerrain(position) is Terrain.MegaWall ||
             !DepositLava(world, position, 0.03f))
         {
             return false;
@@ -60,7 +60,7 @@ public static class Volcanism
     {
         ArgumentNullException.ThrowIfNull(world);
         if(world.IsGasGiant)return false;
-        if (!world.Contains(position) || world.GetTerrain(position) is Terrain.MegaWall) return false;
+        if (!world.Contains(position) || world.IsAtmosphericTile(position) || world.GetTerrain(position) is Terrain.MegaWall) return false;
         // Both natural and tool strikes melt occupied ground. Remove its
         // occupant immediately, rather than leaving it alive to walk out.
         world.KillSandwormAt(position);
@@ -106,7 +106,7 @@ public static class Volcanism
         {
             if (dx * dx + dy * dy > power * power) continue;
             var tile = world.OffsetTile(center, new(dx, dy));
-            if (!world.Contains(tile) || !visited.Add(tile) || world.GetTerrain(tile) is Terrain.MegaWall) continue;
+            if (!world.Contains(tile) || world.IsAtmosphericTile(tile) || !visited.Add(tile) || world.GetTerrain(tile) is Terrain.MegaWall) continue;
             world.KillSandwormAt(tile);
             world.RemoveCritterAt(tile);
             // The laser melts existing ground; its lava is a cover, not new rock.
@@ -141,7 +141,7 @@ public static class Volcanism
         {
             throw new ArgumentOutOfRangeException(nameof(position));
         }
-        if (world.GetTerrain(position) is Terrain.MegaWall || world.HasTeleporter(position) ||
+        if (world.IsAtmosphericTile(position) || world.GetTerrain(position) is Terrain.MegaWall || world.HasTeleporter(position) ||
             world.IsOccupied(position) ||
             world.Volcanoes.Any(volcano => volcano.Position == position))
         {
@@ -213,6 +213,7 @@ public static class Volcanism
         int flowCount,
         int flowLength)
     {
+        if(world.IsAtmosphericTile(origin))return false;
         var changed = DepositLava(world, origin, 0.008f);
         for (var index = 0; index < flowCount; index++)
         {
@@ -235,6 +236,8 @@ public static class Volcanism
         for (var index = initialCount - 1; index >= 0; index--)
         {
             var volcano = world.Volcanoes[index];
+            if(world.IsAtmosphericTile(volcano.Position))
+            {world.Volcanoes.RemoveAt(index);continue;}
             if (volcano.State is VolcanoState.Active)
             {
                 if (world.Tick >= volcano.NextEruptionTick)
@@ -394,6 +397,7 @@ public static class Volcanism
 
     internal static bool DepositLava(SimulationWorld world, GridPosition position, float elevationGain, bool allowOccupied = false)
     {
+        if(world.IsAtmosphericTile(position) || world.GetTerrain(position) is Terrain.MegaWall)return false;
         if (!allowOccupied && world.IsOccupied(position) && !world.TryGetSandwormSegment(position, out _))
         {
             return false;
@@ -517,7 +521,7 @@ public static class Volcanism
     private static GridPosition? GetPosition(SimulationWorld world, GridPosition origin, int dx, int dy)
     {
         var position = world.OffsetTile(origin, new(dx, dy));
-        return world.Contains(position) ? position : null;
+        return world.Contains(position) && !world.IsAtmosphericTile(position) ? position : null;
     }
 
     private static int FlowDirectionAfterStep(SimulationWorld world, GridPosition from,

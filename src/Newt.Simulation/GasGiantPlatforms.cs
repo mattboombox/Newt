@@ -16,8 +16,9 @@ public static partial class WorldGenerator
             throw new ArgumentException("Floating platforms require a procedural terrain map.",nameof(options));
         var host=GenerateGasGiant(options with{GasGiantPlatforms=false});
         var temperature=AtmosphereSettings.WarmedTemperature(options.Temperature,options.Atmosphere,options.OrbitalColdLevels);
-        var settings=(options.PlatformSettings?.ToArray()??Enumerable.Repeat(new FloatingPlatformSettings(options.PlatformMapType,options.Moisture),5).ToArray())
-            .Select(choice=>choice with{Moisture=SimulationWorld.AllowedMoisture(choice.Moisture,temperature)}).ToArray();
+        var settings=(options.PlatformSettings?.ToArray()??Enumerable.Repeat(new FloatingPlatformSettings(options.PlatformMapType,options.Moisture),FloatingPlatformLayout.CountForSeed(options.Seed)).ToArray())
+            .Select(choice=>choice with{Moisture=SimulationWorld.AllowedMoisture(choice.Moisture,
+                choice.Temperature is {} local?AtmosphereSettings.WarmedTemperature(local,options.Atmosphere):temperature)}).ToArray();
         progress?.Invoke(new(.08f,"Arranging platforms and bridges"));
         var layout=new FloatingPlatformLayout(options.Preset.Width,options.Preset.Height,options.Seed,options.PlatformMapType,settings);
         settings=layout.Settings.ToArray();
@@ -43,6 +44,8 @@ public static partial class WorldGenerator
             var choice=settings[platform];
             sources[platform]=Generate(options with{Preset=new("Platform",span,span),MapType=choice.MapType,Shape=WorldMapShape.Board,
                 Seed=options.Seed^((ulong)(platform+1)*0x9E3779B97F4A7C15UL),Moisture=choice.Moisture,
+                Temperature=choice.Temperature??options.Temperature,UniformClimate=choice.Temperature is not null || options.UniformClimate,
+                OrbitalColdLevels=choice.Temperature is null?options.OrbitalColdLevels:0,
                 GasGiantPlatforms=false,ArtificialStar=false,PlatformSettings=null});
         }
         for(var y=0;y<habitat.Height;y++)for(var x=0;x<habitat.Width;x++)

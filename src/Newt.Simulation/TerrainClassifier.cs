@@ -10,7 +10,7 @@ public static class TerrainClassifier
                 new GridPosition[] { new(0, -1), new(1, 0), new(0, 1), new(-1, 0) }
                     .Select(direction => world.OffsetTile(position, direction)).Where(world.Contains)
                     .Any(tile => world.GetTerrain(tile) is Terrain.Ocean or Terrain.DeepOcean or Terrain.Shallows or Terrain.Ice));
-        world.SetTerrain(position, wet ? ClassifyOcean(world.SeaLevel - world.GetElevation(position), world.GetTemperature(position))
+        world.SetTerrain(position, wet ? ClassifyOcean(world.SeaLevel - world.GetElevation(position), world.IceSurfaceTemperature(position))
             : ClassifyDryLand(world.GetElevation(position)));
     }
     internal static bool CanRefreshVolcanicTileLocally(SimulationWorld world, GridPosition tile)
@@ -77,7 +77,7 @@ public static class TerrainClassifier
                 world.SetGlacierOceanCoverage(position,ocean[index] && world.GetTerrain(position) is Terrain.Glacier);
                 // Preserve the ground ice while allowing connected ocean water above it.
                 world.SetClimateTerrain(position, world.GetTerrain(position) is Terrain.Glacier ? Terrain.Glacier
-                    : ocean[index] ? ClassifyOcean(world.SeaLevel - world.GetElevation(position), world.GetTemperature(position))
+                    : ocean[index] ? ClassifyOcean(world.SeaLevel - world.GetElevation(position), world.IceSurfaceTemperature(position))
                     : ClassifyDryLand(world.GetElevation(position)));
             }
         }

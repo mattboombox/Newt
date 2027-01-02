@@ -6,6 +6,13 @@ namespace Newt.Simulation.Tests;
 public sealed class WorldMomentumTests
 {
     [Theory]
+    [InlineData(72,48,"Low")]
+    [InlineData(288,192,"Normal")]
+    [InlineData(576,384,"High")]
+    [InlineData(1152,768,"Crushing")]
+    public void GravityHudUsesDescriptiveLevels(int width,int height,string expected)=>
+        Assert.Equal(expected,ThreeDGeometry.PlayerGravityName(new SimulationWorld(width,height,Terrain.Plains){Body=WorldBody.Planetoid}));
+    [Theory]
     [InlineData(72,48,.25f)]
     [InlineData(144,96,.5f)]
     [InlineData(288,192,1f)]

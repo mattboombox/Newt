@@ -146,19 +146,17 @@ public sealed class SystemFlightGeometryTests
         Assert.Equal(0f,SystemFlightGeometry.EntryFraction(Vector3.Zero,Vector3.Zero,Vector3.Zero,1));
         Assert.Null(SystemFlightGeometry.EntryFraction(new(2,0,0),new(2,0,0),Vector3.Zero,1));
     }
-    [Fact]
-    public void IdleDriftSlowsGraduallyAndKeepsAnOrbitalVelocity()
+    [Theory]
+    [InlineData(0,0,0)]
+    [InlineData(0,0,2)]
+    public void IdleFlightRetainsVelocityWithoutStartingAnOrbit(float x,float y,float z)
     {
-        var position=new Vector3(10,0,0);var velocity=new Vector3(0,0,2);
-        var initial=SystemFlightGeometry.OrbitDrift(position,velocity,Vector3.Zero,Vector3.UnitY,.1f);
-        Assert.InRange(initial.Length(),1.9f,2);
+        var origin=new Vector3(10,0,0);var position=origin;var velocity=new Vector3(x,y,z);var initial=velocity;
         for(var i=0;i<6000;i++)
         {
-            velocity=SystemFlightGeometry.OrbitDrift(position,velocity,Vector3.Zero,Vector3.UnitY,.1f);
-            position+=velocity*.1f;
+            (position,velocity)=SystemFlightGeometry.Advance(position,velocity,Vector3.Zero,.1f,false,false);
         }
-        Assert.InRange(velocity.Length(),.02f,.3f);
-        Assert.True(Math.Abs(Vector3.Dot(Vector3.Normalize(position),Vector3.Normalize(velocity)))<.05f);
-        Assert.True(float.IsFinite(position.Length()));
+        Assert.Equal(initial,velocity);
+        Assert.InRange(Vector3.Distance(origin+initial*600,position),0,.1f);
     }
 }

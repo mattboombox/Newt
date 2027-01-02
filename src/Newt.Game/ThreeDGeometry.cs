@@ -100,6 +100,8 @@ internal static class ThreeDGeometry
         Math.Clamp(world.Body is WorldBody.Planetoid?world.Width/(float)WorldPreset.PlanetoidStandard.Width:
             MathF.Sqrt(world.Width*(float)world.Height/(WorldPreset.Standard.Width*(float)WorldPreset.Standard.Height)),.25f,4);
     internal static float PlayerGravity(SimulationWorld world)=>PlayerFallAcceleration*PlayerGravityScale(world);
+    internal static string PlayerGravityName(SimulationWorld world)=>PlayerGravityScale(world) switch
+    {<.9f=>"Low",<=1.1f=>"Normal",<4=>"High",_=>"Crushing"};
     internal static System.Numerics.Vector3 WorldGravityUp(SimulationWorld world,System.Numerics.Vector3 surfaceUp,
         System.Numerics.Vector3 velocity,bool guidedArrival)=>guidedArrival && (world.IsShellWorld || world.IsRingHabitat) && velocity.LengthSquared()>1e-12f
         ?-System.Numerics.Vector3.Normalize(velocity):surfaceUp;

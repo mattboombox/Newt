@@ -81,7 +81,8 @@ public sealed partial class NewtGame
         }
         var darkHost=SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType);
         _mapShape=RandomStartingShape(Random.Shared,NeedsEngineeredStarter && !darkHost);
-        if(NaturalMegastructures.Contains(_mapShape) || darkHost)
+        var platforms=StartingWorldEnvironment.StarterPlatforms(Random.Shared,_mapShape);
+        if(NaturalMegastructures.Contains(_mapShape) || darkHost || platforms)
         {
             var slots=SystemStarSettings.ProtectedStarterSlots(_systemStarType,_systemBinary,_systemCompanionType);
             _systemStarterSlot=slots[Random.Shared.Next(slots.Length)];
@@ -94,8 +95,8 @@ public sealed partial class NewtGame
         _systemActiveSlot=SystemStarterSlot;
         var types=GetMenuMapTypes(_mapShape)
             .Where(type=>type is not (WorldMapType.AllOcean or WorldMapType.DryWorld or WorldMapType.Moon or WorldMapType.Marble or WorldMapType.GasGiant or WorldMapType.IceGiant or WorldMapType.Earth or WorldMapType.Mars)).ToArray();
-        _mapType=RandomWorldType(Random.Shared,types);
-        _preset=StandardSystemPreset(_mapShape);
+        _mapType=platforms?WorldMapType.GasGiant:RandomWorldType(Random.Shared,types);
+        _preset=platforms?WorldPreset.PlanetoidLarge:StandardSystemPreset(_mapShape);
         _generationTemperature=StartingWorldEnvironment.StarterTemperature(Random.Shared,_mapShape,SystemOrbitTemperature(SystemStarterSlot));
     }
 
@@ -123,7 +124,7 @@ public sealed partial class NewtGame
     {
         _generationGasPlatforms=false;_generationPlatformMapType=WorldMapType.Continents;_generationPlatformSettings=null;
         _generationArtificialStarHeat=1;
-        _generationArtificialStar=starter && SystemHasStarter && _mapShape is WorldMapShape.Planetoid &&
+        _generationArtificialStar=starter && SystemHasStarter && !WorldGenerator.IsGiantType(_mapType) && _mapShape is WorldMapShape.Planetoid &&
             SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType);
         starter &= SystemHasStarter;
         _generationTemperature=starter
@@ -137,6 +138,7 @@ public sealed partial class NewtGame
         _generationMoisture = StartingWorldEnvironment.Moisture(Random.Shared, starter, effectiveTemperature);
         _generationLifeLevel=StartingWorldEnvironment.Life(Random.Shared,starter,_generationAtmosphere,_generationMoisture);
         _generationShielding=StartingShielding(Random.Shared,starter);
+        if(starter && WorldGenerator.IsGiantType(_mapType))PrepareStarterPlatforms(Random.Shared);
     }
 
     private void RegenerateSystem()=>BeginSystemRegeneration(visitStarter:false);
@@ -250,7 +252,8 @@ public sealed partial class NewtGame
         var choices = StartingWorldChoices(random, _mapShape, _mapType,orbitSlots,SystemStarSettings.TemperateSlot(_systemStarType,_systemBinary,_systemCompanionType));
         var primaryIndex=StartingWorldEnvironment.PrimaryWorldIndex(choices.Length);
         var starterRoot=SystemStarterSlot;
-        var starterOnTemperateGiant=SystemHasStarter && _mapShape is WorldMapShape.Planetoid &&
+        var starterOnPlatforms=SystemHasStarter && _world.FloatingPlatforms is not null;
+        var starterOnTemperateGiant=SystemHasStarter && !starterOnPlatforms && _mapShape is WorldMapShape.Planetoid &&
             SystemOrbitTemperature(starterRoot) is TemperatureBand.Temperate && random.Next(4)==0;
         if(starterOnTemperateGiant)choices[primaryIndex]=(WorldMapShape.Planetoid,WorldMapType.GasGiant);
         var presets=new WorldPreset[choices.Length];presets[primaryIndex]=starterOnTemperateGiant?
@@ -267,14 +270,17 @@ public sealed partial class NewtGame
         var ringWorlds=Enumerable.Range(0,choices.Length).Select(index=>choices[index].Shape is WorldMapShape.Planetoid &&
             (presets[index]==WorldPreset.PlanetoidStandard?standardSatellites[index].Rings:
             MoonOrbitGeometry.GenerateRings(random,WorldGenerator.IsGiantType(choices[index].Type)))).ToArray();
-        var darkStarterStar=SystemHasStarter && !starterOnTemperateGiant && choices[primaryIndex].Shape is WorldMapShape.Planetoid &&
+        if(starterOnPlatforms)ringWorlds[primaryIndex]=false;
+        var darkStarterStar=SystemHasStarter && !starterOnPlatforms && !starterOnTemperateGiant && choices[primaryIndex].Shape is WorldMapShape.Planetoid &&
             SystemStarSettings.IsDarkHost(_systemStarType,_systemBinary,_systemCompanionType);
         if(darkStarterStar)ringWorlds[primaryIndex]=false;
         var artificialStars=Enumerable.Range(0,choices.Length).Select(index=>index==primaryIndex && darkStarterStar ||
             StartingWorldEnvironment.ArtificialStar(random,choices[index].Shape,ringWorlds[index])).ToArray();
+        if(starterOnPlatforms)artificialStars[primaryIndex]=false;
         var artificialStarHeat=artificialStars.Select(star=>star?random.Next(1,5):1).ToArray();
         var platformWorlds=Enumerable.Range(0,choices.Length).Select(index=>
             StartingWorldEnvironment.GasGiantPlatforms(random,WorldGenerator.IsGiantType(choices[index].Type),ringWorlds[index],artificialStars[index])).ToArray();
+        if(starterOnPlatforms)platformWorlds[primaryIndex]=true;
         if(darkStarterStar)artificialStarHeat[primaryIndex]=1;
         var moonParents=Enumerable.Range(0,choices.Length).SelectMany(index=>
         {
@@ -287,7 +293,7 @@ public sealed partial class NewtGame
         }).ToArray();
         _startingMoonCount=moonParents.Length+(starterOnTemperateGiant?1:0);
         var safeMoonOrbits=SystemStarSettings.StarterSlots(_systemStarType,_systemBinary,_systemCompanionType);
-        var starterMoonParent=!SystemHasStarter || starterOnTemperateGiant || NaturalMegastructures.Contains(choices[primaryIndex].Shape)?-1:MoonOrbitGeometry.ChooseStarterMoonParent(random,moonParents,safeMoonOrbits);
+        var starterMoonParent=!SystemHasStarter || starterOnPlatforms || starterOnTemperateGiant || NaturalMegastructures.Contains(choices[primaryIndex].Shape)?-1:MoonOrbitGeometry.ChooseStarterMoonParent(random,moonParents,safeMoonOrbits);
         StoreSystemWorld();
         if(starterOnTemperateGiant)
         {
@@ -304,7 +310,7 @@ public sealed partial class NewtGame
             _generationArtificialStarHeat=artificialStarHeat[primaryIndex];
             if(_generationArtificialStar!=_world.HasArtificialStar || _generationArtificialStarHeat!=_world.ArtificialStarHeat)_world.ApplyEnvironmentSettings(SetupGenerationOptions());
         }
-        if(platformWorlds[primaryIndex] && !starterOnTemperateGiant)
+        if(platformWorlds[primaryIndex] && !starterOnTemperateGiant && !starterOnPlatforms)
         {PrepareNaturalPlatforms(random);GenerateWorld();StoreSystemWorld();}
         yield return $"Capturing world 1 / {GenerationWorldCount}";
         CaptureSystemDeparture(new GameTime());

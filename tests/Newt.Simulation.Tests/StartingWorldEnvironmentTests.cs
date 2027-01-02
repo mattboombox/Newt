@@ -4,6 +4,47 @@ namespace Newt.Simulation.Tests;
 
 public sealed class StartingWorldEnvironmentTests
 {
+    [Fact]
+    public void StarterPlatformRollIsLimitedToPlanetoidsAndRemainsOptional()
+    {
+        Assert.True(StartingWorldEnvironment.StarterPlatforms(new Draw(0,10),WorldMapShape.Planetoid));
+        Assert.False(StartingWorldEnvironment.StarterPlatforms(new Draw(9,10),WorldMapShape.Planetoid));
+        foreach(var shape in StartingWorldEnvironment.Megastructures.Append(WorldMapShape.Board))
+            Assert.False(StartingWorldEnvironment.StarterPlatforms(new Draw(-1),shape));
+    }
+
+    [Fact]
+    public void RandomizedStarterPlatformsStayWithinStarterLimitsAndVary()
+    {
+        var random=new Random(417);
+        var settings=Enumerable.Range(0,100).SelectMany(_=>StartingWorldEnvironment.RandomPlatforms(random,5,true)).ToArray();
+        Assert.All(settings,choice=>
+        {
+            Assert.NotEqual(WorldMoisture.None,choice.Moisture);
+            Assert.True(choice.Temperature is {} t && StartingWorldEnvironment.IsEngineeredStarterTemperature(t));
+            Assert.Contains(choice.MapType,new[]{WorldMapType.Continents,WorldMapType.Archipelago,WorldMapType.Pangaea});
+        });
+        Assert.Equal(5,settings.Select(c=>c.Temperature).Distinct().Count());
+        Assert.Equal(4,settings.Select(c=>c.Moisture).Distinct().Count());
+        Assert.Equal(3,settings.Select(c=>c.MapType).Distinct().Count());
+    }
+
+    [Fact]
+    public void StarterPlatformRegenerationRepairsUnsafeSettingsAndPreservesSafeChoices()
+    {
+        var random=new Random(418);
+        foreach(var temperature in WorldTemperatureSettings.Levels)
+        {
+            var constrained=StartingWorldEnvironment.ConstrainStarterPlatform(random,
+                new(WorldMapType.Marble,WorldMoisture.None,temperature));
+            Assert.Equal(WorldMapType.Continents,constrained.MapType);
+            Assert.Equal(WorldMoisture.VeryLow,constrained.Moisture);
+            Assert.True(StartingWorldEnvironment.IsEngineeredStarterTemperature(constrained.Temperature!.Value));
+        }
+        var safe=new FloatingPlatformSettings(WorldMapType.Archipelago,WorldMoisture.High,TemperatureBand.Cold);
+        Assert.Equal(safe,StartingWorldEnvironment.ConstrainStarterPlatform(new Draw(-1),safe));
+    }
+
     private sealed class SatelliteRoll(int roll):Random
     {
         public override int Next(int maxValue){Assert.Equal(20,maxValue);return roll;}

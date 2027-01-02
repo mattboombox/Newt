@@ -3508,7 +3508,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
 
     private void HandleSetupMenu(KeyboardState keyboard, MouseState mouse)
     {
-        if(_platformEditorOpen){HandlePlatformEditor(keyboard,mouse);return;}
+        if(_platformEditorOpen && (PlatformEditorBounds.Contains(mouse.Position) || WasPressed(keyboard,Keys.Escape)))
+        {HandlePlatformEditor(keyboard,mouse);return;}
         if(SetupGasPlatforms && mouse.LeftButton is ButtonState.Pressed && _previousMouse.LeftButton is ButtonState.Released &&
             PlatformEditorButtonBounds.Contains(mouse.Position))
         {_platformEditorOpen=true;_uiMouseCaptured=true;return;}
@@ -3783,6 +3784,8 @@ public sealed partial class NewtGame : Microsoft.Xna.Framework.Game
         const int height = 586;
         var position = _setupWindowPosition ?? new Point((GraphicsDevice.Viewport.Width - width) / 2,
             (MapViewportHeight - height) / 2);
+        if(SetupGasPlatforms && _platformEditorOpen)
+            position.X=Math.Min(position.X,Math.Max(0,GraphicsDevice.Viewport.Width-width-PlatformEditorWidth-12));
         return new Rectangle(Math.Clamp(position.X, 0, Math.Max(0, GraphicsDevice.Viewport.Width - width)),
             Math.Clamp(position.Y, 0, Math.Max(0, MapViewportHeight - height)), width, height);
     }

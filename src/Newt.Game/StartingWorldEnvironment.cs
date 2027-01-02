@@ -4,6 +4,25 @@ namespace Newt.Game;
 
 internal static class StartingWorldEnvironment
 {
+    internal static bool StarterPlatforms(Random random,WorldMapShape shape)=>
+        shape is WorldMapShape.Planetoid && random.Next(10)==0;
+
+    internal static FloatingPlatformSettings[] RandomPlatforms(Random random,int count,bool starter)
+    {
+        WorldMapType[] maps=starter?[WorldMapType.Continents,WorldMapType.Archipelago,WorldMapType.Pangaea]:
+            [WorldMapType.Continents,WorldMapType.Archipelago,WorldMapType.Pangaea,WorldMapType.Marble];
+        return Enumerable.Range(0,count).Select(_=>new FloatingPlatformSettings(maps[random.Next(maps.Length)],
+            Moisture(random,starter,TemperatureBand.Temperate),starter
+                ?EngineeredStarterTemperatures[random.Next(EngineeredStarterTemperatures.Length)]
+                :WorldTemperatureSettings.Levels[random.Next(WorldTemperatureSettings.Levels.Length)])).ToArray();
+    }
+
+    internal static FloatingPlatformSettings ConstrainStarterPlatform(Random random,FloatingPlatformSettings choice)=>
+        choice with{MapType=choice.MapType is WorldMapType.Marble?WorldMapType.Continents:choice.MapType,
+            Moisture=MinimumStarterMoisture(choice.Moisture),
+            Temperature=choice.Temperature is {} temperature && IsEngineeredStarterTemperature(temperature)?temperature:
+                EngineeredStarterTemperatures[random.Next(EngineeredStarterTemperatures.Length)]};
+
     internal static bool GasGiantPlatforms(Random random,bool giant,bool rings,bool artificialStar)=>
         giant && !rings && !artificialStar && random.Next(30)==0;
     internal static bool ArtificialStar(Random random,WorldMapShape shape,bool rings,bool moon=false)=>

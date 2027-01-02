@@ -380,7 +380,9 @@ public sealed partial class SimulationWorld
     public MoistureBand GetMoistureBand(GridPosition position) =>
         ClimateSystem.ClassifyMoisture(GetMoisture(position));
 
-    public Biome GetBiome(GridPosition position) => IsGasGiant?Biome.None:_biomes[GetIndex(position)];
+    public Biome GetBiome(GridPosition position) => IsGasGiant?Biome.None:
+        IsIceBroken(position) && _surfaceWater[GetIndex(position)] is SurfaceWaterKind.FreshwaterLake &&
+            _biomes[GetIndex(position)] is Biome.Arctic or Biome.FrozenLake?Biome.Lake:_biomes[GetIndex(position)];
 
     public SurfaceCover GetSurfaceCover(GridPosition position) => IsGasGiant?SurfaceCover.None:IsMoltenTile(position) ? SurfaceCover.Lava : _surfaceCovers[GetIndex(position)];
 
@@ -875,7 +877,7 @@ public sealed partial class SimulationWorld
         if(IsGasGiant)return;
         var index = GetIndex(position);
         var previous = _temperature[index];
-        _temperature[index] = Math.Clamp(temperature,0,EffectiveTemperature is TemperatureBand.Infernal?ClimateSystem.LavaTemperature:1);
+        _temperature[index] = Math.Clamp(temperature,0,FloatingPlatforms is not null || EffectiveTemperature is TemperatureBand.Infernal?ClimateSystem.LavaTemperature:1);
         if(previous!=_temperature[index] &&
             (previous>=ClimateSystem.FreezingThreshold || _temperature[index]>=ClimateSystem.FreezingThreshold))
             UpdateGlacierMeltForTemperature(position);
@@ -1771,6 +1773,7 @@ public sealed partial class SimulationWorld
     {
         if (IsMapTypeTransitioning) return;
         Tick++;
+        AdvancePlayerImpactIce();
         if(IsGasGiant){SeasonSystem.Advance(this);AdvanceMagicEffects();AdvanceAtmosphericCritters();NaturalEvents.Advance(this);Impacts.Advance(this);return;}
         SeasonSystem.Advance(this);
         NaturalEvents.Advance(this);

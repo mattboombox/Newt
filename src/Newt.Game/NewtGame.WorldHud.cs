@@ -89,7 +89,7 @@ public sealed partial class NewtGame
             .Replace("Winter", "Win").Replace("Engineered climate zones", "Engineered").Replace("Uniform climate", "Uniform");
         DrawLine($"{climate} | {ConfiguredWorldTemperature(_world)}{TerraformOffsetText(_world.TemperatureTerraformOffset)}{(_world.Atmosphere is AtmosphereKind.Thick ? " (+1 air)" : "")}", detailTop + 18);
         DrawLine(_world.IsGasGiant ? "Air Thick" : $"Air {_world.Atmosphere}{TerraformOffsetText(_world.AtmosphereTerraformOffset)} | Moist {(_world.FloatingPlatforms is null?WorldMoistureSettings.Name(_world.MoistureLevel):"Per platform")}", detailTop + 36);
-        DrawLine($"Shield {_world.EffectiveMagneticShielding}{TerraformOffsetText(_world.ShieldingTerraformOffset)} | Rad {_world.BackgroundRadiation} | Grav {ThreeDGeometry.PlayerGravityScale(_world):0.##}", detailTop + 54);
+        DrawLine($"Shield {_world.EffectiveMagneticShielding}{TerraformOffsetText(_world.ShieldingTerraformOffset)} | Rad {_world.BackgroundRadiation} | Grav {ThreeDGeometry.PlayerGravityName(_world)}", detailTop + 54);
 
         void DrawLine(string text, int y, Color? color = null)
         {

@@ -38,8 +38,8 @@ public sealed partial class NewtGame
                 var generated=WorldGenerator.Generate(options,p=>Volatile.Write(ref _worldWorkerProgress,p with{Fraction=p.Fraction*.85f}));
                 if(!transform)
                 {
-                    Volatile.Write(ref _worldWorkerProgress,new(.87f,"Settling the new world"));
-                    generated.WarmUpGeneration(p=>Volatile.Write(ref _worldWorkerProgress,new(.87f+p*.09f,"Settling the new world")));
+                    Volatile.Write(ref _worldWorkerProgress,new(.87f,"Generating world"));
+                    generated.WarmUpGeneration(p=>Volatile.Write(ref _worldWorkerProgress,new(.87f+p*.09f,"Generating world")));
                 }
                 return generated;
             });

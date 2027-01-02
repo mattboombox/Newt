@@ -11,7 +11,7 @@ public sealed partial class SimulationWorld
         var index=GetIndex(tile);
         return _terrain[index] is Terrain.Glacier && _oceanCoveredGlaciers.Contains(index) &&
             HasOceans && AtmosphereSettings.HasLiquidWater(Atmosphere) && _elevation[index]<SeaLevel
-            ? TerrainClassifier.ClassifyOcean(SeaLevel-_elevation[index],GetTemperature(tile)) : _terrain[index];
+            ? TerrainClassifier.ClassifyOcean(SeaLevel-_elevation[index],IceSurfaceTemperature(tile)) : _terrain[index];
     }
 
     // Preserve glacier appearance and nutrition; only locomotion sees a mountain.

@@ -4,6 +4,28 @@ namespace Newt.Simulation.Tests;
 
 public sealed class TsunamiTests
 {
+    [Theory]
+    [InlineData(119,false)]
+    [InlineData(120,true)]
+    public void PlayerWaterImpactAddsTsunamiAlongsideMeteor(float speed,bool createsWaves)
+    {
+        var world=CreateCoastalWorld();
+        Impacts.CreatePlayerImpact(world,new GridPosition(5,10),speed,true);
+        if(!createsWaves){Assert.Equal(0,world.ActiveImpactWaveCount);return;}
+        Assert.Equal(2,world.ActiveImpactWaveCount);
+        Assert.Equal(WaveKind.Tsunami,world.GetImpactWave(0).Kind);
+        Assert.NotEqual(WaveKind.Tsunami,world.GetImpactWave(1).Kind);
+    }
+
+    [Fact]
+    public void PlayerLandImpactDoesNotCreateTsunami()
+    {
+        var world=CreateCoastalWorld();
+        Impacts.CreatePlayerImpact(world,new GridPosition(15,10),120,false);
+        Assert.Equal(1,world.ActiveImpactWaveCount);
+        Assert.NotEqual(WaveKind.Tsunami,world.GetImpactWave(0).Kind);
+    }
+
     [Fact]
     public void TsunamiMustStartInOcean()
     {

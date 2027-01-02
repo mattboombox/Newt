@@ -93,21 +93,6 @@ internal static class SystemFlightGeometry
         return(Vector3.Normalize(Vector3.Transform(forward,turn)),Vector3.Normalize(Vector3.Transform(up,turn)));
     }
 
-    internal static Vector3 OrbitDrift(Vector3 position,Vector3 velocity,Vector3 center,Vector3 up,float seconds)
-    {
-        var radial=position-center;var radius=radial.Length();
-        if(radius<.001f)return velocity*MathF.Exp(-seconds/30);
-        radial/=radius;
-        var tangent=velocity-radial*Vector3.Dot(velocity,radial);
-        if(tangent.LengthSquared()<.000001f)tangent=Vector3.Cross(up,radial);
-        if(tangent.LengthSquared()<.000001f)tangent=Vector3.Cross(Vector3.UnitX,radial);
-        var speed=Math.Clamp(MathF.Sqrt(.5f/radius),.03f,.3f);
-        var target=Vector3.Normalize(tangent)*speed;
-        // A long coast becomes a gentle circular orbit rather than stopping.
-        var next=Vector3.Lerp(velocity,target,1-MathF.Exp(-seconds/30));
-        return next-radial*(speed*speed/radius)*seconds;
-    }
-
     internal static (Vector3 Position,Vector3 Velocity) Advance(Vector3 position,Vector3 velocity,
         Vector3 thrust,float seconds,bool boosted,bool braking,float maximumSpeed=float.PositiveInfinity)
     {

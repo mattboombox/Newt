@@ -35,6 +35,15 @@ public static class ClimateSystem
     {
         var x = position.X;
         var y = position.Y;
+        if(world.FloatingPlatforms is {} platforms && platforms.Contains(position) &&
+            platforms.Settings[platforms.PlatformIndex(position)].Temperature is {} platformTemperature)
+        {
+            var level=Math.Clamp(Array.IndexOf(WorldTemperatureSettings.Levels,platformTemperature)+world.TemperatureTerraformOffset,
+                0,WorldTemperatureSettings.Levels.Length-1);
+            var effective=AtmosphereSettings.WarmedTemperature(WorldTemperatureSettings.Levels[level],world.Atmosphere);
+            world.SetTemperature(position,WorldTemperatureSettings.Uniform(effective)+world.GetTerraformLocalTemperatureOffset(position));
+            return;
+        }
         var atmosphereOffset = world.AtmosphereTemperatureOffset;
         var subzero = world.EffectiveTemperature is TemperatureBand.Subzero;
         var rowLatitude = 1 - (y + 0.5f) / world.Height * 2;

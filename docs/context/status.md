@@ -5,6 +5,32 @@ Baseline inspected: **2026-12-25**, gameplay commit **`af1f237`**,
 
 ## Ready in the repository
 
+Mega-wall impact sparks now scatter irregularly with emissive +/* cores and
+additive halos. Player impacts temporarily break ocean/frozen-lake sheets; openings
+persist through climate rebuilds, repeated hits extend them, and cold water
+refreezes after 30 simulated seconds. Submerged glacier ground is preserved.
+Verified: 5,017 tests passed and the Release build succeeded. Regression checks
+cover timing, repeated hits, warming, lakes and planetoid seams;
+spark appearance still needs native visual playtesting.
+
+Floating platforms now offer shared habitat air and independent optional temperature
+choices beside their map/moisture controls. The editor opens alongside Edit World
+when the addition is selected; both windows remain interactive so Regenerate World
+works without first closing the platform editor. Count selects 1–5 habitats and is
+honored independently of the seed. World temperature inherits the existing climate.
+Randomize rerolls all platform settings and shared air. Starter worlds can now roll
+platform habitats with Normal air, Complex life, safe starter settings and independent
+climates; they retain their starter designation instead of moving it to a moon.
+Explicit temperatures survive climate rebuilds and retain shared air warming.
+Habitats sit slightly higher above the gas. Volcanoes, successor vents and lava
+cannot occupy the gas navigation cells, and stale off-platform vents are removed.
+Gravity HUD text uses Low/Normal/High/Crushing. The warmup loading phase is labeled
+Generating world. Verified: 5,012 tests passed and the
+Release build succeeded, including local temperatures, shared air, preserved gas
+host, explicit platform counts, starter platform climate/life and off-platform
+volcanism checks. Visual verification was blocked because
+computer access to Newt was denied; the updated editor layout remains unverified.
+
 World regeneration now presents a modal themed progress bar, including platform
 generation, warmup, retained-world terrain phases and final image preparation.
 Fresh simulations are generated off-thread and installed on the game thread;
@@ -56,8 +82,9 @@ systems and neighboring sky systems, with T to acquire the crosshair target or
 unlock. World locks lead orbital motion and assist W-held interception within
 normal acceleration. Lateral correction now stays active without W for every
 flight lock, preserving closing speed; manual strafe/vertical input overrides its
-axis and X takes priority. Automatic-only correction uses orange side jets, with
-idle orbital drift suspended while locked. Focused lock/flight tests and a Release
+axis and X takes priority. Automatic-only correction uses orange side jets.
+Idle space flight now coasts without automatic orbiting or a player orbit line.
+Focused lock/flight tests and a Release
 build verify the change; visual feel remains unverified.
 Manual strafing/vertical input can also accompany guided approach; entry
 checks include moving-world sweeps. A linked white lead circle marks the exact
@@ -157,7 +184,7 @@ assets with tools/GenerateOriginalSoundEffects.ps1; no sampled recordings are us
 Verified: Release compilation, 4,883 passing tests, and headless shell approach/
 contact, retained entry momentum, fast-impact dirt, forward/reverse
 plume pitch and all six PCM WAV checks.
-Tests include slow orbital relaxation, surface tunneling prevention and arrival
+Current tests cover inertial coasting, surface tunneling prevention and arrival
 clearance. Actual new rendering, audio quality and flight feel remain unverified:
 recent native graphics probes stalled creating a device before drawing. Earlier
 native flight checks are historical evidence, not validation of these new effects.

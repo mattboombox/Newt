@@ -13,7 +13,7 @@ public sealed partial class NewtGame
     private Vector3 _playerImpactPoint,_playerImpactNormal,_playerImpactEast,_playerImpactSouth;
     private Vector3 _cylinderEntryDirection;
     private Vector3 _shellEntryDirection;
-    private bool _playerImpactGas;
+    private bool _playerImpactGas,_playerImpactWater;
     private bool _worldMomentumIsArrival;
     private Vector3 _worldLaunchVelocity;
     private bool _worldLaunchVelocityReady;
@@ -255,38 +255,16 @@ public sealed partial class NewtGame
         var tile=MapTile3D((int)_focus3D.X,(int)_focus3D.Y);
         if(!_world.Contains(tile) || !ContainsTile3D(tile.X,tile.Y) && !IsGasNavigationTile(tile))return;
         _playerImpactGas=IsGasNavigationTile(tile);
+        var water=FirstPersonWaterSurface(_focus3D);
+        _playerImpactWater=water is not null && !_playerImpactGas && !_worldExteriorArrival;
+        CapturePlayerImpactSurface(tile);
         _playerImpactTile=tile;_playerImpactAt=_earthWormBurrowSeconds;
         var (east,up,south)=SurfaceFrame3D(_focus3D.X,_focus3D.Y);
         _playerImpactEast=east;_playerImpactSouth=south;_playerImpactNormal=_worldExteriorArrival?-up:up;
-        var height=_worldExteriorArrival?-.1f:TileHeight3D(tile)+.03f;
+        var height=_worldExteriorArrival?-.1f:(_playerImpactWater?water!.Value:WalkingSurfaceHeight(_focus3D))+.03f;
         _playerImpactPoint=WorldPoint3D(new(_focus3D.X,height,_focus3D.Y),tile);
         PlayImpactSound(Math.Clamp(speed/80,.25f,.8f));
-        if(speed>=120 && !_playerImpactGas)Impacts.CreateToolMeteorImpact(_world,tile,.1f);
+        if(!_playerImpactGas)Impacts.CreatePlayerImpact(_world,tile,speed,_playerImpactWater);
     }
 
-    private void DrawPlayerFlightImpact(float age)
-    {
-        if(age<0 || age>.6f)return;
-        if(!_view3D)
-        {
-            if(_playerImpactTile is {} tile)
-                DrawEarthWormDirt(new CritterSnapshot(default,CritterSpecies.EarthWorm,tile,1,1,false,false,false),age);
-            return;
-        }
-        var (view,projection)=Matrices3D();var progress=age/.6f;
-        for(var particle=0;particle<24;particle++)
-        {
-            var angle=particle*MathHelper.TwoPi/24;
-            var spread=progress*(1+particle%3*.3f);
-            var rise=WeatherVisuals.SpringRise(progress*.73f)*(1.2f+particle%4*.35f);
-            var point=_playerImpactPoint+(_playerImpactEast*MathF.Cos(angle)+_playerImpactSouth*MathF.Sin(angle))*spread+
-                _playerImpactNormal*rise;
-            if(!ProjectCelestial(point,view,projection,out var screen,out var depth) || depth<=0)continue;
-            var size=Math.Clamp(CelestialImagePixels(.06f,depth,projection),1,8);
-            var color=_playerImpactGas
-                ?particle%3==0?new Color(220,240,255):new Color(145,180,210)
-                :particle%3==0?new Color(145,148,150):new Color(116,79,47);
-            _spriteBatch!.Draw(_pixel!,new Rectangle((int)screen.X,(int)screen.Y,(int)size,(int)size),color*(1-progress*.8f));
-        }
-    }
 }

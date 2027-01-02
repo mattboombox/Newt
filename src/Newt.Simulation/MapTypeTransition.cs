@@ -38,6 +38,7 @@ public sealed partial class SimulationWorld
         _mapTypeTransitionPreserveGlaciers=_mapTypeTransitionAtmosphereChanged || target.GlobalTemperatureOffset!=GlobalTemperatureOffset ||
             target.UniformClimateTemperature!=UniformClimateTemperature || target.HasArtificialStar!=HasArtificialStar || target.ArtificialStarHeat!=ArtificialStarHeat;
         _glacierMeltTicks.Clear();_glacierMeltQueue.Clear();
+        _brokenImpactIce.Clear();_brokenImpactIceQueue.Clear();
         _mapTypeTransitionStep = 0;
         // Old geological activities must not continue carving the replacement map.
         _activeSprings.Clear();
